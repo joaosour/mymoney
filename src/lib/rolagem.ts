@@ -31,6 +31,32 @@ export function acompanharTeclado() {
 }
 
 /**
+ * App instalado no iPhone (iOS 26): o sistema às vezes entrega uma área de tela mais baixa
+ * que a tela de verdade e sobra uma faixa vazia embaixo da barra de navegação. Mede quanto
+ * falta (tela − janela) e guarda em --falta-tela; o app estica até a borda.
+ */
+export function corrigirAlturaDaTela() {
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+  if (!standalone) return () => {}
+  const medir = () => {
+    const vv = window.visualViewport
+    // Com o teclado aberto a conta não vale
+    if (vv && window.innerHeight - vv.height > 120) return
+    const retrato = window.matchMedia("(orientation: portrait)").matches
+    const tela = retrato ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
+    const falta = tela - window.innerHeight
+    document.documentElement.style.setProperty("--falta-tela", `${falta > 0 && falta < 140 ? falta : 0}px`)
+  }
+  medir()
+  window.addEventListener("resize", medir)
+  window.addEventListener("orientationchange", medir)
+  return () => {
+    window.removeEventListener("resize", medir)
+    window.removeEventListener("orientationchange", medir)
+  }
+}
+
+/**
  * No iPhone o teclado só abre se o foco acontecer dentro do toque. Ao abrir um formulário,
  * um campo provisório pega o foco já no toque; quando o campo de verdade aparece e recebe
  * o foco, o teclado continua aberto e o provisório some.

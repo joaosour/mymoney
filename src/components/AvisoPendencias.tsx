@@ -4,6 +4,7 @@ import { BellRingIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useAbertura } from "@/lib/abertura"
 import { descreverLembrete, lembrarDepoisAte, lembrarEm, opcoesDeLembrete, usePendencias } from "@/lib/api-pendencias"
 import { toast } from "sonner"
 import { BellOffIcon, ChevronDownIcon } from "lucide-react"
@@ -21,8 +22,10 @@ export function AvisoPendencias() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [aberto, setAberto] = useState(false)
+  // Espera a adição rápida (se abriu com o app) ser fechada
+  const abertura = useAbertura()
 
-  if (!carregando && !jaMostrou) {
+  if (!carregando && !jaMostrou && abertura === "livre") {
     jaMostrou = true
     if (lista.length > 0 && Date.now() > lembrarDepoisAte() && pathname !== "/pendencias") setAberto(true)
   }

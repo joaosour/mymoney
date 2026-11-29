@@ -152,14 +152,14 @@ export function AdicaoRapida({
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? (modo === "conta" ? (conta?.entidade_padrao ?? "pessoal") : "pessoal")
 
-  // Foco no campo do passo atual. Passos de botão não usam teclado: ele fecha.
+  // Foco no campo do passo atual. Nos passos de botão o foco fica num campo invisível
+  // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
   const foco = useRef<HTMLInputElement | null>(null)
+  const segura = useRef<HTMLInputElement | null>(null)
+  const focarPasso = () => (foco.current ?? segura.current)?.focus({ preventScroll: true })
   useEffect(() => {
     if (!aberto) return
-    const t = setTimeout(() => {
-      if (foco.current) foco.current.focus({ preventScroll: true })
-      else (document.activeElement as HTMLElement | null)?.blur()
-    }, 60)
+    const t = setTimeout(focarPasso, 60)
     return () => clearTimeout(t)
   }, [aberto, i, passo, modo])
 
@@ -169,8 +169,7 @@ export function AdicaoRapida({
    */
   function irPara(k: number) {
     flushSync(() => setI(k))
-    if (foco.current) foco.current.focus({ preventScroll: true })
-    else (document.activeElement as HTMLElement | null)?.blur()
+    focarPasso()
   }
 
   function valido(p: Passo) {
@@ -187,7 +186,7 @@ export function AdicaoRapida({
 
   function avancar() {
     if (!valido(passo)) return
-    if (i < passos.length - 1) irPara(i + 1)
+    if (i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
     else if (prontoParaSalvar) salvar()
   }
   const voltar = () => irPara(Math.max(0, i - 1))
@@ -474,6 +473,19 @@ export function AdicaoRapida({
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent
         showCloseButton={false}
+        // Tocar num botão não tira o foco do campo: o teclado não fecha entre os passos
+        onMouseDown={(e) => {
+          const alvo = e.target as HTMLElement
+          if (!alvo.closest("input, textarea, select, [contenteditable]")) e.preventDefault()
+        }}
+        // O iPhone só abre o teclado num toque: se ele estiver fechado (ex.: o formulário abriu
+        // junto com o app, ou tocou em "OK" no teclado), qualquer toque na folha abre de novo.
+        onTouchEnd={(e) => {
+          const alvo = e.target as HTMLElement
+          if (alvo.closest("input, textarea, select, [data-sem-teclado]")) return
+          const ativo = document.activeElement
+          if (!ativo || !ativo.matches("input, textarea")) focarPasso()
+        }}
         className="max-h-[calc(100svh-env(safe-area-inset-top)-0.5rem)] gap-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-md"
       >
         {/* Topo: modo e ações */}
@@ -502,6 +514,7 @@ export function AdicaoRapida({
           <Button
             variant="ghost"
             size="icon"
+            data-sem-teclado
             aria-label="Configurar adição rápida"
             onClick={() => {
               onFechar()
@@ -510,10 +523,23 @@ export function AdicaoRapida({
           >
             <Settings2Icon />
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Fechar" onClick={onFechar}>
+          <Button variant="ghost" size="icon" data-sem-teclado aria-label="Fechar" onClick={onFechar}>
             <XIcon />
           </Button>
         </div>
+
+        {/* Campo invisível que segura o teclado nos passos de botão (Enter avança) */}
+        <input
+          ref={segura}
+          aria-hidden="true"
+          tabIndex={-1}
+          value=""
+          onChange={() => {}}
+          onKeyDown={aoEnter}
+          enterKeyHint={passo === "revisao" ? "done" : "next"}
+          autoComplete="off"
+          className="pointer-events-none absolute bottom-0 left-0 size-px text-base opacity-0"
+        />
 
         {/* Progresso */}
         <div className="flex items-center gap-1">

@@ -282,3 +282,10 @@
     }
   }
 }
+
+/* iPhone, app instalado: a página cobre a tela toda (evita a faixa vazia embaixo) */
+@media (display-mode: standalone) {
+  html {
+    min-height: calc(100% + env(safe-area-inset-top));
+  }
+}

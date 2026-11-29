@@ -16,9 +16,9 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
       "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
       "Ícone por categoria (galeria) quando não há logo",
-      "Adição rápida (conta e cartão): um campo por vez, Enter avança, revisão, salva em segundo plano e guarda o que falhar; passos configuráveis",
+      "Adição rápida (conta e cartão): um campo por vez, Enter avança, revisão, salva em segundo plano e guarda o que falhar; passos configuráveis; o teclado fica aberto do começo ao fim",
       "Barra de navegação sempre presa na base; tela embaçada enquanto carrega",
-      "Pendências: aviso ao abrir o app, faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
+      "Pendências: aviso ao abrir o app (depois da adição rápida, se ela abrir junto), faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
     ],
   },
   {

@@ -2,6 +2,23 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Teclado fixo na adição rápida e prioridade sobre as pendências",
+    "itens": [
+      "Ao abrir o app, a adição rápida aparece primeiro; o aviso de pendências só depois que ela fecha",
+      "Adição rápida: o teclado continua aberto entre as etapas (inclusive nas de botão) até salvar",
+      "Adição rápida: tocar na folha abre o teclado quando ele estiver fechado (o iPhone não deixa abrir sozinho)",
+      "iPhone (app instalado): a tela vai até a borda de baixo, sem faixa vazia embaixo da barra de navegação"
+    ]
+  },
+  {
+    "hash": "78e7da7",
+    "data": "2026-11-29",
+    "titulo": "Novas alterações sugestoes de desrição, edição em lote e excluir, link saldo negativo, ver extrato a partir de um lançamento",
+    "itens": []
+  },
+  {
+    "hash": "d80b9b3",
+    "data": "2026-11-29",
     "titulo": "Adição rápida e logos no formato do contêiner",
     "itens": [
       "Adição rápida para conta e cartão: um campo por vez, Enter avança, revisão e salvar em segundo plano",

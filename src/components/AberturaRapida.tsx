@@ -3,7 +3,7 @@ import { lazy, Suspense, useMemo, useState } from "react"
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
-import { lembrarDepoisAte, usePendencias } from "@/lib/api-pendencias"
+import { definirAbertura } from "@/lib/abertura"
 
 // O formulário só é baixado quando a opção está ligada
 const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
@@ -21,13 +21,21 @@ export function AberturaRapida() {
   const categorias = useCategorias("despesa")
   const [aberto, setAberto] = useState(false)
 
-  const pendencias = usePendencias()
-  const pronto = !!config.data && !!contas.data?.length && !!categorias.data && !pendencias.carregando
-  if (pronto && !jaAbriu) {
-    jaAbriu = true
-    // Se o aviso de pendências for aparecer, ele tem prioridade
-    const avisoPendencias = pendencias.lista.length > 0 && Date.now() > lembrarDepoisAte()
-    if (config.data!.adicaoRapida.abrir !== "nao" && !avisoPendencias) setAberto(true)
+  const pronto = !!config.data && !!contas.data?.length && !!categorias.data
+  if (!jaAbriu) {
+    // A adição rápida tem prioridade: o aviso de pendências espera ela fechar
+    if (config.data?.adicaoRapida.abrir === "nao" || (contas.data && contas.data.length === 0) || config.isError) {
+      jaAbriu = true
+      definirAbertura("livre")
+    } else if (pronto) {
+      jaAbriu = true
+      definirAbertura("rapida-aberta")
+      setAberto(true)
+    }
+  }
+  const fechar = () => {
+    setAberto(false)
+    definirAbertura("livre")
   }
 
   const alimentacao = useMemo(
@@ -42,7 +50,7 @@ export function AberturaRapida() {
   const modo = config.data!.adicaoRapida.abrir === "cartao" ? "cartao" : "conta"
   return (
     <Suspense fallback={null}>
-      <AdicaoRapida aberto={aberto} onFechar={() => setAberto(false)} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
+      <AdicaoRapida aberto={aberto} onFechar={fechar} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
     </Suspense>
   )
 }

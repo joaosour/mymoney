@@ -12,7 +12,7 @@ import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
-import { acompanharTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
+import { acompanharTeclado, corrigirAlturaDaTela, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -85,6 +85,7 @@ export function AppLayout() {
 
   // Altura do teclado para os modais subirem junto
   useEffect(() => acompanharTeclado(), [])
+  useEffect(() => corrigirAlturaDaTela(), [])
 
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 1500)
@@ -94,7 +95,7 @@ export function AppLayout() {
   return (
     // A tela inteira tem altura fixa; só a área de conteúdo rola. A barra de baixo faz parte
     // do layout (não fica "solta" por cima), então nunca sobe nem pula no iPhone.
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(-1*var(--falta-tela,0px))] flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Barra lateral (desktop) */}
       <aside className="hidden h-full w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
         <div className="mb-8 flex items-center gap-2 px-2">
