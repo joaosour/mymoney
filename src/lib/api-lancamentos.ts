@@ -1,0 +1,243 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { hojeISO, nomeMes, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
+import { supabase } from "@/lib/supabase"
+import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
+
+function db() {
+  if (!supabase) throw new Error("Supabase não configurado (.env.local)")
+  return supabase
+}
+
+function checar<T>({ data, error }: { data: T; error: { message: string } | null }) {
+  if (error) throw new Error(error.message)
+  return data
+}
+
+const SELECT_TRANSACAO = "*, categoria:categorias(id, nome)"
+
+function normalizarTransacao(t: Record<string, unknown>) {
+  return { ...t, valor: Number(t.valor) } as Transacao
+}
+
+// ---------- Consultas ----------
+
+export function useContas() {
+  return useQuery({
+    queryKey: ["contas"],
+    queryFn: async () => {
+      const rows = checar(await db().from("contas").select("*").eq("ativa", true).order("criado_em"))
+      return (rows ?? []).map((c) => ({ ...c, saldo_inicial: Number(c.saldo_inicial) })) as Conta[]
+    },
+  })
+}
+
+/** Lançamentos da conta (receitas, despesas, pagamentos de fatura) entre duas datas, inclusive. */
+export function useLancamentos(inicio: string, fim: string) {
+  return useQuery({
+    queryKey: ["lancamentos", inicio, fim],
+    queryFn: async () => {
+      const rows = checar(
+        await db()
+          .from("transacoes")
+          .select(SELECT_TRANSACAO)
+          .not("conta_id", "is", null)
+          .gte("data", inicio)
+          .lte("data", fim)
+          .order("data")
+          .order("criado_em"),
+      )
+      return (rows ?? []).map(normalizarTransacao)
+    },
+  })
+}
+
+export type FaturaAPagar = FaturaResumo & { restante: number }
+
+/** Faturas de cartão com valor ainda não pago, com vencimento entre as datas. */
+export function useFaturasAPagar(inicio: string, fim: string) {
+  return useQuery({
+    queryKey: ["faturas-a-pagar", inicio, fim],
+    queryFn: async () => {
+      const rows = checar(
+        await db()
+          .from("vw_faturas_resumo")
+          .select("*")
+          .neq("status", "paga")
+          .gte("data_vencimento", inicio)
+          .lte("data_vencimento", fim)
+          .order("data_vencimento"),
+      )
+      return (rows ?? [])
+        .map((f) => {
+          const total = Number(f.total_fatura)
+          const pago = Number(f.total_pago)
+          return {
+            ...f,
+            total_compras: Number(f.total_compras),
+            total_estornos: Number(f.total_estornos),
+            total_fatura: total,
+            total_empresa: Number(f.total_empresa),
+            total_pago: pago,
+            qtd_itens: Number(f.qtd_itens),
+            restante: Math.round((total - pago) * 100) / 100,
+          } as FaturaAPagar
+        })
+        .filter((f) => f.restante > 0.005)
+    },
+  })
+}
+
+// ---------- Alterações ----------
+
+function useInvalidar() {
+  const qc = useQueryClient()
+  return () =>
+    Promise.all(
+      ["lancamentos", "faturas-a-pagar", "fatura", "itens"].map((k) =>
+        qc.invalidateQueries({ queryKey: [k] }),
+      ),
+    )
+}
+
+export type Rascunho = {
+  chave: string
+  natureza: "receita" | "despesa"
+  descricao: string
+  valor: number
+  data: string
+  status: "pendente" | "pago"
+  categoria_id: string | null
+  entidade: Entidade
+  observacao: string
+  /** Último mês (1º dia) da recorrência; null = não recorrente */
+  recorrenteAte: string | null
+}
+
+/** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
+export function datasDaRecorrencia(data: string, ate: string | null) {
+  if (!ate) return [data]
+  const datas: string[] = []
+  const fim = primeiroDiaDoMes(ate)
+  for (let k = 0; k < 240; k++) {
+    const d = somarMeses(data, k)
+    if (primeiroDiaDoMes(d) > fim) break
+    datas.push(d)
+  }
+  return datas
+}
+
+export function useCriarLancamentos() {
+  const invalidar = useInvalidar()
+  return useMutation({
+    mutationFn: async ({ conta, rascunhos }: { conta: Conta; rascunhos: Rascunho[] }) => {
+      const hoje = hojeISO()
+      const linhas = rascunhos.flatMap((r) => {
+        const datas = datasDaRecorrencia(r.data, r.recorrenteAte)
+        const recorrencia_id = datas.length > 1 ? crypto.randomUUID() : null
+        return datas.map((data, i) => ({
+          natureza: r.natureza,
+          descricao: r.descricao,
+          valor: r.valor,
+          data,
+          // Só a primeira ocorrência herda "confirmado"; as futuras nascem previstas
+          status: i === 0 ? r.status : data <= hoje && r.status === "pago" ? "pago" : "pendente",
+          conta_id: conta.id,
+          categoria_id: r.categoria_id,
+          entidade: r.entidade,
+          observacao: r.observacao.trim() || null,
+          recorrencia_id,
+        }))
+      })
+      checar(await db().from("transacoes").insert(linhas))
+      return linhas.length
+    },
+    onSuccess: invalidar,
+  })
+}
+
+export type Escopo = "este" | "seguintes"
+
+export type CamposLancamento = Partial<
+  Pick<Transacao, "natureza" | "descricao" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao">
+>
+
+export function useAtualizarLancamento() {
+  const invalidar = useInvalidar()
+  return useMutation({
+    mutationFn: async ({ item, campos, escopo }: { item: Transacao; campos: CamposLancamento; escopo: Escopo }) => {
+      if (escopo === "este" || !item.recorrencia_id) {
+        checar(await db().from("transacoes").update(campos).eq("id", item.id))
+        return 1
+      }
+      // Na série: data e status mudam só neste; os demais campos valem para este e os próximos
+      const { data: _data, status: _status, ...restante } = campos
+      checar(await db().from("transacoes").update(campos).eq("id", item.id))
+      const rows = checar(
+        await db()
+          .from("transacoes")
+          .update(restante)
+          .eq("recorrencia_id", item.recorrencia_id)
+          .gt("data", item.data)
+          .select("id"),
+      )
+      return 1 + (rows?.length ?? 0)
+    },
+    onSuccess: invalidar,
+  })
+}
+
+export function useExcluirLancamento() {
+  const invalidar = useInvalidar()
+  return useMutation({
+    mutationFn: async ({ item, escopo }: { item: Transacao; escopo: Escopo }) => {
+      if (escopo === "este" || !item.recorrencia_id) {
+        checar(await db().from("transacoes").delete().eq("id", item.id))
+        return 1
+      }
+      const rows = checar(
+        await db()
+          .from("transacoes")
+          .delete()
+          .eq("recorrencia_id", item.recorrencia_id)
+          .gte("data", item.data)
+          .select("id"),
+      )
+      return rows?.length ?? 0
+    },
+    onSuccess: invalidar,
+  })
+}
+
+export function usePagarFatura() {
+  const invalidar = useInvalidar()
+  return useMutation({
+    mutationFn: async ({
+      fatura,
+      conta,
+      valor,
+      data,
+    }: {
+      fatura: FaturaAPagar
+      conta: Conta
+      valor: number
+      data: string
+    }) => {
+      checar(
+        await db().from("transacoes").insert({
+          natureza: "pagamento_fatura",
+          descricao: `Fatura ${fatura.cartao_nome} (${nomeMes(fatura.competencia)})`,
+          valor,
+          data,
+          status: "pago",
+          conta_id: conta.id,
+          fatura_paga_id: fatura.id,
+        }),
+      )
+      if (valor >= fatura.restante - 0.005) {
+        checar(await db().from("faturas").update({ status: "paga" }).eq("id", fatura.id))
+      }
+    },
+    onSuccess: invalidar,
+  })
+}

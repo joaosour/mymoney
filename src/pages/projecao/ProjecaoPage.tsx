@@ -1,0 +1,300 @@
+import { useMemo, useState } from "react"
+import { ChevronDownIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
+import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
+
+import { MesNavegador } from "@/components/MesNavegador"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
+import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import { dataCurta, dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import { movimentosDe, projetar, type DiaProjecao } from "@/lib/projecao"
+import type { Conta } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+export function ProjecaoPage() {
+  const contas = useContas()
+  const conta = contas.data?.[0]
+  if (contas.isLoading) {
+    return (
+      <>
+        <PageHeader titulo="Projeção" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </>
+    )
+  }
+  if (!conta) {
+    return (
+      <>
+        <PageHeader titulo="Projeção" />
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-sm text-muted-foreground">
+            {contas.error ? contas.error.message : "Nenhuma conta cadastrada."}
+          </CardContent>
+        </Card>
+      </>
+    )
+  }
+  return <ProjecaoDaConta conta={conta} />
+}
+
+const configGrafico = { saldo: { label: "Saldo", color: "var(--chart-2)" } } satisfies ChartConfig
+
+function ProjecaoDaConta({ conta }: { conta: Conta }) {
+  const hoje = hojeISO()
+  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  const [somenteConfirmados, setSomenteConfirmados] = useState(false)
+  const [todosOsDias, setTodosOsDias] = useState(false)
+  const [aberto, setAberto] = useState<string | null>(null)
+  const fimDoMes = somarDias(somarMeses(mes, 1), -1)
+
+  // Tudo desde o saldo inicial até o fim do mês visto (o saldo depende do histórico)
+  const desde = conta.data_saldo_inicial < mes ? conta.data_saldo_inicial : mes
+  const lancamentos = useLancamentos(desde, fimDoMes)
+  const faturas = useFaturasAPagar(desde, fimDoMes)
+
+  const dias = useMemo(() => {
+    if (!lancamentos.data || !faturas.data) return []
+    return projetar(conta, movimentosDe(lancamentos.data, faturas.data), mes, fimDoMes, { somenteConfirmados })
+  }, [conta, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados])
+
+  const validos = dias.filter((d) => !Number.isNaN(d.saldo))
+  const resumo = useMemo(() => {
+    if (validos.length === 0) return null
+    const primeiro = validos[0]
+    const inicial = primeiro.saldo - primeiro.saldoDia
+    const entradas = validos.reduce((a, d) => a + d.entradas, 0)
+    const saidas = validos.reduce((a, d) => a + d.saidas, 0)
+    // Menor saldo de hoje em diante (no mês atual) ou do mês inteiro (meses futuros)
+    const candidatos = validos.filter((d) => d.data >= hoje)
+    const base = candidatos.length > 0 ? candidatos : validos
+    const minimo = base.reduce((m, d) => (d.saldo < m.saldo ? d : m), base[0])
+    return { inicial, entradas, saidas, final: validos[validos.length - 1].saldo, minimo }
+  }, [validos, hoje])
+
+  const visiveis = todosOsDias ? validos : validos.filter((d) => d.movimentos.length > 0 || d.data === hoje)
+  const carregando = lancamentos.isLoading || faturas.isLoading
+  const erro = lancamentos.error ?? faturas.error
+
+  return (
+    <>
+      <PageHeader titulo="Projeção" descricao={`${conta.nome} · saldo dia a dia`} />
+
+      <Card className="mb-4 gap-0 overflow-hidden py-0">
+        <MesNavegador mes={mes} onChange={setMes} />
+        {carregando ? (
+          <CardContent className="p-5">
+            <Skeleton className="h-48 w-full" />
+          </CardContent>
+        ) : erro ? (
+          <CardContent className="p-5 text-sm text-destructive">{erro.message}</CardContent>
+        ) : !resumo ? (
+          <CardContent className="p-5 text-sm text-muted-foreground">
+            A projeção começa em {dataCurta(conta.data_saldo_inicial)}, data do saldo inicial da conta.
+          </CardContent>
+        ) : (
+          <>
+            <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 px-5 pt-4 pb-2 sm:grid-cols-4">
+              <Valor titulo="Saldo no início" valor={resumo.inicial} />
+              <Valor titulo="Entradas" valor={resumo.entradas} classe="text-emerald-400" />
+              <Valor titulo="Saídas" valor={-resumo.saidas} classe="text-rose-400" />
+              <Valor titulo="Saldo no fim" valor={resumo.final} destaque />
+            </CardContent>
+            <div
+              className={cn(
+                "mx-5 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
+                resumo.minimo.saldo < 0 ? "bg-rose-500/10 text-rose-300" : "bg-muted text-muted-foreground",
+              )}
+            >
+              <TrendingDownIcon className="size-4 shrink-0" />
+              <span>
+                Menor saldo: <strong className="tabular-nums">{formatarMoeda(resumo.minimo.saldo)}</strong> em{" "}
+                {dataCurta(resumo.minimo.data)}
+              </span>
+            </div>
+            <ChartContainer config={configGrafico} className="aspect-auto h-44 w-full px-2 pb-2">
+              <AreaChart data={validos} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="fillSaldo" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--color-saldo)" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="var(--color-saldo)" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="data"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={6}
+                  minTickGap={24}
+                  tickFormatter={(d: string) => d.slice(8, 10)}
+                />
+                <YAxis
+                  width={52}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) =>
+                    Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")}k` : String(Math.round(v))
+                  }
+                />
+                <ReferenceLine y={0} stroke="var(--destructive)" strokeDasharray="4 4" />
+                <ChartTooltip
+                  cursor={{ stroke: "var(--border)" }}
+                  content={({ active, payload }) => {
+                    const d = active ? (payload?.[0]?.payload as DiaProjecao | undefined) : undefined
+                    if (!d) return null
+                    return (
+                      <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
+                        <p className="font-medium">{dataLonga(d.data)}</p>
+                        <p className="tabular-nums">Saldo {formatarMoeda(d.saldo)}</p>
+                        {d.saldoDia !== 0 && (
+                          <p className={cn("tabular-nums", d.saldoDia > 0 ? "text-emerald-400" : "text-rose-400")}>
+                            Dia {d.saldoDia > 0 ? "+" : ""}
+                            {formatarMoeda(d.saldoDia)}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  }}
+                />
+                <Area
+                  dataKey="saldo"
+                  type="stepAfter"
+                  stroke="var(--color-saldo)"
+                  strokeWidth={2}
+                  fill="url(#fillSaldo)"
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            </ChartContainer>
+          </>
+        )}
+      </Card>
+
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 px-1">
+        <div className="flex items-center gap-2">
+          <Switch id="so-confirmados" checked={somenteConfirmados} onCheckedChange={setSomenteConfirmados} />
+          <Label htmlFor="so-confirmados" className="font-normal">
+            Só confirmados
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch id="todos-dias" checked={todosOsDias} onCheckedChange={setTodosOsDias} />
+          <Label htmlFor="todos-dias" className="font-normal">
+            Mostrar dias sem movimento
+          </Label>
+        </div>
+      </div>
+
+      {!carregando && resumo && (
+        <Card className="py-0">
+          <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b px-4 py-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase sm:grid-cols-[1fr_auto_auto_auto_auto]">
+            <span>Dia</span>
+            <span className="hidden text-right sm:block">Entradas</span>
+            <span className="hidden text-right sm:block">Saídas</span>
+            <span className="text-right">Do dia</span>
+            <span className="w-24 text-right">Saldo</span>
+          </div>
+          <ul className="divide-y">
+            {visiveis.map((d) => {
+              const expandido = aberto === d.data
+              return (
+                <li key={d.data} className={cn(d.data === hoje && "bg-primary/5")}>
+                  <button
+                    type="button"
+                    disabled={d.movimentos.length === 0}
+                    onClick={() => setAberto(expandido ? null : d.data)}
+                    className="grid w-full grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-2.5 text-left text-sm sm:grid-cols-[1fr_auto_auto_auto_auto]"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {dataCurta(d.data)}
+                      {d.data === hoje && <Badge className="h-4 px-1.5 text-[10px]">Hoje</Badge>}
+                      {d.movimentos.length > 0 && (
+                        <ChevronDownIcon
+                          className={cn("size-3.5 text-muted-foreground transition-transform", expandido && "rotate-180")}
+                        />
+                      )}
+                    </span>
+                    <span className="hidden text-right text-emerald-400 tabular-nums sm:block">
+                      {d.entradas ? formatarMoeda(d.entradas) : ""}
+                    </span>
+                    <span className="hidden text-right text-rose-400 tabular-nums sm:block">
+                      {d.saidas ? formatarMoeda(d.saidas) : ""}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-right tabular-nums",
+                        d.saldoDia > 0 ? "text-emerald-400" : d.saldoDia < 0 ? "text-rose-400" : "text-muted-foreground",
+                      )}
+                    >
+                      {d.saldoDia ? `${d.saldoDia > 0 ? "+" : "−"} ${formatarMoeda(Math.abs(d.saldoDia))}` : "—"}
+                    </span>
+                    <span
+                      className={cn("w-24 text-right font-semibold tabular-nums", d.saldo < 0 && "text-rose-400")}
+                    >
+                      {formatarMoeda(d.saldo)}
+                    </span>
+                  </button>
+                  {expandido && (
+                    <ul className="grid gap-1 px-4 pb-3">
+                      {d.movimentos.map((m) => (
+                        <li
+                          key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
+                          className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs"
+                        >
+                          {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 text-orange-400" />}
+                          <span className="min-w-0 flex-1 truncate">
+                            {m.tipo === "fatura"
+                              ? `Fatura ${m.fatura.cartao_nome} (${nomeMes(m.fatura.competencia)})`
+                              : m.item.descricao}
+                          </span>
+                          {m.previsto && <span className="text-muted-foreground">previsto</span>}
+                          <span className={cn("tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
+                            {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      )}
+    </>
+  )
+}
+
+function Valor({
+  titulo,
+  valor,
+  classe,
+  destaque,
+}: {
+  titulo: string
+  valor: number
+  classe?: string
+  destaque?: boolean
+}) {
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">{titulo}</p>
+      <p
+        className={cn(
+          "font-semibold tabular-nums",
+          destaque ? "text-lg" : "text-base",
+          valor < 0 && !classe && "text-rose-400",
+          classe,
+        )}
+      >
+        {formatarMoeda(valor)}
+      </p>
+    </div>
+  )
+}

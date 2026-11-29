@@ -1,6 +1,14 @@
 export type Natureza = "receita" | "despesa" | "estorno" | "pagamento_fatura" | "ajuste"
 export type Entidade = "pessoal" | "empresa"
 
+export type Conta = {
+  id: string
+  nome: string
+  tipo: string
+  saldo_inicial: number
+  data_saldo_inicial: string
+}
+
 export type Cartao = {
   id: string
   nome: string
@@ -36,6 +44,9 @@ export type Transacao = {
   parcela_numero: number | null
   parcela_total: number | null
   transacao_origem_id: string | null
+  recorrencia_id: string | null
+  importacao_id: string | null
+  fatura_paga_id: string | null
   observacao: string | null
   criado_em: string
   categoria: { id: string; nome: string } | null
@@ -44,6 +55,7 @@ export type Transacao = {
 export type FaturaResumo = {
   id: string
   cartao_id: string
+  cartao_nome: string
   competencia: string
   data_fechamento: string
   data_vencimento: string

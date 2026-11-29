@@ -96,10 +96,9 @@ export function useItensFatura(faturaId: string | undefined) {
 function useInvalidarFaturas() {
   const qc = useQueryClient()
   return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["fatura"] }),
-      qc.invalidateQueries({ queryKey: ["itens"] }),
-    ])
+    Promise.all(
+      ["fatura", "itens", "faturas-a-pagar", "lancamentos"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+    )
 }
 
 export type NovaCompra = {
@@ -232,6 +231,173 @@ export function useRegistrarEstorno() {
           status: "pago",
         }),
       )
+    },
+    onSuccess: invalidar,
+  })
+}
+
+// ---------- Importação de fatura (CSV) ----------
+
+/** Itens que já existem na fatura de destino e importações anteriores do mesmo arquivo. */
+export async function buscarConferenciaImportacao(cartaoId: string, competencia: string, arquivo: string) {
+  const fatura = checar(
+    await db()
+      .from("faturas")
+      .select("id")
+      .eq("cartao_id", cartaoId)
+      .eq("competencia", competencia)
+      .maybeSingle(),
+  )
+  const existentes = fatura
+    ? (checar(
+        await db().from("transacoes").select("data, valor, descricao").eq("fatura_id", fatura.id),
+      ) ?? []).map((t) => ({ data: t.data as string, valor: Number(t.valor), descricao: t.descricao as string }))
+    : []
+  const anteriores = checar(
+    await db()
+      .from("importacoes")
+      .select("criado_em")
+      .eq("cartao_id", cartaoId)
+      .eq("arquivo_nome", arquivo)
+      .order("criado_em", { ascending: false }),
+  ) ?? []
+  return { existentes, anteriores: anteriores.map((a) => a.criado_em as string) }
+}
+
+export type ItemParaImportar = {
+  chave: string
+  tipo: "compra" | "estorno" | "credito"
+  descricao: string
+  valor: number
+  data: string
+  categoria_id: string | null
+  entidade: Entidade
+  parcela: { numero: number; total: number } | null
+  grupoParcela: string | null
+  lancarFuturas: boolean
+  origemChave: string | null
+}
+
+export function useImportarFatura() {
+  const invalidar = useInvalidarFaturas()
+  return useMutation({
+    mutationFn: async ({
+      cartao,
+      competencia,
+      arquivo,
+      itens,
+      dadosBrutos,
+    }: {
+      cartao: Cartao
+      competencia: string
+      arquivo: string
+      itens: ItemParaImportar[]
+      dadosBrutos: unknown
+    }) => {
+      const fech = cartao.dia_fechamento
+      const faturaId = checar(
+        await db().rpc("fn_obter_fatura", {
+          p_cartao_id: cartao.id,
+          p_data: dataDentroDaFatura(competencia, fech),
+        }),
+      ) as string
+
+      const importacao = checar(
+        await db()
+          .from("importacoes")
+          .insert({
+            origem: "csv",
+            arquivo_nome: arquivo,
+            cartao_id: cartao.id,
+            fatura_id: faturaId,
+            status: "processada",
+            dados_brutos: dadosBrutos,
+          })
+          .select("id")
+          .single(),
+      )!
+
+      // Se algo falhar daqui em diante, desfaz o que já foi gravado
+      const parcelamentoDoGrupo = new Map<string, string>()
+      try {
+        // Um parcelamento por compra parcelada
+        for (const item of itens) {
+          if (!item.grupoParcela || !item.parcela || item.parcela.total < 2) continue
+          if (parcelamentoDoGrupo.has(item.grupoParcela)) continue
+          const menor = Math.min(
+            ...itens.filter((i) => i.grupoParcela === item.grupoParcela).map((i) => i.parcela!.numero),
+          )
+          const p = checar(
+            await db()
+              .from("parcelamentos")
+              .insert({
+                descricao: item.descricao,
+                cartao_id: cartao.id,
+                // O CSV traz a data da cobrança; a compra foi (menor - 1) meses antes
+                data_compra: somarMeses(item.data, -(menor - 1)),
+                valor_total: Math.round(item.valor * item.parcela.total * 100) / 100,
+                qtd_parcelas: item.parcela.total,
+              })
+              .select("id")
+              .single(),
+          )
+          parcelamentoDoGrupo.set(item.grupoParcela, p!.id)
+        }
+
+        const ids = new Map(itens.map((i) => [i.chave, crypto.randomUUID()]))
+        // Todas as linhas com exatamente os mesmos campos: num insert em lote, campo ausente vira null
+        const linha = (item: ItemParaImportar, extra: { parcela_numero?: number; data_processamento?: string } = {}) => {
+          const futura = extra.parcela_numero != null
+          return {
+            id: futura ? crypto.randomUUID() : ids.get(item.chave)!,
+            natureza: item.tipo === "compra" ? "despesa" : "estorno",
+            descricao: item.descricao,
+            valor: item.valor,
+            data: item.data,
+            data_processamento: extra.data_processamento ?? null,
+            status: "pago",
+            cartao_id: cartao.id,
+            // Itens do arquivo vão para a fatura escolhida; parcelas futuras, pela data de processamento
+            fatura_id: futura ? null : faturaId,
+            fatura_manual: futura ? false : competenciaDaData(item.data, fech) !== competencia,
+            categoria_id: item.categoria_id,
+            entidade: item.entidade,
+            importacao_id: importacao.id,
+            parcelamento_id: item.grupoParcela ? (parcelamentoDoGrupo.get(item.grupoParcela) ?? null) : null,
+            parcela_numero: extra.parcela_numero ?? item.parcela?.numero ?? null,
+            parcela_total: item.parcela?.total ?? null,
+            transacao_origem_id: !futura && item.origemChave ? (ids.get(item.origemChave) ?? null) : null,
+          }
+        }
+
+        // Compras antes dos estornos (que apontam para elas)
+        const ordenados = [...itens].sort((a, b) => Number(a.tipo !== "compra") - Number(b.tipo !== "compra"))
+        const linhas = ordenados.map((item) => linha(item))
+
+        // Parcelas que ainda virão, uma por fatura seguinte
+        let futuras = 0
+        for (const item of itens) {
+          if (!item.lancarFuturas || !item.parcela) continue
+          for (let n = item.parcela.numero + 1; n <= item.parcela.total; n++) {
+            linhas.push(
+              linha(item, {
+                parcela_numero: n,
+                data_processamento: dataDentroDaFatura(somarMeses(competencia, n - item.parcela.numero), fech),
+              }),
+            )
+            futuras++
+          }
+        }
+
+        checar(await db().from("transacoes").insert(linhas))
+        return { importados: itens.length, futuras }
+      } catch (erro) {
+        if (parcelamentoDoGrupo.size > 0) {
+          await db().from("parcelamentos").delete().in("id", [...parcelamentoDoGrupo.values()])
+        }
+        await db().from("importacoes").delete().eq("id", importacao.id)
+        throw erro
+      }
     },
     onSuccess: invalidar,
   })

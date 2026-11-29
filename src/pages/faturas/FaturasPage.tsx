@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PlusIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PlusIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -47,6 +47,7 @@ import type { Cartao, Transacao } from "@/lib/tipos"
 
 import { CompraDialog } from "./CompraDialog"
 import { EstornoDialog } from "./EstornoDialog"
+import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
 
 export function FaturasPage() {
@@ -109,6 +110,7 @@ function FaturasDoCartao({
   const [editando, setEditando] = useState<Transacao | null>(null)
   const [estornando, setEstornando] = useState<Transacao | null>(null)
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  const [importando, setImportando] = useState(false)
 
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
   const situacao =
@@ -197,6 +199,9 @@ function FaturasDoCartao({
                 </SelectContent>
               </Select>
             )}
+            <Button variant="outline" onClick={() => setImportando(true)}>
+              <UploadIcon /> Importar CSV
+            </Button>
             <Button
               onClick={() => {
                 setEditando(null)
@@ -300,7 +305,7 @@ function FaturasDoCartao({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           {grupos.map(([data, lista]) => (
             <section key={data}>
               <h2 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -330,6 +335,13 @@ function FaturasDoCartao({
       />
 
       <EstornoDialog origem={estornando} cartao={cartao} onClose={() => setEstornando(null)} />
+
+      <ImportarFaturaDialog
+        open={importando}
+        onOpenChange={setImportando}
+        cartao={cartao}
+        onImportado={setCompetencia}
+      />
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>

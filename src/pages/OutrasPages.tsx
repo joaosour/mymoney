@@ -1,42 +1,7 @@
-import { BotMessageSquareIcon, ListIcon, TrendingUpIcon } from "lucide-react"
+import { BotMessageSquareIcon } from "lucide-react"
 
 import { EmBreve } from "@/components/layout/EmBreve"
 import { PageHeader } from "@/components/layout/PageHeader"
-
-export function LancamentosPage() {
-  return (
-    <>
-      <PageHeader titulo="Lançamentos" descricao="Receitas e despesas da conta" />
-      <EmBreve
-        icon={ListIcon}
-        titulo="Herdado do app atual"
-        itens={[
-          "Filtros por mês, tipo, status e busca",
-          "Pagar, adiar e editar em lote",
-          "Copiar lançamentos para outros meses",
-          "Histórico de alterações",
-        ]}
-      />
-    </>
-  )
-}
-
-export function ProjecaoPage() {
-  return (
-    <>
-      <PageHeader titulo="Projeção" descricao="Saldo dia a dia nos próximos 12 meses" />
-      <EmBreve
-        icon={TrendingUpIcon}
-        titulo="Herdado do app atual"
-        itens={[
-          "Gráfico do saldo diário",
-          "Saldo final e saldo mínimo de cada mês",
-          "Relatório diário de entradas e saídas",
-        ]}
-      />
-    </>
-  )
-}
 
 export function AssistentePage() {
   return (

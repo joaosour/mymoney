@@ -1,13 +1,27 @@
+import { Suspense, useEffect } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { NavLink, Outlet, useLocation } from "react-router"
 import { WalletIcon } from "lucide-react"
 
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao } from "@/navigation"
 
+// Baixa as outras abas em segundo plano logo depois de abrir o app,
+// para que a primeira troca de aba já seja instantânea.
+function preCarregarAbas() {
+  void import("@/pages/lancamentos/LancamentosPage")
+  void import("@/pages/faturas/FaturasPage")
+  void import("@/pages/projecao/ProjecaoPage")
+}
+
 export function AppLayout() {
   const location = useLocation()
+  useEffect(() => {
+    const id = setTimeout(preCarregarAbas, 1500)
+    return () => clearTimeout(id)
+  }, [])
 
   return (
     <div className="min-h-svh bg-background text-foreground md:flex">
@@ -59,7 +73,9 @@ export function AppLayout() {
             transition={{ duration: 0.15, ease: "easeOut" }}
             className="mx-auto max-w-6xl"
           >
-            <Outlet />
+            <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>
+              <Outlet />
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>

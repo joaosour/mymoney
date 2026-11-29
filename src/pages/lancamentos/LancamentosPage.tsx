@@ -1,0 +1,495 @@
+import { useMemo, useState } from "react"
+import { useNavigate } from "react-router"
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  CircleDashedIcon,
+  CreditCardIcon,
+  EyeIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  RepeatIcon,
+  Trash2Icon,
+  WalletIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { MesNavegador } from "@/components/MesNavegador"
+import { PageHeader } from "@/components/layout/PageHeader"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  useAtualizarLancamento,
+  useContas,
+  useExcluirLancamento,
+  useFaturasAPagar,
+  useLancamentos,
+  type Escopo,
+  type FaturaAPagar,
+} from "@/lib/api-lancamentos"
+import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import { movimentosDe, type Movimento } from "@/lib/projecao"
+import type { Conta, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+import { LancamentoDialog } from "./LancamentoDialog"
+import { PagarFaturaDialog } from "./PagarFaturaDialog"
+
+type Filtro = "todos" | "receitas" | "despesas" | "previstos"
+
+export function LancamentosPage() {
+  const contas = useContas()
+  const conta = contas.data?.[0]
+
+  if (contas.isLoading) {
+    return (
+      <>
+        <PageHeader titulo="Lançamentos" />
+        <Skeleton className="h-40 w-full rounded-xl" />
+      </>
+    )
+  }
+  if (contas.error || !conta) {
+    return (
+      <>
+        <PageHeader titulo="Lançamentos" />
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-sm text-muted-foreground">
+            {contas.error ? `Erro ao carregar contas: ${contas.error.message}` : "Nenhuma conta cadastrada."}
+          </CardContent>
+        </Card>
+      </>
+    )
+  }
+  return <LancamentosDaConta conta={conta} />
+}
+
+function LancamentosDaConta({ conta }: { conta: Conta }) {
+  const navigate = useNavigate()
+  const hoje = hojeISO()
+  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  const [filtro, setFiltro] = useState<Filtro>("todos")
+  const fimDoMes = somarDias(somarMeses(mes, 1), -1)
+
+  const lancamentos = useLancamentos(mes, fimDoMes)
+  const faturas = useFaturasAPagar(mes, fimDoMes)
+  const atualizar = useAtualizarLancamento()
+  const excluir = useExcluirLancamento()
+
+  const [dialogAberto, setDialogAberto] = useState(false)
+  const [editando, setEditando] = useState<Transacao | null>(null)
+  const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
+  const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
+
+  const movimentos = useMemo(
+    () => movimentosDe(lancamentos.data ?? [], faturas.data ?? []),
+    [lancamentos.data, faturas.data],
+  )
+
+  const totais = useMemo(() => {
+    let receitas = 0
+    let despesas = 0
+    let previstos = 0
+    for (const m of movimentos) {
+      if (m.entrada) receitas += m.valor
+      else despesas += m.valor
+      if (m.previsto) previstos++
+    }
+    return { receitas, despesas, saldo: receitas - despesas, previstos }
+  }, [movimentos])
+
+  const grupos = useMemo(() => {
+    const filtrados = movimentos.filter((m) =>
+      filtro === "receitas" ? m.entrada : filtro === "despesas" ? !m.entrada : filtro === "previstos" ? m.previsto : true,
+    )
+    const mapa = new Map<string, Movimento[]>()
+    for (const m of filtrados) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
+    return [...mapa.entries()]
+  }, [movimentos, filtro])
+
+  async function executar(promessa: Promise<unknown>, sucesso: string) {
+    try {
+      await promessa
+      toast.success(sucesso)
+    } catch (e) {
+      toast.error("Não foi possível concluir", { description: (e as Error).message })
+    }
+  }
+
+  function alternarStatus(item: Transacao) {
+    const novo = item.status === "pago" ? "pendente" : "pago"
+    void executar(
+      atualizar.mutateAsync({ item, escopo: "este", campos: { status: novo } }),
+      novo === "pago" ? "Marcado como confirmado" : "Voltou para previsto",
+    )
+  }
+
+  const carregando = lancamentos.isLoading || faturas.isLoading
+  const erro = lancamentos.error ?? faturas.error
+
+  return (
+    <>
+      <PageHeader
+        titulo="Lançamentos"
+        descricao={conta.nome}
+        acoes={
+          <Button
+            onClick={() => {
+              setEditando(null)
+              setDialogAberto(true)
+            }}
+          >
+            <PlusIcon /> Novo lançamento
+          </Button>
+        }
+      />
+
+      <Card className="mb-4 gap-0 overflow-hidden py-0">
+        <MesNavegador mes={mes} onChange={setMes} />
+        <CardContent className="grid grid-cols-3 gap-2 px-4 py-4 sm:gap-3 sm:px-5">
+          <Resumo titulo="Receitas" valor={totais.receitas} classe="text-emerald-400" />
+          <Resumo titulo="Despesas" valor={totais.despesas} classe="text-rose-400" />
+          <Resumo
+            titulo="Saldo do mês"
+            valor={totais.saldo}
+            classe={totais.saldo >= 0 ? "text-emerald-400" : "text-rose-400"}
+          />
+        </CardContent>
+        {mes !== primeiroDiaDoMes(hoje) && (
+          <div className="border-t px-5 py-1.5 text-center">
+            <Button variant="link" size="sm" onClick={() => setMes(primeiroDiaDoMes(hoje))}>
+              Voltar para {nomeMes(hoje)}
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={filtro}
+        onValueChange={(v) => v && setFiltro(v as Filtro)}
+        className="mb-4"
+      >
+        <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
+        <ToggleGroupItem value="receitas">Receitas</ToggleGroupItem>
+        <ToggleGroupItem value="despesas">Despesas</ToggleGroupItem>
+        <ToggleGroupItem value="previstos">Previstos ({totais.previstos})</ToggleGroupItem>
+      </ToggleGroup>
+
+      {carregando ? (
+        <div className="grid gap-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : erro ? (
+        <Card className="border-destructive/40">
+          <CardContent className="py-6 text-sm text-destructive">{erro.message}</CardContent>
+        </Card>
+      ) : grupos.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-muted">
+              <WalletIcon className="size-5 text-muted-foreground" />
+            </div>
+            <p className="text-sm text-muted-foreground">Nenhum lançamento neste mês.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {grupos.map(([data, lista]) => (
+            <section key={data}>
+              <h2
+                className={cn(
+                  "mb-1.5 flex items-center gap-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase",
+                  data === hoje && "text-foreground",
+                )}
+              >
+                {dataLonga(data)}
+                {data === hoje && <Badge className="h-4 px-1.5 text-[10px]">Hoje</Badge>}
+              </h2>
+              <Card className="py-0">
+                <ul className="divide-y">
+                  {lista.map((m) =>
+                    m.tipo === "fatura" ? (
+                      <LinhaFatura
+                        key={m.fatura.id}
+                        fatura={m.fatura}
+                        onVer={() => navigate("/faturas")}
+                        onPagar={() => setPagando(m.fatura)}
+                      />
+                    ) : (
+                      <LinhaLancamento
+                        key={m.item.id}
+                        item={m.item}
+                        onAlternarStatus={() => alternarStatus(m.item)}
+                        onEditar={() => {
+                          setEditando(m.item)
+                          setDialogAberto(true)
+                        }}
+                        onExcluir={() => {
+                          setEscopoExclusao("este")
+                          setExcluindo(m.item)
+                        }}
+                      />
+                    ),
+                  )}
+                </ul>
+              </Card>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <LancamentoDialog
+        open={dialogAberto}
+        onOpenChange={(o) => {
+          setDialogAberto(o)
+          if (!o) setEditando(null)
+        }}
+        conta={conta}
+        editando={editando}
+      />
+
+      <PagarFaturaDialog fatura={pagando} conta={conta} onClose={() => setPagando(null)} />
+
+      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir “{excluindo?.descricao}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {excluindo?.recorrencia_id
+                ? "Este lançamento faz parte de uma recorrência."
+                : "O lançamento sai da conta. O registro fica no histórico de alterações."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {excluindo?.recorrencia_id && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={escopoExclusao}
+              onValueChange={(v) => v && setEscopoExclusao(v as Escopo)}
+              className="w-full"
+            >
+              <ToggleGroupItem value="este" className="flex-1">
+                Só este
+              </ToggleGroupItem>
+              <ToggleGroupItem value="seguintes" className="flex-1">
+                Este e os próximos
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (excluindo) {
+                  excluir
+                    .mutateAsync({ item: excluindo, escopo: escopoExclusao })
+                    .then((n) => toast.success(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído"))
+                    .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                }
+                setExcluindo(null)
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function Resumo({ titulo, valor, classe }: { titulo: string; valor: number; classe: string }) {
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">{titulo}</p>
+      <p className={cn("text-sm font-semibold whitespace-nowrap tabular-nums sm:text-lg", classe)}>
+        {formatarMoeda(valor)}
+      </p>
+    </div>
+  )
+}
+
+function LinhaLancamento({
+  item,
+  onAlternarStatus,
+  onEditar,
+  onExcluir,
+}: {
+  item: Transacao
+  onAlternarStatus: () => void
+  onEditar: () => void
+  onExcluir: () => void
+}) {
+  const receita = item.natureza === "receita"
+  const pagamentoFatura = item.natureza === "pagamento_fatura"
+  const previsto = item.status === "pendente"
+  const atrasado = previsto && item.data < hojeISO()
+
+  return (
+    <li className={cn("flex items-center gap-3 px-4 py-3", previsto && "bg-muted/20")}>
+      <div
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-full",
+          receita ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+        )}
+      >
+        {pagamentoFatura ? (
+          <CreditCardIcon className="size-4" />
+        ) : receita ? (
+          <ArrowUpIcon className="size-4" />
+        ) : (
+          <ArrowDownIcon className="size-4" />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{item.descricao}</p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span>{pagamentoFatura ? "Pagamento de fatura" : (item.categoria?.nome ?? "Sem categoria")}</span>
+          {item.recorrencia_id && (
+            <Badge variant="outline" className="h-5 border-violet-500/40 px-1.5 text-violet-400">
+              <RepeatIcon className="size-3" /> mensal
+            </Badge>
+          )}
+          {item.entidade === "empresa" && (
+            <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
+              Empresa
+            </Badge>
+          )}
+          {item.observacao && <span className="truncate italic">· {item.observacao}</span>}
+        </div>
+      </div>
+
+      <div className="flex flex-col items-end gap-1">
+        <span
+          className={cn(
+            "text-sm font-semibold tabular-nums",
+            receita ? "text-emerald-400" : "text-rose-400",
+            previsto && "opacity-80",
+          )}
+        >
+          {receita ? "+ " : "− "}
+          {formatarMoeda(item.valor)}
+        </span>
+        <button
+          type="button"
+          onClick={onAlternarStatus}
+          title="Tocar para alternar entre previsto e confirmado"
+          className={cn(
+            "flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium transition-colors",
+            previsto
+              ? atrasado
+                ? "border-amber-500/50 text-amber-400"
+                : "border-dashed text-muted-foreground"
+              : "border-emerald-500/30 text-emerald-400/90",
+          )}
+        >
+          {previsto ? <CircleDashedIcon className="size-3" /> : <CheckIcon className="size-3" />}
+          {previsto ? (atrasado ? "atrasado" : "previsto") : "confirmado"}
+        </button>
+      </div>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Ações do lançamento">
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onSelect={onEditar}>
+            <PencilIcon /> Editar
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onAlternarStatus}>
+            {previsto ? <CheckIcon /> : <CircleDashedIcon />}
+            {previsto ? "Marcar como confirmado" : "Voltar para previsto"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={onExcluir}>
+            <Trash2Icon /> Excluir
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+}
+
+function LinhaFatura({
+  fatura,
+  onVer,
+  onPagar,
+}: {
+  fatura: FaturaAPagar
+  onVer: () => void
+  onPagar: () => void
+}) {
+  return (
+    <li className="flex items-center gap-3 bg-muted/20 px-4 py-3">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-500/15 text-orange-400">
+        <CreditCardIcon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">
+          Fatura {fatura.cartao_nome} · {nomeMes(fatura.competencia)}
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <Badge variant="outline" className="h-5 border-orange-500/40 px-1.5 text-orange-400">
+            Despesa faturada
+          </Badge>
+          <span>{fatura.qtd_itens} itens</span>
+          {fatura.total_pago > 0 && <span>· já pago {formatarMoeda(fatura.total_pago)}</span>}
+        </div>
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <span className="text-sm font-semibold text-rose-400 tabular-nums">− {formatarMoeda(fatura.restante)}</span>
+        <span className="flex items-center gap-1 rounded-full border border-dashed px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+          <CircleDashedIcon className="size-3" /> a pagar
+        </span>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Ações da fatura">
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onSelect={onVer}>
+            <EyeIcon /> Ver itens da fatura
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onPagar}>
+            <CheckIcon /> Registrar pagamento
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+}
