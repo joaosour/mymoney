@@ -11,6 +11,7 @@ import { dataLonga } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarHora, temColunaLocal } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
+import { useConfiguracoes } from "@/lib/api-extrato"
 import { gravarPreferencia } from "@/lib/preferencias"
 import type { Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -77,25 +78,28 @@ async function consultar(url: string): Promise<Resultado[]> {
   }))
 }
 
+/** Raios oferecidos (km); 0 = sem limite */
+export const RAIOS = [2, 5, 10, 25, 50, 0]
+
 /**
- * Busca começando por perto: primeiro só na sua região (uns 25 km em volta), do mais perto ao
- * mais longe; se achar pouco, completa com resultados mais longe (ainda puxando para perto).
+ * Busca dentro do raio em volta do centro (sua localização): só lugares até `raioKm`, do mais
+ * perto ao mais longe. Com raio 0, busca sem limite (mas ainda puxando para perto).
  */
-async function buscarLugares(q: string, perto: Ponto | null): Promise<Resultado[]> {
+async function buscarLugares(q: string, centro: Ponto | null, raioKm: number): Promise<Resultado[]> {
   const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}`
-  if (!perto) return consultar(`${base}&limit=10`)
-  const { lat, lon } = perto
-  const d = 0.25
+  if (!centro) return consultar(`${base}&limit=10`)
+  const { lat, lon } = centro
   const vies = `&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&location_bias_scale=0.1&zoom=12`
-  const naRegiao = await consultar(`${base}&limit=15${vies}&bbox=${lon - d},${lat - d},${lon + d},${lat + d}`)
-  let lista = naRegiao
-  if (naRegiao.length < 4) {
-    const longe = await consultar(`${base}&limit=10${vies}`)
-    lista = [...naRegiao, ...longe.filter((x) => !naRegiao.some((y) => Math.abs(y.lat - x.lat) < 1e-5 && Math.abs(y.lon - x.lon) < 1e-5))]
-  }
-  return lista
-    .map((r) => ({ ...r, km: distanciaKm(perto, r) }))
-    .sort((a, b) => a.km - b.km)
+  let lista: Resultado[]
+  if (raioKm > 0) {
+    // Caixa que cobre o círculo do raio
+    const dLat = raioKm / 111
+    const dLon = raioKm / (111 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)))
+    lista = (await consultar(`${base}&limit=25${vies}&bbox=${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}`)).filter(
+      (r) => distanciaKm(centro, r) <= raioKm,
+    )
+  } else lista = await consultar(`${base}&limit=15${vies}`)
+  return lista.map((r) => ({ ...r, km: distanciaKm(centro, r) })).sort((a, b) => a.km - b.km)
 }
 
 async function nomeDoPonto(p: Ponto): Promise<string> {
@@ -185,43 +189,48 @@ function EscolherLocalDialog({
 }) {
   const [local, setLocal] = useState<Local | null>(inicial)
   const [busca, setBusca] = useState("")
+  const raioPadrao = useConfiguracoes().data?.raioBusca ?? 10
+  const [raioEscolhido, setRaioEscolhido] = useState<number | null>(null)
+  const raio = raioEscolhido ?? raioPadrao
+  // Sua localização atual: centro do raio da busca; sem local salvo, o mapa começa nela
+  const [aqui, setAqui] = useState<Ponto | null>(null)
+  const [situacaoLocalizacao, setSituacaoLocalizacao] = useState<"pegando" | "ok" | "negada">(navigator.geolocation ? "pegando" : "negada")
+  const centro = aqui ?? ultimoLocal()
   const [resultados, setResultados] = useState<Resultado[] | null>(null)
   const [buscando, setBuscando] = useState(false)
   const [salvando, setSalvando] = useState(false)
 
-  // Busca enquanto digita (espera parar de digitar)
-  useEffect(() => {
-    const q = busca.trim()
-    if (q.length < 3) return
-    const t = setTimeout(() => {
-      setBuscando(true)
-      buscarLugares(q, aqui ?? ultimoLocal() ?? local)
-        .then(setResultados)
-        .catch((e: Error) => toast.error(e.message))
-        .finally(() => setBuscando(false))
-    }, 450)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca])
-
-  // Sua localização atual: a busca começa por perto dela; sem local salvo, o mapa começa nela
-  // (o aparelho pede permissão na 1ª vez)
-  const [aqui, setAqui] = useState<Ponto | null>(null)
+  // Pega a localização ao abrir (o aparelho pede permissão na 1ª vez)
   useEffect(() => {
     if (!navigator.geolocation) return
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const p = { lat: pos.coords.latitude, lon: pos.coords.longitude }
         setAqui(p)
+        setSituacaoLocalizacao("ok")
         if (!inicial) setLocal((l) => l ?? { ...p, nome: "Você está aqui" })
       },
-      () => {
-        /* sem permissão: o mapa começa no último local salvo ou no Brasil */
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+      () => setSituacaoLocalizacao("negada"),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Busca enquanto digita (espera parar de digitar); refaz quando a localização chega ou o raio muda
+  const esperandoLocalizacao = situacaoLocalizacao === "pegando" && !centro
+  useEffect(() => {
+    const q = busca.trim()
+    if (q.length < 3 || esperandoLocalizacao) return
+    const t = setTimeout(() => {
+      setBuscando(true)
+      buscarLugares(q, centro, raio)
+        .then(setResultados)
+        .catch((e: Error) => toast.error(e.message))
+        .finally(() => setBuscando(false))
+    }, 450)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busca, aqui, raio, esperandoLocalizacao])
   // Quando a posição atual chega, troca "Você está aqui" pelo nome do lugar
   useEffect(() => {
     if (local?.nome !== "Você está aqui") return
@@ -278,10 +287,43 @@ function EscolherLocalDialog({
           </Button>
         </div>
 
+        {/* Raio em volta de você (dá para trocar aqui; o padrão fica em Configurações) */}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className={cn("flex items-center gap-1", situacaoLocalizacao === "negada" && !centro ? "text-amber-300" : "text-muted-foreground")}>
+            <CrosshairIcon className="size-3.5" />
+            {situacaoLocalizacao === "pegando" && !aqui
+              ? "Pegando sua localização…"
+              : aqui
+                ? raio
+                  ? `Num raio de ${raio} km de você`
+                  : "Sem limite (mais perto primeiro)"
+                : centro
+                  ? `Sem sua localização: raio de ${raio || "∞"} km do último local salvo`
+                  : "Sem localização: permita o acesso à localização para buscar por perto"}
+          </span>
+          <div className="ml-auto flex gap-0.5 rounded-lg border p-0.5">
+            {RAIOS.map((km) => (
+              <button
+                key={km}
+                type="button"
+                onClick={() => setRaioEscolhido(km)}
+                className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", raio === km && "bg-accent text-foreground")}
+              >
+                {km ? `${km}km` : "∞"}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {busca.trim().length >= 3 && (
           <ul className="grid max-h-44 overflow-y-auto rounded-lg border">
             {buscando && <li className="px-3 py-2 text-xs text-muted-foreground">Buscando…</li>}
-            {!buscando && resultados?.length === 0 && <li className="px-3 py-2 text-xs text-muted-foreground">Nada encontrado. Tente outro nome ou toque no mapa.</li>}
+            {esperandoLocalizacao && <li className="px-3 py-2 text-xs text-muted-foreground">Esperando sua localização para buscar por perto…</li>}
+            {!buscando && resultados?.length === 0 && (
+              <li className="px-3 py-2 text-xs text-muted-foreground">
+                {raio && centro ? `Nada num raio de ${raio} km. Aumente o raio ou tente outro nome.` : "Nada encontrado. Tente outro nome ou toque no mapa."}
+              </li>
+            )}
             {resultados?.map((r, k) => (
               <li key={`${r.lat},${r.lon},${k}`}>
                 <button
@@ -310,7 +352,7 @@ function EscolherLocalDialog({
 
         <div className="overflow-hidden rounded-xl border">
           <Suspense fallback={<div className="h-64 animate-pulse bg-muted/40" />}>
-            <Mapa ponto={local} onEscolher={(p) => void noMapa(p)} className="h-64 w-full" />
+            <Mapa ponto={local} onEscolher={(p) => void noMapa(p)} circulo={centro && raio ? { centro, km: raio } : null} className="h-64 w-full" />
           </Suspense>
         </div>
         <p className={cn("text-sm", !local && "text-muted-foreground")}>

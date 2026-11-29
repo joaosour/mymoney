@@ -14,6 +14,18 @@ export type Ponto = { lat: number; lon: number }
 const BRASIL: Ponto = { lat: -14.2, lon: -51.9 }
 const ESTILO = "https://tiles.openfreemap.org/styles/liberty"
 
+/** Círculo (polígono de 64 lados) com raio em km */
+function poligonoCirculo(c: Ponto, km: number) {
+  const pontos: [number, number][] = []
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * 2 * Math.PI
+    const dLat = (km / 111) * Math.sin(a)
+    const dLon = (km / (111 * Math.cos((c.lat * Math.PI) / 180))) * Math.cos(a)
+    pontos.push([c.lon + dLon, c.lat + dLat])
+  }
+  return { type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [pontos] } }
+}
+
 function alfinete() {
   const el = document.createElement("div")
   el.style.cssText =
@@ -28,11 +40,14 @@ function alfinete() {
 export default function Mapa({
   ponto,
   onEscolher,
+  circulo,
   className,
   zoom = 16,
 }: {
   ponto: Ponto | null
   onEscolher?: (p: Ponto) => void
+  /** Círculo do raio de busca (em volta da sua localização) */
+  circulo?: { centro: Ponto; km: number } | null
   className?: string
   zoom?: number
 }) {
@@ -88,6 +103,37 @@ export default function Mapa({
     else marca.current = new maplibregl.Marker({ element: alfinete() }).setLngLat(ll).addTo(m)
     m.easeTo({ center: ll, zoom: Math.max(m.getZoom(), zoom - 1), duration: 500 })
   }, [ponto, zoom])
+
+  // Desenha (ou tira) o círculo do raio
+  useEffect(() => {
+    const m = mapa.current
+    if (!m) return
+    const desenhar = () => {
+      const dados = circulo ? poligonoCirculo(circulo.centro, circulo.km) : { type: "FeatureCollection" as const, features: [] }
+      const fonte = m.getSource("raio") as maplibregl.GeoJSONSource | undefined
+      if (fonte) fonte.setData(dados)
+      else {
+        m.addSource("raio", { type: "geojson", data: dados })
+        m.addLayer({ id: "raio-fundo", type: "fill", source: "raio", paint: { "fill-color": "#0ea5e9", "fill-opacity": 0.06 } })
+        m.addLayer({ id: "raio-borda", type: "line", source: "raio", paint: { "line-color": "#0ea5e9", "line-width": 2, "line-dasharray": [2, 2] } })
+      }
+    }
+    if (m.isStyleLoaded()) desenhar()
+    else m.once("load", desenhar)
+    // Sem ponto escolhido: mostra a área do raio inteira
+    if (circulo && !ponto) {
+      const dLat = circulo.km / 111
+      const dLon = circulo.km / (111 * Math.cos((circulo.centro.lat * Math.PI) / 180))
+      m.fitBounds(
+        [
+          [circulo.centro.lon - dLon, circulo.centro.lat - dLat],
+          [circulo.centro.lon + dLon, circulo.centro.lat + dLat],
+        ],
+        { padding: 16, duration: 0 },
+      )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circulo?.centro.lat, circulo?.centro.lon, circulo?.km])
 
   return <div ref={div} className={className} />
 }

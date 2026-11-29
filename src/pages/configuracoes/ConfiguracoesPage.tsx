@@ -1,4 +1,5 @@
 import { DESLIZAR_PADRAO, type AcaoDeslizar } from "@/lib/api-extrato"
+import { RAIOS } from "@/components/mapa/LocalTransacao"
 import { useState } from "react"
 import {
   ArchiveIcon,
@@ -869,6 +870,15 @@ function SecaoPreferencias() {
       </Card>
       <Card className="gap-3">
         <CardHeader>
+          <CardTitle className="text-sm font-medium">Busca de lugares (local das transações)</CardTitle>
+          <p className="text-xs text-muted-foreground">Raio em volta da sua localização atual: só aparecem lugares dentro dele. Dá para mudar na própria tela do mapa.</p>
+        </CardHeader>
+        <CardContent>
+          <RaioBuscaConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
           <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
           <p className="text-xs text-muted-foreground">
             No app instalado, o iPhone pode deixar uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
@@ -1073,6 +1083,31 @@ function AjusteBarraConfig() {
           Zerar
         </Button>
       )}
+    </div>
+  )
+}
+
+function RaioBuscaConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const atual = config.data?.raioBusca ?? 10
+  return (
+    <div className="flex flex-wrap gap-1">
+      {RAIOS.map((km) => (
+        <button
+          key={km}
+          type="button"
+          onClick={() =>
+            salvar
+              .mutateAsync({ chave: "raio_busca_km", valor: km })
+              .then(() => toast.success(km ? `Busca num raio de ${km} km` : "Busca sem limite de distância"))
+              .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+          }
+          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground", atual === km && "border-primary bg-primary/15 text-foreground")}
+        >
+          {km ? `${km} km` : "Sem limite"}
+        </button>
+      ))}
     </div>
   )
 }

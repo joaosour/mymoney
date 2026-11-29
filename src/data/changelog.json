@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Busca de lugares limitada a um raio da sua localização",
+    "itens": [
+      "Só aparecem lugares dentro do raio (padrão 10 km) em volta da localização atual; espera a localização chegar antes de buscar",
+      "Na tela do mapa: aviso do raio, botões 2/5/10/25/50 km/sem limite e círculo do raio desenhado no mapa",
+      "Em Configurações → Preferências: raio padrão da busca"
+    ]
+  },
+  {
+    "hash": "64c31e1",
+    "data": "2026-11-29",
     "titulo": "Mapa claro e nítido e busca de lugares a partir da sua localização",
     "itens": [
       "Mapa vetorial claro (MapLibre + OpenFreeMap): liso em qualquer tela e com textos legíveis; créditos recolhidos",
