@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Filtros de classificação no extrato e escolha de categoria mais rápida",
+    "itens": [
+      "Extrato: categoria › subcategoria em cada registro",
+      "Filtros Sem classificação, Sem hora e por categoria (com a quantidade ao lado; a mãe inclui as subcategorias)",
+      "Escolha de categoria: usadas por último em destaque no topo; o teclado não fecha ao tocar; Aplicar enche em 1,3 s e salva sozinho (\"Esperar\" para a contagem); fecha na hora e reabre se der erro",
+      "Janelas: botões Cancelar e Salvar lado a lado também no celular"
+    ]
+  },
+  {
+    "hash": "291ae3a",
+    "data": "2026-11-29",
     "titulo": "Deslizar no extrato sem passar da largura da linha",
     "itens": [
       "O fundo de hora/categoria ao deslizar fica dentro da linha (corte forçado no iPhone)",

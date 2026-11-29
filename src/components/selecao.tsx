@@ -8,6 +8,7 @@ import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
+import { registrarCategoriaRecente } from "@/components/AcoesRapidasRegistro"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -324,6 +325,7 @@ export function BarraSelecao({
               disabled={lote.isPending}
               onClick={() => {
                 setEscolhendo(false)
+                registrarCategoriaRecente(categoria)
                 void aplicar({ itens: selecionados, campos: { categoria_id: categoria } }, categoria ? "Categoria alterada" : "Categoria removida")
               }}
             >

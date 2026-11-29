@@ -317,3 +317,12 @@
 #rolagem {
   overscroll-behavior-x: none;
 }
+
+/* Botão que "enche" antes de agir sozinho (ex.: Aplicar categoria em 1,3 s) */
+@keyframes encher-botao {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+.encher-botao {
+  animation: encher-botao 1.3s linear forwards;
+}

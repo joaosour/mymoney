@@ -52,6 +52,10 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
 import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
 import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
+import { useRaizesDeCategoria } from "@/lib/api"
+import { temColunaHora } from "@/lib/hora"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { ChevronDownIcon } from "lucide-react"
 import { Deslizavel, type LadoDeslize } from "@/components/Deslizavel"
 import { CategoriaDialog, HoraDialog } from "@/components/AcoesRapidasRegistro"
 import { DESLIZAR_PADRAO, type AcaoDeslizar, type ConfigDeslizar } from "@/lib/api-extrato"
@@ -114,6 +118,11 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const dataInicio = config.data?.dataInicio ?? "2026-10-01"
   const [tipo, setTipo] = useState<Tipo>("todos")
   const [soIphone, setSoIphone] = useState(false)
+  // Filtros de classificação: sem categoria, sem hora, ou uma categoria (a mãe inclui as subcategorias)
+  const [semCategoria, setSemCategoria] = useState(false)
+  const [semHora, setSemHora] = useState(false)
+  const [categoriaFiltro, setCategoriaFiltro] = useState<string | null>(null)
+  const raizDe = useRaizesDeCategoria()
   const [busca, setBusca] = useState("")
   const [importando, setImportando] = useState(false)
   const [nova, setNova] = useState(false)
@@ -202,7 +211,11 @@ function Extrato({ contas }: { contas: Conta[] }) {
   }, [selecionadas, confirmados, lancamentos.data, inicio, fimMes, modo])
 
   const doMes = confirmados.filter((t) => t.data >= inicio && t.data <= fimMes)
-  const filtrados = doMes.filter((t) => {
+  /** Despesa ou receita sem categoria (transferências e faturas não têm categoria) */
+  const semClassificacao = (t: Transacao) => !t.categoria_id && (t.natureza === "despesa" || t.natureza === "receita")
+  const daCategoria = (t: Transacao, id: string) => t.categoria_id === id || raizDe(t.categoria_id)?.id === id
+  // Base (mês, banco, tipo, busca, iPhone) — os filtros de classificação contam em cima dela
+  const base = doMes.filter((t) => {
     if (soIphone && !t.etiquetas.includes("iPhone")) return false
     if (tipo === "entradas" && !(t.natureza === "receita")) return false
     if (tipo === "saidas" && !(t.natureza === "despesa")) return false
@@ -214,6 +227,35 @@ function Extrato({ contas }: { contas: Conta[] }) {
     }
     return true
   })
+  const filtrados = base.filter((t) => {
+    if (semCategoria && !semClassificacao(t)) return false
+    if (semHora && t.hora) return false
+    if (categoriaFiltro && !daCategoria(t, categoriaFiltro)) return false
+    return true
+  })
+  // Quantidade por categoria (mãe com as subcategorias, e cada subcategoria)
+  const contagemCategorias = (() => {
+    const mapa = new Map<string, { id: string; nome: string; qtd: number; sub: Map<string, { id: string; nome: string; qtd: number }> }>()
+    for (const t of base) {
+      if (!t.categoria_id) continue
+      const raiz = raizDe(t.categoria_id)
+      const rid = raiz?.id ?? t.categoria_id
+      const g = mapa.get(rid) ?? { id: rid, nome: raiz?.nome ?? t.categoria?.nome ?? "?", qtd: 0, sub: new Map() }
+      g.qtd++
+      if (raiz && raiz.id !== t.categoria_id) {
+        const sub = g.sub.get(t.categoria_id) ?? { id: t.categoria_id, nome: t.categoria?.nome ?? "?", qtd: 0 }
+        sub.qtd++
+        g.sub.set(t.categoria_id, sub)
+      }
+      mapa.set(rid, g)
+    }
+    return [...mapa.values()].sort((a, b) => b.qtd - a.qtd)
+  })()
+  const nomeCategoriaFiltro = categoriaFiltro
+    ? (contagemCategorias.find((g) => g.id === categoriaFiltro)?.nome ??
+      contagemCategorias.flatMap((g) => [...g.sub.values()]).find((x) => x.id === categoriaFiltro)?.nome ??
+      "Categoria")
+    : null
 
   const totais = useMemo(() => {
     const soma = (f: (t: Transacao) => boolean) => filtrados.filter(f).reduce((a, t) => a + t.valor, 0)
@@ -336,6 +378,67 @@ function Extrato({ contas }: { contas: Conta[] }) {
               >
                 <TagIcon className="size-3.5" /> iPhone
               </button>
+              <button
+                type="button"
+                onClick={() => setSemCategoria(!semCategoria)}
+                aria-pressed={semCategoria}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                  semCategoria ? "border-amber-500/50 bg-amber-500/15 text-amber-300" : "text-muted-foreground",
+                )}
+              >
+                Sem classificação <span className="tabular-nums opacity-70">{base.filter(semClassificacao).length}</span>
+              </button>
+              {temColunaHora() && (
+                <button
+                  type="button"
+                  onClick={() => setSemHora(!semHora)}
+                  aria-pressed={semHora}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                    semHora ? "border-sky-500/50 bg-sky-500/15 text-sky-300" : "text-muted-foreground",
+                  )}
+                >
+                  <ClockIcon className="size-3.5" /> Sem hora <span className="tabular-nums opacity-70">{base.filter((t) => !t.hora).length}</span>
+                </button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                      categoriaFiltro ? "border-violet-500/50 bg-violet-500/15 text-violet-300" : "text-muted-foreground",
+                    )}
+                  >
+                    <TagsIcon className="size-3.5" /> {nomeCategoriaFiltro ?? "Categoria"}
+                    {categoriaFiltro && <span className="tabular-nums opacity-70">{filtrados.length}</span>}
+                    <ChevronDownIcon className="size-3 opacity-60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-[60svh] w-64 overflow-y-auto">
+                  <DropdownMenuItem onSelect={() => setCategoriaFiltro(null)}>
+                    Todas as categorias <span className="ml-auto text-xs text-muted-foreground tabular-nums">{base.length}</span>
+                  </DropdownMenuItem>
+                  {contagemCategorias.map((g) => (
+                    <div key={g.id}>
+                      <DropdownMenuItem onSelect={() => setCategoriaFiltro(g.id)} className={cn(categoriaFiltro === g.id && "bg-accent")}>
+                        <span className="truncate font-medium">{g.nome}</span>
+                        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{g.qtd}</span>
+                      </DropdownMenuItem>
+                      {[...g.sub.values()]
+                        .sort((a, b) => b.qtd - a.qtd)
+                        .map((x) => (
+                          <DropdownMenuItem key={x.id} onSelect={() => setCategoriaFiltro(x.id)} className={cn("pl-6 text-muted-foreground", categoriaFiltro === x.id && "bg-accent")}>
+                            <span className="truncate">› {x.nome}</span>
+                            <span className="ml-auto text-xs tabular-nums">{x.qtd}</span>
+                          </DropdownMenuItem>
+                        ))}
+                    </div>
+                  ))}
+                  {contagemCategorias.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">Nenhum registro com categoria aqui.</p>}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </div>
@@ -465,7 +568,16 @@ function Extrato({ contas }: { contas: Conta[] }) {
       )}
 
       {horaDe && <HoraDialog item={horaDe} onFechar={() => setHoraDe(null)} />}
-      {categoriaDe && <CategoriaDialog item={categoriaDe} onFechar={() => setCategoriaDe(null)} />}
+      {categoriaDe && (
+        <CategoriaDialog
+          item={categoriaDe}
+          onFechar={() => setCategoriaDe(null)}
+          onReabrir={() => {
+            const t = categoriaDe
+            setTimeout(() => setCategoriaDe(t), 50)
+          }}
+        />
+      )}
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>
@@ -550,6 +662,9 @@ function LinhaExtrato({
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
   const fatura = t.natureza === "pagamento_fatura"
+  // "Alimentação › Padaria" quando é subcategoria
+  const raiz = useRaizesDeCategoria()(t.categoria_id)
+  const rotuloCategoria = t.categoria?.nome ? (raiz && raiz.nome !== t.categoria.nome ? `${raiz.nome} › ${t.categoria.nome}` : t.categoria.nome) : "Sem categoria"
   return (
     <li id={`lanc-${t.id}`} className={cn(destacado && "bg-amber-500/15 ring-1 ring-amber-500/50 ring-inset")}>
       <Deslizavel
@@ -592,7 +707,7 @@ function LinhaExtrato({
           {t.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{t.descricao}</p>}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {t.hora && <span className="tabular-nums">{formatarHora(t.hora)} ·</span>}
-            <span>{transf ? "Transferência" : fatura ? "Pagamento de fatura" : (t.categoria?.nome ?? "Sem categoria")}</span>
+            <span>{transf ? "Transferência" : fatura ? "Pagamento de fatura" : rotuloCategoria}</span>
             {t.entidade === "empresa" && (
               <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
                 Empresa
