@@ -28,3 +28,6 @@ dist-ssr
 
 # Arquivos de teste locais (nunca versionar)
 public/__teste__/
+
+# Roteiros do Supabase com dados pessoais: ficam só no computador
+docs/
