@@ -77,7 +77,12 @@ export type Configuracoes = {
   bancosVisual: Record<string, { modo: "sigla" | "logo"; dominio?: string }>
   /** Logos escolhidos: texto da descrição → site da marca */
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
+  /** Saldos informados (visto no app do banco): por conta e por fatura */
+  saldosReais: SaldosReais
 }
+
+export type SaldoReal = { valor: number; em: string }
+export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<string, SaldoReal> }
 
 export function useConfiguracoes() {
   return useQuery({
@@ -86,7 +91,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {} }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} } }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
@@ -98,6 +103,7 @@ export function useConfiguracoes() {
         layoutInicio: mapa.get("layout_inicio") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
+        saldosReais: { contas: {}, faturas: {}, ...((mapa.get("saldos_reais") as Partial<SaldosReais> | undefined) ?? {}) },
         adicaoRapida: {
           ...ADICAO_RAPIDA_PADRAO,
           // quem já tinha "abrir o formulário" ligado continua abrindo o de conta

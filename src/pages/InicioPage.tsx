@@ -67,6 +67,7 @@ import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
 import { faturaQuitada, restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
 import { FaixaPendencias } from "@/components/FaixaPendencias"
+import { diferenca, useConferencia } from "@/lib/conferencia"
 import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
@@ -616,8 +617,11 @@ function Painel({
                   {c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje
                 </p>
               </div>
-              <span className={cn("font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
-                {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
+              <span className="grid justify-items-end">
+                <span className={cn("font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
+                  {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
+                </span>
+                <SeloBanco contaId={c.id} />
               </span>
               <SetaIcon className="size-4 text-muted-foreground" />
             </Link>
@@ -867,7 +871,7 @@ function Painel({
   return (
     <div className="grid grid-cols-1 gap-4">
       {/* Pendências: sempre no topo (não entra na organização) */}
-      <FaixaPendencias itens={pendencias.lista} />
+      <FaixaPendencias itens={pendencias.lista} carregando={pendencias.carregando} />
       <LayoutInicio blocos={blocos} organizando={organizando} onConcluir={onConcluirOrganizar} />
       <PainelTransacoes conteudo={painel} onFechar={() => setPainelId(null)} />
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
@@ -1141,5 +1145,29 @@ function ResumoCartao({
         </div>
       )}
     </div>
+  )
+}
+
+/** Conferência com o banco no cartão da conta: "bate" ou a diferença (toque abre a conferência). */
+function SeloBanco({ contaId }: { contaId: string }) {
+  const navigate = useNavigate()
+  const { contas } = useConferencia()
+  const item = contas?.find((i) => i.conta.id === contaId)
+  const dif = item ? diferenca(item) : null
+  if (dif === null) return null
+  const bate = Math.abs(dif) < 0.005
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        navigate("/conferencia")
+      }}
+      className={cn("text-[11px] whitespace-nowrap tabular-nums", bate ? "text-emerald-400" : "text-amber-300")}
+    >
+      {bate ? "✓ bate com o banco" : `banco ${dif > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}`}
+    </span>
   )
 }

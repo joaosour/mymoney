@@ -33,6 +33,7 @@ const CalendarioPage = lazy(() =>
 const FuncionalidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.FuncionalidadesPage })))
 const NovidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.NovidadesPage })))
 const AtividadePage = lazy(() => import("@/pages/atividade/AtividadePage").then((m) => ({ default: m.AtividadePage })))
+const ConferenciaPage = lazy(() => import("@/pages/conferencia/ConferenciaPage").then((m) => ({ default: m.ConferenciaPage })))
 const PendenciasPage = lazy(() => import("@/pages/pendencias/PendenciasPage").then((m) => ({ default: m.PendenciasPage })))
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="novidades" element={<NovidadesPage />} />
               <Route path="atividade" element={<AtividadePage />} />
               <Route path="pendencias" element={<PendenciasPage />} />
+              <Route path="conferencia" element={<ConferenciaPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>
           </Routes>

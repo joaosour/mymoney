@@ -283,9 +283,23 @@
   }
 }
 
-/* iPhone, app instalado: a página cobre a tela toda (evita a faixa vazia embaixo) */
-@media (display-mode: standalone) {
-  html {
-    min-height: calc(100% + env(safe-area-inset-top));
+/* iPhone, app instalado (iOS 26): às vezes sobra uma faixa do sistema embaixo da barra de
+   navegação. O fundo da página fica com a cor da barra, então a faixa parece parte dela. */
+@media (display-mode: standalone) and (max-width: 767px) {
+  html,
+  body {
+    background-color: var(--card);
+  }
+}
+
+/* Pisca suave (fundo e brilho) para chamar atenção */
+@keyframes piscar-alerta {
+  0%, 100% { background-color: rgb(244 63 94 / 0.1); box-shadow: 0 0 0 0 rgb(244 63 94 / 0); }
+  50% { background-color: rgb(244 63 94 / 0.24); box-shadow: 0 0 16px 1px rgb(244 63 94 / 0.35); }
+}
+@utility piscar-alerta {
+  animation: piscar-alerta 1.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }

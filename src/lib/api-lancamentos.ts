@@ -5,6 +5,8 @@ import { composicaoDasFaturas, faturaQuitada, restanteNoModo } from "@/lib/compo
 import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
+import { avisarLancado } from "@/lib/lancados"
+import { valorComSinal } from "@/lib/api-extrato"
 import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
 
 function db() {
@@ -44,11 +46,12 @@ export function useContas() {
  * Lançamentos das contas (receitas, despesas, transferências, pagamentos de fatura) entre duas datas.
  * Com contaId, só daquela conta.
  */
-export function useLancamentos(inicio: string, fim: string, contaId?: string | null) {
+export function useLancamentos(inicio: string, fim: string, contaId?: string | null, opcoes?: { semModo?: boolean }) {
   const select = useFiltroDoModo<Transacao>()
   return useQuery({
     queryKey: ["lancamentos", inicio, fim, contaId ?? "todas"],
-    select,
+    // semModo: tudo, sem o filtro Pessoal/Empresa (ex.: conferir com o saldo do banco)
+    select: opcoes?.semModo ? undefined : select,
     queryFn: async () => {
       let consulta = db()
         .from("transacoes")
@@ -66,7 +69,7 @@ export function useLancamentos(inicio: string, fim: string, contaId?: string | n
 export type FaturaAPagar = FaturaResumo & { restante: number }
 
 /** Faturas de cartão com valor ainda não pago, com vencimento entre as datas. */
-export function useFaturasAPagar(inicio: string, fim: string) {
+export function useFaturasAPagar(inicio: string, fim: string, opcoes?: { semModo?: boolean }) {
   const { modo } = useModo()
   // No modo Pessoal/Empresa, cada fatura conta só a parte do modo
   const select = useCallback(
@@ -78,7 +81,7 @@ export function useFaturasAPagar(inicio: string, fim: string) {
   )
   return useQuery({
     queryKey: ["faturas-a-pagar", inicio, fim],
-    select,
+    select: opcoes?.semModo ? undefined : select,
     queryFn: async () => {
       const rows = checar(
         await db()
@@ -178,6 +181,10 @@ export function useCriarLancamentos() {
         }))
       })
       checar(await db().from("transacoes").insert(linhas))
+      // Confirmados até hoje mexem no saldo de hoje: avisa a conferência com o banco
+      for (const l of linhas)
+        if (l.status === "pago" && l.data <= hoje && l.conta_id)
+          avisarLancado({ tipo: "conta", contaId: l.conta_id, delta: valorComSinal(l.natureza, l.valor), descricao: l.descricao })
       return linhas.length
     },
     onSuccess: invalidar,
@@ -268,6 +275,7 @@ export function usePagarFatura() {
       if (valor >= fatura.restante - 0.005) {
         checar(await db().from("faturas").update({ status: "paga" }).eq("id", fatura.id))
       }
+      if (data <= hojeISO()) avisarLancado({ tipo: "conta", contaId: conta.id, delta: -valor, descricao: `Fatura ${fatura.cartao_nome}` })
     },
     onSuccess: invalidar,
   })

@@ -1,5 +1,6 @@
 import {
   BellRingIcon,
+  ScaleIcon,
   BotMessageSquareIcon,
   HistoryIcon,
   ListChecksIcon,
@@ -40,6 +41,7 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
   { to: "/pendencias", label: "Pendências", icon: BellRingIcon },
+  { to: "/conferencia", label: "Conferir saldos", icon: ScaleIcon },
   { to: "/atividade", label: "Atividade recente", icon: HistoryIcon },
   { to: "/funcionalidades", label: "Funcionalidades", icon: ListChecksIcon },
   { to: "/novidades", label: "Novidades (changelog)", icon: SparklesIcon },
@@ -62,5 +64,6 @@ export const DESCRICOES = {
   funcionalidades: "Tudo o que o app já faz, organizado por área.",
   novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
   atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
+  conferencia: "O saldo que você vê no banco ao lado do que o app calcula, para achar o que falta lançar. Toque no cartão para abrir o extrato ou a fatura.",
   pendencias: "Contas e receitas previstas que já venceram ou vencem hoje: pague, ajuste o valor ou adie.",
 } as const

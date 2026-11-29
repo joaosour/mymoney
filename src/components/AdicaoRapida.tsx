@@ -38,6 +38,8 @@ import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import type { Cartao, Conta, Entidade } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { avisarLancado } from "@/lib/lancados"
+import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 
 export type ModoRapido = "conta" | "cartao"
@@ -156,7 +158,7 @@ export function AdicaoRapida({
   // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
   const foco = useRef<HTMLInputElement | null>(null)
   const segura = useRef<HTMLInputElement | null>(null)
-  const focarPasso = () => (foco.current ?? segura.current)?.focus({ preventScroll: true })
+  const focarPasso = () => focarComTeclado(foco.current ?? segura.current)
   useEffect(() => {
     if (!aberto) return
     const t = setTimeout(focarPasso, 60)
@@ -221,6 +223,8 @@ export function AdicaoRapida({
       })
       if (r.error) throw new Error(r.error.message)
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
+      if (d.data <= hojeISO() && d.conta_id)
+        avisarLancado({ tipo: "conta", contaId: d.conta_id, delta: d.tipo === "receita" ? d.valor! : -d.valor!, descricao: capitalizar(d.descricao.trim()) })
     } else {
       const c = cartoes.data?.find((x) => x.id === d.cartao_id) as Cartao
       const n = Math.max(1, d.parcelas)
@@ -483,8 +487,7 @@ export function AdicaoRapida({
         onTouchEnd={(e) => {
           const alvo = e.target as HTMLElement
           if (alvo.closest("input, textarea, select, [data-sem-teclado]")) return
-          const ativo = document.activeElement
-          if (!ativo || !ativo.matches("input, textarea")) focarPasso()
+          if (!tecladoAberto()) focarPasso()
         }}
         className="max-h-[calc(100svh-env(safe-area-inset-top)-0.5rem)] gap-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-md"
       >

@@ -2,6 +2,20 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Conferir saldos com o banco, faixa de pendências animada e ajustes no iPhone",
+    "itens": [
+      "Conferir saldos: informe o saldo visto no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, com dica do que pode faltar lançar",
+      "Tocar no cartão da conferência abre o extrato da conta ou a fatura do mês",
+      "Depois de lançar (conta, pagamento de fatura ou compra no cartão), se estava batendo, o app pergunta se soma o valor no saldo do banco",
+      "Início: cada conta mostra se bate com o banco ou a diferença",
+      "Faixa do Início: pendências piscando com borda animada; sem pendências, \"Tudo certo!\" em verde",
+      "iPhone: tocar num campo focado sem teclado agora abre o teclado; a adição rápida tenta abrir o teclado ao aparecer e qualquer toque na folha abre",
+      "iPhone (app instalado): barra de navegação de volta ao lugar; a faixa do sistema embaixo fica com a cor da barra"
+    ]
+  },
+  {
+    "hash": "e6daa98",
+    "data": "2026-11-29",
     "titulo": "Teclado fixo na adição rápida e prioridade sobre as pendências",
     "itens": [
       "Ao abrir o app, a adição rápida aparece primeiro; o aviso de pendências só depois que ela fecha",

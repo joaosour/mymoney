@@ -5,6 +5,7 @@ import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataDentroDaFatura, somarMeses } from "@/lib/datas"
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
+import { avisarLancado } from "@/lib/lancados"
 import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
 function db() {
@@ -174,6 +175,17 @@ export type NovaCompra = {
   recorrenteAte?: string | null
 }
 
+/** Compra nova: avisa a conferência com o banco (soma na fatura em que caiu). */
+function avisarCompra(c: NovaCompra, dataNaFatura: string, valor: number, competencia?: string) {
+  avisarLancado({
+    tipo: "fatura",
+    cartaoId: c.cartao.id,
+    competencia: competencia ?? competenciaDaData(dataNaFatura, c.cartao.dia_fechamento),
+    delta: c.credito ? -valor : valor,
+    descricao: c.descricao,
+  })
+}
+
 export function useCriarCompra() {
   const invalidar = useInvalidarFaturas()
   return useMutation({
@@ -202,11 +214,13 @@ export function useCriarCompra() {
           recorrencia_id,
         }))
         checar(await db().from("transacoes").insert(linhas))
+        avisarCompra(c, linhas[0].data_processamento ?? linhas[0].data, base.valor)
         return linhas.length
       }
 
       if (!c.parcelamento) {
         checar(await db().from("transacoes").insert({ ...base, data_processamento: c.data_processamento }))
+        avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
       }
 
@@ -248,6 +262,7 @@ export function useCriarCompra() {
         })
       }
       checar(await db().from("transacoes").insert(linhas))
+      avisarCompra(c, linhas[0].data_processamento ?? c.data, linhas[0].valor, competenciaAtual)
       return linhas.length
     },
     onSuccess: invalidar,

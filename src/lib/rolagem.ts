@@ -30,30 +30,42 @@ export function acompanharTeclado() {
   }
 }
 
+/** O teclado (virtual) está aberto? A área visível encolhe quando ele aparece. */
+export function tecladoAberto() {
+  const vv = window.visualViewport
+  if (!vv) return false
+  const cheia = Math.max(window.innerHeight, document.documentElement.clientHeight)
+  return cheia - vv.height > 150
+}
+
+/** É um aparelho de toque (iPhone/Android)? */
+const ehToque = () => window.matchMedia("(pointer: coarse)").matches
+
 /**
- * App instalado no iPhone (iOS 26): o sistema às vezes entrega uma área de tela mais baixa
- * que a tela de verdade e sobra uma faixa vazia embaixo da barra de navegação. Mede quanto
- * falta (tela − janela) e guarda em --falta-tela; o app estica até a borda.
+ * iPhone: um campo que ganhou o foco sem toque (ex.: ao abrir) fica com o cursor, mas sem
+ * teclado — e tocar nele de novo não abre, porque ele "já está focado". Ao tocar num campo
+ * assim, tira o foco antes; o próprio toque foca de novo e o teclado abre.
  */
-export function corrigirAlturaDaTela() {
-  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
-  if (!standalone) return () => {}
-  const medir = () => {
-    const vv = window.visualViewport
-    // Com o teclado aberto a conta não vale
-    if (vv && window.innerHeight - vv.height > 120) return
-    const retrato = window.matchMedia("(orientation: portrait)").matches
-    const tela = retrato ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
-    const falta = tela - window.innerHeight
-    document.documentElement.style.setProperty("--falta-tela", `${falta > 0 && falta < 140 ? falta : 0}px`)
+export function destravarTeclado() {
+  if (!ehToque()) return () => {}
+  const aoTocar = (e: TouchEvent) => {
+    const alvo = e.target as HTMLElement | null
+    if (!alvo || !alvo.matches("input, textarea")) return
+    if (alvo === document.activeElement && !tecladoAberto()) alvo.blur()
   }
-  medir()
-  window.addEventListener("resize", medir)
-  window.addEventListener("orientationchange", medir)
-  return () => {
-    window.removeEventListener("resize", medir)
-    window.removeEventListener("orientationchange", medir)
-  }
+  document.addEventListener("touchstart", aoTocar, { capture: true, passive: true })
+  return () => document.removeEventListener("touchstart", aoTocar, { capture: true })
+}
+
+/**
+ * Foca um campo de um jeito que, no iPhone, tem mais chance de abrir o teclado:
+ * tira o foco antes (senão o iOS ignora) e dispara um clique no campo.
+ */
+export function focarComTeclado(el: HTMLElement | null | undefined) {
+  if (!el) return
+  if (document.activeElement === el && !tecladoAberto()) el.blur()
+  el.focus({ preventScroll: true })
+  if (ehToque()) el.click()
 }
 
 /**
