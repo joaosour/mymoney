@@ -3,6 +3,8 @@ import { ChevronDownIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 
 import { MesNavegador } from "@/components/MesNavegador"
+import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
+import { useCartoes } from "@/lib/api"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,8 +15,8 @@ import { Switch } from "@/components/ui/switch"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { dataCurta, dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { movimentosDe, projetar, type DiaProjecao } from "@/lib/projecao"
-import type { Conta } from "@/lib/tipos"
+import { contaPagadora, movimentosDe, projetarContas, type DiaProjecao } from "@/lib/projecao"
+import { nomeDe, type Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 export function ProjecaoPage() {
@@ -40,13 +42,24 @@ export function ProjecaoPage() {
       </>
     )
   }
-  return <ProjecaoDaConta conta={conta} />
+  return <ProjecaoDasContas contas={contas.data!} />
 }
 
 const configGrafico = { saldo: { label: "Saldo", color: "var(--chart-2)" } } satisfies ChartConfig
 
-function ProjecaoDaConta({ conta }: { conta: Conta }) {
+function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const hoje = hojeISO()
+  const cartoes = useCartoes()
+  const [contaId, setContaIdEstado] = useState<string | null>(() => {
+    const salva = contaSalva()
+    return salva && contas.some((c) => c.id === salva) ? salva : null
+  })
+  const setContaId = (id: string | null) => {
+    setContaIdEstado(id)
+    salvarConta(id)
+  }
+  const selecionadas = useMemo(() => (contaId ? contas.filter((c) => c.id === contaId) : contas), [contas, contaId])
+  const conta = selecionadas[0]
   const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
   const [somenteConfirmados, setSomenteConfirmados] = useState(false)
   const [todosOsDias, setTodosOsDias] = useState(false)
@@ -54,14 +67,15 @@ function ProjecaoDaConta({ conta }: { conta: Conta }) {
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
   // Tudo desde o saldo inicial até o fim do mês visto (o saldo depende do histórico)
-  const desde = conta.data_saldo_inicial < mes ? conta.data_saldo_inicial : mes
-  const lancamentos = useLancamentos(desde, fimDoMes)
+  const desde = selecionadas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), mes)
+  const lancamentos = useLancamentos(desde, fimDoMes, contaId)
   const faturas = useFaturasAPagar(desde, fimDoMes)
 
   const dias = useMemo(() => {
     if (!lancamentos.data || !faturas.data) return []
-    return projetar(conta, movimentosDe(lancamentos.data, faturas.data), mes, fimDoMes, { somenteConfirmados })
-  }, [conta, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados])
+    const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], contas))
+    return projetarContas(selecionadas, movs, mes, fimDoMes, { somenteConfirmados })
+  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
   const resumo = useMemo(() => {
@@ -83,7 +97,8 @@ function ProjecaoDaConta({ conta }: { conta: Conta }) {
 
   return (
     <>
-      <PageHeader titulo="Projeção" descricao={`${conta.nome} · saldo dia a dia`} />
+      <PageHeader titulo="Projeção" descricao={`${contaId ? conta.nome : "Todas as contas"} · saldo dia a dia`} />
+      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
         <MesNavegador mes={mes} onChange={setMes} />
@@ -251,7 +266,7 @@ function ProjecaoDaConta({ conta }: { conta: Conta }) {
                           <span className="min-w-0 flex-1 truncate">
                             {m.tipo === "fatura"
                               ? `Fatura ${m.fatura.cartao_nome} (${nomeMes(m.fatura.competencia)})`
-                              : m.item.descricao}
+                              : nomeDe(m.item)}
                           </span>
                           {m.previsto && <span className="text-muted-foreground">previsto</span>}
                           <span className={cn("tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>

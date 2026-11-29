@@ -4,6 +4,7 @@ import { useHistorico } from "@/lib/api"
 import { formatarMoeda } from "@/lib/format"
 
 const ROTULOS: Record<string, string> = {
+  apelido: "nome personalizado",
   descricao: "descrição",
   valor: "valor",
   data: "data",
@@ -12,6 +13,7 @@ const ROTULOS: Record<string, string> = {
   categoria_id: "categoria",
   entidade: "pessoal/empresa",
   observacao: "observação",
+  etiquetas: "etiquetas",
   natureza: "tipo",
   fatura_id: "fatura",
   fatura_manual: "fatura manual",

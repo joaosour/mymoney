@@ -1,0 +1,237 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { dataDentroDaFatura, datasDaFatura, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import type { Existente } from "@/lib/extrato/analise"
+import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
+import { supabase } from "@/lib/supabase"
+import type { Cartao, Conta } from "@/lib/tipos"
+
+function db() {
+  if (!supabase) throw new Error("Supabase não configurado (.env.local)")
+  return supabase
+}
+
+function checar<T>({ data, error }: { data: T; error: { message: string } | null }) {
+  if (error) throw new Error(error.message)
+  return data
+}
+
+const ENTRADAS = new Set(["receita", "transferencia_entrada"])
+export const valorComSinal = (natureza: string, valor: number) => (ENTRADAS.has(natureza) ? valor : -valor)
+
+// ---------- Configurações gerais ----------
+
+export type Configuracoes = { dataInicio: string; titular: string | null }
+
+export function useConfiguracoes() {
+  return useQuery({
+    queryKey: ["configuracoes"],
+    staleTime: 30 * 60 * 1000,
+    queryFn: async (): Promise<Configuracoes> => {
+      const { data, error } = await db().from("configuracoes").select("chave, valor")
+      // Antes da migração a tabela não existe: usa os padrões
+      if (error) return { dataInicio: "2026-10-01", titular: null }
+      const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
+      return {
+        dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
+        titular: (mapa.get("titular") as string | null) ?? null,
+      }
+    },
+  })
+}
+
+export function useSalvarConfiguracao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ chave, valor }: { chave: string; valor: unknown }) => {
+      checar(await db().from("configuracoes").upsert({ chave, valor, atualizado_em: new Date().toISOString() }))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["configuracoes"] }),
+  })
+}
+
+// ---------- Contas ----------
+
+export type NovaConta = Pick<Conta, "nome" | "banco" | "saldo_inicial" | "data_saldo_inicial"> & {
+  entidade_padrao: "pessoal" | "empresa"
+}
+
+export function useCriarConta() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (c: NovaConta) =>
+      checar(await db().from("contas").insert({ ...c, tipo: "corrente" }).select("*").single()) as unknown as Conta,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["contas"] }),
+  })
+}
+
+// ---------- Importação de extrato ----------
+
+/** Movimentos já gravados na conta perto do período (para duplicados e conciliação). */
+export async function buscarExistentesDaConta(contaId: string, inicio: string, fim: string): Promise<Existente[]> {
+  const rows =
+    checar(
+      await db()
+        .from("transacoes")
+        .select("id, data, valor, natureza, descricao, id_externo, status")
+        .eq("conta_id", contaId)
+        .gte("data", somarDias(inicio, -7))
+        .lte("data", somarDias(fim, 7)),
+    ) ?? []
+  return rows.map((r) => ({
+    id: r.id as string,
+    data: r.data as string,
+    valor: valorComSinal(r.natureza as string, Number(r.valor)),
+    descricao: r.descricao as string,
+    id_externo: (r.id_externo as string | null) ?? null,
+    status: r.status as "pago" | "pendente",
+    natureza: r.natureza as string,
+  }))
+}
+
+/** Soma (com sinal) do que já está confirmado na conta entre duas datas. */
+export async function somaConfirmadaDaConta(contaId: string, inicio: string, fim: string) {
+  const rows =
+    checar(
+      await db()
+        .from("transacoes")
+        .select("valor, natureza")
+        .eq("conta_id", contaId)
+        .eq("status", "pago")
+        .gte("data", inicio)
+        .lte("data", fim),
+    ) ?? []
+  return rows.reduce((a, r) => a + valorComSinal(r.natureza as string, Number(r.valor)), 0)
+}
+
+/** Fatura do cartão cujo vencimento fica mais perto da data do pagamento. */
+function competenciaPaga(cartao: Cartao, dataPagamento: string) {
+  const base = primeiroDiaDoMes(dataPagamento)
+  let melhor = base
+  let menor = Infinity
+  for (const k of [-2, -1, 0, 1]) {
+    const comp = somarMeses(base, k)
+    const { vencimento } = datasDaFatura(comp, cartao.dia_fechamento, cartao.dia_vencimento)
+    const dist = Math.abs(Date.parse(vencimento) - Date.parse(dataPagamento))
+    if (dist < menor) {
+      menor = dist
+      melhor = comp
+    }
+  }
+  return melhor
+}
+
+export function useImportarExtrato() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      conta,
+      cartoes,
+      meta,
+      movimentos,
+      categoriaPorNome,
+      novoSaldoInicial,
+    }: {
+      conta: Conta
+      cartoes: Cartao[]
+      meta: MetaExtrato
+      movimentos: MovimentoImportado[]
+      categoriaPorNome: Map<string, string>
+      novoSaldoInicial: { valor: number; data: string } | null
+    }) => {
+      const importacao = checar(
+        await db()
+          .from("importacoes")
+          .insert({
+            origem: meta.formato,
+            arquivo_nome: meta.arquivo,
+            conta_id: conta.id,
+            status: "processada",
+            dados_brutos: { meta, movimentos },
+          })
+          .select("id")
+          .single(),
+      )!
+
+      try {
+        // Pagamentos de fatura: acha (ou cria) a fatura que vence mais perto da data
+        const faturaDe = new Map<string, string>()
+        for (const m of movimentos.filter((x) => x.tipo === "pagamento_fatura" && x.cartaoPagoId)) {
+          const cartao = cartoes.find((c) => c.id === m.cartaoPagoId)!
+          const comp = competenciaPaga(cartao, m.data)
+          const id = checar(
+            await db().rpc("fn_obter_fatura", { p_cartao_id: cartao.id, p_data: dataDentroDaFatura(comp, cartao.dia_fechamento) }),
+          ) as string
+          faturaDe.set(m.chave, id)
+        }
+
+        const novos = movimentos.filter((m) => !m.previstoId)
+        const linhas = novos.map((m) => {
+          const pagamento = m.tipo === "pagamento_fatura" && faturaDe.has(m.chave)
+          return {
+            natureza: pagamento ? "pagamento_fatura" : m.tipo === "pagamento_fatura" ? "despesa" : m.tipo,
+            descricao: m.titulo.trim() || m.descricao,
+            valor: Math.abs(m.valor),
+            data: m.data,
+            status: "pago",
+            conta_id: conta.id,
+            categoria_id: m.categoriaNome ? (categoriaPorNome.get(m.categoriaNome) ?? null) : null,
+            entidade: m.entidade,
+            etiquetas: m.etiquetas,
+            id_externo: m.idExterno,
+            importacao_id: importacao.id,
+            fatura_paga_id: pagamento ? faturaDe.get(m.chave)! : null,
+            observacao: null,
+          }
+        })
+        if (linhas.length) checar(await db().from("transacoes").insert(linhas))
+
+        // Conciliação: o previsto vira confirmado com os dados reais do banco
+        for (const m of movimentos.filter((x) => x.previstoId)) {
+          checar(
+            await db()
+              .from("transacoes")
+              .update({ status: "pago", data: m.data, valor: Math.abs(m.valor), id_externo: m.idExterno, importacao_id: importacao.id })
+              .eq("id", m.previstoId!),
+          )
+        }
+
+        // Faturas quitadas
+        const faturas = [...new Set(faturaDe.values())]
+        if (faturas.length) {
+          const resumo = checar(await db().from("vw_faturas_resumo").select("id, total_fatura, total_pago").in("id", faturas)) ?? []
+          const pagas = resumo.filter((f) => Number(f.total_pago) >= Number(f.total_fatura) - 0.005).map((f) => f.id as string)
+          if (pagas.length) checar(await db().from("faturas").update({ status: "paga" }).in("id", pagas))
+        }
+
+        if (novoSaldoInicial) {
+          checar(
+            await db()
+              .from("contas")
+              .update({ saldo_inicial: novoSaldoInicial.valor, data_saldo_inicial: novoSaldoInicial.data })
+              .eq("id", conta.id),
+          )
+        }
+        return { inseridos: linhas.length, conciliados: movimentos.length - novos.length }
+      } catch (erro) {
+        await db().from("importacoes").delete().eq("id", importacao.id)
+        throw erro
+      }
+    },
+    onSuccess: () =>
+      Promise.all(
+        ["lancamentos", "faturas-a-pagar", "fatura", "itens", "contas", "extrato"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ),
+  })
+}
+
+/** Importações anteriores do mesmo arquivo nesta conta. */
+export async function importacoesAnteriores(contaId: string, arquivo: string) {
+  const { data } = await db()
+    .from("importacoes")
+    .select("criado_em")
+    .eq("conta_id", contaId)
+    .eq("arquivo_nome", arquivo)
+    .order("criado_em", { ascending: false })
+  return (data ?? []).map((r) => r.criado_em as string)
+}

@@ -61,6 +61,7 @@ export function analisar(
       data: b.data,
       descricaoOriginal: b.descricaoOriginal,
       descricao: b.descricao,
+      apelido: null,
       valor: Math.abs(b.valor),
       categoriaNome: tipo === "compra" ? sugerirCategoria(b.descricao) : null,
       entidade: "pessoal",

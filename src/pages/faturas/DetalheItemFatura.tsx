@@ -1,22 +1,33 @@
 import { useMemo, useState } from "react"
-import { RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
-import { CampoCategoria, CampoEntidade } from "@/components/campos"
+import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { useAtualizarTransacao } from "@/lib/api"
-import { competenciaDaData, dataLonga, hojeISO, nomeCompetencia } from "@/lib/datas"
-import type { Cartao, Entidade, Transacao } from "@/lib/tipos"
+import { useAtualizarItemEGrupo } from "@/lib/api"
+import { competenciaDaData, dataLonga, ehDataValida, hojeISO, nomeCompetencia } from "@/lib/datas"
+import { nomeDe, type Cartao, type Entidade, type Transacao } from "@/lib/tipos"
 
 type Form = {
+  apelido: string
   descricao: string
   valor: number | null
   data: string
@@ -25,20 +36,28 @@ type Form = {
   categoria_id: string | null
   entidade: Entidade
   observacao: string
+  etiquetas: string[]
+  credito: boolean
 }
 
 function formDe(item: Transacao): Form {
   return {
+    apelido: item.apelido ?? "",
     descricao: item.descricao,
     valor: item.valor,
     data: item.data,
-    outraData: !!item.data_processamento && !item.parcela_numero,
+    outraData: !!item.data_processamento && !item.parcela_numero && !item.recorrencia_id,
     processamento: item.data_processamento ?? hojeISO(),
     categoria_id: item.categoria_id,
     entidade: item.entidade,
     observacao: item.observacao ?? "",
+    etiquetas: item.etiquetas ?? [],
+    credito: item.natureza === "estorno",
   }
 }
+
+/** Campos que, alterados, motivam a pergunta "só esta ou todas?" */
+const CAMPOS_GRUPO: (keyof Form)[] = ["apelido", "descricao", "categoria_id", "entidade", "observacao", "etiquetas"]
 
 /** Visualização (travada) e edição de um item de fatura. */
 export function DetalheItemFatura({
@@ -56,30 +75,49 @@ export function DetalheItemFatura({
   onFechar: () => void
   onExcluir: (item: Transacao) => void
 }) {
-  const atualizar = useAtualizarTransacao()
+  const atualizar = useAtualizarItemEGrupo()
   const inicial = useMemo(() => formDe(item), [item])
   const [form, setForm] = useState<Form>(inicial)
   const [bloqueado, setBloqueado] = useState(!editarAoAbrir)
+  const [perguntarGrupo, setPerguntarGrupo] = useState(false)
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
-  const estorno = item.natureza === "estorno"
-  const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && !!form.data
+  const estorno = form.credito
+  const importado = !!item.importacao_id
+  const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && ehDataValida(form.data) && (!form.outraData || ehDataValida(form.processamento))
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
-  async function salvar() {
+  const parcelado = !!item.parcelamento_id
+  const recorrente = !!item.recorrencia_id
+  const mudouCampoDeGrupo =
+    CAMPOS_GRUPO.some((k) => JSON.stringify(form[k]) !== JSON.stringify(inicial[k])) || (recorrente && form.valor !== inicial.valor)
+
+  function pedirSalvar() {
     if (!valido) return
+    if ((parcelado || recorrente) && mudouCampoDeGrupo) setPerguntarGrupo(true)
+    else void salvar(false)
+  }
+
+  async function salvar(aplicarNoGrupo: boolean) {
+    setPerguntarGrupo(false)
     try {
-      await atualizar.mutateAsync({
-        id: item.id,
-        descricao: form.descricao.trim(),
-        valor: form.valor!,
-        data: form.data,
-        // Em parcelas a data de processamento é interna (define o mês de cada parcela): não mexe
-        ...(item.parcela_numero ? {} : { data_processamento: form.outraData ? form.processamento : null }),
-        categoria_id: form.categoria_id,
-        entidade: form.entidade,
-        observacao: form.observacao.trim() || null,
+      const n = await atualizar.mutateAsync({
+        item,
+        aplicarNoGrupo,
+        campos: {
+          apelido: form.apelido.trim() || null,
+          descricao: form.descricao.trim(),
+          valor: form.valor!,
+          data: form.data,
+          // Em parcelas e recorrências a data de processamento é interna (define o mês): não mexe
+          ...(item.parcela_numero || recorrente ? {} : { data_processamento: form.outraData ? form.processamento : null }),
+          categoria_id: form.categoria_id,
+          entidade: form.entidade,
+          observacao: form.observacao.trim() || null,
+          etiquetas: form.etiquetas,
+          ...(form.credito !== inicial.credito ? { natureza: form.credito ? ("estorno" as const) : ("despesa" as const) } : {}),
+        },
       })
-      toast.success("Alterações salvas")
+      toast.success(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas")
       setBloqueado(true)
       onFechar()
     } catch (e) {
@@ -93,99 +131,165 @@ export function DetalheItemFatura({
   )
 
   return (
-    <TelaDetalhe
-      aberto
-      titulo={item.descricao}
-      subtitulo={`${estorno ? "Estorno" : "Compra"} · ${cartao.nome}`}
-      icone={
-        estorno ? (
-          <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-            <RotateCcwIcon className="size-4" />
-          </span>
-        ) : (
-          <BancoLogo banco={cartao.banco} tamanho="sm" className="size-8" />
-        )
-      }
-      bloqueado={bloqueado}
-      onBloqueioChange={setBloqueado}
-      sujo={sujo}
-      onDescartar={() => setForm(inicial)}
-      onFechar={onFechar}
-      rodape={
-        <>
-          <Button variant="destructive" onClick={() => onExcluir(item)} className="mr-auto">
-            <Trash2Icon /> Excluir
-          </Button>
-          <Button onClick={() => void salvar()} disabled={!sujo || !valido || atualizar.isPending}>
-            {atualizar.isPending ? "Salvando..." : "Salvar alterações"}
-          </Button>
-        </>
-      }
-    >
-      <div className="grid gap-2">
-        <Label htmlFor="det-descricao">Descrição</Label>
-        <Input id="det-descricao" value={form.descricao} onChange={(e) => set("descricao", e.target.value)} />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
+    <>
+      <TelaDetalhe
+        aberto
+        titulo={nomeDe(item)}
+        subtitulo={`${estorno ? "Estorno" : "Compra"} · ${cartao.nome}`}
+        icone={
+          estorno ? (
+            <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+              <RotateCcwIcon className="size-4" />
+            </span>
+          ) : (
+            <BancoLogo banco={cartao.banco} tamanho="sm" className="size-8" />
+          )
+        }
+        bloqueado={bloqueado}
+        onBloqueioChange={setBloqueado}
+        sujo={sujo}
+        onDescartar={() => setForm(inicial)}
+        onFechar={onFechar}
+        rodape={
+          <>
+            <Button variant="destructive" onClick={() => onExcluir(item)} className="mr-auto">
+              <Trash2Icon /> Excluir
+            </Button>
+            <Button onClick={pedirSalvar} disabled={!sujo || !valido || atualizar.isPending}>
+              {atualizar.isPending ? "Salvando..." : "Salvar alterações"}
+            </Button>
+          </>
+        }
+      >
         <div className="grid gap-2">
-          <Label htmlFor="det-valor">{item.parcela_numero ? "Valor da parcela" : "Valor"}</Label>
-          <MoneyInput id="det-valor" value={form.valor} onValueChange={(v) => set("valor", v)} />
+          <Label htmlFor="det-apelido">Nome personalizado</Label>
+          <Input
+            id="det-apelido"
+            placeholder="Opcional: como você quer ver esta compra"
+            value={form.apelido}
+            onChange={(e) => set("apelido", e.target.value)}
+          />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="det-data">{estorno ? "Data do estorno" : "Data da compra"}</Label>
-          <Input id="det-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
+          <Label htmlFor="det-descricao">{importado ? "Nome na fatura" : "Descrição"}</Label>
+          <Input
+            id="det-descricao"
+            value={form.descricao}
+            // O nome que veio do banco fica guardado como está; para mudar o que aparece, use o nome personalizado
+            readOnly={importado}
+            className={importado ? "text-muted-foreground" : undefined}
+            onChange={(e) => set("descricao", e.target.value)}
+          />
         </div>
-      </div>
-
-      {!item.parcela_numero && (
-        <div className="grid gap-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="det-outra" className="font-normal">
-              Processada em outra data
-            </Label>
-            <Switch id="det-outra" checked={form.outraData} onCheckedChange={(v) => set("outraData", v)} />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="det-valor">{item.parcela_numero ? "Valor da parcela" : "Valor"}</Label>
+            <MoneyInput
+              id="det-valor"
+              value={form.valor}
+              onValueChange={(v) => set("valor", v)}
+              className={estorno ? "text-emerald-400" : undefined}
+            />
           </div>
-          {form.outraData && (
-            <Input type="date" value={form.processamento} onChange={(e) => set("processamento", e.target.value)} />
-          )}
+          <div className="grid gap-2">
+            <Label htmlFor="det-data">{estorno ? "Data do estorno" : "Data da compra"}</Label>
+            <Input id="det-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
+          </div>
         </div>
-      )}
 
-      {!estorno && (
+        {!parcelado && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <Label htmlFor="det-credito" className="flex items-center gap-2 font-normal">
+              <MinusCircleIcon className="size-4 text-emerald-400" />
+              <span>
+                Valor negativo (crédito)
+                <span className="block text-xs text-muted-foreground">Diminui o total da fatura</span>
+              </span>
+            </Label>
+            <Switch id="det-credito" checked={form.credito} onCheckedChange={(v) => set("credito", v)} />
+          </div>
+        )}
+
+        {!item.parcela_numero && !recorrente && (
+          <div className="grid gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="det-outra" className="font-normal">
+                Processada em outra data
+              </Label>
+              <Switch id="det-outra" checked={form.outraData} onCheckedChange={(v) => set("outraData", v)} />
+            </div>
+            {form.outraData && (
+              <Input type="date" value={form.processamento} onChange={(e) => set("processamento", e.target.value)} />
+            )}
+          </div>
+        )}
+
+        {!estorno && (
+          <div className="grid gap-2">
+            <Label>Categoria</Label>
+            <CampoCategoria tipo="despesa" valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
+          </div>
+        )}
         <div className="grid gap-2">
-          <Label>Categoria</Label>
-          <CampoCategoria tipo="despesa" valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
+          <Label>De quem</Label>
+          <CampoEntidade valor={form.entidade} onChange={(v) => set("entidade", v)} />
         </div>
-      )}
-      <div className="grid gap-2">
-        <Label>De quem</Label>
-        <CampoEntidade valor={form.entidade} onChange={(v) => set("entidade", v)} />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="det-obs">Observação</Label>
-        <Input id="det-obs" placeholder="Opcional" value={form.observacao} onChange={(e) => set("observacao", e.target.value)} />
-      </div>
+        <div className="grid gap-2">
+          <Label htmlFor="det-obs">Observação</Label>
+          <Input id="det-obs" placeholder="Opcional" value={form.observacao} onChange={(e) => set("observacao", e.target.value)} />
+        </div>
+        <div className="grid gap-2">
+          <Label>Etiquetas</Label>
+          <CampoEtiquetas valor={form.etiquetas} onChange={(v) => set("etiquetas", v)} />
+        </div>
 
-      <Separator />
-      <div className="grid gap-2">
-        <InfoDetalhe rotulo="Fatura">
-          {nomeCompetencia(competenciaFatura)}
-          {item.fatura_manual && <span className="text-amber-400"> · movida manualmente</span>}
-        </InfoDetalhe>
-        {!item.fatura_manual && competenciaPelaData !== competenciaFatura && sujo && (
-          <p className="text-xs text-amber-400">
-            Com essa data, a compra vai para a fatura de {nomeCompetencia(competenciaPelaData)}.
-          </p>
-        )}
-        {item.parcela_numero && (
-          <InfoDetalhe rotulo="Parcela">
-            {item.parcela_numero} de {item.parcela_total}
+        <Separator />
+        <div className="grid gap-2">
+          <InfoDetalhe rotulo="Fatura">
+            {nomeCompetencia(competenciaFatura)}
+            {item.fatura_manual && <span className="text-amber-400"> · movida manualmente</span>}
           </InfoDetalhe>
-        )}
-        <InfoDetalhe rotulo="Registrado em">{dataLonga(item.criado_em.slice(0, 10))}</InfoDetalhe>
-        {item.importacao_id && <InfoDetalhe rotulo="Origem">importado de arquivo</InfoDetalhe>}
-      </div>
-      <HistoricoAlteracoes registroId={item.id} />
-    </TelaDetalhe>
+          {!item.fatura_manual && competenciaPelaData !== competenciaFatura && sujo && (
+            <p className="text-xs text-amber-400">
+              Com essa data, a compra vai para a fatura de {nomeCompetencia(competenciaPelaData)}.
+            </p>
+          )}
+          {item.parcela_numero && (
+            <InfoDetalhe rotulo="Parcela">
+              {item.parcela_numero} de {item.parcela_total}
+            </InfoDetalhe>
+          )}
+          {recorrente && (
+            <InfoDetalhe rotulo="Recorrência">
+              <span className="inline-flex items-center gap-1 text-violet-400">
+                <RepeatIcon className="size-3.5" /> mensal
+              </span>
+            </InfoDetalhe>
+          )}
+          <InfoDetalhe rotulo="Registrado em">{dataLonga(item.criado_em.slice(0, 10))}</InfoDetalhe>
+          {importado && <InfoDetalhe rotulo="Origem">importado de arquivo</InfoDetalhe>}
+        </div>
+        <HistoricoAlteracoes registroId={item.id} />
+      </TelaDetalhe>
+
+      <AlertDialog open={perguntarGrupo} onOpenChange={setPerguntarGrupo}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{parcelado ? "Aplicar em todas as parcelas?" : "Aplicar nos próximos meses?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {parcelado
+                ? `Esta é a parcela ${item.parcela_numero} de ${item.parcela_total}. O nome, a categoria e o pessoal/empresa podem valer para todas as parcelas da compra.`
+                : "Esta compra se repete todo mês. As alterações (inclusive o valor) podem valer também para os meses seguintes."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => void salvar(false)}>Só nesta</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void salvar(true)}>
+              {parcelado ? "Em todas as parcelas" : "Nesta e nas próximas"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

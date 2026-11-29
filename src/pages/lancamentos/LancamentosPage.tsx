@@ -17,6 +17,8 @@ import {
 import { toast } from "sonner"
 
 import { MesNavegador } from "@/components/MesNavegador"
+import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
+import { useCartoes } from "@/lib/api"
 import { PageHeader } from "@/components/layout/PageHeader"
 import {
   AlertDialog,
@@ -51,8 +53,8 @@ import {
 } from "@/lib/api-lancamentos"
 import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { movimentosDe, type Movimento } from "@/lib/projecao"
-import type { Conta, Transacao } from "@/lib/tipos"
+import { contaPagadora, movimentosDe, type Movimento } from "@/lib/projecao"
+import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { DetalheLancamento } from "./DetalheLancamento"
@@ -85,17 +87,28 @@ export function LancamentosPage() {
       </>
     )
   }
-  return <LancamentosDaConta conta={conta} />
+  return <LancamentosDasContas contas={contas.data!} />
 }
 
-function LancamentosDaConta({ conta }: { conta: Conta }) {
+function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   const navigate = useNavigate()
   const hoje = hojeISO()
+  const cartoes = useCartoes()
+  const [contaId, setContaIdEstado] = useState<string | null>(() => {
+    const salva = contaSalva()
+    return salva && contas.some((c) => c.id === salva) ? salva : null
+  })
+  const setContaId = (id: string | null) => {
+    setContaIdEstado(id)
+    salvarConta(id)
+  }
+  // Conta usada em "Novo lançamento", "Pagar fatura" etc. (a escolhida ou a primeira)
+  const conta = contas.find((c) => c.id === contaId) ?? contas[0]
   const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
   const [filtro, setFiltro] = useState<Filtro>("todos")
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
-  const lancamentos = useLancamentos(mes, fimDoMes)
+  const lancamentos = useLancamentos(mes, fimDoMes, contaId)
   const faturas = useFaturasAPagar(mes, fimDoMes)
   const atualizar = useAtualizarLancamento()
   const excluir = useExcluirLancamento()
@@ -106,16 +119,19 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
   const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
   const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
 
-  const movimentos = useMemo(
-    () => movimentosDe(lancamentos.data ?? [], faturas.data ?? []),
-    [lancamentos.data, faturas.data],
-  )
+  const movimentos = useMemo(() => {
+    const todos = movimentosDe(lancamentos.data ?? [], faturas.data ?? [], contaPagadora(cartoes.data ?? [], contas))
+    // Com uma conta escolhida, só as faturas pagas por ela
+    return contaId ? todos.filter((m) => m.tipo === "lancamento" || m.contaId === contaId) : todos
+  }, [lancamentos.data, faturas.data, cartoes.data, contas, contaId])
 
   const totais = useMemo(() => {
     let receitas = 0
     let despesas = 0
     let previstos = 0
     for (const m of movimentos) {
+      // Transferências entre contas próprias não são receita nem despesa
+      if (m.tipo === "lancamento" && ehTransferencia(m.item.natureza)) continue
       if (m.entrada) receitas += m.valor
       else despesas += m.valor
       if (m.previsto) previstos++
@@ -156,7 +172,7 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
     <>
       <PageHeader
         titulo="Lançamentos"
-        descricao={conta.nome}
+        descricao={contaId ? conta.nome : "Todas as contas"}
         acoes={
           <Button
             onClick={() => setDialogAberto(true)}
@@ -165,6 +181,8 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
           </Button>
         }
       />
+
+      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
         <MesNavegador mes={mes} onChange={setMes} />
@@ -263,13 +281,13 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
         </div>
       )}
 
-      <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} />
+      <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contas={contas} />
 
       {detalhe && (
         <DetalheLancamento
           key={detalhe.item.id}
           item={detalhe.item}
-          conta={conta}
+          conta={contas.find((c) => c.id === detalhe.item.conta_id) ?? conta}
           editarAoAbrir={detalhe.editar}
           onFechar={() => setDetalhe(null)}
           onExcluir={(item) => {
@@ -355,7 +373,8 @@ function LinhaLancamento({
   onEditar: () => void
   onExcluir: () => void
 }) {
-  const receita = item.natureza === "receita"
+  const receita = ehEntrada(item.natureza)
+  const transferencia = ehTransferencia(item.natureza)
   const pagamentoFatura = item.natureza === "pagamento_fatura"
   const previsto = item.status === "pendente"
   const atrasado = previsto && item.data < hojeISO()
@@ -393,9 +412,10 @@ function LinhaLancamento({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{item.descricao}</p>
+        <p className="truncate text-sm font-medium">{nomeDe(item)}</p>
+        {item.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{item.descricao}</p>}
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{pagamentoFatura ? "Pagamento de fatura" : (item.categoria?.nome ?? "Sem categoria")}</span>
+          <span>{pagamentoFatura ? "Pagamento de fatura" : transferencia ? "Transferência" : (item.categoria?.nome ?? "Sem categoria")}</span>
           {item.recorrencia_id && (
             <Badge variant="outline" className="h-5 border-violet-500/40 px-1.5 text-violet-400">
               <RepeatIcon className="size-3" /> mensal

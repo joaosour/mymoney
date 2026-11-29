@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataDentroDaFatura, somarMeses } from "@/lib/datas"
 import { supabase } from "@/lib/supabase"
 import type { Cartao, Categoria, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
@@ -105,7 +106,7 @@ export function useItensFatura(faturaId: string | undefined) {
           .order("data", { ascending: false })
           .order("criado_em", { ascending: false }),
       )
-      return (rows ?? []).map((t) => ({ ...t, valor: Number(t.valor) })) as Transacao[]
+      return (rows ?? []).map((t) => ({ ...t, valor: Number(t.valor), etiquetas: t.etiquetas ?? [] })) as Transacao[]
     },
   })
 }
@@ -149,18 +150,27 @@ function useInvalidarFaturas() {
 export type NovaCompra = {
   cartao: Cartao
   descricao: string
+  /** Nome personalizado (opcional) */
+  apelido?: string | null
+  /** Crédito na fatura (valor negativo): grava como estorno, que reduz o total */
+  credito?: boolean
   valor: number
   data: string
   data_processamento: string | null
   categoria_id: string | null
   entidade: Entidade
+  etiquetas?: string[]
   parcelamento: null | {
     atual: number
     total: number
     lancarSeguintes: boolean
     /** Fatura onde a parcela `atual` deve entrar (quando atual > 1, ex.: 7/12 de uma compra antiga). */
     competenciaParcelaAtual: string | null
+    /** Valor de cada parcela (índice 0 = parcela 1). Sem ele, todas valem `valor`. */
+    valores?: number[]
   }
+  /** Último mês (1º dia) da recorrência mensal; só para compras não parceladas */
+  recorrenteAte?: string | null
 }
 
 export function useCriarCompra() {
@@ -168,14 +178,30 @@ export function useCriarCompra() {
   return useMutation({
     mutationFn: async (c: NovaCompra) => {
       const base = {
-        natureza: "despesa" as const,
+        // Crédito (valor negativo) entra como estorno: diminui o total da fatura
+        natureza: (c.credito ? "estorno" : "despesa") as "estorno" | "despesa",
         descricao: c.descricao,
+        apelido: c.apelido?.trim() || null,
         valor: c.valor,
         data: c.data,
         cartao_id: c.cartao.id,
         categoria_id: c.categoria_id,
         entidade: c.entidade,
+        etiquetas: c.etiquetas ?? [],
         status: "pago" as const,
+      }
+
+      if (!c.parcelamento && c.recorrenteAte) {
+        // Assinatura/compra fixa: uma por mês, cada uma cai na fatura do seu mês
+        const recorrencia_id = crypto.randomUUID()
+        const linhas = datasDaRecorrencia(c.data, c.recorrenteAte).map((data, i) => ({
+          ...base,
+          data,
+          data_processamento: i === 0 ? c.data_processamento : null,
+          recorrencia_id,
+        }))
+        checar(await db().from("transacoes").insert(linhas))
+        return linhas.length
       }
 
       if (!c.parcelamento) {
@@ -191,7 +217,7 @@ export function useCriarCompra() {
             descricao: c.descricao,
             cartao_id: c.cartao.id,
             data_compra: c.data,
-            valor_total: Math.round(c.valor * total * 100) / 100,
+            valor_total: Math.round((c.parcelamento.valores ? c.parcelamento.valores.reduce((a, v) => a + v, 0) : c.valor * total) * 100) / 100,
             qtd_parcelas: total,
           })
           .select("id")
@@ -214,6 +240,7 @@ export function useCriarCompra() {
             n === atual
               ? processamentoAtual
               : dataDentroDaFatura(somarMeses(competenciaAtual, n - atual), fech),
+          valor: c.parcelamento.valores?.[n - 1] ?? c.valor,
           parcelamento_id: parcelamento!.id,
           parcela_numero: n,
           parcela_total: total,
@@ -236,6 +263,44 @@ export function useAtualizarTransacao() {
   return useMutation({
     mutationFn: async ({ id, ...campos }: Partial<Transacao> & { id: string }) => {
       checar(await db().from("transacoes").update(campos).eq("id", id))
+    },
+    onSuccess: invalidar,
+  })
+}
+
+/** Campos que fazem sentido repetir em todas as parcelas de uma compra ou nos meses seguintes de uma recorrência. */
+const CAMPOS_DE_GRUPO = ["apelido", "descricao", "categoria_id", "entidade", "observacao", "etiquetas"] as const
+
+/**
+ * Atualiza um item de cartão e, se pedido, o grupo dele:
+ * - parcelas: todas as parcelas da mesma compra (nome, categoria, pessoal/empresa, observação);
+ * - recorrência: os meses seguintes (os mesmos campos + o valor).
+ */
+export function useAtualizarItemEGrupo() {
+  const invalidar = useInvalidarFaturas()
+  return useMutation({
+    mutationFn: async ({
+      item,
+      campos,
+      aplicarNoGrupo,
+    }: {
+      item: Transacao
+      campos: Partial<Transacao>
+      aplicarNoGrupo: boolean
+    }) => {
+      checar(await db().from("transacoes").update(campos).eq("id", item.id))
+      if (!aplicarNoGrupo) return 1
+
+      const chaves: string[] = [...CAMPOS_DE_GRUPO, ...(item.recorrencia_id ? ["valor"] : [])]
+      const doGrupo = Object.fromEntries(Object.entries(campos).filter(([k]) => chaves.includes(k)))
+      if (Object.keys(doGrupo).length === 0) return 1
+
+      let consulta = db().from("transacoes").update(doGrupo).neq("id", item.id)
+      if (item.parcelamento_id) consulta = consulta.eq("parcelamento_id", item.parcelamento_id)
+      else if (item.recorrencia_id) consulta = consulta.eq("recorrencia_id", item.recorrencia_id).gt("data", item.data)
+      else return 1
+      const rows = checar(await consulta.select("id"))
+      return 1 + (rows?.length ?? 0)
     },
     onSuccess: invalidar,
   })
@@ -306,7 +371,21 @@ export async function buscarConferenciaImportacao(cartaoId: string, competencia:
       .eq("arquivo_nome", arquivo)
       .order("criado_em", { ascending: false }),
   ) ?? []
-  return { existentes, anteriores: anteriores.map((a) => a.criado_em as string) }
+  // Memória de apelidos: a última vez que cada descrição recebeu um nome personalizado
+  const comApelido = checar(
+    await db()
+      .from("transacoes")
+      .select("descricao, apelido")
+      .not("apelido", "is", null)
+      .order("atualizado_em", { ascending: false })
+      .limit(2000),
+  ) ?? []
+  const apelidos = new Map<string, string>()
+  for (const t of comApelido) {
+    const chave = String(t.descricao).trim().toLowerCase()
+    if (!apelidos.has(chave)) apelidos.set(chave, t.apelido as string)
+  }
+  return { existentes, anteriores: anteriores.map((a) => a.criado_em as string), apelidos }
 }
 
 export type ItemParaImportar = {
@@ -322,6 +401,7 @@ export type ItemParaImportar = {
   lancarFuturas: boolean
   origemChave: string | null
   finalCartao: string | null
+  apelido: string | null
 }
 
 export function useImportarFatura() {
@@ -402,6 +482,7 @@ export function useImportarFatura() {
             id: futura ? crypto.randomUUID() : ids.get(item.chave)!,
             natureza: item.tipo === "compra" ? "despesa" : "estorno",
             descricao: item.descricao,
+            apelido: item.apelido,
             valor: item.valor,
             data: item.data,
             data_processamento: extra.data_processamento ?? (parcelaAntiga ? dataDentroDaFatura(competencia, fech) : null),

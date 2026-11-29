@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
-import { CampoCategoria, CampoEntidade, CampoNatureza, CampoSituacao } from "@/components/campos"
+import { CampoCategoria, CampoEntidade, CampoEtiquetas, CampoNatureza, CampoSituacao } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
@@ -10,14 +10,18 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useAtualizarLancamento, type Escopo } from "@/lib/api-lancamentos"
 import { dataLonga } from "@/lib/datas"
-import type { Conta, Entidade, Transacao } from "@/lib/tipos"
+import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 type Form = {
   natureza: "receita" | "despesa"
+  /** Transferência entre contas próprias (não conta como receita/despesa) */
+  transferencia: boolean
+  etiquetas: string[]
   descricao: string
   valor: number | null
   data: string
@@ -29,7 +33,9 @@ type Form = {
 
 function formDe(item: Transacao): Form {
   return {
-    natureza: item.natureza === "receita" ? "receita" : "despesa",
+    natureza: ehEntrada(item.natureza) ? "receita" : "despesa",
+    transferencia: ehTransferencia(item.natureza),
+    etiquetas: item.etiquetas ?? [],
     descricao: item.descricao,
     valor: item.valor,
     data: item.data,
@@ -72,7 +78,17 @@ export function DetalheLancamento({
         item,
         escopo,
         campos: {
-          ...(pagamentoFatura ? {} : { natureza: form.natureza, categoria_id: form.categoria_id }),
+          ...(pagamentoFatura
+            ? {}
+            : {
+                natureza: form.transferencia
+                  ? form.natureza === "receita"
+                    ? "transferencia_entrada"
+                    : "transferencia_saida"
+                  : form.natureza,
+                categoria_id: form.transferencia ? null : form.categoria_id,
+              }),
+          etiquetas: form.etiquetas,
           descricao: form.descricao.trim(),
           valor: form.valor!,
           data: form.data,
@@ -92,8 +108,8 @@ export function DetalheLancamento({
   return (
     <TelaDetalhe
       aberto
-      titulo={item.descricao}
-      subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : receita ? "Receita" : "Despesa"} · ${conta.nome}`}
+      titulo={nomeDe(item)}
+      subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : form.transferencia ? (receita ? "Transferência recebida" : "Transferência enviada") : receita ? "Receita" : "Despesa"} · ${conta.nome}`}
       icone={
         <span
           className={cn(
@@ -154,6 +170,15 @@ export function DetalheLancamento({
         <CampoSituacao valor={form.status} onChange={(v) => set("status", v)} />
       </div>
       {!pagamentoFatura && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+          <Label htmlFor="detl-transf" className="font-normal">
+            Transferência entre minhas contas
+            <span className="block text-xs text-muted-foreground">Não conta como receita nem despesa</span>
+          </Label>
+          <Switch id="detl-transf" checked={form.transferencia} onCheckedChange={(v) => set("transferencia", v)} />
+        </div>
+      )}
+      {!pagamentoFatura && !form.transferencia && (
         <div className="grid gap-2">
           <Label>Categoria</Label>
           <CampoCategoria tipo={form.natureza} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
@@ -166,6 +191,10 @@ export function DetalheLancamento({
       <div className="grid gap-2">
         <Label htmlFor="detl-obs">Observação</Label>
         <Input id="detl-obs" placeholder="Opcional" value={form.observacao} onChange={(e) => set("observacao", e.target.value)} />
+      </div>
+      <div className="grid gap-2">
+        <Label>Etiquetas</Label>
+        <CampoEtiquetas valor={form.etiquetas} onChange={(v) => set("etiquetas", v)} />
       </div>
 
       {item.recorrencia_id && !bloqueado && (

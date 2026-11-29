@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import type { Transacao } from "@/lib/tipos"
+import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 export type AcaoItem =
@@ -62,12 +62,13 @@ export function ItemFatura({
           {estorno ? (
             <RotateCcwIcon className="size-4" />
           ) : (
-            (item.categoria?.nome ?? item.descricao).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
+            (item.categoria?.nome ?? nomeDe(item)).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
           )}
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{item.descricao}</p>
+          <p className="truncate text-sm font-medium">{nomeDe(item)}</p>
+          {item.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{item.descricao}</p>}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>{item.categoria?.nome ?? "Sem categoria"}</span>
             {/* Em parcelas a data de processamento é só a referência interna de cada mês */}

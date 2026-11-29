@@ -25,3 +25,6 @@ dist-ssr
 
 # Env
 .env
+
+# Arquivos de teste locais (nunca versionar)
+public/__teste__/

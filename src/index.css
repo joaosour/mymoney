@@ -131,3 +131,51 @@
     @apply font-sans;
     }
 }
+/* ---------- Barras de rolagem ----------
+   Finas, arredondadas e discretas; ficam mais visíveis ao passar o mouse. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 14%) transparent;
+  }
+  *:hover {
+    scrollbar-color: oklch(1 0 0 / 26%) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: oklch(1 0 0 / 14%);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: oklch(1 0 0 / 30%);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* Fileiras de chips/abas que deslizam para o lado: sem barra, com as bordas esmaecidas
+   indicando que há mais conteúdo. */
+@utility trilho {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * > * {
+    scroll-snap-align: start;
+  }
+}

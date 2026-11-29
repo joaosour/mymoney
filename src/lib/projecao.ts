@@ -1,11 +1,11 @@
 import { somarDias } from "@/lib/datas"
 import type { FaturaAPagar } from "@/lib/api-lancamentos"
-import type { Conta, Transacao } from "@/lib/tipos"
+import { ehEntrada, type Cartao, type Conta, type Transacao } from "@/lib/tipos"
 
 /** Um movimento na projeção: lançamento da conta ou fatura de cartão a pagar. */
 export type Movimento =
-  | { tipo: "lancamento"; data: string; valor: number; entrada: boolean; previsto: boolean; item: Transacao }
-  | { tipo: "fatura"; data: string; valor: number; entrada: false; previsto: true; fatura: FaturaAPagar }
+  | { tipo: "lancamento"; data: string; valor: number; entrada: boolean; previsto: boolean; contaId: string | null; item: Transacao }
+  | { tipo: "fatura"; data: string; valor: number; entrada: false; previsto: true; contaId: string | null; fatura: FaturaAPagar }
 
 export type DiaProjecao = {
   data: string
@@ -16,14 +16,23 @@ export type DiaProjecao = {
   movimentos: Movimento[]
 }
 
-export function movimentosDe(lancamentos: Transacao[], faturas: FaturaAPagar[]): Movimento[] {
+/**
+ * Junta lançamentos e faturas a pagar. Cada fatura sai da conta que paga o cartão
+ * (ou da primeira conta, se o cartão não tiver conta definida).
+ */
+export function movimentosDe(
+  lancamentos: Transacao[],
+  faturas: FaturaAPagar[],
+  contaDaFatura: (f: FaturaAPagar) => string | null = () => null,
+): Movimento[] {
   const doLancamento = lancamentos.map(
     (item): Movimento => ({
       tipo: "lancamento",
       data: item.data,
       valor: item.valor,
-      entrada: item.natureza === "receita",
+      entrada: ehEntrada(item.natureza),
       previsto: item.status === "pendente",
+      contaId: item.conta_id,
       item,
     }),
   )
@@ -34,10 +43,18 @@ export function movimentosDe(lancamentos: Transacao[], faturas: FaturaAPagar[]):
       valor: fatura.restante,
       entrada: false,
       previsto: true,
+      contaId: contaDaFatura(fatura),
       fatura,
     }),
   )
   return [...doLancamento, ...dasFaturas].sort((a, b) => a.data.localeCompare(b.data))
+}
+
+/** Função que diz de qual conta sai a fatura de cada cartão. */
+export function contaPagadora(cartoes: Cartao[], contas: Conta[]) {
+  const padrao = contas[0]?.id ?? null
+  const porCartao = new Map(cartoes.map((c) => [c.id, c.conta_pagamento_id ?? padrao]))
+  return (f: FaturaAPagar) => porCartao.get(f.cartao_id) ?? padrao
 }
 
 /**
@@ -77,4 +94,32 @@ export function projetar(
     })
   }
   return dias
+}
+
+/**
+ * Projeção de várias contas somadas: cada conta usa o seu próprio saldo inicial e
+ * só os seus movimentos; o resultado é a soma dia a dia.
+ */
+export function projetarContas(
+  contas: Conta[],
+  movimentos: Movimento[],
+  inicio: string,
+  fim: string,
+  opcoes: { somenteConfirmados?: boolean } = {},
+): DiaProjecao[] {
+  if (contas.length === 1) return projetar(contas[0], movimentos.filter((m) => m.contaId === contas[0].id), inicio, fim, opcoes)
+  const porConta = contas.map((c) => projetar(c, movimentos.filter((m) => m.contaId === c.id), inicio, fim, opcoes))
+  return porConta[0].map((dia, i) => {
+    const dias = porConta.map((p) => p[i])
+    // Antes do saldo inicial de uma conta, ela não conta na soma
+    const validos = dias.filter((d) => !Number.isNaN(d.saldo))
+    return {
+      data: dia.data,
+      entradas: dias.reduce((a, d) => a + d.entradas, 0),
+      saidas: dias.reduce((a, d) => a + d.saidas, 0),
+      saldoDia: dias.reduce((a, d) => a + d.saldoDia, 0),
+      saldo: validos.length ? Math.round(validos.reduce((a, d) => a + d.saldo, 0) * 100) / 100 : Number.NaN,
+      movimentos: dias.flatMap((d) => d.movimentos),
+    }
+  })
 }

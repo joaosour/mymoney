@@ -1,0 +1,393 @@
+import { useMemo, useState } from "react"
+import {
+  ArrowDownIcon,
+  ArrowLeftRightIcon,
+  ArrowUpIcon,
+  CreditCardIcon,
+  PlusIcon,
+  ReceiptTextIcon,
+  SearchIcon,
+  TagIcon,
+  UploadIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { BancoLogo } from "@/components/BancoLogo"
+import { MesNavegador } from "@/components/MesNavegador"
+import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
+import { PageHeader } from "@/components/layout/PageHeader"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useCartoes } from "@/lib/api"
+import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lancamentos"
+import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { normalizar } from "@/lib/importacao/comum"
+import { formatarMoeda } from "@/lib/format"
+import { movimentosDe, projetarContas } from "@/lib/projecao"
+import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
+import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
+import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
+
+type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
+
+export function ExtratoPage() {
+  const contas = useContas()
+  if (contas.isLoading) {
+    return (
+      <>
+        <PageHeader titulo="Extrato" />
+        <Skeleton className="h-40 rounded-xl" />
+      </>
+    )
+  }
+  return <Extrato contas={contas.data ?? []} />
+}
+
+function Extrato({ contas }: { contas: Conta[] }) {
+  const cartoes = useCartoes()
+  const hoje = hojeISO()
+  const [contaId, setContaIdEstado] = useState<string | null>(() => {
+    const salva = contaSalva()
+    return salva === undefined ? null : salva && contas.some((c) => c.id === salva) ? salva : null
+  })
+  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  const [tipo, setTipo] = useState<Tipo>("todos")
+  const [soIphone, setSoIphone] = useState(false)
+  const [busca, setBusca] = useState("")
+  const [importando, setImportando] = useState(false)
+  const [nova, setNova] = useState(false)
+  const [detalhe, setDetalhe] = useState<Transacao | null>(null)
+  const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  const excluir = useExcluirLancamento()
+
+  const setContaId = (id: string | null) => {
+    setContaIdEstado(id)
+    salvarConta(id)
+  }
+
+  const selecionadas = contaId ? contas.filter((c) => c.id === contaId) : contas
+  const fimMes = somarDias(somarMeses(mes, 1), -1)
+  // Desde o saldo inicial mais antigo: o saldo de cada dia depende de todo o histórico
+  const desde = selecionadas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), mes)
+  const lancamentos = useLancamentos(desde, fimMes, contaId)
+
+  const confirmados = useMemo(() => (lancamentos.data ?? []).filter((t) => t.status === "pago"), [lancamentos.data])
+
+  // Saldo (só confirmados) no fim de cada dia do mês
+  const saldos = useMemo(() => {
+    if (!selecionadas.length || !lancamentos.data) return new Map<string, number>()
+    const dias = projetarContas(selecionadas, movimentosDe(confirmados, []), mes, fimMes, { somenteConfirmados: true })
+    return new Map(dias.map((d) => [d.data, d.saldo]))
+  }, [selecionadas, confirmados, lancamentos.data, mes, fimMes])
+
+  const doMes = confirmados.filter((t) => t.data >= mes && t.data <= fimMes)
+  const filtrados = doMes.filter((t) => {
+    if (soIphone && !t.etiquetas.includes("iPhone")) return false
+    if (tipo === "entradas" && !(t.natureza === "receita")) return false
+    if (tipo === "saidas" && !(t.natureza === "despesa")) return false
+    if (tipo === "transferencias" && !ehTransferencia(t.natureza)) return false
+    if (tipo === "faturas" && t.natureza !== "pagamento_fatura") return false
+    if (busca.trim()) {
+      const q = normalizar(busca)
+      if (!normalizar(`${nomeDe(t)} ${t.descricao} ${t.categoria?.nome ?? ""}`).includes(q)) return false
+    }
+    return true
+  })
+
+  const totais = useMemo(() => {
+    const soma = (f: (t: Transacao) => boolean) => filtrados.filter(f).reduce((a, t) => a + t.valor, 0)
+    return {
+      entradas: soma((t) => t.natureza === "receita"),
+      saidas: soma((t) => t.natureza === "despesa" || t.natureza === "pagamento_fatura"),
+      transferencias: filtrados.filter((t) => ehTransferencia(t.natureza)).length,
+    }
+  }, [filtrados])
+
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, Transacao[]>()
+    for (const t of [...filtrados].sort((a, b) => (a.data < b.data ? 1 : -1))) mapa.set(t.data, [...(mapa.get(t.data) ?? []), t])
+    return [...mapa.entries()]
+  }, [filtrados])
+
+  const saldoFimMes = saldos.get(fimMes > hoje && mes <= hoje ? hoje : fimMes)
+  const contaDoItem = (t: Transacao) => contas.find((c) => c.id === t.conta_id) ?? contas[0]
+
+  if (contas.length === 0) {
+    return (
+      <>
+        <PageHeader titulo="Extrato" />
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
+            Nenhuma conta cadastrada. Importe um extrato para começar: a conta é criada a partir dele.
+            <Button onClick={() => setImportando(true)}>
+              <UploadIcon /> Importar extrato
+            </Button>
+          </CardContent>
+        </Card>
+        <ImportarExtratoDialog
+          open={importando}
+          onOpenChange={setImportando}
+          contas={contas}
+          cartoes={cartoes.data ?? []}
+          onImportado={(c, m) => {
+            setContaId(c.id)
+            setMes(m)
+          }}
+        />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader
+        titulo="Extrato"
+        descricao="Movimentos realizados nas contas"
+        acoes={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setImportando(true)}>
+              <UploadIcon /> Importar
+            </Button>
+            <Button onClick={() => setNova(true)}>
+              <PlusIcon /> Nova
+            </Button>
+          </div>
+        }
+      />
+
+      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+
+      <Card className="mb-4 gap-0 overflow-hidden py-0">
+        <MesNavegador mes={mes} onChange={setMes} />
+        <CardContent className="grid grid-cols-3 gap-2 px-4 py-4">
+          <div>
+            <p className="text-xs text-muted-foreground">Entradas</p>
+            <p className="text-sm font-semibold whitespace-nowrap text-emerald-400 tabular-nums sm:text-lg">{formatarMoeda(totais.entradas)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Saídas</p>
+            <p className="text-sm font-semibold whitespace-nowrap text-rose-400 tabular-nums sm:text-lg">{formatarMoeda(totais.saidas)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{fimMes > hoje && mes <= hoje ? "Saldo hoje" : `Saldo ${nomeMes(mes).slice(0, 3)}`}</p>
+            <p
+              className={cn(
+                "text-sm font-semibold whitespace-nowrap tabular-nums sm:text-lg",
+                saldoFimMes != null && saldoFimMes < 0 && "text-rose-400",
+              )}
+            >
+              {saldoFimMes == null || Number.isNaN(saldoFimMes) ? "—" : formatarMoeda(saldoFimMes)}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="mb-3 grid gap-2">
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder="Buscar descrição ou categoria" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+        </div>
+        <div className="trilho -mx-4 px-4 pb-1 md:mx-0 md:px-0">
+          <div className="flex w-max items-center gap-2">
+            <ToggleGroup type="single" variant="outline" size="sm" value={tipo} onValueChange={(v) => v && setTipo(v as Tipo)}>
+              <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
+              <ToggleGroupItem value="entradas">Entradas</ToggleGroupItem>
+              <ToggleGroupItem value="saidas">Saídas</ToggleGroupItem>
+              <ToggleGroupItem value="transferencias">Transf.</ToggleGroupItem>
+              <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
+            </ToggleGroup>
+            <button
+              type="button"
+              onClick={() => setSoIphone(!soIphone)}
+              aria-pressed={soIphone}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium",
+                soIphone ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground",
+              )}
+            >
+              <TagIcon className="size-3.5" /> iPhone
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {lancamentos.isLoading ? (
+        <div className="grid gap-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14 rounded-xl" />
+          ))}
+        </div>
+      ) : lancamentos.error ? (
+        <Card className="border-destructive/40">
+          <CardContent className="py-6 text-sm text-destructive">{lancamentos.error.message}</CardContent>
+        </Card>
+      ) : grupos.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-muted">
+              <ReceiptTextIcon className="size-5 text-muted-foreground" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {doMes.length ? "Nada com esses filtros." : `Nenhum movimento em ${nomeMes(mes)}. Importe o extrato do mês.`}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {grupos.map(([data, lista]) => {
+            const saldo = saldos.get(data)
+            return (
+              <section key={data}>
+                <h2 className="mb-1.5 flex items-center justify-between gap-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <span>{dataLonga(data)}</span>
+                  {saldo != null && !Number.isNaN(saldo) && (
+                    <span className={cn("normal-case tabular-nums", saldo < 0 && "text-rose-400")}>saldo {formatarMoeda(saldo)}</span>
+                  )}
+                </h2>
+                <Card className="py-0">
+                  <ul className="divide-y">
+                    {lista.map((t) => (
+                      <LinhaExtrato key={t.id} t={t} conta={contaDoItem(t)} mostrarConta={!contaId} onAbrir={() => setDetalhe(t)} />
+                    ))}
+                  </ul>
+                </Card>
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      <ImportarExtratoDialog
+        open={importando}
+        onOpenChange={setImportando}
+        contas={contas}
+        cartoes={cartoes.data ?? []}
+        onImportado={(c, m) => {
+          setContaId(c.id)
+          setMes(m)
+        }}
+      />
+
+      <LancamentoDialog
+        open={nova}
+        onOpenChange={setNova}
+        conta={contas.find((c) => c.id === contaId) ?? contas[0]}
+        contas={contas}
+      />
+
+      {detalhe && (
+        <DetalheLancamento
+          key={detalhe.id}
+          item={detalhe}
+          conta={contaDoItem(detalhe)}
+          editarAoAbrir={false}
+          onFechar={() => setDetalhe(null)}
+          onExcluir={(t) => setExcluindo(t)}
+        />
+      )}
+
+      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir “{excluindo && nomeDe(excluindo)}”?</AlertDialogTitle>
+            <AlertDialogDescription>O movimento sai da conta. O registro fica no histórico de alterações.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (excluindo) {
+                  if (detalhe?.id === excluindo.id) setDetalhe(null)
+                  excluir
+                    .mutateAsync({ item: excluindo, escopo: "este" })
+                    .then(() => toast.success("Movimento excluído"))
+                    .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                }
+                setExcluindo(null)
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function LinhaExtrato({
+  t,
+  conta,
+  mostrarConta,
+  onAbrir,
+}: {
+  t: Transacao
+  conta: Conta
+  mostrarConta: boolean
+  onAbrir: () => void
+}) {
+  const entrada = ehEntrada(t.natureza)
+  const transf = ehTransferencia(t.natureza)
+  const fatura = t.natureza === "pagamento_fatura"
+  return (
+    <li>
+      <button type="button" onClick={onAbrir} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30">
+        <div className="relative shrink-0">
+          <div
+            className={cn(
+              "flex size-9 items-center justify-center rounded-full",
+              transf ? "bg-sky-500/15 text-sky-400" : fatura ? "bg-orange-500/15 text-orange-400" : entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+            )}
+          >
+            {transf ? <ArrowLeftRightIcon className="size-4" /> : fatura ? <CreditCardIcon className="size-4" /> : entrada ? <ArrowUpIcon className="size-4" /> : <ArrowDownIcon className="size-4" />}
+          </div>
+          {mostrarConta && <BancoLogo banco={conta.banco} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{nomeDe(t)}</p>
+          {t.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{t.descricao}</p>}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span>{transf ? "Transferência" : fatura ? "Pagamento de fatura" : (t.categoria?.nome ?? "Sem categoria")}</span>
+            {t.entidade === "empresa" && (
+              <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
+                Empresa
+              </Badge>
+            )}
+            {t.etiquetas.map((e) => (
+              <Badge key={e} variant="outline" className="h-5 border-fuchsia-500/40 px-1.5 text-fuchsia-300">
+                {e}
+              </Badge>
+            ))}
+          </div>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums",
+            transf ? "text-sky-400" : entrada ? "text-emerald-400" : "text-rose-400",
+          )}
+        >
+          {entrada ? "+ " : "− "}
+          {formatarMoeda(t.valor)}
+        </span>
+      </button>
+    </li>
+  )
+}

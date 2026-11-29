@@ -17,7 +17,7 @@ function checar<T>({ data, error }: { data: T; error: { message: string } | null
 const SELECT_TRANSACAO = "*, categoria:categorias(id, nome)"
 
 function normalizarTransacao(t: Record<string, unknown>) {
-  return { ...t, valor: Number(t.valor) } as Transacao
+  return { ...t, valor: Number(t.valor), etiquetas: (t.etiquetas as string[] | undefined) ?? [] } as Transacao
 }
 
 // ---------- Consultas ----------
@@ -27,26 +27,32 @@ export function useContas() {
     queryKey: ["contas"],
     queryFn: async () => {
       const rows = checar(await db().from("contas").select("*").eq("ativa", true).order("criado_em"))
-      return (rows ?? []).map((c) => ({ ...c, saldo_inicial: Number(c.saldo_inicial) })) as Conta[]
+      return (rows ?? []).map((c) => ({
+        ...c,
+        banco: c.banco ?? null,
+        entidade_padrao: c.entidade_padrao ?? "pessoal",
+        saldo_inicial: Number(c.saldo_inicial),
+      })) as Conta[]
     },
   })
 }
 
-/** Lançamentos da conta (receitas, despesas, pagamentos de fatura) entre duas datas, inclusive. */
-export function useLancamentos(inicio: string, fim: string) {
+/**
+ * Lançamentos das contas (receitas, despesas, transferências, pagamentos de fatura) entre duas datas.
+ * Com contaId, só daquela conta.
+ */
+export function useLancamentos(inicio: string, fim: string, contaId?: string | null) {
   return useQuery({
-    queryKey: ["lancamentos", inicio, fim],
+    queryKey: ["lancamentos", inicio, fim, contaId ?? "todas"],
     queryFn: async () => {
-      const rows = checar(
-        await db()
-          .from("transacoes")
-          .select(SELECT_TRANSACAO)
-          .not("conta_id", "is", null)
-          .gte("data", inicio)
-          .lte("data", fim)
-          .order("data")
-          .order("criado_em"),
-      )
+      let consulta = db()
+        .from("transacoes")
+        .select(SELECT_TRANSACAO)
+        .not("conta_id", "is", null)
+        .gte("data", inicio)
+        .lte("data", fim)
+      if (contaId) consulta = consulta.eq("conta_id", contaId)
+      const rows = checar(await consulta.order("data").order("criado_em"))
       return (rows ?? []).map(normalizarTransacao)
     },
   })
@@ -110,6 +116,9 @@ export type Rascunho = {
   categoria_id: string | null
   entidade: Entidade
   observacao: string
+  etiquetas: string[]
+  /** Conta do lançamento (quando o formulário permite escolher) */
+  conta_id?: string
   /** Último mês (1º dia) da recorrência; null = não recorrente */
   recorrenteAte: string | null
 }
@@ -142,10 +151,11 @@ export function useCriarLancamentos() {
           data,
           // Só a primeira ocorrência herda "confirmado"; as futuras nascem previstas
           status: i === 0 ? r.status : data <= hoje && r.status === "pago" ? "pago" : "pendente",
-          conta_id: conta.id,
+          conta_id: r.conta_id ?? conta.id,
           categoria_id: r.categoria_id,
           entidade: r.entidade,
           observacao: r.observacao.trim() || null,
+          etiquetas: r.etiquetas,
           recorrencia_id,
         }))
       })
@@ -159,7 +169,7 @@ export function useCriarLancamentos() {
 export type Escopo = "este" | "seguintes"
 
 export type CamposLancamento = Partial<
-  Pick<Transacao, "natureza" | "descricao" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao">
+  Pick<Transacao, "natureza" | "descricao" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao" | "etiquetas">
 >
 
 export function useAtualizarLancamento() {

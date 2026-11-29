@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { BancoLogo } from "@/components/BancoLogo"
+import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import {
   AlertDialog,
@@ -50,7 +52,10 @@ const SEM_CATEGORIA = "__nenhuma__"
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Conta pré-selecionada */
   conta: Conta
+  /** Com mais de uma, o formulário deixa escolher a conta */
+  contas?: Conta[]
 }
 
 type NaoSalvos = { lista: number; formulario: boolean }
@@ -123,6 +128,7 @@ function LancamentoForm({
   onPedirParaFechar,
   onNaoSalvos,
   conta,
+  contas,
 }: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
   const criar = useCriarLancamentos()
   const descricaoRef = useRef<HTMLInputElement>(null)
@@ -134,8 +140,10 @@ function LancamentoForm({
   const [data, setData] = useState(hojeISO())
   const [status, setStatus] = useState<"pendente" | "pago" | null>(null)
   const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
-  const [entidade, setEntidade] = useState<Entidade>("pessoal")
+  const [entidade, setEntidade] = useState<Entidade>(conta.entidade_padrao ?? "pessoal")
   const [observacao, setObservacao] = useState("")
+  const [etiquetas, setEtiquetas] = useState<string[]>([])
+  const [contaId, setContaId] = useState(conta.id)
   const [recorrente, setRecorrente] = useState(false)
   const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem")
   const [mesFinal, setMesFinal] = useState(somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7))
@@ -168,6 +176,8 @@ function LancamentoForm({
       categoria_id: categoriaId === SEM_CATEGORIA ? null : categoriaId,
       entidade,
       observacao,
+      etiquetas,
+      conta_id: contaId,
       recorrenteAte,
     }
   }
@@ -196,6 +206,8 @@ function LancamentoForm({
     setCategoriaId(r.categoria_id ?? SEM_CATEGORIA)
     setEntidade(r.entidade)
     setObservacao(r.observacao)
+    setEtiquetas(r.etiquetas)
+    if (r.conta_id) setContaId(r.conta_id)
     setRecorrente(!!r.recorrenteAte)
     if (r.recorrenteAte) {
       setModoRec("mes")
@@ -232,6 +244,27 @@ function LancamentoForm({
           adicionarALista()
         }}
       >
+        {contas && contas.length > 1 && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={contaId}
+            onValueChange={(v) => {
+              if (!v) return
+              setContaId(v)
+              // Cada conta tem o seu uso padrão (ex.: Mercado Pago = empresa)
+              setEntidade(contas.find((c) => c.id === v)?.entidade_padrao ?? "pessoal")
+            }}
+            className="w-full"
+          >
+            {contas.map((c) => (
+              <ToggleGroupItem key={c.id} value={c.id} className="flex-1 gap-2">
+                <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+
         <ToggleGroup
           type="single"
           variant="outline"
@@ -345,6 +378,11 @@ function LancamentoForm({
               onChange={(e) => setObservacao(e.target.value)}
             />
           </div>
+        </div>
+
+        <div className="grid gap-2">
+          <Label>Etiquetas</Label>
+          <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
         </div>
 
         <div className="grid gap-3 rounded-lg border p-3">

@@ -1,7 +1,9 @@
 // Campos de formulário reaproveitados nas telas de detalhe.
 
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
+import { useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon, TagIcon } from "lucide-react"
 
+import { BANCOS, BancoLogo, useBancos } from "@/components/BancoLogo"
 import {
   Select,
   SelectContent,
@@ -114,5 +116,74 @@ export function CampoNatureza({
         <ArrowUpIcon /> Receita
       </ToggleGroupItem>
     </ToggleGroup>
+  )
+}
+
+/** Seletor de banco (bancos cadastrados, com logo). */
+export function CampoBanco({ valor, onChange }: { valor: string; onChange: (id: string) => void }) {
+  const bancos = useBancos()
+  return (
+    <Select value={valor} onValueChange={onChange}>
+      <SelectTrigger className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {(bancos.data ?? BANCOS).map((b) => (
+          <SelectItem key={b.id} value={b.id}>
+            <BancoLogo banco={b.id} tamanho="sm" /> {b.nome}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Etiquetas da transação: "iPhone" sempre à mão, mais as já usadas e novas. */
+export function CampoEtiquetas({
+  valor,
+  onChange,
+  sugestoes = [],
+}: {
+  valor: string[]
+  onChange: (etiquetas: string[]) => void
+  sugestoes?: string[]
+}) {
+  const [nova, setNova] = useState("")
+  const opcoes = [...new Set(["iPhone", ...sugestoes, ...valor])]
+  const alternar = (e: string) => onChange(valor.includes(e) ? valor.filter((x) => x !== e) : [...valor, e])
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {opcoes.map((e) => {
+        const ativa = valor.includes(e)
+        return (
+          <button
+            key={e}
+            type="button"
+            onClick={() => alternar(e)}
+            aria-pressed={ativa}
+            className={
+              "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 " +
+              (ativa ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground hover:bg-muted/50")
+            }
+          >
+            <TagIcon className="size-3" /> {e}
+          </button>
+        )
+      })}
+      <input
+        value={nova}
+        onChange={(e) => setNova(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && nova.trim()) {
+            e.preventDefault()
+            if (!valor.includes(nova.trim())) onChange([...valor, nova.trim()])
+            setNova("")
+          }
+        }}
+        placeholder="+ etiqueta"
+        aria-label="Nova etiqueta"
+        className="h-7 w-24 rounded-full border border-dashed bg-transparent px-2.5 text-xs outline-none placeholder:text-muted-foreground focus:border-foreground/40 disabled:opacity-60"
+      />
+    </div>
   )
 }

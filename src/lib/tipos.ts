@@ -1,4 +1,15 @@
-export type Natureza = "receita" | "despesa" | "estorno" | "pagamento_fatura" | "ajuste"
+export type Natureza =
+  | "receita"
+  | "despesa"
+  | "estorno"
+  | "pagamento_fatura"
+  | "ajuste"
+  | "transferencia_entrada"
+  | "transferencia_saida"
+
+/** Entra dinheiro na conta? */
+export const ehEntrada = (n: string) => n === "receita" || n === "transferencia_entrada"
+export const ehTransferencia = (n: string) => n === "transferencia_entrada" || n === "transferencia_saida"
 export type Entidade = "pessoal" | "empresa"
 
 export type Conta = {
@@ -6,6 +17,8 @@ export type Conta = {
   nome: string
   tipo: string
   banco: string | null
+  /** Uso padrão dos lançamentos importados (ex.: Mercado Pago mais profissional) */
+  entidade_padrao: "pessoal" | "empresa"
   saldo_inicial: number
   data_saldo_inicial: string
 }
@@ -32,7 +45,13 @@ export type Categoria = {
 export type Transacao = {
   id: string
   natureza: Natureza
+  /** Nome real (como veio na fatura/extrato) */
   descricao: string
+  /** Nome personalizado; quando existe, é o que aparece nas listas */
+  apelido: string | null
+  /** Etiquetas livres (ex.: "iPhone") */
+  etiquetas: string[]
+  id_externo: string | null
   valor: number
   data: string
   data_processamento: string | null
@@ -70,4 +89,9 @@ export type FaturaResumo = {
   total_empresa: number
   qtd_itens: number
   total_pago: number
+}
+
+/** Nome para exibir: o personalizado, se houver; senão, o real. */
+export function nomeDe(t: { descricao: string; apelido?: string | null }) {
+  return t.apelido?.trim() || t.descricao
 }

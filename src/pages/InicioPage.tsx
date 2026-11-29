@@ -30,8 +30,9 @@ import {
   somarMeses,
 } from "@/lib/datas"
 import { formatarMoeda, nomeDoMes } from "@/lib/format"
-import { movimentosDe, projetar } from "@/lib/projecao"
-import type { Cartao, Conta } from "@/lib/tipos"
+import { contaPagadora, movimentosDe, projetarContas } from "@/lib/projecao"
+import { ehTransferencia, nomeDe, type Cartao, type Conta } from "@/lib/tipos"
+import { salvarConta } from "@/components/SeletorConta"
 import { cn } from "@/lib/utils"
 
 export function InicioPage() {
@@ -54,19 +55,19 @@ export function InicioPage() {
           </CardContent>
         </Card>
       ) : (
-        <Painel conta={conta} />
+        <Painel contas={contas.data!} />
       )}
     </>
   )
 }
 
-function Painel({ conta }: { conta: Conta }) {
+function Painel({ contas }: { contas: Conta[] }) {
   const hoje = hojeISO()
   const inicioMes = primeiroDiaDoMes(hoje)
   const fimMes = somarDias(somarMeses(inicioMes, 1), -1)
   const horizonte = somarDias(hoje, 30)
   const ate = horizonte > fimMes ? horizonte : fimMes
-  const desde = conta.data_saldo_inicial < inicioMes ? conta.data_saldo_inicial : inicioMes
+  const desde = contas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), inicioMes)
 
   const lancamentos = useLancamentos(desde, ate)
   const faturasAPagar = useFaturasAPagar(desde, ate)
@@ -77,11 +78,18 @@ function Painel({ conta }: { conta: Conta }) {
 
   const indicadores = useMemo(() => {
     if (!lancamentos.data || !faturasAPagar.data) return null
-    const movs = movimentosDe(lancamentos.data, faturasAPagar.data)
-    const dia = (d: string, opcoes?: { somenteConfirmados?: boolean }) => projetar(conta, movs, d, d, opcoes)[0]?.saldo ?? NaN
-    const proximos = projetar(conta, movs, hoje, horizonte)
+    const movs = movimentosDe(lancamentos.data, faturasAPagar.data, contaPagadora(cartoes.data ?? [], contas))
+    const dia = (d: string, opcoes?: { somenteConfirmados?: boolean }) =>
+      projetarContas(contas, movs, d, d, opcoes)[0]?.saldo ?? NaN
+    const proximos = projetarContas(contas, movs, hoje, horizonte)
+    // Saldo confirmado de hoje em cada conta (ex.: Nubank pessoal x Mercado Pago)
+    const porConta = contas.map((c) => ({
+      conta: c,
+      saldo: projetarContas([c], movs, hoje, hoje, { somenteConfirmados: true })[0]?.saldo ?? NaN,
+    }))
+    const semTransf = (m: (typeof movs)[number]) => !(m.tipo === "lancamento" && ehTransferencia(m.item.natureza))
     const menor = proximos.reduce((m, d) => (d.saldo < m.saldo ? d : m), proximos[0])
-    const doMes = movs.filter((m) => m.data >= inicioMes && m.data <= fimMes)
+    const doMes = movs.filter((m) => m.data >= inicioMes && m.data <= fimMes && semTransf(m))
     const atrasados = lancamentos.data.filter((l) => l.status === "pendente" && l.data < hoje)
     const vencendo = movs
       .filter((m) => m.previsto && m.data >= hoje && m.data <= somarDias(hoje, 10))
@@ -95,8 +103,9 @@ function Painel({ conta }: { conta: Conta }) {
       menor,
       atrasados,
       vencendo,
+      porConta,
     }
-  }, [lancamentos.data, faturasAPagar.data, conta, hoje, horizonte, inicioMes, fimMes])
+  }, [lancamentos.data, faturasAPagar.data, cartoes.data, contas, hoje, horizonte, inicioMes, fimMes])
 
   const resumoGastos = useMemo(() => {
     if (!gastos.data) return null
@@ -153,6 +162,28 @@ function Painel({ conta }: { conta: Conta }) {
           detalhe="gastos marcados como empresa"
         />
       </div>
+
+      {indicadores && contas.length > 1 && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {indicadores.porConta.map(({ conta: c, saldo }) => (
+            <Link
+              key={c.id}
+              to="/extrato"
+              onClick={() => salvarConta(c.id)}
+              className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/30"
+            >
+              <BancoLogo banco={c.banco} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{c.nome}</p>
+                <p className="text-xs text-muted-foreground">{c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje</p>
+              </div>
+              <span className={cn("font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
+                {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
 
       {/* Alertas */}
       {indicadores && (indicadores.atrasados.length > 0 || indicadores.menor.saldo < 0) && (
@@ -217,7 +248,7 @@ function Painel({ conta }: { conta: Conta }) {
                   >
                     <span className="w-11 shrink-0 text-xs text-muted-foreground tabular-nums">{dataCurta(m.data)}</span>
                     <span className="min-w-0 flex-1 truncate">
-                      {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : m.item.descricao}
+                      {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}
                     </span>
                     <span className={cn("shrink-0 tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
                       {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}

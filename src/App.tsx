@@ -14,6 +14,13 @@ const LancamentosPage = lazy(() =>
 )
 const FaturasPage = lazy(() => import("@/pages/faturas/FaturasPage").then((m) => ({ default: m.FaturasPage })))
 const ProjecaoPage = lazy(() => import("@/pages/projecao/ProjecaoPage").then((m) => ({ default: m.ProjecaoPage })))
+const ExtratoPage = lazy(() => import("@/pages/extrato/ExtratoPage").then((m) => ({ default: m.ExtratoPage })))
+const RecorrenciasPage = lazy(() =>
+  import("@/pages/recorrencias/RecorrenciasPage").then((m) => ({ default: m.RecorrenciasPage })),
+)
+const ConfiguracoesPage = lazy(() =>
+  import("@/pages/configuracoes/ConfiguracoesPage").then((m) => ({ default: m.ConfiguracoesPage })),
+)
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
@@ -30,8 +37,11 @@ export default function App() {
             <Route element={<AppLayout />}>
               <Route index element={<InicioPage />} />
               <Route path="lancamentos" element={<LancamentosPage />} />
+              <Route path="extrato" element={<ExtratoPage />} />
               <Route path="faturas" element={<FaturasPage />} />
               <Route path="projecao" element={<ProjecaoPage />} />
+              <Route path="recorrencias" element={<RecorrenciasPage />} />
+              <Route path="configuracoes" element={<ConfiguracoesPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>
           </Routes>

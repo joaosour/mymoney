@@ -1,0 +1,790 @@
+import { useMemo, useRef, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import {
+  AlertTriangleIcon,
+  ArrowLeftRightIcon,
+  CheckCircle2Icon,
+  ChevronDownIcon,
+  CreditCardIcon,
+  FileTextIcon,
+  TagIcon,
+  UploadIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { BancoLogo, useNomeBanco } from "@/components/BancoLogo"
+import { CampoBanco, CampoEntidade, CampoEtiquetas } from "@/components/campos"
+import { MoneyInput } from "@/components/MoneyInput"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useCategorias } from "@/lib/api"
+import {
+  buscarExistentesDaConta,
+  importacoesAnteriores,
+  somaConfirmadaDaConta,
+  useConfiguracoes,
+  useCriarConta,
+  useImportarExtrato,
+  useSalvarConfiguracao,
+} from "@/lib/api-extrato"
+import { dataCurta, dataLonga } from "@/lib/datas"
+import {
+  analisarExtrato,
+  FORMATOS_EXTRATO,
+  lerArquivoExtrato,
+  type AnaliseExtrato,
+  type LeituraExtrato,
+  type MovimentoImportado,
+  type TipoMovimento,
+} from "@/lib/extrato"
+import { formatarMoeda } from "@/lib/format"
+import type { Cartao, Conta } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+const fmtData = (iso: string) => iso.split("-").reverse().join("/")
+
+export function ImportarExtratoDialog({
+  open,
+  onOpenChange,
+  contas,
+  cartoes,
+  onImportado,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  contas: Conta[]
+  cartoes: Cartao[]
+  onImportado: (conta: Conta, mes: string) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[94svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        {open && <Importador contas={contas} cartoes={cartoes} onClose={() => onOpenChange(false)} onImportado={onImportado} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type Revisao = {
+  conta: Conta
+  analise: AnaliseExtrato
+  movimentos: MovimentoImportado[]
+  anteriores: string[]
+  usarSaldoSugerido: boolean
+}
+
+function Importador({
+  contas,
+  cartoes,
+  onClose,
+  onImportado,
+}: {
+  contas: Conta[]
+  cartoes: Cartao[]
+  onClose: () => void
+  onImportado: (conta: Conta, mes: string) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const config = useConfiguracoes()
+  const salvarConfig = useSalvarConfiguracao()
+  const importar = useImportarExtrato()
+  const despesas = useCategorias("despesa")
+  const receitas = useCategorias("receita")
+  const [lendo, setLendo] = useState(false)
+  const [leitura, setLeitura] = useState<LeituraExtrato | null>(null)
+  const [criandoConta, setCriandoConta] = useState(false)
+  const [revisao, setRevisao] = useState<Revisao | null>(null)
+
+  const dataInicio = config.data?.dataInicio ?? "2026-10-01"
+
+  async function preparar(l: LeituraExtrato, conta: Conta, todasContas: Conta[]) {
+    const periodo = l.meta.periodo ?? { inicio: l.movimentos[0].data, fim: l.movimentos[l.movimentos.length - 1].data }
+    const [existentes, anteriores] = await Promise.all([
+      buscarExistentesDaConta(conta.id, periodo.inicio, periodo.fim),
+      importacoesAnteriores(conta.id, l.meta.arquivo),
+    ])
+    const analise = analisarExtrato(l, {
+      conta,
+      contas: todasContas,
+      cartoes,
+      titular: config.data?.titular ?? null,
+      dataInicio,
+      existentes,
+    })
+    const sugerirSaldo =
+      analise.saldoInicioPeriodo != null && periodo.inicio >= dataInicio && conta.data_saldo_inicial > periodo.inicio
+    setRevisao({ conta, analise, movimentos: analise.movimentos, anteriores, usarSaldoSugerido: sugerirSaldo })
+    setCriandoConta(false)
+  }
+
+  async function carregar(arquivo: File) {
+    setLendo(true)
+    try {
+      const l = await lerArquivoExtrato(arquivo)
+      if (l.movimentos.length === 0) {
+        toast.error("Nenhum movimento encontrado no arquivo")
+        return
+      }
+      const conta = contas.find((c) => c.banco === l.meta.banco)
+      if (conta) {
+        // Só avança se a revisão ficar pronta (se falhar, continua na escolha do arquivo)
+        await preparar(l, conta, contas)
+        setLeitura(l)
+      } else {
+        setLeitura(l)
+        setCriandoConta(true)
+      }
+    } catch (e) {
+      toast.error("Não foi possível ler o arquivo", { description: (e as Error).message })
+    } finally {
+      setLendo(false)
+    }
+  }
+
+  if (!leitura) {
+    return (
+      <>
+        <DialogHeader className="p-6 pb-2">
+          <DialogTitle>Importar extrato</DialogTitle>
+          <DialogDescription>
+            {FORMATOS_EXTRATO}. A conta é reconhecida pelo arquivo. Movimentos antes de {fmtData(dataInicio)} ficam de fora.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="p-6 pt-2">
+          <button
+            type="button"
+            disabled={lendo}
+            onClick={() => inputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              const f = e.dataTransfer.files[0]
+              if (f) void carregar(f)
+            }}
+            className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
+          >
+            <div className="flex size-12 items-center justify-center rounded-xl bg-muted">
+              <UploadIcon className="size-5" />
+            </div>
+            <div>
+              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher extrato (.csv ou .pdf)"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">ou arraste o arquivo para cá</p>
+            </div>
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.pdf,text/csv,application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void carregar(f)
+              e.target.value = ""
+            }}
+          />
+        </div>
+      </>
+    )
+  }
+
+  if (criandoConta || !revisao) {
+    return (
+      <NovaContaDoExtrato
+        leitura={leitura}
+        dataInicio={dataInicio}
+        onVoltar={() => {
+          setLeitura(null)
+          setCriandoConta(false)
+        }}
+        onCriada={(c) => void preparar(leitura, c, [...contas, c])}
+      />
+    )
+  }
+
+  return (
+    <RevisaoExtrato
+      leitura={leitura}
+      revisao={revisao}
+      setRevisao={setRevisao}
+      cartoes={cartoes}
+      categorias={{ receita: receitas.data ?? [], despesa: despesas.data ?? [] }}
+      salvando={importar.isPending}
+      onVoltar={() => {
+        setLeitura(null)
+        setRevisao(null)
+      }}
+      onImportar={async () => {
+        const porNome = new Map([...(despesas.data ?? []), ...(receitas.data ?? [])].map((c) => [c.nome, c.id]))
+        const incluidos = revisao.movimentos.filter((m) => m.incluir)
+        try {
+          const r = await importar.mutateAsync({
+            conta: revisao.conta,
+            cartoes,
+            meta: leitura.meta,
+            movimentos: incluidos,
+            categoriaPorNome: porNome,
+            novoSaldoInicial:
+              revisao.usarSaldoSugerido && revisao.analise.saldoInicioPeriodo != null && leitura.meta.periodo
+                ? { valor: revisao.analise.saldoInicioPeriodo, data: leitura.meta.periodo.inicio }
+                : null,
+          })
+          // Guarda o nome do titular para reconhecer transferências também em CSV (que não traz o nome)
+          if (!config.data?.titular && leitura.meta.titular) {
+            salvarConfig.mutate({ chave: "titular", valor: leitura.meta.titular })
+          }
+          toast.success(`${r.inseridos} movimentos importados`, {
+            description: r.conciliados ? `${r.conciliados} previsto(s) confirmado(s)` : undefined,
+          })
+          onImportado(revisao.conta, (leitura.meta.periodo?.inicio ?? incluidos[0].data).slice(0, 7) + "-01")
+          onClose()
+        } catch (e) {
+          toast.error("A importação falhou", { description: (e as Error).message })
+        }
+      }}
+    />
+  )
+}
+
+// ---------------- Nova conta ----------------
+
+function NovaContaDoExtrato({
+  leitura,
+  dataInicio,
+  onVoltar,
+  onCriada,
+}: {
+  leitura: LeituraExtrato
+  dataInicio: string
+  onVoltar: () => void
+  onCriada: (c: Conta) => void
+}) {
+  const criar = useCriarConta()
+  const { meta } = leitura
+  const nomeBanco = useNomeBanco(meta.banco)
+  const primeiro = leitura.movimentos.find((m) => m.saldoApos != null)
+  const saldoSugerido = meta.saldoInicial ?? (primeiro ? Math.round((primeiro.saldoApos! - primeiro.valor) * 100) / 100 : null)
+  const dataSugerida = meta.periodo && meta.periodo.inicio >= dataInicio ? meta.periodo.inicio : dataInicio
+  const [nome, setNome] = useState(nomeBanco)
+  const [banco, setBanco] = useState(meta.banco)
+  const [entidade, setEntidade] = useState<"pessoal" | "empresa">(meta.banco === "mercadopago" ? "empresa" : "pessoal")
+  const [saldo, setSaldo] = useState<number | null>(saldoSugerido != null ? Math.abs(saldoSugerido) : 0)
+  const [data, setData] = useState(dataSugerida)
+
+  async function enviar() {
+    try {
+      const c = await criar.mutateAsync({
+        nome: nome.trim(),
+        banco,
+        entidade_padrao: entidade,
+        saldo_inicial: (saldo ?? 0) * (saldoSugerido != null && saldoSugerido < 0 ? -1 : 1),
+        data_saldo_inicial: data,
+      })
+      toast.success("Conta cadastrada")
+      onCriada({ ...c, saldo_inicial: Number(c.saldo_inicial), entidade_padrao: entidade })
+    } catch (e) {
+      toast.error("Não foi possível cadastrar a conta", { description: (e as Error).message })
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader className="border-b p-5 pb-4">
+        <DialogTitle className="flex items-center gap-2">
+          <BancoLogo banco={meta.banco} tamanho="sm" /> Nova conta: {nomeBanco}
+        </DialogTitle>
+        <DialogDescription>
+          {meta.arquivo} · {leitura.movimentos.length} movimentos. Ainda não há uma conta {nomeBanco} no app.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid flex-1 gap-4 overflow-y-auto p-5">
+        <div className="grid grid-cols-[1fr_10rem] gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="nc-nome">Nome da conta</Label>
+            <Input id="nc-nome" value={nome} onChange={(e) => setNome(e.target.value)} />
+          </div>
+          <div className="grid gap-2">
+            <Label>Banco</Label>
+            <CampoBanco valor={banco} onChange={setBanco} />
+          </div>
+        </div>
+        <div className="grid gap-2">
+          <Label>Uso principal</Label>
+          <CampoEntidade valor={entidade} onChange={setEntidade} />
+          <p className="text-xs text-muted-foreground">Os movimentos importados entram com esse uso; dá para mudar um a um.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="nc-saldo">Saldo no começo do dia</Label>
+            <MoneyInput id="nc-saldo" value={saldo} onValueChange={setSaldo} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="nc-data">Data</Label>
+            <Input id="nc-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
+        </div>
+        <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {saldoSugerido != null
+            ? `Saldo inicial tirado do extrato: ${formatarMoeda(saldoSugerido)} em ${fmtData(meta.periodo?.inicio ?? data)}.`
+            : "Este arquivo não informa o saldo: preencha o saldo real da conta no começo da data."}
+        </p>
+      </div>
+      <DialogFooter className="border-t p-4">
+        <Button variant="outline" onClick={onVoltar}>
+          Outro arquivo
+        </Button>
+        <Button onClick={() => void enviar()} disabled={!nome.trim() || !data || criar.isPending}>
+          {criar.isPending ? "Salvando..." : "Cadastrar e continuar"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+// ---------------- Revisão ----------------
+
+type Filtro = "todos" | "receitas" | "despesas" | "transferencias" | "faturas" | "iphone" | "avisos" | "fora"
+
+const ROTULO: Record<TipoMovimento, { texto: string; classe: string }> = {
+  receita: { texto: "Receita", classe: "text-emerald-400" },
+  despesa: { texto: "Despesa", classe: "text-rose-400" },
+  transferencia_entrada: { texto: "Transferência recebida", classe: "text-sky-400" },
+  transferencia_saida: { texto: "Transferência enviada", classe: "text-sky-400" },
+  pagamento_fatura: { texto: "Pagamento de fatura", classe: "text-orange-400" },
+}
+
+function RevisaoExtrato({
+  leitura,
+  revisao,
+  setRevisao,
+  cartoes,
+  categorias,
+  salvando,
+  onVoltar,
+  onImportar,
+}: {
+  leitura: LeituraExtrato
+  revisao: Revisao
+  setRevisao: (r: Revisao) => void
+  cartoes: Cartao[]
+  categorias: { receita: { id: string; nome: string }[]; despesa: { id: string; nome: string }[] }
+  salvando: boolean
+  onVoltar: () => void
+  onImportar: () => void
+}) {
+  const { conta, analise, movimentos } = revisao
+  const { meta } = leitura
+  const [filtro, setFiltro] = useState<Filtro>("todos")
+  const [aberto, setAberto] = useState<string | null>(null)
+
+  function alterar(chaves: string[], campos: Partial<MovimentoImportado>) {
+    const set = new Set(chaves)
+    setRevisao({ ...revisao, movimentos: movimentos.map((m) => (set.has(m.chave) ? { ...m, ...campos } : m)) })
+  }
+
+  const visiveis = movimentos.filter((m) => {
+    switch (filtro) {
+      case "receitas":
+        return m.tipo === "receita"
+      case "despesas":
+        return m.tipo === "despesa"
+      case "transferencias":
+        return m.tipo.startsWith("transferencia")
+      case "faturas":
+        return m.tipo === "pagamento_fatura"
+      case "iphone":
+        return m.etiquetas.includes("iPhone")
+      case "avisos":
+        return m.avisos.length > 0
+      case "fora":
+        return !m.incluir
+      default:
+        return true
+    }
+  })
+
+  const stats = useMemo(() => {
+    const inc = movimentos.filter((m) => m.incluir)
+    const soma = (f: (m: MovimentoImportado) => boolean) => inc.filter(f).reduce((a, m) => a + Math.abs(m.valor), 0)
+    return {
+      incluidos: inc.length,
+      receitas: soma((m) => m.tipo === "receita"),
+      despesas: soma((m) => m.tipo === "despesa"),
+      transferencias: inc.filter((m) => m.tipo.startsWith("transferencia")).length,
+      faturas: inc.filter((m) => m.tipo === "pagamento_fatura").length,
+      iphone: inc.filter((m) => m.etiquetas.includes("iPhone")).length,
+      duplicados: movimentos.filter((m) => m.duplicada).length,
+      antes: movimentos.filter((m) => m.antesDoInicio).length,
+      conciliados: inc.filter((m) => m.previstoId).length,
+      avisos: movimentos.filter((m) => m.avisos.length).length,
+      fora: movimentos.filter((m) => !m.incluir).length,
+      somaIncluida: inc.reduce((a, m) => a + m.valor, 0),
+    }
+  }, [movimentos])
+
+  // Prova do saldo: com o saldo inicial (sugerido ou o atual da conta) + o que já está na conta + o que vai entrar,
+  // o saldo no fim do período tem que ser igual ao saldo final do extrato.
+  const base =
+    revisao.usarSaldoSugerido && analise.saldoInicioPeriodo != null && meta.periodo
+      ? { valor: analise.saldoInicioPeriodo, data: meta.periodo.inicio }
+      : { valor: conta.saldo_inicial, data: conta.data_saldo_inicial }
+  const fim = meta.periodo?.fim ?? null
+  const existentes = useQuery({
+    queryKey: ["extrato", "soma", conta.id, base.data, fim],
+    enabled: meta.saldoFinal != null && !!fim && base.data <= fim,
+    queryFn: () => somaConfirmadaDaConta(conta.id, base.data, fim!),
+  })
+  const novosNoPeriodo = movimentos
+    .filter((m) => m.incluir && m.data >= base.data && (!fim || m.data <= fim))
+    .reduce((a, m) => a + m.valor, 0)
+  const esperado = existentes.data != null ? Math.round((base.valor + existentes.data + novosNoPeriodo) * 100) / 100 : null
+
+  const conferencias = [
+    ...analise.conferencias,
+    ...(revisao.anteriores.length
+      ? [{ ok: false, texto: `Este arquivo já foi importado ${revisao.anteriores.length}x nesta conta (último em ${dataCurta(revisao.anteriores[0].slice(0, 10))})` }]
+      : []),
+    ...(stats.duplicados ? [{ ok: true, texto: `${stats.duplicados} movimento(s) já existiam e ficaram de fora` }] : []),
+    ...(esperado != null && meta.saldoFinal != null
+      ? [
+          {
+            ok: Math.abs(esperado - meta.saldoFinal) < 0.005,
+            texto:
+              Math.abs(esperado - meta.saldoFinal) < 0.005
+                ? `Depois de importar, o saldo da conta em ${dataCurta(fim!)} fica ${formatarMoeda(esperado)} = saldo do extrato`
+                : `Depois de importar, o saldo da conta em ${dataCurta(fim!)} fica ${formatarMoeda(esperado)}, mas o extrato diz ${formatarMoeda(meta.saldoFinal)} (diferença ${formatarMoeda(meta.saldoFinal - esperado)})`,
+          },
+        ]
+      : []),
+  ]
+  const tudoOk = conferencias.every((c) => c.ok)
+
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, MovimentoImportado[]>()
+    for (const m of visiveis) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
+    return [...mapa.entries()]
+  }, [visiveis])
+
+  const chavesVisiveis = visiveis.filter((m) => m.incluir).map((m) => m.chave)
+  const todosIphone = chavesVisiveis.length > 0 && visiveis.filter((m) => m.incluir).every((m) => m.etiquetas.includes("iPhone"))
+
+  return (
+    <>
+      <DialogHeader className="border-b p-5 pb-4">
+        <DialogTitle className="flex min-w-0 items-center gap-2">
+          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{meta.arquivo}</span>
+        </DialogTitle>
+        <DialogDescription className="flex items-center gap-1.5">
+          <BancoLogo banco={conta.banco} tamanho="sm" className="size-5" /> {conta.nome}
+          {meta.periodo && ` · ${dataCurta(meta.periodo.inicio)} a ${dataCurta(meta.periodo.fim)}`} · nada foi salvo ainda
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="flex-1 overflow-x-hidden overflow-y-auto p-5">
+        <section className="mb-4 grid gap-3 rounded-xl border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Análise da leitura</h3>
+            <Badge variant="outline" className={tudoOk ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
+              {tudoOk ? "Tudo confere" : "Verifique os avisos"}
+            </Badge>
+          </div>
+          <ul className="grid gap-1.5 text-sm">
+            {conferencias.map((c) => (
+              <li key={c.texto} className="flex items-start gap-2">
+                {c.ok ? (
+                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-400" />
+                )}
+                <span>{c.texto}</span>
+              </li>
+            ))}
+            {leitura.erros.map((e) => (
+              <li key={e.origem + e.conteudo} className="ml-6 font-mono text-xs break-all text-amber-400">
+                {e.origem}: {e.motivo}: {e.conteudo}
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Receitas</p>
+              <p className="font-semibold text-emerald-400 tabular-nums">{formatarMoeda(stats.receitas)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Despesas</p>
+              <p className="font-semibold text-rose-400 tabular-nums">{formatarMoeda(stats.despesas)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Transferências</p>
+              <p className="font-semibold tabular-nums">{stats.transferencias}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Faturas pagas</p>
+              <p className="font-semibold tabular-nums">{stats.faturas}</p>
+            </div>
+          </div>
+        </section>
+
+        {analise.saldoInicioPeriodo != null && meta.periodo && (
+          <section className="mb-4 flex items-start justify-between gap-3 rounded-xl border p-4">
+            <div className="text-sm">
+              <p className="font-medium">Saldo inicial da conta</p>
+              <p className="text-xs text-muted-foreground">
+                Usar {formatarMoeda(analise.saldoInicioPeriodo)} em {fmtData(meta.periodo.inicio)} (do extrato). Hoje a conta parte de{" "}
+                {formatarMoeda(conta.saldo_inicial)} em {fmtData(conta.data_saldo_inicial)}.
+              </p>
+            </div>
+            <Switch
+              checked={revisao.usarSaldoSugerido}
+              onCheckedChange={(v) => setRevisao({ ...revisao, usarSaldoSugerido: v })}
+              aria-label="Usar o saldo do extrato como saldo inicial"
+            />
+          </section>
+        )}
+
+        <div className="trilho -mx-5 mb-3 px-5 pb-1">
+          <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
+            <ToggleGroupItem value="todos">Todos ({movimentos.length})</ToggleGroupItem>
+            <ToggleGroupItem value="receitas">Receitas</ToggleGroupItem>
+            <ToggleGroupItem value="despesas">Despesas</ToggleGroupItem>
+            <ToggleGroupItem value="transferencias">Transf.</ToggleGroupItem>
+            <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
+            <ToggleGroupItem value="iphone">iPhone ({stats.iphone})</ToggleGroupItem>
+            <ToggleGroupItem value="avisos">Avisos ({stats.avisos})</ToggleGroupItem>
+            <ToggleGroupItem value="fora">Fora ({stats.fora})</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        {chavesVisiveis.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Nos {chavesVisiveis.length} visíveis:</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7"
+              onClick={() =>
+                setRevisao({
+                  ...revisao,
+                  movimentos: movimentos.map((m) =>
+                    chavesVisiveis.includes(m.chave)
+                      ? { ...m, etiquetas: todosIphone ? m.etiquetas.filter((e) => e !== "iPhone") : [...new Set([...m.etiquetas, "iPhone"])] }
+                      : m,
+                  ),
+                })
+              }
+            >
+              <TagIcon /> {todosIphone ? "Tirar iPhone" : "Marcar iPhone"}
+            </Button>
+            <Button variant="outline" size="sm" className="h-7" onClick={() => alterar(chavesVisiveis, { entidade: "empresa" })}>
+              Empresa
+            </Button>
+            <Button variant="outline" size="sm" className="h-7" onClick={() => alterar(chavesVisiveis, { entidade: "pessoal" })}>
+              Pessoal
+            </Button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-3">
+          {grupos.map(([data, lista]) => (
+            <section key={data}>
+              <h4 className="mb-1 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{dataLonga(data)}</h4>
+              <ul className="divide-y rounded-xl border">
+                {lista.map((m) => (
+                  <LinhaMovimento
+                    key={m.chave}
+                    m={m}
+                    aberto={aberto === m.chave}
+                    onAbrir={() => setAberto(aberto === m.chave ? null : m.chave)}
+                    cartoes={cartoes}
+                    categorias={categorias}
+                    onAlterar={(campos) => alterar([m.chave], campos)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </div>
+
+      <DialogFooter className="flex-row items-center justify-between gap-3 border-t p-4 sm:justify-between">
+        <Button variant="ghost" onClick={onVoltar}>
+          Outro arquivo
+        </Button>
+        <div className="flex items-center gap-3">
+          <p className="hidden text-right text-xs text-muted-foreground sm:block">
+            {stats.conciliados > 0 && `${stats.conciliados} previsto(s) confirmado(s) · `}
+            saldo do período {formatarMoeda(stats.somaIncluida)}
+          </p>
+          <Button onClick={onImportar} disabled={salvando || stats.incluidos === 0}>
+            {salvando ? "Importando..." : `Importar ${stats.incluidos}`}
+          </Button>
+        </div>
+      </DialogFooter>
+    </>
+  )
+}
+
+const SEM_CATEGORIA = "__nenhuma__"
+
+function LinhaMovimento({
+  m,
+  aberto,
+  onAbrir,
+  cartoes,
+  categorias,
+  onAlterar,
+}: {
+  m: MovimentoImportado
+  aberto: boolean
+  onAbrir: () => void
+  cartoes: Cartao[]
+  categorias: { receita: { id: string; nome: string }[]; despesa: { id: string; nome: string }[] }
+  onAlterar: (campos: Partial<MovimentoImportado>) => void
+}) {
+  const rotulo = ROTULO[m.tipo]
+  const entrada = m.valor > 0
+  const tiposPossiveis: TipoMovimento[] = entrada
+    ? ["receita", "transferencia_entrada"]
+    : ["despesa", "transferencia_saida", "pagamento_fatura"]
+  const listaCategorias = m.tipo === "receita" ? categorias.receita : m.tipo === "despesa" ? categorias.despesa : []
+
+  return (
+    <li className={cn(!m.incluir && "opacity-50")}>
+      <div className="flex items-center gap-2 px-3 py-2">
+        <Switch checked={m.incluir} onCheckedChange={(v) => onAlterar({ incluir: v })} aria-label="Incluir na importação" />
+        <button type="button" onClick={onAbrir} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">{m.titulo}</p>
+            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className={rotulo.classe}>{rotulo.texto}</span>
+              {m.categoriaNome && <span>· {m.categoriaNome}</span>}
+              {m.entidade === "empresa" && <span className="text-sky-400">· empresa</span>}
+              {m.etiquetas.map((e) => (
+                <span key={e} className="text-fuchsia-300">
+                  · {e}
+                </span>
+              ))}
+              {m.previstoId && <span className="text-emerald-400">· confirma previsto</span>}
+              {m.avisos.length > 0 && <AlertTriangleIcon className="size-3 text-amber-400" />}
+            </p>
+          </div>
+          <span className={cn("shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")}>
+            {entrada ? "+ " : "− "}
+            {formatarMoeda(Math.abs(m.valor))}
+          </span>
+          <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+        </button>
+      </div>
+
+      {aberto && (
+        <div className="grid gap-3 border-t bg-muted/20 px-3 py-3">
+          <p className="font-mono text-[11px] break-words text-muted-foreground">{m.descricao}</p>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">Descrição</Label>
+            <Input value={m.titulo} onChange={(e) => onAlterar({ titulo: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Tipo</Label>
+              <Select
+                value={m.tipo}
+                onValueChange={(v) =>
+                  onAlterar({
+                    tipo: v as TipoMovimento,
+                    categoriaNome: v === m.tipo ? m.categoriaNome : null,
+                    cartaoPagoId: v === "pagamento_fatura" ? (m.cartaoPagoId ?? cartoes[0]?.id ?? null) : null,
+                  })
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {tiposPossiveis.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t.startsWith("transferencia") ? <ArrowLeftRightIcon /> : t === "pagamento_fatura" ? <CreditCardIcon /> : null}
+                      {ROTULO[t].texto}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {m.tipo === "pagamento_fatura" ? (
+              <div className="grid gap-1.5">
+                <Label className="text-xs">Fatura do cartão</Label>
+                <Select value={m.cartaoPagoId ?? ""} onValueChange={(v) => onAlterar({ cartaoPagoId: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Escolha o cartão" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cartoes.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        <BancoLogo banco={c.banco} tamanho="sm" /> {c.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : listaCategorias.length > 0 ? (
+              <div className="grid gap-1.5">
+                <Label className="text-xs">Categoria</Label>
+                <Select
+                  value={m.categoriaNome ?? SEM_CATEGORIA}
+                  onValueChange={(v) => onAlterar({ categoriaNome: v === SEM_CATEGORIA ? null : v })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
+                    {listaCategorias.map((c) => (
+                      <SelectItem key={c.id} value={c.nome}>
+                        {c.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">De quem</Label>
+            <CampoEntidade valor={m.entidade} onChange={(v) => onAlterar({ entidade: v })} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">Etiquetas</Label>
+            <CampoEtiquetas valor={m.etiquetas} onChange={(v) => onAlterar({ etiquetas: v })} />
+          </div>
+          {m.avisos.length > 0 && (
+            <ul className="grid gap-1 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              {m.avisos.map((a) => (
+                <li key={a} className="flex gap-1.5">
+                  <AlertTriangleIcon className="mt-px size-3.5 shrink-0" /> {a}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}

@@ -131,7 +131,7 @@ export function FaturasPage() {
       <PageHeader titulo="Faturas" acoes={acoes} />
 
       {/* Cartões como abas */}
-      <div className="-mx-4 mb-4 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+      <div className="trilho -mx-4 mb-4 px-4 pb-1 md:mx-0 md:px-0">
         <div className="flex w-max gap-2">
           {cartoes.data!.map((c) => (
             <button

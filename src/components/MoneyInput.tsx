@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react"
 
 import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 
 const fmt = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -8,6 +9,7 @@ const fmt = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFr
 export function MoneyInput({
   value,
   onValueChange,
+  className,
   ...props
 }: Omit<ComponentProps<typeof Input>, "value" | "onChange"> & {
   value: number | null
@@ -21,7 +23,7 @@ export function MoneyInput({
       <Input
         {...props}
         inputMode="numeric"
-        className="pl-9 tabular-nums"
+        className={cn("pl-9 tabular-nums", className)}
         value={value == null ? "" : fmt.format(value)}
         onChange={(e) => {
           const digitos = e.target.value.replace(/\D/g, "").replace(/^0+/, "")

@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { BANCOS, BancoLogo } from "@/components/BancoLogo"
+import { BancoLogo } from "@/components/BancoLogo"
+import { CampoBanco } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import {
@@ -97,18 +98,7 @@ export function CartaoForm({
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-2">
           <Label>Banco</Label>
-          <Select value={banco} onValueChange={setBanco}>
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BANCOS.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  <BancoLogo banco={b.id} tamanho="sm" /> {b.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CampoBanco valor={banco} onChange={setBanco} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="cartao-final">Final (opcional)</Label>

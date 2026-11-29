@@ -1,23 +1,47 @@
-import { Suspense, useEffect } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { NavLink, Outlet, useLocation } from "react-router"
-import { WalletIcon } from "lucide-react"
+import { EllipsisIcon, WalletIcon } from "lucide-react"
 
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
-import { navegacao } from "@/navigation"
+import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
 
 // Baixa as outras abas em segundo plano logo depois de abrir o app,
 // para que a primeira troca de aba já seja instantânea.
 function preCarregarAbas() {
   void import("@/pages/lancamentos/LancamentosPage")
   void import("@/pages/faturas/FaturasPage")
+  void import("@/pages/extrato/ExtratoPage")
   void import("@/pages/projecao/ProjecaoPage")
+}
+
+function LinkLateral({ to, label, icon: Icon }: ItemNavegacao) {
+  return (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      className={({ isActive }) =>
+        cn(
+          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+          isActive && "bg-sidebar-accent text-foreground",
+        )
+      }
+    >
+      <Icon className="size-4" />
+      {label}
+    </NavLink>
+  )
 }
 
 export function AppLayout() {
   const location = useLocation()
+  const [maisAberto, setMaisAberto] = useState(false)
+  const emMais = navegacaoMais.some((n) => location.pathname.startsWith(n.to))
+
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 1500)
     return () => clearTimeout(id)
@@ -34,30 +58,16 @@ export function AppLayout() {
           <span className="text-lg font-semibold tracking-tight">MyMoney</span>
         </div>
         <nav className="flex flex-col gap-1">
-          {navegacao.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
-                  isActive && "bg-sidebar-accent text-foreground",
-                )
-              }
-            >
-              <Icon className="size-4" />
-              {label}
-            </NavLink>
+          {navegacao.map((n) => (
+            <LinkLateral key={n.to} {...n} />
+          ))}
+          <div className="my-2 border-t" />
+          {navegacaoMais.map((n) => (
+            <LinkLateral key={n.to} {...n} />
           ))}
         </nav>
         <div className="mt-auto px-2 text-xs text-muted-foreground">
-          <span
-            className={cn(
-              "mr-2 inline-block size-2 rounded-full",
-              supabaseConfigurado ? "bg-emerald-500" : "bg-amber-500",
-            )}
-          />
+          <span className={cn("mr-2 inline-block size-2 rounded-full", supabaseConfigurado ? "bg-emerald-500" : "bg-amber-500")} />
           {supabaseConfigurado ? "Supabase conectado" : "Supabase não configurado"}
         </div>
       </aside>
@@ -73,14 +83,17 @@ export function AppLayout() {
             transition={{ duration: 0.15, ease: "easeOut" }}
             className="mx-auto max-w-6xl"
           >
-            <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>
-              <Outlet />
-            </Suspense>
+            {/* Trocar de tela limpa o erro (key) */}
+            <ProtecaoErro key={location.pathname}>
+              <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>
+                <Outlet />
+              </Suspense>
+            </ProtecaoErro>
           </motion.div>
         </AnimatePresence>
       </main>
 
-      {/* Barra inferior (celular) */}
+      {/* Barra inferior (celular): 4 abas + "Mais" */}
       <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-2xl border bg-card/85 p-1.5 shadow-lg backdrop-blur-md md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
@@ -98,7 +111,45 @@ export function AppLayout() {
             {label}
           </NavLink>
         ))}
+        <button
+          type="button"
+          onClick={() => setMaisAberto(true)}
+          className={cn(
+            "flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-colors",
+            emMais && "bg-accent text-foreground",
+          )}
+        >
+          <EllipsisIcon className="size-5" />
+          Mais
+        </button>
       </nav>
+
+      <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
+        <SheetContent side="bottom" className="rounded-t-2xl pb-8">
+          <SheetHeader>
+            <SheetTitle>Mais</SheetTitle>
+            <SheetDescription className="sr-only">Outras áreas do app</SheetDescription>
+          </SheetHeader>
+          <nav className="grid gap-1 px-4">
+            {navegacaoMais.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => setMaisAberto(false)}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent",
+                    isActive && "bg-accent text-foreground",
+                  )
+                }
+              >
+                <Icon className="size-5" />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

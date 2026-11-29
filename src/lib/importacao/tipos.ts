@@ -56,6 +56,8 @@ export type LinhaImportada = {
   data: string
   descricaoOriginal: string
   descricao: string
+  /** Nome personalizado (vem da memória de apelidos ou digitado na revisão) */
+  apelido: string | null
   /** Sempre positivo; o sinal vem do tipo */
   valor: number
   categoriaNome: string | null

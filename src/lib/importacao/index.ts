@@ -19,7 +19,7 @@ export function lerLinhasPdf(linhas: LinhaPdf[], arquivo: string): LeituraArquiv
 }
 
 /** Extrai o texto do PDF no navegador (pdf.js é carregado só quando necessário). */
-async function textoDoPdf(arquivo: File): Promise<LinhaPdf[]> {
+export async function textoDoPdf(arquivo: File): Promise<LinhaPdf[]> {
   const pdfjs = await import("pdfjs-dist")
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url")
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
@@ -42,6 +42,11 @@ export async function lerArquivoFatura(arquivo: File): Promise<LeituraArquivo> {
   if (/\.pdf$/i.test(nome) || arquivo.type === "application/pdf") {
     return lerLinhasPdf(await textoDoPdf(arquivo), nome)
   }
-  if (/\.csv$/i.test(nome) || arquivo.type.includes("csv")) return lerCsvNubank(await arquivo.text(), nome)
+  if (/\.csv$/i.test(nome) || arquivo.type.includes("csv")) {
+    const texto = await arquivo.text()
+    const cabecalho = texto.replace(/^﻿/, "").split(/\r?\n/)[0]?.toLowerCase() ?? ""
+    if (cabecalho.includes("identificador")) throw new Error("Este CSV é extrato de conta. Importe na aba Extrato.")
+    return lerCsvNubank(texto, nome)
+  }
   throw new Error(`Formato não suportado. Use ${FORMATOS_SUPORTADOS}.`)
 }

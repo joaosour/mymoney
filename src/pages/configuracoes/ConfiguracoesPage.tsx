@@ -1,0 +1,601 @@
+import { useState } from "react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CheckIcon,
+  CreditCardIcon,
+  LandmarkIcon,
+  PencilIcon,
+  PlusIcon,
+  TagsIcon,
+  Trash2Icon,
+  UserRoundIcon,
+  WalletIcon,
+  XIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { BancoLogo, useBancos, type InfoBanco } from "@/components/BancoLogo"
+import { CampoBanco, CampoEntidade } from "@/components/campos"
+import { MoneyInput } from "@/components/MoneyInput"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useCartoes } from "@/lib/api"
+import {
+  useCategoriasTodas,
+  useExcluirBanco,
+  useSalvarBanco,
+  useSalvarCategoria,
+  useSalvarConta,
+  type CategoriaCompleta,
+} from "@/lib/api-config"
+import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
+import { useContas } from "@/lib/api-lancamentos"
+import { dataCurta } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import { normalizar } from "@/lib/importacao/comum"
+import type { Cartao, Conta, Entidade } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+import { CartaoDialog } from "../faturas/CartaoForm"
+
+type Secao = "contas" | "cartoes" | "categorias" | "bancos" | "perfil"
+
+const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
+  { id: "contas", rotulo: "Contas", icon: WalletIcon },
+  { id: "cartoes", rotulo: "Cartões", icon: CreditCardIcon },
+  { id: "categorias", rotulo: "Categorias", icon: TagsIcon },
+  { id: "bancos", rotulo: "Bancos", icon: LandmarkIcon },
+  { id: "perfil", rotulo: "Perfil", icon: UserRoundIcon },
+]
+
+export function ConfiguracoesPage() {
+  const [secao, setSecao] = useState<Secao>("contas")
+  return (
+    <>
+      <PageHeader titulo="Configurações" descricao="Contas, cartões, categorias, bancos e perfil" />
+      <div className="trilho -mx-4 mb-4 px-4 pb-1 md:mx-0 md:px-0">
+        <ToggleGroup type="single" variant="outline" value={secao} onValueChange={(v) => v && setSecao(v as Secao)}>
+          {SECOES.map(({ id, rotulo, icon: Icon }) => (
+            <ToggleGroupItem key={id} value={id} className="gap-1.5 px-3">
+              <Icon className="size-4" /> {rotulo}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      {secao === "contas" && <SecaoContas />}
+      {secao === "cartoes" && <SecaoCartoes />}
+      {secao === "categorias" && <SecaoCategorias />}
+      {secao === "bancos" && <SecaoBancos />}
+      {secao === "perfil" && <SecaoPerfil />}
+    </>
+  )
+}
+
+// ---------------- Contas ----------------
+
+function SecaoContas() {
+  const contas = useContas()
+  const [editando, setEditando] = useState<Conta | "nova" | null>(null)
+  if (contas.isLoading) return <Skeleton className="h-24 rounded-xl" />
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {(contas.data ?? []).map((c) => (
+        <Card key={c.id} className="py-0">
+          <CardContent className="flex items-center gap-3 px-4 py-3">
+            <BancoLogo banco={c.banco} />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 truncate text-sm font-medium">
+                {c.nome}
+                {c.entidade_padrao === "empresa" && (
+                  <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
+                    Empresa
+                  </Badge>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Saldo inicial {formatarMoeda(c.saldo_inicial)} em {dataCurta(c.data_saldo_inicial)}/{c.data_saldo_inicial.slice(0, 4)}
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setEditando(c)}>
+              <PencilIcon /> Editar
+            </Button>
+          </CardContent>
+        </Card>
+      ))}
+      <Button variant="outline" onClick={() => setEditando("nova")} className="justify-self-start">
+        <PlusIcon /> Nova conta
+      </Button>
+      <p className="px-1 text-xs text-muted-foreground">
+        O saldo inicial é o ponto de partida do “saldo hoje” e da projeção: o saldo real da conta no começo de um dia. Ao importar
+        um extrato em PDF, o app sugere o saldo do começo do mês.
+      </p>
+      <Dialog open={!!editando} onOpenChange={(o) => !o && setEditando(null)}>
+        <DialogContent className="sm:max-w-md">
+          {editando && (
+            <ContaForm
+              key={editando === "nova" ? "nova" : editando.id}
+              conta={editando === "nova" ? null : editando}
+              onClose={() => setEditando(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function ContaForm({ conta, onClose }: { conta: Conta | null; onClose: () => void }) {
+  const salvar = useSalvarConta()
+  const criar = useCriarConta()
+  const config = useConfiguracoes()
+  const [nome, setNome] = useState(conta?.nome ?? "")
+  const [banco, setBanco] = useState(conta?.banco ?? "outro")
+  const [entidade, setEntidade] = useState<Entidade>(conta?.entidade_padrao ?? "pessoal")
+  const [saldo, setSaldo] = useState<number | null>(conta ? Math.abs(conta.saldo_inicial) : 0)
+  const [negativo, setNegativo] = useState((conta?.saldo_inicial ?? 0) < 0)
+  const [data, setData] = useState(conta?.data_saldo_inicial ?? config.data?.dataInicio ?? "2026-10-01")
+  const valido = nome.trim() !== "" && !!data
+  const salvando = salvar.isPending || criar.isPending
+
+  async function enviar() {
+    const dados = {
+      nome: nome.trim(),
+      banco,
+      entidade_padrao: entidade,
+      saldo_inicial: Math.abs(saldo ?? 0) * (negativo ? -1 : 1),
+      data_saldo_inicial: data,
+    }
+    try {
+      if (conta) await salvar.mutateAsync({ id: conta.id, ...dados })
+      else await criar.mutateAsync(dados)
+      toast.success(conta ? "Conta atualizada" : "Conta criada")
+      onClose()
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{conta ? "Editar conta" : "Nova conta"}</DialogTitle>
+        <DialogDescription>Mudar o saldo inicial recalcula o saldo e a projeção.</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4">
+        <div className="grid grid-cols-[1fr_10rem] gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="conta-nome">Nome</Label>
+            <Input id="conta-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Mercado Pago" />
+          </div>
+          <div className="grid gap-2">
+            <Label>Banco</Label>
+            <CampoBanco valor={banco} onChange={setBanco} />
+          </div>
+        </div>
+        <div className="grid gap-2">
+          <Label>Uso principal</Label>
+          <CampoEntidade valor={entidade} onChange={setEntidade} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="conta-saldo">Saldo inicial</Label>
+            <MoneyInput id="conta-saldo" value={saldo} onValueChange={setSaldo} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="conta-data">No começo do dia</Label>
+            <Input id="conta-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
+        </div>
+        <ToggleGroup type="single" variant="outline" size="sm" value={negativo ? "neg" : "pos"} onValueChange={(v) => v && setNegativo(v === "neg")} className="w-full">
+          <ToggleGroupItem value="pos" className="flex-1">
+            Saldo positivo
+          </ToggleGroupItem>
+          <ToggleGroupItem value="neg" className="flex-1">
+            Saldo negativo
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button onClick={() => void enviar()} disabled={!valido || salvando}>
+          {salvando ? "Salvando..." : "Salvar"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+// ---------------- Cartões ----------------
+
+function SecaoCartoes() {
+  const cartoes = useCartoes()
+  const [editando, setEditando] = useState<Cartao | null>(null)
+  const [novo, setNovo] = useState(false)
+  if (cartoes.isLoading) return <Skeleton className="h-24 rounded-xl" />
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {(cartoes.data ?? []).map((c) => (
+        <Card key={c.id} className="py-0">
+          <CardContent className="flex items-center gap-3 px-4 py-3">
+            <BancoLogo banco={c.banco} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{c.nome}</p>
+              <p className="text-xs text-muted-foreground">
+                fecha dia {c.dia_fechamento} · vence dia {c.dia_vencimento}
+                {c.limite ? ` · limite ${formatarMoeda(c.limite)}` : ""}
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setEditando(c)}>
+              <PencilIcon /> Editar
+            </Button>
+          </CardContent>
+        </Card>
+      ))}
+      <Button variant="outline" onClick={() => setNovo(true)} className="justify-self-start">
+        <PlusIcon /> Novo cartão
+      </Button>
+      <CartaoDialog
+        cartao={editando}
+        open={!!editando || novo}
+        onOpenChange={(o) => {
+          if (!o) {
+            setEditando(null)
+            setNovo(false)
+          }
+        }}
+      />
+    </div>
+  )
+}
+
+// ---------------- Categorias ----------------
+
+function SecaoCategorias() {
+  const categorias = useCategoriasTodas()
+  const salvar = useSalvarCategoria()
+  const [tipo, setTipo] = useState<"despesa" | "receita">("despesa")
+  const [nova, setNova] = useState("")
+  const [mostrarArquivadas, setMostrarArquivadas] = useState(false)
+
+  const lista = (categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa))
+  const arquivadas = (categorias.data ?? []).filter((c) => c.tipo === tipo && !c.ativa).length
+
+  async function executar(promessa: Promise<unknown>, ok: string) {
+    try {
+      await promessa
+      toast.success(ok)
+    } catch (e) {
+      const msg = (e as Error).message
+      toast.error("Não foi possível salvar", { description: msg.includes("duplicate") ? "Já existe uma categoria com esse nome." : msg })
+    }
+  }
+
+  async function adicionar() {
+    const nome = nova.trim()
+    if (!nome) return
+    await executar(salvar.mutateAsync({ nome, tipo, ativa: true }), "Categoria criada")
+    setNova("")
+  }
+
+  return (
+    <Card className="gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <ToggleGroup type="single" variant="outline" size="sm" value={tipo} onValueChange={(v) => v && setTipo(v as typeof tipo)}>
+          <ToggleGroupItem value="despesa">Despesas</ToggleGroupItem>
+          <ToggleGroupItem value="receita">Receitas</ToggleGroupItem>
+        </ToggleGroup>
+        {arquivadas > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => setMostrarArquivadas(!mostrarArquivadas)} className="text-muted-foreground">
+            {mostrarArquivadas ? "Esconder arquivadas" : `Ver arquivadas (${arquivadas})`}
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void adicionar()
+          }}
+        >
+          <Input placeholder={`Nova categoria de ${tipo}`} value={nova} onChange={(e) => setNova(e.target.value)} />
+          <Button type="submit" disabled={!nova.trim() || salvar.isPending}>
+            <PlusIcon /> Criar
+          </Button>
+        </form>
+        {categorias.isLoading ? (
+          <Skeleton className="h-40" />
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {lista.map((c) => (
+              <LinhaCategoria
+                key={c.id}
+                categoria={c}
+                onRenomear={(nome) => void executar(salvar.mutateAsync({ ...c, nome }), "Categoria renomeada")}
+                onArquivar={() =>
+                  void executar(salvar.mutateAsync({ ...c, ativa: !c.ativa }), c.ativa ? "Categoria arquivada" : "Categoria reativada")
+                }
+              />
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">Categorias arquivadas somem das listas de escolha, mas continuam nos lançamentos antigos.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function LinhaCategoria({
+  categoria: c,
+  onRenomear,
+  onArquivar,
+}: {
+  categoria: CategoriaCompleta
+  onRenomear: (nome: string) => void
+  onArquivar: () => void
+}) {
+  const [editando, setEditando] = useState(false)
+  const [nome, setNome] = useState(c.nome)
+  return (
+    <li className={cn("flex items-center gap-2 px-3 py-2", !c.ativa && "opacity-60")}>
+      {editando ? (
+        <form
+          className="flex flex-1 gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (nome.trim() && nome.trim() !== c.nome) onRenomear(nome.trim())
+            setEditando(false)
+          }}
+        >
+          <Input autoFocus value={nome} onChange={(e) => setNome(e.target.value)} className="h-8" />
+          <Button type="submit" size="icon-sm" aria-label="Salvar nome">
+            <CheckIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Cancelar"
+            onClick={() => {
+              setNome(c.nome)
+              setEditando(false)
+            }}
+          >
+            <XIcon />
+          </Button>
+        </form>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 truncate text-sm">{c.nome}</span>
+          {!c.ativa && <Badge variant="outline">arquivada</Badge>}
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {c.usos} uso{c.usos === 1 ? "" : "s"}
+          </span>
+          <Button variant="ghost" size="icon-sm" aria-label="Renomear" onClick={() => setEditando(true)}>
+            <PencilIcon />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label={c.ativa ? "Arquivar" : "Reativar"} onClick={onArquivar}>
+            {c.ativa ? <ArchiveIcon /> : <ArchiveRestoreIcon />}
+          </Button>
+        </>
+      )}
+    </li>
+  )
+}
+
+// ---------------- Bancos ----------------
+
+const IMPORTACAO: Record<string, string> = {
+  nubank: "Fatura CSV · extrato CSV/PDF",
+  mercadopago: "Extrato PDF",
+  santander: "Fatura PDF",
+  bradesco: "Fatura PDF",
+}
+
+function SecaoBancos() {
+  const bancos = useBancos()
+  const cartoes = useCartoes()
+  const contas = useContas()
+  const excluir = useExcluirBanco()
+  const [editando, setEditando] = useState<InfoBanco | "novo" | null>(null)
+
+  return (
+    <Card className="gap-3">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="text-sm font-medium">Bancos</CardTitle>
+        <Button variant="outline" size="sm" onClick={() => setEditando("novo")}>
+          <PlusIcon /> Novo banco
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y rounded-lg border">
+          {(bancos.data ?? []).map((b) => {
+            const nCartoes = (cartoes.data ?? []).filter((c) => c.banco === b.id).length
+            const nContas = (contas.data ?? []).filter((c) => c.banco === b.id).length
+            const emUso = nCartoes + nContas > 0
+            return (
+              <li key={b.id} className="flex items-center gap-3 px-3 py-2.5">
+                <BancoLogo banco={b.id} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{b.nome}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {[
+                      IMPORTACAO[b.id],
+                      nCartoes ? `${nCartoes} cartão${nCartoes > 1 ? "es" : ""}` : null,
+                      nContas ? `${nContas} conta${nContas > 1 ? "s" : ""}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "sem uso"}
+                  </p>
+                </div>
+                <Button variant="ghost" size="icon-sm" aria-label="Editar banco" onClick={() => setEditando(b)}>
+                  <PencilIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Excluir banco"
+                  disabled={emUso || b.id === "outro"}
+                  title={emUso ? "Em uso por contas ou cartões" : undefined}
+                  onClick={() =>
+                    excluir
+                      .mutateAsync(b.id)
+                      .then(() => toast.success("Banco excluído"))
+                      .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                  }
+                >
+                  <Trash2Icon />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      </CardContent>
+      <Dialog open={!!editando} onOpenChange={(o) => !o && setEditando(null)}>
+        <DialogContent className="sm:max-w-sm">
+          {editando && (
+            <BancoForm key={editando === "novo" ? "novo" : editando.id} banco={editando === "novo" ? null : editando} onClose={() => setEditando(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+    </Card>
+  )
+}
+
+function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () => void }) {
+  const salvar = useSalvarBanco()
+  const [nome, setNome] = useState(banco?.nome ?? "")
+  const [sigla, setSigla] = useState(banco?.sigla ?? "")
+  const [cor, setCor] = useState(banco?.cor ?? "#3F3F46")
+  const [texto, setTexto] = useState(banco?.texto ?? "#FFFFFF")
+  const id = banco?.id ?? normalizar(nome).replace(/[^a-z0-9]/g, "")
+  const valido = nome.trim() !== "" && sigla.trim() !== "" && id !== ""
+
+  async function enviar() {
+    try {
+      await salvar.mutateAsync({ id, nome: nome.trim(), sigla: sigla.trim(), cor, cor_texto: texto })
+      toast.success(banco ? "Banco atualizado" : "Banco cadastrado")
+      onClose()
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{banco ? "Editar banco" : "Novo banco"}</DialogTitle>
+        <DialogDescription>Nome, sigla e cores do selo que aparece nas listas.</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4">
+        <div className="flex items-center gap-3">
+          <span
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold"
+            style={{ backgroundColor: cor, color: texto }}
+          >
+            {sigla || "?"}
+          </span>
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor="banco-nome">Nome</Label>
+            <Input id="banco-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: PicPay" />
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="banco-sigla">Sigla</Label>
+            <Input id="banco-sigla" maxLength={4} value={sigla} onChange={(e) => setSigla(e.target.value)} placeholder="pp" />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="banco-cor">Cor</Label>
+            <Input id="banco-cor" type="color" value={cor} onChange={(e) => setCor(e.target.value)} className="h-9 p-1" />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="banco-texto">Texto</Label>
+            <Input id="banco-texto" type="color" value={texto} onChange={(e) => setTexto(e.target.value)} className="h-9 p-1" />
+          </div>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button onClick={() => void enviar()} disabled={!valido || salvar.isPending}>
+          {salvar.isPending ? "Salvando..." : "Salvar"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+// ---------------- Perfil ----------------
+
+function SecaoPerfil() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  if (config.isLoading) return <Skeleton className="h-40 rounded-xl" />
+  return <PerfilForm key={`${config.data?.titular}|${config.data?.dataInicio}`} titular={config.data?.titular ?? ""} dataInicio={config.data?.dataInicio ?? "2026-10-01"} salvar={salvar} />
+}
+
+function PerfilForm({
+  titular: titularInicial,
+  dataInicio: dataInicial,
+  salvar,
+}: {
+  titular: string
+  dataInicio: string
+  salvar: ReturnType<typeof useSalvarConfiguracao>
+}) {
+  const [titular, setTitular] = useState(titularInicial)
+  const [dataInicio, setDataInicio] = useState(dataInicial)
+  const sujo = titular !== titularInicial || dataInicio !== dataInicial
+
+  async function enviar() {
+    try {
+      await salvar.mutateAsync({ chave: "titular", valor: titular.trim() || null })
+      await salvar.mutateAsync({ chave: "data_inicio", valor: dataInicio })
+      toast.success("Perfil salvo")
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    }
+  }
+
+  return (
+    <Card className="gap-3">
+      <CardContent className="grid gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor="perfil-nome">Seu nome completo</Label>
+          <Input id="perfil-nome" value={titular} onChange={(e) => setTitular(e.target.value)} placeholder="Como aparece no banco" />
+          <p className="text-xs text-muted-foreground">
+            Usado para reconhecer Pix entre as suas próprias contas (viram transferência, não receita/despesa). É preenchido sozinho na
+            primeira importação de extrato em PDF.
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="perfil-inicio">O app começa em</Label>
+          <Input id="perfil-inicio" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="w-48" />
+          <p className="text-xs text-muted-foreground">Movimentos de extratos antes desta data ficam de fora da importação.</p>
+        </div>
+        <Button onClick={() => void enviar()} disabled={!sujo || salvar.isPending} className="justify-self-start">
+          {salvar.isPending ? "Salvando..." : "Salvar"}
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}

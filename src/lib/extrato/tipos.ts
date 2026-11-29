@@ -1,0 +1,64 @@
+// Tipos da importação de extrato de conta (não cartão de crédito).
+
+export type TipoMovimento =
+  | "receita"
+  | "despesa"
+  | "transferencia_entrada"
+  | "transferencia_saida"
+  | "pagamento_fatura"
+
+/** O que cada leitor devolve, antes da análise. */
+export type MovimentoBruto = {
+  /** Onde estava no arquivo (ex.: "linha 5", "pág. 2") */
+  origem: string
+  data: string
+  /** Descrição completa, como no banco */
+  descricao: string
+  /** Com sinal: positivo entra, negativo sai */
+  valor: number
+  /** Identificador da transação no banco (quando o arquivo traz) */
+  idExterno: string | null
+  /** Saldo depois da movimentação (quando o arquivo traz) */
+  saldoApos: number | null
+}
+
+export type MetaExtrato = {
+  banco: string
+  formato: "csv" | "pdf"
+  arquivo: string
+  titular: string | null
+  periodo: { inicio: string; fim: string } | null
+  saldoInicial: number | null
+  saldoFinal: number | null
+  totalEntradas: number | null
+  totalSaidas: number | null
+}
+
+export type LeituraExtrato = {
+  meta: MetaExtrato
+  movimentos: MovimentoBruto[]
+  erros: { origem: string; conteudo: string; motivo: string }[]
+  totalCandidatas: number
+}
+
+/** Movimento já analisado, pronto para revisão. */
+export type MovimentoImportado = MovimentoBruto & {
+  chave: string
+  incluir: boolean
+  tipo: TipoMovimento
+  /** Nome curto para a lista (ex.: "Pix enviado · Fulano") */
+  titulo: string
+  categoriaNome: string | null
+  entidade: "pessoal" | "empresa"
+  etiquetas: string[]
+  /** Cartão cuja fatura este pagamento quita */
+  cartaoPagoId: string | null
+  /** Lançamento previsto que este movimento confirma (conciliação) */
+  previstoId: string | null
+  previstoDescricao: string | null
+  duplicada: boolean
+  antesDoInicio: boolean
+  avisos: string[]
+}
+
+export type Conferencia = { ok: boolean; texto: string }

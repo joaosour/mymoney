@@ -48,6 +48,8 @@ export function primeiroDiaDoMes(iso: string) {
  * no dia do fechamento ou depois -> fatura do mês seguinte.
  */
 export function competenciaDaData(iso: string, diaFechamento: number) {
+  // Data inválida (campo de data incompleto): usa hoje, para a tela não quebrar
+  if (!ehDataValida(iso)) iso = hojeISO()
   const { ano, mes } = partesISO(iso)
   const fechamento = diaNoMes(ano, mes, diaFechamento)
   return iso >= fechamento ? somarMeses(montarISO(ano, mes, 1), 1) : montarISO(ano, mes, 1)
@@ -75,21 +77,35 @@ const MESES = [
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 ]
 
+/**
+ * Data ISO completa e plausível. Um <input type="date"> com a data incompleta
+ * (ex.: o usuário apagou o dia) entrega "", e isso não pode derrubar os cálculos.
+ */
+export function ehDataValida(iso: string | null | undefined): iso is string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false
+  const { ano, mes, dia } = partesISO(iso)
+  return ano >= 1900 && ano <= 2200 && mes >= 1 && mes <= 12 && dia >= 1 && dia <= ultimoDiaDoMes(ano, mes)
+}
+
 export function nomeCompetencia(competencia: string) {
+  if (!ehDataValida(competencia)) return "—"
   const { ano, mes } = partesISO(competencia)
   return `${MESES[mes - 1].charAt(0).toUpperCase()}${MESES[mes - 1].slice(1)} ${ano}`
 }
 
 export function nomeMes(competencia: string) {
+  if (!ehDataValida(competencia)) return "—"
   return MESES[partesISO(competencia).mes - 1]
 }
 
 export function dataCurta(iso: string) {
+  if (!ehDataValida(iso)) return "—"
   const { mes, dia } = partesISO(iso)
   return `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}`
 }
 
 export function dataLonga(iso: string) {
+  if (!ehDataValida(iso)) return "—"
   const { ano, mes, dia } = partesISO(iso)
   const semana = new Date(ano, mes - 1, dia).toLocaleDateString("pt-BR", { weekday: "short" })
   return `${semana.replace(".", "")}, ${dia} de ${MESES[mes - 1]}`

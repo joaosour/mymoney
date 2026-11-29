@@ -1,7 +1,20 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { MinusCircleIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { CampoRecorrencia, fimDaRecorrencia, RECORRENCIA_INICIAL, type EstadoRecorrencia } from "@/components/CampoRecorrencia"
+import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,11 +35,13 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCategorias, useCriarCompra } from "@/lib/api"
+import { useCategorias, useCriarCompra, type NovaCompra } from "@/lib/api"
+import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import {
   competenciaDaData,
   datasDaFatura,
   dataCurta,
+  ehDataValida,
   hojeISO,
   nomeCompetencia,
   nomeMes,
@@ -34,6 +49,7 @@ import {
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Entidade } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
 
 const SEM_CATEGORIA = "__nenhuma__"
 
@@ -45,69 +61,269 @@ type Props = {
   competenciaVista: string
 }
 
+type NaoSalvos = { lista: number; formulario: boolean }
+
 export function CompraDialog(props: Props) {
+  const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false })
+  const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
+
+  function pedirParaFechar() {
+    const p = naoSalvos.current
+    if (p.lista > 0 || p.formulario) setConfirmando({ ...p })
+    else props.onOpenChange(false)
+  }
+
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
-        {props.open && <CompraForm {...props} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
+        <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+          {props.open && (
+            <CompraForm {...props} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!confirmando} onOpenChange={(o) => !o && setConfirmando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Descartar o que não foi salvo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmando && confirmando.lista > 0
+                ? `${confirmando.lista} compra${confirmando.lista > 1 ? "s" : ""} na lista ainda não ${confirmando.lista > 1 ? "foram salvas" : "foi salva"}`
+                : "O formulário está preenchido e ainda não foi salvo"}
+              {confirmando && confirmando.lista > 0 && confirmando.formulario && ", além do que está no formulário"}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                naoSalvos.current = { lista: 0, formulario: false }
+                setConfirmando(null)
+                props.onOpenChange(false)
+              }}
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
-function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
+/** Divisão padrão de um total em N parcelas: centavos que sobram vão para a 1ª (como as lojas fazem). */
+export function dividirEmParcelas(total: number, n: number): number[] {
+  const centavos = Math.round(total * 100)
+  const base = Math.floor(centavos / n)
+  const resto = centavos - base * n
+  return Array.from({ length: n }, (_, i) => (i === 0 ? base + resto : base) / 100)
+}
+
+type Rascunho = {
+  chave: string
+  dados: Omit<NovaCompra, "cartao">
+  resumo: { nome: string; valor: number; credito: boolean; detalhe: string }
+}
+
+function CompraForm({
+  onOpenChange,
+  onPedirParaFechar,
+  onNaoSalvos,
+  cartao,
+  competenciaVista,
+}: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
   const categorias = useCategorias("despesa")
   const criar = useCriarCompra()
+  const descricaoRef = useRef<HTMLInputElement>(null)
 
   const [descricao, setDescricao] = useState("")
+  const [apelido, setApelido] = useState("")
   const [valor, setValor] = useState<number | null>(null)
+  const [credito, setCredito] = useState(false)
   const [data, setData] = useState(hojeISO())
   const [outraData, setOutraData] = useState(false)
   const [processamento, setProcessamento] = useState(hojeISO())
   const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
   const [entidade, setEntidade] = useState<Entidade>("pessoal")
+  const [etiquetas, setEtiquetas] = useState<string[]>([])
   const [parcelada, setParcelada] = useState(false)
+  const [modoValor, setModoValor] = useState<"parcela" | "total">("parcela")
   const [parcelaAtual, setParcelaAtual] = useState(1)
   const [parcelaTotal, setParcelaTotal] = useState(2)
   const [lancarSeguintes, setLancarSeguintes] = useState(true)
+  /** Valores ajustados à mão, por número da parcela */
+  const [ajustes, setAjustes] = useState<Record<number, number | null>>({})
+  const [recorrencia, setRecorrencia] = useState<EstadoRecorrencia>(RECORRENCIA_INICIAL)
+  const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
+  const [salvando, setSalvando] = useState(false)
 
-  const parcelaAntiga = parcelada && parcelaAtual > 1
+  // ---------- Regras ----------
+  const dataOk = ehDataValida(data)
+  const processamentoOk = !outraData || ehDataValida(processamento)
+  const ehParcelada = parcelada && !credito
+  const parcelasValidas =
+    !ehParcelada || (parcelaTotal >= 2 && parcelaTotal <= 72 && parcelaAtual >= 1 && parcelaAtual <= parcelaTotal)
+  const parcelaAntiga = ehParcelada && parcelaAtual > 1
   const competenciaDestino = parcelaAntiga
     ? competenciaVista
     : competenciaDaData(outraData ? processamento : data, cartao.dia_fechamento)
   const { fechamento } = datasDaFatura(competenciaDestino, cartao.dia_fechamento, cartao.dia_vencimento)
-  const parcelasValidas = !parcelada || (parcelaTotal >= 2 && parcelaAtual >= 1 && parcelaAtual <= parcelaTotal)
-  const podeSalvar = descricao.trim() !== "" && !!valor && valor > 0 && !!data && parcelasValidas
-  const salvando = criar.isPending
+  const ultima = lancarSeguintes ? parcelaTotal : parcelaAtual
   const qtdSeguintes = parcelaTotal - parcelaAtual
 
-  async function salvar() {
-    if (!podeSalvar) return
-    const campos = {
+  // Valor de cada parcela: padrão (igual ou divisão do total) + ajustes manuais
+  const padrao =
+    parcelasValidas && ehParcelada && valor
+      ? modoValor === "total"
+        ? dividirEmParcelas(valor, parcelaTotal)
+        : Array.from({ length: parcelaTotal }, () => valor)
+      : []
+  const valoresParcelas = padrao.map((v, i) => ajustes[i + 1] ?? v)
+  const somaParcelas = Math.round(valoresParcelas.reduce((a, v) => a + v, 0) * 100) / 100
+  const somaBate = modoValor !== "total" || !valor || Math.abs(somaParcelas - valor) < 0.005
+  const parcelasLancadas = valoresParcelas.slice(parcelaAtual - 1, ultima)
+  const parcelasPositivas = parcelasLancadas.every((v) => v > 0)
+  const ajustado = Object.values(ajustes).some((v) => v != null)
+
+  const recorrenteAte = ehParcelada || !dataOk ? null : fimDaRecorrencia(data, recorrencia)
+  const recorrenciaValida = !recorrenteAte || datasDaRecorrencia(data, recorrenteAte).length > 1
+
+  const formValido =
+    descricao.trim() !== "" &&
+    !!valor &&
+    valor > 0 &&
+    dataOk &&
+    processamentoOk &&
+    parcelasValidas &&
+    (!ehParcelada || (somaBate && parcelasPositivas)) &&
+    recorrenciaValida
+  const formVazio = descricao.trim() === "" && !valor && !apelido.trim()
+
+  // Avisa o diálogo do que ainda não foi salvo
+  const qtdNaLista = rascunhos.length
+  useEffect(() => {
+    onNaoSalvos({ lista: qtdNaLista, formulario: !formVazio })
+  }, [qtdNaLista, formVazio, onNaoSalvos])
+
+  // ---------- Montagem ----------
+  function compraAtual(): Rascunho {
+    const valorBase = ehParcelada ? valoresParcelas[parcelaAtual - 1] : valor!
+    const dados: Omit<NovaCompra, "cartao"> = {
       descricao: descricao.trim(),
-      valor: valor!,
+      apelido: apelido.trim() || null,
+      credito,
+      valor: valorBase,
       data,
-      data_processamento: outraData ? processamento : null,
+      data_processamento: outraData && !parcelaAntiga ? processamento : null,
       categoria_id: categoriaId === SEM_CATEGORIA ? null : categoriaId,
       entidade,
+      etiquetas,
+      parcelamento: ehParcelada
+        ? {
+            atual: parcelaAtual,
+            total: parcelaTotal,
+            lancarSeguintes,
+            competenciaParcelaAtual: parcelaAntiga ? competenciaVista : null,
+            valores: valoresParcelas,
+          }
+        : null,
+      recorrenteAte,
     }
+    const qtdRec = recorrenteAte ? datasDaRecorrencia(data, recorrenteAte).length : 1
+    return {
+      chave: crypto.randomUUID(),
+      dados,
+      resumo: {
+        nome: apelido.trim() || descricao.trim(),
+        valor: ehParcelada ? parcelasLancadas.reduce((a, v) => a + v, 0) : valor!,
+        credito,
+        detalhe: ehParcelada
+          ? `${parcelasLancadas.length > 1 ? `parcelas ${parcelaAtual} a ${ultima}` : `parcela ${parcelaAtual}`} de ${parcelaTotal}`
+          : qtdRec > 1
+            ? `${qtdRec} meses`
+            : dataCurta(data),
+      },
+    }
+  }
+
+  function limparParaProximo() {
+    setDescricao("")
+    setApelido("")
+    setValor(null)
+    setCredito(false)
+    setParcelada(false)
+    setModoValor("parcela")
+    setParcelaAtual(1)
+    setParcelaTotal(2)
+    setLancarSeguintes(true)
+    setAjustes({})
+    setRecorrencia(RECORRENCIA_INICIAL)
+    setEtiquetas([])
+    descricaoRef.current?.focus()
+  }
+
+  function adicionarALista() {
+    if (!formValido) return
+    setRascunhos((r) => [...r, compraAtual()])
+    limparParaProximo()
+  }
+
+  function editarRascunho(r: Rascunho) {
+    const d = r.dados
+    setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
+    setDescricao(d.descricao)
+    setApelido(d.apelido ?? "")
+    setCredito(!!d.credito)
+    setData(d.data)
+    setOutraData(!!d.data_processamento)
+    if (d.data_processamento) setProcessamento(d.data_processamento)
+    setCategoriaId(d.categoria_id ?? SEM_CATEGORIA)
+    setEntidade(d.entidade)
+    setEtiquetas(d.etiquetas ?? [])
+    if (d.parcelamento) {
+      const p = d.parcelamento
+      setParcelada(true)
+      setParcelaAtual(p.atual)
+      setParcelaTotal(p.total)
+      setLancarSeguintes(p.lancarSeguintes)
+      // Volta como "valor da parcela" com os valores de cada parcela preservados
+      setModoValor("parcela")
+      setValor(p.valores?.[p.atual - 1] ?? d.valor)
+      setAjustes(Object.fromEntries((p.valores ?? []).map((v, i) => [i + 1, v])))
+    } else {
+      setParcelada(false)
+      setValor(d.valor)
+      setAjustes({})
+    }
+  }
+
+  const paraSalvar = [...rascunhos, ...(formValido ? [compraAtual()] : [])]
+
+  async function salvarTudo() {
+    if (paraSalvar.length === 0) return
+    setSalvando(true)
+    let compras = 0
+    let lancamentos = 0
     try {
-      const qtd = await criar.mutateAsync({
-        cartao,
-        ...campos,
-        parcelamento: parcelada
-          ? {
-              atual: parcelaAtual,
-              total: parcelaTotal,
-              lancarSeguintes,
-              competenciaParcelaAtual: parcelaAntiga ? competenciaVista : null,
-            }
-          : null,
-      })
-      toast.success(qtd > 1 ? `${qtd} parcelas lançadas` : "Compra lançada")
+      // Uma de cada vez: compras parceladas criam o parcelamento antes das parcelas
+      for (const r of paraSalvar) {
+        lancamentos += await criar.mutateAsync({ cartao, ...r.dados })
+        compras++
+        setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
+      }
+      toast.success(
+        compras > 1 ? `${compras} compras salvas` : paraSalvar[0].dados.credito ? "Crédito lançado" : "Compra lançada",
+        { description: lancamentos > compras ? `${lancamentos} lançamentos nas faturas` : undefined },
+      )
       onOpenChange(false)
     } catch (e) {
-      toast.error("Não foi possível salvar", { description: (e as Error).message })
+      toast.error(compras ? `${compras} salva(s); as demais falharam` : "Não foi possível salvar", {
+        description: (e as Error).message,
+      })
+    } finally {
+      setSalvando(false)
     }
   }
 
@@ -115,36 +331,83 @@ function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
     <>
       <DialogHeader>
         <DialogTitle>Nova compra</DialogTitle>
-        <DialogDescription>{cartao.nome}</DialogDescription>
+        <DialogDescription>{cartao.nome} · adicione várias à lista e salve todas no final</DialogDescription>
       </DialogHeader>
 
       <form
-        className="grid gap-4"
+        className="grid min-w-0 grid-cols-1 gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          void salvar()
+          adicionarALista()
         }}
       >
         <div className="grid gap-2">
           <Label htmlFor="descricao">Descrição</Label>
           <Input
             id="descricao"
+            ref={descricaoRef}
             autoComplete="off"
             placeholder="Ex.: Mercado Extra"
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
           />
         </div>
+        <div className="grid gap-2">
+          <Label htmlFor="apelido">Nome personalizado</Label>
+          <Input
+            id="apelido"
+            autoComplete="off"
+            placeholder="Opcional: como você quer ver na lista"
+            value={apelido}
+            onChange={(e) => setApelido(e.target.value)}
+          />
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">
-            <Label htmlFor="valor">{parcelada ? "Valor da parcela" : "Valor"}</Label>
-            <MoneyInput id="valor" value={valor} onValueChange={setValor} placeholder="0,00" />
+            <Label htmlFor="valor">
+              {credito ? "Valor do crédito" : ehParcelada ? (modoValor === "total" ? "Valor total" : "Valor da parcela") : "Valor"}
+            </Label>
+            <MoneyInput
+              id="valor"
+              value={valor}
+              onValueChange={(v) => {
+                setValor(v)
+                setAjustes({})
+              }}
+              placeholder="0,00"
+              className={cn(credito && "text-emerald-400")}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="data">Data da compra</Label>
-            <Input id="data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            <Input
+              id="data"
+              type="date"
+              value={data}
+              aria-invalid={!dataOk}
+              onChange={(e) => setData(e.target.value)}
+            />
           </div>
+        </div>
+        {!dataOk && <p className="-mt-2 text-xs text-destructive">Data incompleta ou inválida.</p>}
+
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+          <Label htmlFor="credito" className="flex items-center gap-2 font-normal">
+            <MinusCircleIcon className="size-4 text-emerald-400" />
+            <span>
+              Valor negativo (crédito)
+              <span className="block text-xs text-muted-foreground">Reembolso, cashback ou ajuste: diminui a fatura</span>
+            </span>
+          </Label>
+          <Switch
+            id="credito"
+            checked={credito}
+            onCheckedChange={(v) => {
+              setCredito(v)
+              if (v) setParcelada(false)
+            }}
+          />
         </div>
 
         {!parcelaAntiga && (
@@ -156,7 +419,7 @@ function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
               <Switch id="outra-data" checked={outraData} onCheckedChange={setOutraData} />
             </div>
             {outraData && (
-              <Input type="date" value={processamento} onChange={(e) => setProcessamento(e.target.value)} />
+              <Input type="date" value={processamento} aria-invalid={!processamentoOk} onChange={(e) => setProcessamento(e.target.value)} />
             )}
           </div>
         )}
@@ -180,13 +443,7 @@ function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
           </div>
           <div className="grid gap-2">
             <Label>De quem</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={entidade}
-              onValueChange={(v) => v && setEntidade(v as Entidade)}
-              className="w-full"
-            >
+            <ToggleGroup type="single" variant="outline" value={entidade} onValueChange={(v) => v && setEntidade(v as Entidade)} className="w-full">
               <ToggleGroupItem value="pessoal" className="flex-1">
                 Pessoal
               </ToggleGroupItem>
@@ -197,67 +454,193 @@ function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
           </div>
         </div>
 
-        <div className="grid gap-3 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="parcelada" className="font-normal">
-              Compra parcelada
-            </Label>
-            <Switch id="parcelada" checked={parcelada} onCheckedChange={setParcelada} />
-          </div>
-          {parcelada && (
-            <>
-              <div className="flex items-center gap-2 text-sm">
-                Parcela
-                <Input
-                  type="number"
-                  min={1}
-                  className="w-16 tabular-nums"
-                  value={parcelaAtual}
-                  onChange={(e) => setParcelaAtual(Number(e.target.value))}
-                />
-                de
-                <Input
-                  type="number"
-                  min={2}
-                  max={72}
-                  className="w-16 tabular-nums"
-                  value={parcelaTotal}
-                  onChange={(e) => setParcelaTotal(Number(e.target.value))}
-                />
-              </div>
-              {qtdSeguintes > 0 && parcelasValidas && (
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="seguintes" className="font-normal text-muted-foreground">
-                    {qtdSeguintes === 1
-                      ? `Lançar também a parcela ${parcelaTotal} na próxima fatura`
-                      : `Lançar também as parcelas ${parcelaAtual + 1} a ${parcelaTotal} nas próximas faturas`}
-                  </Label>
-                  <Switch id="seguintes" checked={lancarSeguintes} onCheckedChange={setLancarSeguintes} />
-                </div>
-              )}
-              {valor && parcelasValidas ? (
-                <p className="text-xs text-muted-foreground">
-                  Total da compra: {formatarMoeda(valor * parcelaTotal)}
-                  {lancarSeguintes && qtdSeguintes > 0 &&
-                    ` · última parcela em ${nomeMes(somarMeses(competenciaDestino, qtdSeguintes))}`}
-                </p>
-              ) : null}
-            </>
-          )}
+        <div className="grid gap-2">
+          <Label>Etiquetas</Label>
+          <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
         </div>
 
-        <p className="rounded-lg bg-muted px-3 py-2 text-sm">
-          {parcelada ? `Parcela ${parcelaAtual} vai` : "Vai"} para a fatura de{" "}
+        {!ehParcelada && (
+          <CampoRecorrencia data={dataOk ? data : hojeISO()} valor={recorrencia} onChange={setRecorrencia} textoFuturos="Cada mês cai na fatura correspondente." />
+        )}
+
+        {!credito && (
+          <div className="grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="parcelada" className="font-normal">
+                Compra parcelada
+              </Label>
+              <Switch
+                id="parcelada"
+                checked={parcelada}
+                onCheckedChange={(v) => {
+                  setParcelada(v)
+                  setAjustes({})
+                  if (v) setRecorrencia((r) => ({ ...r, ativo: false }))
+                }}
+              />
+            </div>
+            {parcelada && (
+              <>
+                <div className="grid gap-1.5">
+                  <Label className="text-xs text-muted-foreground">O valor informado é</Label>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={modoValor}
+                    onValueChange={(v) => {
+                      if (!v) return
+                      setModoValor(v as typeof modoValor)
+                      setAjustes({})
+                    }}
+                    className="w-full"
+                  >
+                    <ToggleGroupItem value="parcela" className="flex-1">
+                      De cada parcela
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="total" className="flex-1">
+                      Da compra toda
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  Parcela
+                  <Input
+                    type="number"
+                    min={1}
+                    className="w-16 tabular-nums"
+                    value={parcelaAtual}
+                    onChange={(e) => {
+                      setParcelaAtual(Number(e.target.value))
+                      setAjustes({})
+                    }}
+                  />
+                  de
+                  <Input
+                    type="number"
+                    min={2}
+                    max={72}
+                    className="w-16 tabular-nums"
+                    value={parcelaTotal}
+                    onChange={(e) => {
+                      setParcelaTotal(Number(e.target.value))
+                      setAjustes({})
+                    }}
+                  />
+                </div>
+                {qtdSeguintes > 0 && parcelasValidas && (
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="seguintes" className="font-normal text-muted-foreground">
+                      {qtdSeguintes === 1
+                        ? `Lançar também a parcela ${parcelaTotal} na próxima fatura`
+                        : `Lançar também as parcelas ${parcelaAtual + 1} a ${parcelaTotal} nas próximas faturas`}
+                    </Label>
+                    <Switch id="seguintes" checked={lancarSeguintes} onCheckedChange={setLancarSeguintes} />
+                  </div>
+                )}
+
+                {valoresParcelas.length > 0 && (
+                  <div className="grid gap-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs text-muted-foreground">Valor de cada parcela (ajuste se a loja dividiu diferente)</Label>
+                      {ajustado && (
+                        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setAjustes({})}>
+                          <RotateCcwIcon /> Padrão
+                        </Button>
+                      )}
+                    </div>
+                    <ul className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto pr-1">
+                      {valoresParcelas.map((v, i) => {
+                        const n = i + 1
+                        const lancada = n >= parcelaAtual && n <= ultima
+                        return (
+                          <li key={n} className={cn("grid gap-1", !lancada && "opacity-50")}>
+                            <span className="text-[11px] text-muted-foreground">
+                              {n}ª{!lancada && (n < parcelaAtual ? " · já cobrada" : " · não lança")}
+                              {ajustes[n] != null && " · ajustada"}
+                            </span>
+                            <MoneyInput
+                              aria-label={`Valor da parcela ${n}`}
+                              value={v}
+                              onValueChange={(nv) => setAjustes((a) => ({ ...a, [n]: nv }))}
+                              className="h-8"
+                            />
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    <p className={cn("text-xs", somaBate && parcelasPositivas ? "text-muted-foreground" : "text-destructive")}>
+                      {!parcelasPositivas
+                        ? "Toda parcela lançada precisa ter valor."
+                        : modoValor === "total"
+                          ? somaBate
+                            ? `Soma das parcelas: ${formatarMoeda(somaParcelas)} = total da compra`
+                            : `Soma das parcelas ${formatarMoeda(somaParcelas)} ≠ total ${formatarMoeda(valor)} (diferença ${formatarMoeda((valor ?? 0) - somaParcelas)})`
+                          : `Total da compra: ${formatarMoeda(somaParcelas)}`}
+                      {lancarSeguintes && qtdSeguintes > 0 && somaBate && ` · última em ${nomeMes(somarMeses(competenciaDestino, qtdSeguintes))}`}
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        <p className={cn("rounded-lg px-3 py-2 text-sm", credito ? "bg-emerald-500/10" : "bg-muted")}>
+          {credito ? "Crédito entra" : ehParcelada ? `Parcela ${parcelaAtual} vai` : "Vai"} na fatura de{" "}
           <strong>{nomeCompetencia(competenciaDestino)}</strong>{" "}
           <span className="text-muted-foreground">(fecha {dataCurta(fechamento)})</span>
         </p>
 
+        <Button type="submit" variant="secondary" disabled={!formValido}>
+          <PlusIcon /> Adicionar à lista
+        </Button>
+
+        {rascunhos.length > 0 && (
+          <div className="grid min-w-0 grid-cols-1 gap-1.5">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Na lista ({rascunhos.length})</p>
+            <ul className="divide-y rounded-lg border">
+              {rascunhos.map((r) => (
+                <li key={r.chave} className="flex min-w-0 items-center gap-1.5 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">{r.resumo.nome}</p>
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      {r.dados.recorrenteAte && <RepeatIcon className="size-3 text-violet-400" />}
+                      {r.resumo.detalhe}
+                    </p>
+                  </div>
+                  <span className={cn("shrink-0 font-medium whitespace-nowrap tabular-nums", r.resumo.credito ? "text-emerald-400" : "text-rose-400")}>
+                    {r.resumo.credito ? "− " : ""}
+                    {formatarMoeda(r.resumo.valor)}
+                  </span>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Editar" onClick={() => editarRascunho(r)}>
+                    <PencilIcon />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Remover"
+                    onClick={() => setRascunhos((l) => l.filter((x) => x.chave !== r.chave))}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={onPedirParaFechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={!podeSalvar || salvando}>
-            {salvando ? "Salvando..." : "Salvar"}
+          <Button
+            type="button"
+            onClick={() => void salvarTudo()}
+            disabled={paraSalvar.length === 0 || salvando || (!formVazio && !formValido)}
+          >
+            {salvando ? "Salvando..." : paraSalvar.length > 1 ? `Salvar todas (${paraSalvar.length})` : "Salvar"}
           </Button>
         </DialogFooter>
       </form>

@@ -134,7 +134,10 @@ function Importador({
     setRevisao({
       cartao,
       analise,
-      linhas: marcarDuplicadas(analise.linhas, conf.existentes),
+      linhas: marcarDuplicadas(
+        analise.linhas.map((l) => ({ ...l, apelido: conf.apelidos.get(l.descricao.trim().toLowerCase()) ?? null })),
+        conf.existentes,
+      ),
       competencia: analise.competencia,
       importadoAntes: conf.anteriores,
     })
@@ -259,6 +262,7 @@ function Importador({
               lancarFuturas: l.lancarFuturas,
               origemChave: l.origemChave && chaves.has(l.origemChave) ? l.origemChave : null,
               finalCartao: l.finalCartao,
+              apelido: l.apelido?.trim() || null,
             })),
           })
           toast.success(`${r.importados} itens importados`, {
@@ -540,7 +544,7 @@ function RevisaoItens({
           </p>
         </section>
 
-        <div className="-mx-5 mb-3 overflow-x-auto px-5 pb-1">
+        <div className="trilho -mx-5 mb-3 px-5 pb-1">
           <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
             <ToggleGroupItem value="todos">Todos ({linhas.length})</ToggleGroupItem>
             <ToggleGroupItem value="avisos">Com avisos ({stats.comAviso})</ToggleGroupItem>
@@ -701,6 +705,14 @@ function LinhaCard({
               <Label className="text-xs">Descrição</Label>
               <Input value={l.descricao} onChange={(e) => onAlterar({ descricao: e.target.value })} />
             </div>
+            <div className="col-span-2 grid gap-1.5 sm:col-span-3">
+              <Label className="text-xs">Nome personalizado{l.apelido ? "" : " (opcional)"}</Label>
+              <Input
+                placeholder="Como você quer ver esta compra"
+                value={l.apelido ?? ""}
+                onChange={(e) => onAlterar({ apelido: e.target.value || null })}
+              />
+            </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">Valor</Label>
               <MoneyInput value={l.valor} onValueChange={(v) => v && onAlterar({ valor: v })} />
@@ -783,8 +795,12 @@ function GrupoParcelasCard({
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="grid gap-1.5">
-              <Label className="text-xs">Descrição (todas)</Label>
-              <Input value={primeira.descricao} onChange={(e) => onAlterar(chaves, { descricao: e.target.value })} />
+              <Label className="text-xs">Nome personalizado (todas)</Label>
+              <Input
+                placeholder={primeira.descricao}
+                value={primeira.apelido ?? ""}
+                onChange={(e) => onAlterar(chaves, { apelido: e.target.value || null })}
+              />
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">Categoria (todas)</Label>

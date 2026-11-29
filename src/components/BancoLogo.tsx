@@ -1,10 +1,14 @@
+import { useQuery } from "@tanstack/react-query"
+
+import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 
 export type InfoBanco = { id: string; nome: string; cor: string; texto: string; sigla: string }
 
-/** Cores de cada banco. Para usar o logo oficial, coloque um SVG em public/bancos/<id>.svg e ative `logoOficial`. */
+/** Lista de reserva (usada até a tabela de bancos existir e enquanto ela carrega). */
 export const BANCOS: InfoBanco[] = [
   { id: "nubank", nome: "Nubank", cor: "#820AD1", texto: "#FFFFFF", sigla: "nu" },
+  { id: "mercadopago", nome: "Mercado Pago", cor: "#00B1EA", texto: "#FFFFFF", sigla: "mp" },
   { id: "santander", nome: "Santander", cor: "#EC0000", texto: "#FFFFFF", sigla: "S" },
   { id: "bradesco", nome: "Bradesco", cor: "#CC092F", texto: "#FFFFFF", sigla: "b" },
   { id: "itau", nome: "Itaú", cor: "#EC7000", texto: "#FFFFFF", sigla: "itaú" },
@@ -15,8 +19,30 @@ export const BANCOS: InfoBanco[] = [
   { id: "outro", nome: "Outro", cor: "#3F3F46", texto: "#FFFFFF", sigla: "?" },
 ]
 
-export function infoBanco(id: string | null | undefined): InfoBanco {
-  return BANCOS.find((b) => b.id === id) ?? BANCOS[BANCOS.length - 1]
+/** Bancos cadastrados (tabela `bancos`), com a lista fixa como reserva. */
+export function useBancos() {
+  return useQuery({
+    queryKey: ["bancos"],
+    staleTime: 30 * 60 * 1000,
+    queryFn: async (): Promise<InfoBanco[]> => {
+      if (!supabase) return BANCOS
+      const { data, error } = await supabase.from("bancos").select("id, nome, cor, cor_texto, sigla").order("nome")
+      if (error || !data?.length) return BANCOS
+      const lista = data.map((b) => ({ id: b.id, nome: b.nome, cor: b.cor, texto: b.cor_texto, sigla: b.sigla }))
+      // "Outro" sempre por último
+      return [...lista.filter((b) => b.id !== "outro"), ...lista.filter((b) => b.id === "outro")]
+    },
+  })
+}
+
+export function infoBanco(id: string | null | undefined, lista: InfoBanco[] = BANCOS): InfoBanco {
+  return lista.find((b) => b.id === id) ?? BANCOS.find((b) => b.id === id) ?? BANCOS[BANCOS.length - 1]
+}
+
+/** Nome do banco para textos (usa a lista carregada). */
+export function useNomeBanco(id: string | null | undefined) {
+  const bancos = useBancos()
+  return infoBanco(id, bancos.data).nome
 }
 
 const TAMANHOS = { sm: "size-6 text-[10px] rounded-md", md: "size-9 text-xs rounded-lg", lg: "size-11 text-sm rounded-xl" }
@@ -30,7 +56,8 @@ export function BancoLogo({
   tamanho?: keyof typeof TAMANHOS
   className?: string
 }) {
-  const info = infoBanco(banco)
+  const bancos = useBancos()
+  const info = infoBanco(banco, bancos.data)
   return (
     <span
       aria-label={info.nome}
