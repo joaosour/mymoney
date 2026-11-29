@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Vínculo de pagamento com confirmação e indicador de carregamento",
+    "itens": [
+      "Vincular e desvincular pagamento da fatura pedem confirmação",
+      "Botão de desvincular dentro da caixa; lista de vínculo sem rolagem lateral (tipo, destinatário e valor sempre inteiro)",
+      "Tocar no pagamento abre o extrato da conta rolado até ele, destacado; cada registro abre o detalhe",
+      "Círculo de carregamento no topo enquanto algo carrega ou salva"
+    ]
+  },
+  {
+    "hash": "ac1e161",
+    "data": "2026-11-29",
     "titulo": "Cabeçalho com faixa do modo, descrições das telas, Funcionalidades e Novidades",
     "itens": [
       "Faixa Tudo / Só pessoal / Só empresa fixa no topo de todas as telas",

@@ -6,6 +6,7 @@ import { EllipsisIcon, WalletIcon } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { AberturaRapida } from "@/components/AberturaRapida"
+import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
@@ -145,6 +146,7 @@ export function AppLayout() {
       </nav>
 
       <AberturaRapida />
+      <IndicadorCarregamento />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">

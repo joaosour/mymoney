@@ -6,6 +6,18 @@ import { CheckCircle2Icon, CircleAlertIcon, Link2Icon, Undo2Icon, WalletIcon } f
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { PainelTransacoes } from "@/components/transacoes"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { normalizar, SELECT_COM_FATURA } from "@/lib/api-movimentos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -74,6 +86,32 @@ function useCandidatos(fatura: FaturaResumo, ativo: boolean) {
   })
 }
 
+/** "Pix enviado · Fulano de Tal" → tipo "Pix enviado" e detalhe "Fulano de Tal". Nome personalizado vira o tipo. */
+function partesDaDescricao(t: Transacao) {
+  if (t.apelido) return { tipo: t.apelido, detalhe: t.descricao }
+  const [tipo, ...resto] = t.descricao.split(" · ")
+  return { tipo, detalhe: resto.join(" · ") }
+}
+
+/** Registros da mesma conta perto do pagamento (para abrir a lista rolada até ele). */
+function useExtratoPerto(t: Transacao | null) {
+  return useQuery({
+    queryKey: ["lancamentos", "perto", t?.id],
+    enabled: !!t?.conta_id,
+    queryFn: async () => {
+      const { data, error } = await db()
+        .from("transacoes")
+        .select(SELECT_COM_FATURA)
+        .eq("conta_id", t!.conta_id!)
+        .gte("data", somarDias(t!.data, -10))
+        .lte("data", somarDias(t!.data, 10))
+        .order("data")
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(normalizar)
+    },
+  })
+}
+
 /** Marca a fatura como paga (ou não) conforme o total pago. */
 async function atualizarSituacao(fatura: FaturaResumo, pagoAgora: number) {
   const paga = pagoAgora >= fatura.total_fatura - 0.005 && fatura.total_fatura > 0
@@ -87,6 +125,9 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
   const invalidar = useInvalidar()
   const [pagando, setPagando] = useState(false)
   const [vinculando, setVinculando] = useState(false)
+  const [desvinculando, setDesvinculando] = useState<Transacao | null>(null)
+  const [vendoPagamento, setVendoPagamento] = useState<Transacao | null>(null)
+  const extratoDoPagamento = useExtratoPerto(vendoPagamento)
   const restante = r2(fatura.total_fatura - fatura.total_pago)
   // Diferença de centavos (arredondamento, tarifa estornada...) não deixa a fatura "não paga"
   const TOLERANCIA = 1
@@ -109,7 +150,7 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
   return (
     <div
       className={cn(
-        "mx-3 mb-3 grid gap-2 rounded-xl border px-3 py-2.5",
+        "mx-3 mb-3 grid min-w-0 grid-cols-1 gap-2 rounded-xl border px-3 py-2.5",
         paga ? "border-emerald-500/30 bg-emerald-500/5" : vencida ? "border-rose-500/40 bg-rose-500/5" : "border-amber-500/30 bg-amber-500/5",
       )}
     >
@@ -147,24 +188,27 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
         <Skeleton className="h-8" />
       ) : (
         (pagamentos.data?.length ?? 0) > 0 && (
-          <ul className="grid gap-1 border-t pt-2">
+          <ul className="grid min-w-0 grid-cols-1 gap-1 border-t pt-2">
             {pagamentos.data!.map((t) => (
-              <li key={t.id} className="flex items-center gap-2 text-xs">
-                <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(t.data)}</span>
-                <span className="min-w-0 flex-1 truncate">{nomeDe(t)}</span>
-                <span className="shrink-0 tabular-nums">{formatarMoeda(t.valor)}</span>
+              <li key={t.id} className="flex min-w-0 items-center gap-1">
+                {/* Tocar abre o extrato da conta já rolado até este pagamento */}
+                <button
+                  type="button"
+                  onClick={() => setVendoPagamento(t)}
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-xs transition-colors hover:bg-muted/50"
+                >
+                  <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(t.data)}</span>
+                  <span className="min-w-0 flex-1 truncate">{nomeDe(t)}</span>
+                  <span className="shrink-0 tabular-nums">{formatarMoeda(t.valor)}</span>
+                </button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Desfazer este pagamento"
+                  className="shrink-0"
+                  aria-label="Desvincular este pagamento"
                   title="Desvincular este pagamento"
                   disabled={desfazer.isPending}
-                  onClick={() =>
-                    desfazer
-                      .mutateAsync(t)
-                      .then(() => toast.success("Pagamento desvinculado", { description: "O lançamento continua na conta como despesa." }))
-                      .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
-                  }
+                  onClick={() => setDesvinculando(t)}
                 >
                   <Undo2Icon />
                 </Button>
@@ -173,6 +217,52 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
           </ul>
         )
       )}
+
+      <AlertDialog open={!!desvinculando} onOpenChange={(o) => !o && setDesvinculando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Desvincular este pagamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {desvinculando && `${nomeDe(desvinculando)} · ${formatarMoeda(desvinculando.valor)} em ${dataCurta(desvinculando.data)}. `}
+              Ele deixa de pagar a fatura {fatura.cartao_nome} de {nomeMes(fatura.competencia)} e continua na conta como uma despesa
+              comum.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const t = desvinculando
+                setDesvinculando(null)
+                if (!t) return
+                desfazer
+                  .mutateAsync(t)
+                  .then(() => toast.success("Pagamento desvinculado", { description: "O lançamento continua na conta como despesa." }))
+                  .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
+              }}
+            >
+              Desvincular
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <PainelTransacoes
+        conteudo={
+          vendoPagamento
+            ? {
+                titulo: "Pagamento da fatura",
+                subtitulo: `Extrato da conta perto de ${dataCurta(vendoPagamento.data)}`,
+                explicacao: <>O pagamento está destacado. Toque em qualquer registro para ver ou editar.</>,
+                itens: extratoDoPagamento.data ?? [],
+                carregando: extratoDoPagamento.isLoading,
+                destaque: vendoPagamento.id,
+              }
+            : null
+        }
+        onFechar={() => setVendoPagamento(null)}
+      />
 
       <PagarDialog aberto={pagando} fatura={fatura} cartao={cartao} restante={restante} onFechar={() => setPagando(false)} />
       <VincularDialog aberto={vinculando} fatura={fatura} restante={restante} onFechar={() => setVinculando(false)} />
@@ -305,6 +395,7 @@ function VincularDialog({
 }) {
   const candidatos = useCandidatos(fatura, aberto)
   const contas = useContas()
+  const [confirmando, setConfirmando] = useState<Transacao | null>(null)
   const invalidar = useInvalidar()
   const vincular = useMutation({
     mutationFn: async (t: Transacao) => {
@@ -335,44 +426,70 @@ function VincularDialog({
             Nenhuma saída de conta entre {dataCurta(somarDias(fatura.data_fechamento, -5))} e {dataCurta(somarDias(fatura.data_vencimento, 15))}.
           </p>
         ) : (
-          <ul className="grid gap-1.5">
+          <ul className="grid min-w-0 grid-cols-1 gap-1.5">
             {candidatos.data!.map((t) => {
               const conta = contas.data?.find((c) => c.id === t.conta_id)
               const exato = Math.abs(t.valor - restante) < 0.01
+              const { tipo, detalhe } = partesDaDescricao(t)
               return (
-                <li key={t.id}>
+                <li key={t.id} className="min-w-0">
                   <button
                     type="button"
                     disabled={vincular.isPending}
-                    onClick={() =>
-                      vincular
-                        .mutateAsync(t)
-                        .then(() => {
-                          toast.success("Pagamento vinculado")
-                          onFechar()
-                        })
-                        .catch((e: Error) => toast.error("Não foi possível vincular", { description: e.message }))
-                    }
+                    onClick={() => setConfirmando(t)}
                     className={cn(
-                      "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/50",
+                      "grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/50",
                       exato && "border-emerald-500/40",
                     )}
                   >
                     <BancoLogo banco={conta?.banco} tamanho="sm" className="size-7" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{nomeDe(t)}</span>
-                      <span className="block text-xs text-muted-foreground">
+                    {/* Linha 1: tipo (Pix enviado, Débito...); linha 2: para quem, pequeno e com reticências */}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm">{tipo}</span>
+                      {detalhe && <span className="block truncate text-xs text-muted-foreground">{detalhe}</span>}
+                      <span className="block truncate text-[11px] text-muted-foreground">
                         {dataCurta(t.data)} · {conta?.nome}
                         {exato && <span className="text-emerald-400"> · valor exato</span>}
                       </span>
                     </span>
-                    <span className="shrink-0 tabular-nums">{formatarMoeda(t.valor)}</span>
+                    {/* Valor sempre inteiro */}
+                    <span className="text-sm font-medium whitespace-nowrap tabular-nums">{formatarMoeda(t.valor)}</span>
                   </button>
                 </li>
               )
             })}
           </ul>
         )}
+        <AlertDialog open={!!confirmando} onOpenChange={(o) => !o && setConfirmando(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Vincular como pagamento?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {confirmando && `${nomeDe(confirmando)} · ${formatarMoeda(confirmando.valor)} em ${dataCurta(confirmando.data)}`} vai
+                pagar a fatura {fatura.cartao_nome} de {nomeMes(fatura.competencia)} e deixa de contar como gasto.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const t = confirmando
+                  setConfirmando(null)
+                  if (!t) return
+                  vincular
+                    .mutateAsync(t)
+                    .then(() => {
+                      toast.success("Pagamento vinculado")
+                      onFechar()
+                    })
+                    .catch((e: Error) => toast.error("Não foi possível vincular", { description: e.message }))
+                }}
+              >
+                Vincular
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   )

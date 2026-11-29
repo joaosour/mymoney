@@ -54,6 +54,7 @@ export function LinhaTransacao({
   mostrarData,
   acao,
   marcado,
+  destacado,
 }: {
   item: Transacao
   onAbrir: (t: Transacao) => void
@@ -62,6 +63,8 @@ export function LinhaTransacao({
   acao?: ReactNode
   /** No modo seleção: se está marcado (undefined = fora do modo seleção) */
   marcado?: boolean
+  /** Destaca a linha e rola até ela ao aparecer */
+  destacado?: boolean
 }) {
   const cartoes = useCartoes()
   const contas = useContas()
@@ -72,13 +75,23 @@ export function LinhaTransacao({
   const origem = cartao ? cartao.nome : (conta?.nome ?? "")
 
   return (
-    <li className="flex min-w-0 items-center gap-1">
+    <li
+      className="flex min-w-0 items-center gap-1"
+      ref={(el) => {
+        // Rola até a linha destacada (uma vez, quando ela aparece)
+        if (el && destacado && !el.dataset.rolou) {
+          el.dataset.rolou = "1"
+          requestAnimationFrame(() => el.scrollIntoView({ block: "center", behavior: "smooth" }))
+        }
+      }}
+    >
       <button
         type="button"
         onClick={() => onAbrir(item)}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted",
           marcado && "bg-primary/10",
+          destacado && "bg-amber-500/15 ring-1 ring-amber-500/50",
         )}
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
@@ -229,6 +242,8 @@ export type ConteudoPainel = {
   itens: Transacao[]
   carregando?: boolean
   vazio?: string
+  /** Registro para destacar e rolar até ele ao abrir */
+  destaque?: string
 }
 
 /** Tela cheia (painel no desktop) que explica um indicador e lista as transações dele. */
@@ -314,6 +329,7 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
                       {itens.map((t) => (
                         <LinhaTransacao
                           key={t.id}
+                          destacado={conteudo?.destaque === t.id}
                           item={t}
                           onAbrir={selecao.ativo ? (x) => selecao.alternar(x.id) : setAberto}
                           marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
