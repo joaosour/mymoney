@@ -1,0 +1,88 @@
+import { AnimatePresence, motion } from "motion/react"
+import { NavLink, Outlet, useLocation } from "react-router"
+import { WalletIcon } from "lucide-react"
+
+import { cn } from "@/lib/utils"
+import { supabaseConfigurado } from "@/lib/supabase"
+import { navegacao } from "@/navigation"
+
+export function AppLayout() {
+  const location = useLocation()
+
+  return (
+    <div className="min-h-svh bg-background text-foreground md:flex">
+      {/* Barra lateral (desktop) */}
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
+        <div className="mb-8 flex items-center gap-2 px-2">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <WalletIcon className="size-4" />
+          </div>
+          <span className="text-lg font-semibold tracking-tight">MyMoney</span>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {navegacao.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
+                  isActive && "bg-sidebar-accent text-foreground",
+                )
+              }
+            >
+              <Icon className="size-4" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto px-2 text-xs text-muted-foreground">
+          <span
+            className={cn(
+              "mr-2 inline-block size-2 rounded-full",
+              supabaseConfigurado ? "bg-emerald-500" : "bg-amber-500",
+            )}
+          />
+          {supabaseConfigurado ? "Supabase conectado" : "Supabase não configurado"}
+        </div>
+      </aside>
+
+      {/* Conteúdo */}
+      <main className="min-w-0 flex-1 px-4 pt-6 pb-28 md:px-8 md:pb-10">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="mx-auto max-w-6xl"
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      {/* Barra inferior (celular) */}
+      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-2xl border bg-card/85 p-1.5 shadow-lg backdrop-blur-md md:hidden">
+        {navegacao.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === "/"}
+            className={({ isActive }) =>
+              cn(
+                "flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-colors",
+                isActive && "bg-accent text-foreground",
+              )
+            }
+          >
+            <Icon className="size-5" />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  )
+}
