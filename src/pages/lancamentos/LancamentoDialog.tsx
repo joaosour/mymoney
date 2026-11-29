@@ -1,8 +1,18 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -47,13 +57,61 @@ type Props = {
   editando?: Transacao | null
 }
 
+type NaoSalvos = { lista: number; formulario: boolean }
+
 export function LancamentoDialog(props: Props) {
+  // O que ainda não foi salvo, informado pelo formulário
+  const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false })
+  const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
+
+  function pedirParaFechar() {
+    const pendente = naoSalvos.current
+    if (pendente.lista > 0 || pendente.formulario) setConfirmando({ ...pendente })
+    else props.onOpenChange(false)
+  }
+
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
-        {props.open && <LancamentoForm key={props.editando?.id ?? "novo"} {...props} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
+        <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
+          {props.open && (
+            <LancamentoForm
+              key={props.editando?.id ?? "novo"}
+              {...props}
+              onPedirParaFechar={pedirParaFechar}
+              onNaoSalvos={(n) => (naoSalvos.current = n)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!confirmando} onOpenChange={(o) => !o && setConfirmando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Descartar o que não foi salvo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmando && confirmando.lista > 0
+                ? `${confirmando.lista} lançamento${confirmando.lista > 1 ? "s" : ""} na lista ainda não ${confirmando.lista > 1 ? "foram salvos" : "foi salvo"}`
+                : "O formulário está preenchido e ainda não foi salvo"}
+              {confirmando && confirmando.lista > 0 && confirmando.formulario && ", além do que está no formulário"}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                naoSalvos.current = { lista: 0, formulario: false }
+                setConfirmando(null)
+                props.onOpenChange(false)
+              }}
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
@@ -65,7 +123,13 @@ function fimDaRecorrencia(data: string, modo: ModoRecorrencia, mesEscolhido: str
   return mesEscolhido ? `${mesEscolhido}-01` : primeiroDiaDoMes(data)
 }
 
-function LancamentoForm({ onOpenChange, conta, editando }: Props) {
+function LancamentoForm({
+  onOpenChange,
+  onPedirParaFechar,
+  onNaoSalvos,
+  conta,
+  editando,
+}: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
   const criar = useCriarLancamentos()
   const atualizar = useAtualizarLancamento()
   const descricaoRef = useRef<HTMLInputElement>(null)
@@ -95,6 +159,13 @@ function LancamentoForm({ onOpenChange, conta, editando }: Props) {
   const formVazio = descricao.trim() === "" && !valor
   const salvando = criar.isPending || atualizar.isPending
   const receita = natureza === "receita"
+
+  // Avisa o diálogo do que ainda não foi salvo (na edição não há lista)
+  const qtdNaLista = rascunhos.length
+  const formularioSujo = !editando && !formVazio
+  useEffect(() => {
+    onNaoSalvos({ lista: qtdNaLista, formulario: formularioSujo })
+  }, [qtdNaLista, formularioSujo, onNaoSalvos])
 
   function rascunhoAtual(): Rascunho {
     return {
@@ -434,7 +505,7 @@ function LancamentoForm({ onOpenChange, conta, editando }: Props) {
         )}
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={onPedirParaFechar}>
             Cancelar
           </Button>
           {editando ? (
