@@ -1,7 +1,7 @@
 // Local da transação: mini mapa no fim da tela de detalhes e a janela para escolher o lugar
 // (buscar pelo nome, tocar no mapa ou usar a localização do aparelho).
 import { lazy, Suspense, useEffect, useState } from "react"
-import { CrosshairIcon, MapPinIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { CrosshairIcon, HistoryIcon, MapPinIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -76,6 +76,29 @@ async function consultar(url: string): Promise<Resultado[]> {
     nome: f.properties.name ?? f.properties.street ?? "Lugar",
     detalhe: descrever(f.properties),
   }))
+}
+
+/** Lugares que você já salvou em transações com esse nome (mais usados primeiro) */
+async function meusLugares(q: string, centro: Ponto | null): Promise<(Resultado & { vezes: number })[]> {
+  if (!supabase) return []
+  const termo = q.trim().replace(/[%_,()]/g, " ")
+  const { data, error } = await supabase
+    .from("transacoes")
+    .select("local_nome, local_lat, local_lon")
+    .not("local_lat", "is", null)
+    .ilike("local_nome", `%${termo}%`)
+    .limit(200)
+  if (error || !data) return []
+  const grupos = new Map<string, Resultado & { vezes: number }>()
+  for (const r of data as { local_nome: string | null; local_lat: number; local_lon: number }[]) {
+    const nome = (r.local_nome ?? "").trim()
+    if (!nome) continue
+    const k = `${nome.toLowerCase()}|${r.local_lat.toFixed(4)}|${r.local_lon.toFixed(4)}`
+    const g = grupos.get(k)
+    if (g) g.vezes++
+    else grupos.set(k, { nome, lat: r.local_lat, lon: r.local_lon, detalhe: "", vezes: 1, km: centro ? distanciaKm(centro, { lat: r.local_lat, lon: r.local_lon }) : undefined })
+  }
+  return [...grupos.values()].sort((a, b) => b.vezes - a.vezes).slice(0, 5)
 }
 
 /** Raios oferecidos (km); 0 = sem limite */
@@ -197,6 +220,9 @@ function EscolherLocalDialog({
   const [situacaoLocalizacao, setSituacaoLocalizacao] = useState<"pegando" | "ok" | "negada">(navigator.geolocation ? "pegando" : "negada")
   const centro = aqui ?? ultimoLocal()
   const [resultados, setResultados] = useState<Resultado[] | null>(null)
+  const [meus, setMeus] = useState<(Resultado & { vezes: number })[]>([])
+  // Lugar criado por você (nome digitado): tocar no mapa só ajusta a posição, sem trocar o nome
+  const [nomeProprio, setNomeProprio] = useState<string | null>(null)
   const [buscando, setBuscando] = useState(false)
   const [salvando, setSalvando] = useState(false)
 
@@ -223,6 +249,7 @@ function EscolherLocalDialog({
     if (q.length < 3 || esperandoLocalizacao) return
     const t = setTimeout(() => {
       setBuscando(true)
+      void meusLugares(q, centro).then(setMeus)
       buscarLugares(q, centro, raio)
         .then(setResultados)
         .catch((e: Error) => toast.error(e.message))
@@ -239,6 +266,7 @@ function EscolherLocalDialog({
   }, [local])
 
   const noMapa = async (p: Ponto) => {
+    if (nomeProprio) return setLocal({ ...p, nome: nomeProprio })
     setLocal({ ...p, nome: "Buscando o nome…" })
     const nome = await nomeDoPonto(p)
     setLocal((l) => (l && l.lat === p.lat && l.lon === p.lon ? { ...p, nome } : l))
@@ -319,7 +347,31 @@ function EscolherLocalDialog({
           <ul className="grid max-h-44 overflow-y-auto rounded-lg border">
             {buscando && <li className="px-3 py-2 text-xs text-muted-foreground">Buscando…</li>}
             {esperandoLocalizacao && <li className="px-3 py-2 text-xs text-muted-foreground">Esperando sua localização para buscar por perto…</li>}
-            {!buscando && resultados?.length === 0 && (
+            {meus.map((r, k) => (
+              <li key={`meu-${k}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNomeProprio(null)
+                    setLocal(r)
+                    setBusca("")
+                    setResultados(null)
+                    setMeus([])
+                  }}
+                  className="flex w-full items-start gap-2 border-b bg-violet-500/5 px-3 py-2 text-left text-sm hover:bg-muted/40"
+                >
+                  <HistoryIcon className="mt-0.5 size-3.5 shrink-0 text-violet-300" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{r.nome}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      Seu lugar · usado {r.vezes}x
+                      {r.km != null && ` · ${r.km < 1 ? `${Math.round(r.km * 1000)} m` : `${r.km.toFixed(1).replace(".", ",")} km`}`}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!buscando && resultados?.length === 0 && meus.length === 0 && (
               <li className="px-3 py-2 text-xs text-muted-foreground">
                 {raio && centro ? `Nada num raio de ${raio} km. Aumente o raio ou tente outro nome.` : "Nada encontrado. Tente outro nome ou toque no mapa."}
               </li>
@@ -347,6 +399,28 @@ function EscolherLocalDialog({
                 </button>
               </li>
             ))}
+            {/* Não achou? Cria o lugar com o nome digitado e marca no mapa */}
+            {!buscando && !esperandoLocalizacao && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nome = busca.trim().replace(/^./, (c) => c.toUpperCase())
+                    setNomeProprio(nome)
+                    const p = local ?? centro
+                    setLocal(p ? { lat: p.lat, lon: p.lon, nome } : null)
+                    setBusca("")
+                    setResultados(null)
+                    setMeus([])
+                    toast(`Toque no mapa onde fica “${nome}”`, { description: "O nome fica como você digitou." })
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-sky-300 hover:bg-muted/40"
+                >
+                  <PlusIcon className="size-3.5 shrink-0" />
+                  <span className="truncate">Criar “{busca.trim()}” e marcar no mapa</span>
+                </button>
+              </li>
+            )}
           </ul>
         )}
 
@@ -357,7 +431,8 @@ function EscolherLocalDialog({
         </div>
         <p className={cn("text-sm", !local && "text-muted-foreground")}>
           <MapPinIcon className="mr-1 inline size-4 text-rose-400" />
-          {local ? local.nome : "Nenhum ponto escolhido ainda"}
+          {local ? local.nome : nomeProprio ? `Toque no mapa onde fica “${nomeProprio}”` : "Nenhum ponto escolhido ainda"}
+          {nomeProprio && local && <span className="ml-1 text-xs text-muted-foreground">(toque no mapa para ajustar)</span>}
         </p>
 
         <DialogFooter className="flex-row flex-wrap">
