@@ -4,10 +4,10 @@ import { BrowserRouter, Route, Routes } from "react-router"
 import { AppLayout } from "@/components/layout/AppLayout"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { FaturasPage } from "@/pages/faturas/FaturasPage"
 import { InicioPage } from "@/pages/InicioPage"
 import {
   AssistentePage,
-  FaturasPage,
   LancamentosPage,
   ProjecaoPage,
 } from "@/pages/OutrasPages"

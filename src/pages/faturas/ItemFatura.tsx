@@ -1,0 +1,137 @@
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BriefcaseIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PinIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+  Undo2Icon,
+  UserIcon,
+} from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { dataCurta } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import type { Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+export type AcaoItem =
+  | "editar"
+  | "alternar-entidade"
+  | "mover-anterior"
+  | "mover-seguinte"
+  | "fatura-automatica"
+  | "estorno"
+  | "excluir"
+
+export function ItemFatura({
+  item,
+  onAcao,
+}: {
+  item: Transacao
+  onAcao: (acao: AcaoItem, item: Transacao) => void
+}) {
+  const estorno = item.natureza === "estorno"
+  const empresa = item.entidade === "empresa"
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <div
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+          estorno ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground",
+        )}
+      >
+        {estorno ? (
+          <RotateCcwIcon className="size-4" />
+        ) : (
+          (item.categoria?.nome ?? item.descricao).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{item.descricao}</p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span>{item.categoria?.nome ?? "Sem categoria"}</span>
+          {/* Em parcelas a data de processamento é só a referência interna de cada mês */}
+          {!item.parcela_numero && item.data_processamento && item.data_processamento !== item.data && (
+            <span>· processada {dataCurta(item.data_processamento)}</span>
+          )}
+          {item.parcela_numero && (
+            <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
+              {item.parcela_numero}/{item.parcela_total}
+            </Badge>
+          )}
+          {empresa && (
+            <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
+              Empresa
+            </Badge>
+          )}
+          {item.fatura_manual && (
+            <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-amber-400">
+              <PinIcon className="size-3" /> movida
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      <span className={cn("text-sm font-semibold tabular-nums", estorno && "text-emerald-400")}>
+        {estorno ? "− " : ""}
+        {formatarMoeda(item.valor)}
+      </span>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Ações do item">
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {!estorno && (
+            <DropdownMenuItem onSelect={() => onAcao("editar", item)}>
+              <PencilIcon /> Editar
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => onAcao("alternar-entidade", item)}>
+            {empresa ? <UserIcon /> : <BriefcaseIcon />}
+            {empresa ? "Marcar como pessoal" : "Marcar como empresa"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => onAcao("mover-anterior", item)}>
+            <ArrowLeftIcon /> Mover para fatura anterior
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onAcao("mover-seguinte", item)}>
+            <ArrowRightIcon /> Mover para fatura seguinte
+          </DropdownMenuItem>
+          {item.fatura_manual && (
+            <DropdownMenuItem onSelect={() => onAcao("fatura-automatica", item)}>
+              <Undo2Icon /> Voltar para a fatura pela data
+            </DropdownMenuItem>
+          )}
+          {!estorno && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => onAcao("estorno", item)}>
+                <RotateCcwIcon /> Registrar estorno
+              </DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => onAcao("excluir", item)}>
+            <Trash2Icon /> Excluir
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+}

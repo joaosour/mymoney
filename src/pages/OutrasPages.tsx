@@ -1,4 +1,4 @@
-import { BotMessageSquareIcon, CreditCardIcon, ListIcon, TrendingUpIcon } from "lucide-react"
+import { BotMessageSquareIcon, ListIcon, TrendingUpIcon } from "lucide-react"
 
 import { EmBreve } from "@/components/layout/EmBreve"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -15,25 +15,6 @@ export function LancamentosPage() {
           "Pagar, adiar e editar em lote",
           "Copiar lançamentos para outros meses",
           "Histórico de alterações",
-        ]}
-      />
-    </>
-  )
-}
-
-export function FaturasPage() {
-  return (
-    <>
-      <PageHeader titulo="Faturas" descricao="Cartões, itens e parcelamentos" />
-      <EmBreve
-        icon={CreditCardIcon}
-        titulo="Novidades"
-        itens={[
-          "Itens de cada fatura, com categoria e pessoal/empresa",
-          "Mover compra para outra fatura (ex.: compra do dia 17 processada no dia 19)",
-          "Parcelamentos: ao importar uma 7/12, gerar as parcelas seguintes",
-          "Estornos vinculados à compra original",
-          "Importar fatura em PDF/CSV",
         ]}
       />
     </>
