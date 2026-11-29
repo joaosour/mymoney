@@ -1,10 +1,10 @@
 // Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
 import { useCallback, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, XIcon } from "lucide-react"
+import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { Button } from "@/components/ui/button"
@@ -162,6 +162,8 @@ export function BarraSelecao({
 }) {
   const lote = useAtualizarEmLote()
   const [escolhendo, setEscolhendo] = useState(false)
+  const [confirmarExcluir, setConfirmarExcluir] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
   const [categoria, setCategoria] = useState<string | null>(null)
   if (!selecao.ativo) return null
   const selecionados = itens.filter((t) => selecao.ids.has(t.id))
@@ -185,7 +187,7 @@ export function BarraSelecao({
 
   return (
     <>
-      <div className="fixed inset-x-2 bottom-[calc(max(env(safe-area-inset-bottom)-14px,6px)+4rem)] z-40 mx-auto grid max-w-xl gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:bottom-4">
+      <div className="fixed inset-x-2 bottom-[calc(max(env(safe-area-inset-bottom)-24px,4px)+3.75rem)] z-40 mx-auto grid max-w-xl gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:bottom-4">
         <div className="flex items-center justify-between gap-2 px-1 text-sm">
           <button type="button" className="text-primary" onClick={() => selecao.definir(todos ? [] : todosIds)}>
             {todos ? "Desmarcar todos" : "Marcar todos"}
@@ -197,7 +199,7 @@ export function BarraSelecao({
             <XIcon />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-4 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs">
           <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
             <TagsIcon /> Categoria
           </Button>
@@ -225,8 +227,59 @@ export function BarraSelecao({
           >
             <TagIcon /> {todosIphone ? "− iPhone" : "+ iPhone"}
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-destructive/50 text-destructive"
+            disabled={!n || lote.isPending || excluindo}
+            onClick={() => setConfirmarExcluir(true)}
+          >
+            <Trash2Icon /> Excluir
+          </Button>
         </div>
       </div>
+
+      <Dialog open={confirmarExcluir} onOpenChange={setConfirmarExcluir}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Excluir {n} registro{n === 1 ? "" : "s"}?</DialogTitle>
+            <DialogDescription>
+              {selecionados.some((t) => t.parcela_numero)
+                ? "Parcelas selecionadas saem só daquela fatura; as outras parcelas continuam."
+                : "Eles saem das listas."}{" "}
+              Logo depois dá para desfazer, e tudo fica no histórico (Atividade recente).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmarExcluir(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={excluindo}
+              onClick={async () => {
+                setExcluindo(true)
+                try {
+                  if (!supabase) throw new Error("Supabase não configurado")
+                  const marco = await marcoSeguro()
+                  const r = await supabase.from("transacoes").delete().in("id", selecionados.map((t) => t.id))
+                  if (r.error) throw new Error(r.error.message)
+                  await recarregarTudo()
+                  avisarComDesfazer(`${n} registro${n === 1 ? "" : "s"} excluído${n === 1 ? "" : "s"}`, marco)
+                  setConfirmarExcluir(false)
+                  selecao.sair()
+                } catch (e) {
+                  toast.error("Não foi possível excluir", { description: (e as Error).message })
+                } finally {
+                  setExcluindo(false)
+                }
+              }}
+            >
+              {excluindo ? "Excluindo..." : "Excluir"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
         <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">

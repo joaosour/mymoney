@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { useNavigate } from "react-router"
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
 import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
-import { dataCurta, dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { dataCurta, dataLonga, ehDataValida, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type DiaProjecao } from "@/lib/projecao"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
@@ -65,7 +65,11 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   }
   const selecionadas = useMemo(() => (contaId ? contas.filter((c) => c.id === contaId) : contas), [contas, contaId])
   const conta = selecionadas[0]
-  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  // Link de outra tela: /projecao?dia=aaaa-mm-dd abre o mês e rola até o dia
+  const [params, setParams] = useSearchParams()
+  const diaAlvo = params.get("dia")
+  const [mes, setMes] = useState(diaAlvo && ehDataValida(diaAlvo) ? primeiroDiaDoMes(diaAlvo) : primeiroDiaDoMes(hoje))
+  const [destaque, setDestaque] = useState<string | null>(diaAlvo)
   const [somenteConfirmados, setSomenteConfirmados] = useState(false)
   const [todosOsDias, setTodosOsDias] = useState(false)
   // iPhone no cartão é pago com a venda de iPhone: dá para tirar da conta ou ver só ele
@@ -114,7 +118,23 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
     return { inicial, entradas, saidas, final: validos[validos.length - 1].saldo, minimo }
   }, [validos, hoje])
 
-  const visiveis = todosOsDias ? validos : validos.filter((d) => d.movimentos.length > 0 || d.data === hoje)
+  const visiveis = todosOsDias ? validos : validos.filter((d) => d.movimentos.length > 0 || d.data === hoje || d.data === destaque)
+
+  useEffect(() => {
+    if (!destaque || visiveis.length === 0) return
+    setAberto(destaque)
+    const t = setTimeout(() => {
+      document.getElementById(`dia-${destaque}`)?.scrollIntoView({ block: "center", behavior: "smooth" })
+      setParams({}, { replace: true })
+    }, 120)
+    // o destaque some depois de alguns segundos
+    const t2 = setTimeout(() => setDestaque(null), 6000)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(t2)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destaque, visiveis.length > 0])
   const carregando = lancamentos.isLoading || faturas.isLoading
   const erro = lancamentos.error ?? faturas.error
 
@@ -270,7 +290,11 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
             {visiveis.map((d) => {
               const expandido = aberto === d.data
               return (
-                <li key={d.data} className={cn(d.data === hoje && "bg-primary/5")}>
+                <li
+                  key={d.data}
+                  id={`dia-${d.data}`}
+                  className={cn(d.data === hoje && "bg-primary/5", destaque === d.data && "bg-amber-500/15 ring-1 ring-amber-500/50 ring-inset")}
+                >
                   <button
                     type="button"
                     disabled={d.movimentos.length === 0}

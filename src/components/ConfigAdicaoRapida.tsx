@@ -66,6 +66,27 @@ export function ConfigAdicaoRapida() {
         </div>
         <p className="text-xs text-muted-foreground">Também dá para abrir pelo botão “Rápido” no Início.</p>
       </div>
+      <div className="grid gap-2">
+        <p className="text-sm">Como digitar o valor</p>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
+          {(
+            [
+              ["reais", "Em reais (5 = R$ 5,00)"],
+              ["centavos", "Em centavos (maquininha)"],
+            ] as const
+          ).map(([v, r]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => gravar({ ...c, valor: v }, "Padrão do valor salvo")}
+              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (c.valor ?? "reais") === v && "bg-accent text-foreground")}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Em reais, use vírgula para os centavos (5,25). Dá para trocar no próprio formulário.</p>
+      </div>
       <Passos
         titulo="Passos do lançamento na conta"
         todos={TODOS_CONTA}

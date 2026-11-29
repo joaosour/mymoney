@@ -49,12 +49,15 @@ export type ConfigAdicaoRapida = {
   abrir: "nao" | "conta" | "cartao"
   conta: PassoConta[]
   cartao: PassoCartao[]
+  /** Valor: "reais" = "5" vale R$ 5,00 (com vírgula para centavos); "centavos" = como maquininha */
+  valor: "reais" | "centavos"
 }
 
 export const ADICAO_RAPIDA_PADRAO: ConfigAdicaoRapida = {
   abrir: "nao",
   conta: ["descricao", "tipo", "valor", "revisao"],
   cartao: ["descricao", "cartao", "valor", "revisao"],
+  valor: "reais",
 }
 
 export type Configuracoes = {
@@ -70,6 +73,8 @@ export type Configuracoes = {
   ocultarDescricoes: boolean
   /** Organização da tela de Início (ordem, tamanho, ocultos) */
   layoutInicio: unknown
+  /** Aparência dos bancos: sigla ou logo (e qual site) */
+  bancosVisual: Record<string, { modo: "sigla" | "logo"; dominio?: string }>
   /** Logos escolhidos: texto da descrição → site da marca */
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
 }
@@ -81,7 +86,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {} }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
@@ -92,6 +97,7 @@ export function useConfiguracoes() {
         ocultarDescricoes: mapa.get("ocultar_descricoes") === true,
         layoutInicio: mapa.get("layout_inicio") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
+        bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
         adicaoRapida: {
           ...ADICAO_RAPIDA_PADRAO,
           // quem já tinha "abrir o formulário" ligado continua abrindo o de conta

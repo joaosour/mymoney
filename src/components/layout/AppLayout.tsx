@@ -12,7 +12,7 @@ import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
-import { ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
+import { acompanharTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -83,6 +83,9 @@ export function AppLayout() {
     rolarParaTopo()
   }, [location.pathname])
 
+  // Altura do teclado para os modais subirem junto
+  useEffect(() => acompanharTeclado(), [])
+
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 1500)
     return () => clearTimeout(id)
@@ -139,7 +142,7 @@ export function AppLayout() {
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
       {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
-      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-1 pb-[max(calc(env(safe-area-inset-bottom)-14px),6px)] md:hidden">
+      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-0.5 pb-[max(calc(env(safe-area-inset-bottom)-24px),4px)] md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -148,7 +151,7 @@ export function AppLayout() {
             onClick={aoTocarAba(to, location.pathname)}
             className={({ isActive }) =>
               cn(
-                "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-muted-foreground transition-colors",
+                "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-muted-foreground transition-colors",
                 isActive && "bg-accent text-foreground",
               )
             }
@@ -161,7 +164,7 @@ export function AppLayout() {
           type="button"
           onClick={() => setMaisAberto(true)}
           className={cn(
-            "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-muted-foreground transition-colors",
+            "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-muted-foreground transition-colors",
             emMais && "bg-accent text-foreground",
           )}
         >

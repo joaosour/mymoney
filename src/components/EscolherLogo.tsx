@@ -1,16 +1,15 @@
-import { useMemo, useState } from "react"
-import { ImageIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { useState } from "react"
+import { ImageIcon, Trash2Icon } from "lucide-react"
+import { BuscaLogo } from "@/components/BuscaLogo"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { MARCAS } from "@/data/marcas"
 import { chaveNome } from "@/lib/categorias"
 import { LogoMarca, LogoTransacao, marcaDe, useRegrasLogo, useSalvarRegraLogo } from "@/lib/logos"
 import type { Transacao } from "@/lib/tipos"
-import { cn } from "@/lib/utils"
 
 /** Texto sugerido para reconhecer a loja: tira prefixos de banco ("Pix enviado ·", "Débito ·", "IFD*"...). */
 function sugerirPadrao(t: Transacao) {
@@ -43,12 +42,9 @@ export function CampoLogo({ item }: { item: Transacao }) {
 export function EscolherLogoDialog({ aberto, item, onFechar }: { aberto: boolean; item: Transacao; onFechar: () => void }) {
   const regras = useRegrasLogo()
   const { salvarRegra, removerRegra, isPending } = useSalvarRegraLogo()
-  const [busca, setBusca] = useState("")
   const [site, setSite] = useState("")
   const regraAtual = regras.find((r) => chaveNome(`${item.apelido ?? ""} ${item.descricao}`).includes(chaveNome(r.padrao.replace(/^\^/, ""))))
   const [padrao, setPadrao] = useState(regraAtual?.padrao ?? sugerirPadrao(item))
-  const q = chaveNome(busca)
-  const lista = useMemo(() => MARCAS.filter((m) => !q || chaveNome(m.nome).includes(q) || m.dominio.includes(q)), [q])
 
   async function escolher(dominio: string, nome: string) {
     if (!chaveNome(padrao)) {
@@ -80,29 +76,11 @@ export function EscolherLogoDialog({ aberto, item, onFechar }: { aberto: boolean
           <p className="text-[11px] text-muted-foreground">Descrição deste: {item.descricao}</p>
         </div>
 
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar marca" className="pl-9" />
-        </div>
-
-        <ul className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
-          {lista.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={() => void escolher(m.dominio, m.nome)}
-                className={cn(
-                  "flex w-full flex-col items-center gap-1 rounded-lg border p-2 text-center text-[11px] transition-colors hover:bg-muted/50",
-                  regraAtual?.dominio === m.dominio && "border-primary bg-primary/10",
-                )}
-              >
-                <LogoMarca dominio={m.dominio} nome={m.nome} className="size-9" reserva={<span className="size-9 rounded-lg bg-muted" />} />
-                <span className="w-full truncate">{m.nome}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <BuscaLogo
+          termoInicial=""
+          escolhido={regraAtual?.dominio}
+          onEscolher={(d, n) => void escolher(d, n)}
+        />
 
         <div className="grid gap-1.5">
           <Label htmlFor="logo-site">Não achou? Use o site da loja</Label>

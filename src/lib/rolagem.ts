@@ -9,3 +9,37 @@ export function areaDeRolagem(): HTMLElement | null {
 export function rolarParaTopo(suave = false) {
   areaDeRolagem()?.scrollTo({ top: 0, behavior: suave ? "smooth" : "auto" })
 }
+
+/**
+ * O teclado do iPhone não empurra elementos fixos: guarda a altura dele numa variável de
+ * CSS (--teclado) para os modais (folhas de baixo) subirem junto e não ficarem escondidos.
+ */
+export function acompanharTeclado() {
+  const vv = window.visualViewport
+  if (!vv) return () => {}
+  const medir = () => {
+    const altura = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+    document.documentElement.style.setProperty("--teclado", `${altura}px`)
+  }
+  medir()
+  vv.addEventListener("resize", medir)
+  vv.addEventListener("scroll", medir)
+  return () => {
+    vv.removeEventListener("resize", medir)
+    vv.removeEventListener("scroll", medir)
+  }
+}
+
+/**
+ * No iPhone o teclado só abre se o foco acontecer dentro do toque. Ao abrir um formulário,
+ * um campo provisório pega o foco já no toque; quando o campo de verdade aparece e recebe
+ * o foco, o teclado continua aberto e o provisório some.
+ */
+export function prepararTeclado() {
+  const el = document.createElement("input")
+  el.setAttribute("aria-hidden", "true")
+  el.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;"
+  document.body.appendChild(el)
+  el.focus()
+  setTimeout(() => el.remove(), 1500)
+}

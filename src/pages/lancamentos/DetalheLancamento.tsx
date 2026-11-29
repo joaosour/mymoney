@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
+import { useNavigate } from "react-router"
+import { ReceiptTextIcon } from "lucide-react"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
@@ -66,6 +68,7 @@ export function DetalheLancamento({
   onExcluir: (item: Transacao) => void
 }) {
   const atualizar = useAtualizarLancamento()
+  const navigate = useNavigate()
   const inicial = useMemo(() => formDe(item), [item])
   const [form, setForm] = useState<Form>(inicial)
   const [escopo, setEscopo] = useState<Escopo>("este")
@@ -141,6 +144,18 @@ export function DetalheLancamento({
         setEscopo("este")
       }}
       onFechar={onFechar}
+      acoesTopo={
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            onFechar()
+            navigate(`/extrato?conta=${item.conta_id}&mes=${item.data.slice(0, 7)}-01&destaque=${item.id}`)
+          }}
+        >
+          <ReceiptTextIcon /> Extrato
+        </Button>
+      }
       rodape={
         <>
           <Button variant="destructive" onClick={() => onExcluir(item)} className="mr-auto">

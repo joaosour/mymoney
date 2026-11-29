@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { CampoRecorrencia, fimDaRecorrencia, RECORRENCIA_INICIAL, type EstadoRecorrencia } from "@/components/CampoRecorrencia"
 import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { CampoCategoria } from "@/components/campos"
 import {
   AlertDialog,
@@ -375,6 +376,15 @@ function CompraForm({
             placeholder="Ex.: Mercado Extra"
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
+          />
+          <SugestoesDescricao
+            texto={descricao}
+            origem="cartao"
+            onEscolher={(s) => {
+              setDescricao(s.texto)
+              if (categoriaId === SEM_CATEGORIA && s.categoria_id) setCategoriaId(s.categoria_id)
+              descricaoRef.current?.focus()
+            }}
           />
         </div>
         <div className="grid gap-2">

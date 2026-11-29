@@ -26,6 +26,9 @@ import {
 import { arrumarNome, chaveNome, useCriarCategoria, useUnificarCategorias } from "@/lib/categorias"
 import { IconeCategoria } from "@/lib/icones"
 import { GaleriaIcones } from "@/components/GaleriaIcones"
+import { BuscaLogo } from "@/components/BuscaLogo"
+import { DOMINIO_DO_BANCO } from "@/data/marcas"
+import { LogoMarca } from "@/lib/logos"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { arvoreDeCategorias } from "@/lib/tipos"
 
@@ -663,9 +666,21 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
   const [texto, setTexto] = useState(banco?.texto ?? "#FFFFFF")
   const id = banco?.id ?? normalizar(nome).replace(/[^a-z0-9]/g, "")
   const valido = nome.trim() !== "" && sigla.trim() !== "" && id !== ""
+  // Aparência: sigla ou logo (salvo nas configurações)
+  const config = useConfiguracoes()
+  const salvarConfig = useSalvarConfiguracao()
+  const visualAtual = config.data?.bancosVisual ?? {}
+  const padraoDominio = banco ? DOMINIO_DO_BANCO[banco.id] : undefined
+  const [modo, setModo] = useState<"sigla" | "logo">(visualAtual[id]?.modo ?? (padraoDominio ? "logo" : "sigla"))
+  const [dominio, setDominio] = useState<string | null>(visualAtual[id]?.dominio ?? padraoDominio ?? null)
+  const [buscando, setBuscando] = useState(false)
 
   async function enviar() {
     try {
+      await salvarConfig.mutateAsync({
+        chave: "bancos_visual",
+        valor: { ...visualAtual, [id]: modo === "logo" && dominio ? { modo, dominio } : { modo: "sigla" } },
+      })
       await salvar.mutateAsync({ id, nome: nome.trim(), sigla: sigla.trim(), cor, cor_texto: texto })
       toast.success(banco ? "Banco atualizado" : "Banco cadastrado")
       onClose()
@@ -678,16 +693,20 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
     <>
       <DialogHeader>
         <DialogTitle>{banco ? "Editar banco" : "Novo banco"}</DialogTitle>
-        <DialogDescription>Nome, sigla e cores do selo que aparece nas listas.</DialogDescription>
+        <DialogDescription>Nome e como ele aparece nas listas: sigla colorida ou logo.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-4">
         <div className="flex items-center gap-3">
-          <span
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold"
-            style={{ backgroundColor: cor, color: texto }}
-          >
-            {sigla || "?"}
-          </span>
+          {modo === "logo" && dominio ? (
+            <LogoMarca dominio={dominio} nome={nome} className="size-11 rounded-xl" />
+          ) : (
+            <span
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold"
+              style={{ backgroundColor: cor, color: texto }}
+            >
+              {sigla || "?"}
+            </span>
+          )}
           <div className="grid flex-1 gap-2">
             <Label htmlFor="banco-nome">Nome</Label>
             <Input id="banco-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: PicPay" />
@@ -706,6 +725,47 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
             <Label htmlFor="banco-texto">Texto</Label>
             <Input id="banco-texto" type="color" value={texto} onChange={(e) => setTexto(e.target.value)} className="h-9 p-1" />
           </div>
+        </div>
+        <div className="grid gap-2">
+          <Label>Aparência nas listas</Label>
+          <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
+            {(["sigla", "logo"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setModo(m)
+                  if (m === "logo" && !dominio) setBuscando(true)
+                }}
+                className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", modo === m && "bg-accent text-foreground")}
+              >
+                {m === "sigla" ? "Sigla colorida" : "Logo"}
+              </button>
+            ))}
+          </div>
+          {modo === "logo" && (
+            <div className="grid gap-2">
+              {dominio && !buscando && (
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">Logo de {dominio}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setBuscando(true)}>
+                    Trocar logo
+                  </Button>
+                </div>
+              )}
+              {(buscando || !dominio) && (
+                <BuscaLogo
+                  termoInicial={nome}
+                  escolhido={dominio}
+                  formato="rounded-xl"
+                  onEscolher={(d) => {
+                    setDominio(d)
+                    setBuscando(false)
+                  }}
+                />
+              )}
+            </div>
+          )}
         </div>
       </div>
       <DialogFooter>

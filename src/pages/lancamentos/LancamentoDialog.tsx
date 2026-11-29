@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { BancoLogo } from "@/components/BancoLogo"
 import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { CampoCategoria } from "@/components/campos"
 import {
   AlertDialog,
@@ -295,6 +296,15 @@ function LancamentoForm({
             placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
+          />
+          <SugestoesDescricao
+            texto={descricao}
+            origem="conta"
+            onEscolher={(s) => {
+              setDescricao(s.texto)
+              if (categoriaId === SEM_CATEGORIA && s.categoria_id) setCategoriaId(s.categoria_id)
+              descricaoRef.current?.focus()
+            }}
           />
         </div>
 

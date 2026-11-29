@@ -81,16 +81,16 @@ export const MARCAS: Marca[] = [
   { id: "recargapay", nome: "RecargaPay", dominio: "recargapay.com.br", padroes: ["recargapay", "recarga pay"] , glifo: true },
   { id: "picpay", nome: "PicPay", dominio: "picpay.com", padroes: ["picpay"] , fundo: "#21C25E" },
   { id: "paypal", nome: "PayPal", dominio: "paypal.com", padroes: ["paypal"] , glifo: true },
-  { id: "mercado-pago", nome: "Mercado Pago", dominio: "mercadopago.com.br", padroes: ["mercadopago", "mercado pago"] , fundo: "#00B1EA" },
+  { id: "mercado-pago", nome: "Mercado Pago", dominio: "mercadopago.com.br", padroes: ["mercadopago", "mercado pago"] , glifo: true },
   { id: "nubank", nome: "Nubank", dominio: "nubank.com.br", padroes: ["nupay", "nubank"] , fundo: "#820AD1" },
   // Bancos (também usados no logo dos cartões e contas)
-  { id: "santander", nome: "Santander", dominio: "santander.com.br", padroes: ["santander"] , fundo: "#EC0000" },
-  { id: "bradesco", nome: "Bradesco", dominio: "bradesco.com.br", padroes: ["bradesco"] , fundo: "#CC092F" },
+  { id: "santander", nome: "Santander", dominio: "santander.com.br", padroes: ["santander"] , glifo: true },
+  { id: "bradesco", nome: "Bradesco", dominio: "bradesco.com.br", padroes: ["bradesco"] , glifo: true },
   { id: "itau", nome: "Itaú", dominio: "itau.com.br", padroes: ["itau"] , fundo: "#EC7000" },
-  { id: "inter", nome: "Inter", dominio: "bancointer.com.br", padroes: ["banco inter"] , fundo: "#FF7A00" },
+  { id: "inter", nome: "Inter", dominio: "bancointer.com.br", padroes: ["banco inter"] , glifo: true },
   { id: "c6", nome: "C6 Bank", dominio: "c6bank.com.br", padroes: ["c6 bank", "c6bank"] , fundo: "#242424" },
   { id: "bb", nome: "Banco do Brasil", dominio: "bb.com.br", padroes: ["banco do brasil"] , fundo: "#FCFC30" },
-  { id: "caixa", nome: "Caixa", dominio: "caixa.gov.br", padroes: ["caixa economica"] , fundo: "#005CA9" },
+  { id: "caixa", nome: "Caixa", dominio: "caixa.gov.br", padroes: ["caixa economica"] , glifo: true },
 ]
 
 /** Site do banco cadastrado (para mostrar o logo real dos cartões e contas). */

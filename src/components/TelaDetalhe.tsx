@@ -32,6 +32,7 @@ export function TelaDetalhe({
   onFechar,
   children,
   rodape,
+  acoesTopo,
 }: {
   aberto: boolean
   titulo: string
@@ -47,6 +48,8 @@ export function TelaDetalhe({
   children: ReactNode
   /** Ações mostradas no rodapé quando a tela está liberada */
   rodape?: ReactNode
+  /** Botões no topo, sempre disponíveis (ex.: Ver no extrato) */
+  acoesTopo?: ReactNode
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
   const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
@@ -85,6 +88,7 @@ export function TelaDetalhe({
                 <DialogDescription className="truncate text-xs">{subtitulo ?? "Detalhes"}</DialogDescription>
               </div>
             </div>
+            {acoesTopo}
           </header>
 
           {bloqueado && (

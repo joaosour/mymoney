@@ -1,6 +1,7 @@
 // Logos: marca reconhecida pela descrição (catálogo + regras que você criou), ícone da
 // categoria quando não há marca, e o logo real dos bancos.
-import { useMemo, useState, type ReactNode } from "react"
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react"
+import { useQuery } from "@tanstack/react-query"
 
 import { MARCAS, type Marca } from "@/data/marcas"
 import { useCategorias } from "@/lib/api"
@@ -131,4 +132,29 @@ export function LogoTransacao({ item, reserva, className }: { item: Transacao; r
   if (marca)
     return <LogoMarca dominio={marca.dominio} nome={marca.nome} fundo={marca.fundo} glifo={marca.glifo} className={className} reserva={semMarca} />
   return <>{semMarca}</>
+}
+
+/**
+ * Logos da internet pelo nome (busca de empresas da Clearbit: só o texto digitado é enviado).
+ * Devolve nome e site; a imagem vem do serviço de ícones pelo site.
+ */
+export function useBuscaLogos(termo: string) {
+  const q = useDeferredValue(termo.trim())
+  return useQuery({
+    queryKey: ["logos-internet", q],
+    enabled: q.length >= 2,
+    staleTime: 60 * 60 * 1000,
+    queryFn: async () => {
+      const r = await fetch(`https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(q)}`)
+      if (!r.ok) return []
+      const lista = (await r.json()) as { name: string; domain: string }[]
+      return lista.filter((x) => x.domain).map((x) => ({ nome: x.name, dominio: x.domain })).slice(0, 8)
+    },
+  })
+}
+
+/** Aparência dos bancos (sigla ou logo), das configurações. */
+export function useVisualBancos() {
+  const config = useConfiguracoes()
+  return config.data?.bancosVisual ?? {}
 }

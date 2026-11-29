@@ -2,6 +2,7 @@
 // Serve para lançamento na conta e para compra no cartão; os passos são configuráveis
 // (Configurações → Preferências) e o resto fica em "Mais campos", recolhido.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownIcon,
@@ -24,6 +25,7 @@ import { useNavigate } from "react-router"
 import { BancoLogo } from "@/components/BancoLogo"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { MoneyInput } from "@/components/MoneyInput"
+import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { contaSalva } from "@/components/SeletorConta"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -73,24 +75,6 @@ const NOMES_PASSO: Record<Passo, string> = {
 /** "mercado extra" → "Mercado extra" */
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
 
-/** Mantém a folha acima do teclado do iPhone (o teclado não empurra elementos fixos). */
-function useAlturaTeclado() {
-  const [altura, setAltura] = useState(0)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const medir = () => setAltura(Math.max(0, window.innerHeight - vv.height - vv.offsetTop))
-    medir()
-    vv.addEventListener("resize", medir)
-    vv.addEventListener("scroll", medir)
-    return () => {
-      vv.removeEventListener("resize", medir)
-      vv.removeEventListener("scroll", medir)
-    }
-  }, [])
-  return altura
-}
-
 const ULTIMO_CARTAO = "mymoney:rapido-cartao"
 
 export function AdicaoRapida({
@@ -110,7 +94,6 @@ export function AdicaoRapida({
   const contas = useContas()
   const cartoes = useCartoes()
   const criarCompra = useCriarCompra()
-  const teclado = useAlturaTeclado()
 
   const [modo, setModo] = useState<ModoRapido>(modoInicial)
   const passos: Passo[] = useMemo(() => {
@@ -152,6 +135,11 @@ export function AdicaoRapida({
   const [maisCampos, setMaisCampos] = useState(false)
   const [fila, setFila] = useState<NaFila[]>([])
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
+  // O que foi salvo nesta sessão do formulário (lista em cadeia)
+  const [salvos, setSalvos] = useState<{ id: string; texto: string; valor: number; receita: boolean }[]>([])
+  // Valor: em reais ("5" = R$ 5,00) ou em centavos (maquininha); o padrão vem das configurações
+  const [valorEmReais, setValorEmReais] = useState((config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO).valor !== "centavos")
+  const [valorTexto, setValorTexto] = useState("")
 
   // Preenche conta/cartão padrão quando carregam
   useEffect(() => {
@@ -164,13 +152,26 @@ export function AdicaoRapida({
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? (modo === "conta" ? (conta?.entidade_padrao ?? "pessoal") : "pessoal")
 
-  // Foco no campo do passo atual (mantém o teclado aberto)
+  // Foco no campo do passo atual. Passos de botão não usam teclado: ele fecha.
   const foco = useRef<HTMLInputElement | null>(null)
   useEffect(() => {
     if (!aberto) return
-    const t = setTimeout(() => foco.current?.focus({ preventScroll: true }), 60)
+    const t = setTimeout(() => {
+      if (foco.current) foco.current.focus({ preventScroll: true })
+      else (document.activeElement as HTMLElement | null)?.blur()
+    }, 60)
     return () => clearTimeout(t)
   }, [aberto, i, passo, modo])
+
+  /**
+   * Vai para outro passo já colocando o foco no campo dentro do mesmo toque/Enter:
+   * no iPhone é a única forma de o teclado abrir (ou continuar aberto).
+   */
+  function irPara(k: number) {
+    flushSync(() => setI(k))
+    if (foco.current) foco.current.focus({ preventScroll: true })
+    else (document.activeElement as HTMLElement | null)?.blur()
+  }
 
   function valido(p: Passo) {
     if (p === "descricao") return form.descricao.trim() !== ""
@@ -186,10 +187,15 @@ export function AdicaoRapida({
 
   function avancar() {
     if (!valido(passo)) return
-    if (i < passos.length - 1) setI(i + 1)
+    if (i < passos.length - 1) irPara(i + 1)
     else if (prontoParaSalvar) salvar()
   }
-  const voltar = () => setI((x) => Math.max(0, x - 1))
+  const voltar = () => irPara(Math.max(0, i - 1))
+  /** Escolheu uma opção (Despesa/Receita, conta, cartão...): já avança */
+  function escolherEAvancar<K extends keyof Form>(k: K, v: Form[K]) {
+    flushSync(() => set(k, v))
+    if (i < passos.length - 1) irPara(i + 1)
+  }
   const aoEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault()
@@ -242,6 +248,15 @@ export function AdicaoRapida({
       .then(() => {
         setFila((l) => l.filter((x) => x.id !== item.id))
         setOk((n) => n + 1)
+        setSalvos((l) => [
+          ...l,
+          {
+            id: item.id,
+            texto: item.dados.descricao.trim().split(/\s+/)[0] ?? "",
+            valor: item.dados.valor ?? 0,
+            receita: item.modo === "conta" && item.dados.tipo === "receita",
+          },
+        ])
       })
       .catch((e: Error) => setFila((l) => l.map((x) => (x.id === item.id ? { ...x, estado: "erro", erro: e.message } : x))))
   }
@@ -256,10 +271,13 @@ export function AdicaoRapida({
       }
     }
     enviar({ id: crypto.randomUUID(), modo, dados: form, estado: "salvando" })
-    // Já volta para a descrição do próximo (mesma conta/cartão/data)
-    setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo }))
-    setI(0)
-    setMaisCampos(false)
+    // Já volta para a descrição do próximo (mesma conta/cartão/data), com o teclado aberto
+    flushSync(() => {
+      setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo }))
+      setValorTexto("")
+      setMaisCampos(false)
+    })
+    irPara(0)
   }
 
   /** Abre um item da fila no formulário (o que estava sendo digitado vai para a fila como rascunho). */
@@ -297,27 +315,61 @@ export function AdicaoRapida({
       case "tipo":
         return (
           <Escolha
-            foco={foco}
-            aoEnter={avancar}
             opcoes={[
-              { id: "despesa", rotulo: "Despesa", icone: <ArrowDownIcon />, classe: "border-rose-500/60 bg-rose-500/15 text-rose-300", tecla: "d" },
-              { id: "receita", rotulo: "Receita", icone: <ArrowUpIcon />, classe: "border-emerald-500/60 bg-emerald-500/15 text-emerald-300", tecla: "r" },
+              { id: "despesa", rotulo: "Despesa", icone: <ArrowDownIcon />, classe: "border-rose-500/60 bg-rose-500/15 text-rose-300" },
+              { id: "receita", rotulo: "Receita", icone: <ArrowUpIcon />, classe: "border-emerald-500/60 bg-emerald-500/15 text-emerald-300" },
             ]}
             valor={form.tipo}
-            onChange={(v) => set("tipo", v as Form["tipo"])}
-            dica="Toque ou digite D / R"
+            onChange={(v) => escolherEAvancar("tipo", v as Form["tipo"])}
           />
         )
       case "valor":
         return (
-          <div onKeyDown={aoEnter}>
-            <MoneyInput
-              ref={foco}
-              value={form.valor}
-              onValueChange={(v) => set("valor", v)}
-              enterKeyHint="next"
-              className={cn("h-16 text-3xl font-semibold", form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400")}
-            />
+          <div className="grid gap-2" onKeyDown={aoEnter}>
+            {valorEmReais ? (
+              // Em reais: "5" = R$ 5,00; com vírgula vira centavos ("5,25")
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
+                <Input
+                  ref={foco}
+                  value={valorTexto}
+                  inputMode="decimal"
+                  enterKeyHint="next"
+                  placeholder="0"
+                  onChange={(e) => {
+                    const limpo = e.target.value.replace(/[^\d.,]/g, "").replace(".", ",")
+                    const [inteiro, ...resto] = limpo.split(",")
+                    const texto = resto.length ? `${inteiro},${resto.join("").slice(0, 2)}` : inteiro
+                    setValorTexto(texto)
+                    const n = Number(texto.replace(",", "."))
+                    set("valor", texto && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
+                  }}
+                  className={cn(
+                    "h-16 pl-12 text-3xl font-semibold tabular-nums",
+                    form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400",
+                  )}
+                />
+              </div>
+            ) : (
+              <MoneyInput
+                ref={foco}
+                value={form.valor}
+                onValueChange={(v) => set("valor", v)}
+                enterKeyHint="next"
+                className={cn("h-16 text-3xl font-semibold", form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400")}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setValorEmReais((v) => !v)
+                setValorTexto(form.valor ? String(form.valor).replace(".", ",") : "")
+                setTimeout(() => foco.current?.focus({ preventScroll: true }), 0)
+              }}
+              className="justify-self-start rounded-full border px-2.5 py-1 text-xs text-muted-foreground"
+            >
+              {valorEmReais ? "Digitando em reais (5 = R$ 5,00) · trocar para centavos" : "Digitando em centavos (maquininha) · trocar para reais"}
+            </button>
           </div>
         )
       case "data":
@@ -329,37 +381,28 @@ export function AdicaoRapida({
       case "conta":
         return (
           <Escolha
-            foco={foco}
-            aoEnter={avancar}
-            opcoes={(contas.data ?? []).map((c: Conta) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" />, tecla: c.nome[0]?.toLowerCase() }))}
+            opcoes={(contas.data ?? []).map((c: Conta) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" /> }))}
             valor={form.conta_id}
-            onChange={(v) => set("conta_id", v)}
-            dica="Toque ou use as setas"
+            onChange={(v) => escolherEAvancar("conta_id", v)}
           />
         )
       case "cartao":
         return (
           <Escolha
-            foco={foco}
-            aoEnter={avancar}
-            opcoes={(cartoes.data ?? []).map((c) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" />, tecla: c.nome[0]?.toLowerCase() }))}
+            opcoes={(cartoes.data ?? []).map((c) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" /> }))}
             valor={form.cartao_id}
-            onChange={(v) => set("cartao_id", v)}
-            dica="Toque ou use as setas"
+            onChange={(v) => escolherEAvancar("cartao_id", v)}
           />
         )
       case "entidade":
         return (
           <Escolha
-            foco={foco}
-            aoEnter={avancar}
             opcoes={[
-              { id: "pessoal", rotulo: "Pessoal", tecla: "p" },
-              { id: "empresa", rotulo: "Empresa", tecla: "e" },
+              { id: "pessoal", rotulo: "Pessoal", classe: "border-sky-500/60 bg-sky-500/15 text-sky-300" },
+              { id: "empresa", rotulo: "Empresa", classe: "border-amber-500/60 bg-amber-500/15 text-amber-300" },
             ]}
             valor={entidade}
-            onChange={(v) => set("entidade", v as Entidade)}
-            dica="Toque ou digite P / E"
+            onChange={(v) => escolherEAvancar("entidade", v as Entidade)}
           />
         )
       case "observacao":
@@ -402,14 +445,6 @@ export function AdicaoRapida({
       case "revisao":
         return (
           <div className="grid gap-2">
-            <input
-              ref={foco}
-              aria-label="Enter para salvar"
-              onKeyDown={aoEnter}
-              enterKeyHint="done"
-              readOnly
-              className="absolute size-px opacity-0"
-            />
             <div className="rounded-2xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">{modo === "conta" ? (form.tipo === "receita" ? "Receita" : "Despesa") : "Compra no cartão"}</p>
               <p className="truncate text-lg font-medium">{form.descricao || "—"}</p>
@@ -422,7 +457,7 @@ export function AdicaoRapida({
                 {modo === "cartao" && form.parcelas > 1 && ` · ${form.parcelas}x`}
               </p>
             </div>
-            <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar (ou Enter)</p>
+            <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar</p>
           </div>
         )
     }
@@ -439,7 +474,6 @@ export function AdicaoRapida({
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent
         showCloseButton={false}
-        style={{ bottom: teclado }}
         className="max-h-[calc(100svh-env(safe-area-inset-top)-0.5rem)] gap-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-md"
       >
         {/* Topo: modo e ações */}
@@ -503,6 +537,24 @@ export function AdicaoRapida({
             </span>
           </p>
           {campo(passo)}
+          {passo === "descricao" && (
+            <SugestoesDescricao
+              texto={form.descricao}
+              origem={modo}
+              onEscolher={(s) => {
+                // Preenche com o que foi usado da última vez e já segue para o próximo passo
+                flushSync(() =>
+                  setForm((f) => ({
+                    ...f,
+                    descricao: s.texto,
+                    categoria_id: f.categoria_id ?? s.categoria_id,
+                    tipo: modo === "conta" && s.vezes > 0 ? (s.receita ? "receita" : "despesa") : f.tipo,
+                  })),
+                )
+                if (i < passos.length - 1) irPara(i + 1)
+              }}
+            />
+          )}
           {/* ✓ de sucesso */}
           {ok > 0 && (
             <span key={ok} aria-live="polite" className="pointer-events-none absolute top-0 right-0 flex items-center gap-1 text-xs text-emerald-400 animate-in zoom-in-50 fade-in-0 duration-300">
@@ -514,6 +566,23 @@ export function AdicaoRapida({
           )}
         </div>
 
+        {/* O que já foi salvo agora (em cadeia) */}
+        {salvos.length > 0 && (
+          <div className="trilho -mx-4 px-4">
+            <ul className="flex w-max gap-1.5">
+              {salvos.map((x) => (
+                <li
+                  key={x.id}
+                  className="flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 py-0.5 pr-2.5 pl-1 text-xs animate-in fade-in-0 slide-in-from-left-2"
+                >
+                  <CheckIcon className="size-3.5 rounded-full bg-emerald-500 p-0.5 text-white" strokeWidth={3} />
+                  <span className="max-w-24 truncate">{x.texto}</span>
+                  <span className={cn("tabular-nums", x.receita ? "text-emerald-300" : "text-muted-foreground")}>{formatarMoeda(x.valor)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {/* Mais campos (recolhido) */}
         {extras.length > 0 && passo !== "revisao" && (
           <div className="rounded-xl border">
@@ -588,77 +657,36 @@ export function AdicaoRapida({
   )
 }
 
-/**
- * Escolha entre botões que mantém o teclado aberto: um campo de texto invisível fica com o
- * foco e recebe Enter (avança), setas (troca) e a primeira letra da opção.
- */
+/** Escolha por botões (sem teclado): tocar escolhe e já avança. A escolhida tem a borda girando. */
 function Escolha({
   opcoes,
   valor,
   onChange,
-  foco,
-  aoEnter,
-  dica,
 }: {
-  opcoes: { id: string; rotulo: string; icone?: ReactNode; classe?: string; tecla?: string }[]
+  opcoes: { id: string; rotulo: string; icone?: ReactNode; classe?: string }[]
   valor: string | null
   onChange: (id: string) => void
-  foco: React.RefObject<HTMLInputElement | null>
-  aoEnter: () => void
-  dica: string
 }) {
-  const atual = Math.max(0, opcoes.findIndex((o) => o.id === valor))
   return (
-    <div className="relative grid gap-2">
-      <input
-        ref={foco}
-        aria-label={dica}
-        value=""
-        onChange={() => {}}
-        enterKeyHint="next"
-        autoCapitalize="off"
-        autoComplete="off"
-        className="absolute inset-0 -z-10 size-full opacity-0"
-        onKeyDown={(e) => {
-          const k = e.key.toLowerCase()
-          if (e.key === "Enter") {
-            e.preventDefault()
-            aoEnter()
-          } else if (e.key === "ArrowRight" || e.key === "ArrowDown" || k === " ") {
-            e.preventDefault()
-            onChange(opcoes[(atual + 1) % opcoes.length].id)
-          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-            e.preventDefault()
-            onChange(opcoes[(atual - 1 + opcoes.length) % opcoes.length].id)
-          } else {
-            const o = opcoes.find((x) => x.tecla === k || (k === "-" && x.id === "despesa") || (k === "+" && x.id === "receita"))
-            if (o) {
-              e.preventDefault()
-              onChange(o.id)
-            }
-          }
-        }}
-      />
-      <div className={cn("grid gap-2", opcoes.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
-        {opcoes.map((o) => (
+    <div className={cn("grid gap-2", opcoes.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
+      {opcoes.map((o) => {
+        const ativa = valor === o.id
+        return (
           <button
             key={o.id}
             type="button"
-            onClick={() => {
-              onChange(o.id)
-              foco.current?.focus({ preventScroll: true })
-            }}
+            onClick={() => onChange(o.id)}
+            aria-pressed={ativa}
             className={cn(
               "flex h-14 items-center justify-center gap-2 rounded-xl border text-base font-medium transition-colors",
-              valor === o.id ? (o.classe ?? "border-primary bg-primary/15 text-foreground") : "text-muted-foreground",
+              ativa ? cn("borda-viva", o.classe ?? "border-primary bg-primary/15 text-foreground") : "text-muted-foreground",
             )}
           >
             {o.icone}
             {o.rotulo}
           </button>
-        ))}
-      </div>
-      <p className="text-center text-xs text-muted-foreground">{dica} · Enter avança</p>
+        )
+      })}
     </div>
   )
 }

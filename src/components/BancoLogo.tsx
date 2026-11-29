@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 import { DOMINIO_DO_BANCO } from "@/data/marcas"
-import { urlDoLogo } from "@/lib/logos"
+import { aparenciaDe, urlDoLogo, useVisualBancos } from "@/lib/logos"
 
 export type InfoBanco = { id: string; nome: string; cor: string; texto: string; sigla: string }
 
@@ -62,23 +62,26 @@ export function BancoLogo({
   const bancos = useBancos()
   const info = infoBanco(banco, bancos.data)
   const [erro, setErro] = useState(false)
-  const dominio = banco ? DOMINIO_DO_BANCO[banco] : undefined
-  // Logo real do banco (imagem); se não carregar, a sigla colorida
+  // Sigla ou logo: o que você escolheu em Configurações → Bancos (padrão: logo se o banco for conhecido)
+  const visual = useVisualBancos()
+  const pref = banco ? visual[banco] : undefined
+  const dominio = pref?.modo === "sigla" ? undefined : (pref?.dominio ?? (banco ? DOMINIO_DO_BANCO[banco] : undefined))
   if (dominio && !erro) {
+    const ap = aparenciaDe(dominio, info.nome)
     return (
       <span
         aria-label={info.nome}
         title={info.nome}
         className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden select-none", TAMANHOS[tamanho], className)}
-        style={{ backgroundColor: info.cor }}
+        // Logo com fundo próprio preenche tudo; logo que é só desenho fica sobre branco
+        style={{ backgroundColor: ap.glifo ? "#ffffff" : (ap.fundo ?? "#ffffff") }}
       >
-        {/* O logo preenche o formato; a cor do banco completa as bordas */}
         <img
           src={urlDoLogo(dominio)}
           alt={info.nome}
           loading="lazy"
           decoding="async"
-          className="size-full scale-[1.04] object-cover"
+          className={cn("size-full", ap.glifo ? "object-contain p-[16%]" : "scale-[1.04] object-cover")}
           onError={() => setErro(true)}
         />
       </span>

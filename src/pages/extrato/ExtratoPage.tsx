@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useSearchParams } from "react-router"
 import {
   ArrowDownIcon,
   ArrowLeftRightIcon,
@@ -38,7 +39,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCartoes } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lancamentos"
-import { dataLonga, hojeISO, nomeCompetencia, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { dataLonga, ehDataValida, hojeISO, nomeCompetencia, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { normalizar } from "@/lib/importacao/comum"
 import { formatarMoeda } from "@/lib/format"
 import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
@@ -81,12 +82,20 @@ export function ExtratoPage() {
 function Extrato({ contas }: { contas: Conta[] }) {
   const cartoes = useCartoes()
   const hoje = hojeISO()
+  // Link de outra tela: /extrato?conta=<id>&mes=<aaaa-mm-01>&destaque=<id>
+  const [params, setParams] = useSearchParams()
+  const [destaque, setDestaque] = useState<string | null>(() => params.get("destaque"))
   const [contaId, setContaIdEstado] = useState<string | null>(() => {
+    const doLink = params.get("conta")
+    if (doLink && contas.some((c) => c.id === doLink)) return doLink
     const salva = contaSalva()
     return salva === undefined ? null : salva && contas.some((c) => c.id === salva) ? salva : null
   })
-  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
-  const [periodo, setPeriodoEstado] = useState<Periodo>(periodoSalvo)
+  const [mes, setMes] = useState(() => {
+    const m = params.get("mes")
+    return m && ehDataValida(m) ? primeiroDiaDoMes(m) : primeiroDiaDoMes(hoje)
+  })
+  const [periodo, setPeriodoEstado] = useState<Periodo>(() => (params.get("mes") ? "mes" : periodoSalvo()))
   const config = useConfiguracoes()
   const dataInicio = config.data?.dataInicio ?? "2026-10-01"
   const [tipo, setTipo] = useState<Tipo>("todos")
@@ -126,6 +135,21 @@ function Extrato({ contas }: { contas: Conta[] }) {
   // Do período até a âncora (saldo informado) de cada conta: o saldo de cada dia depende disso
   const { desde, ate } = periodoNecessario(selecionadas, inicio, fimMes)
   const lancamentos = useLancamentos(desde, ate, contaId)
+
+  // Rola até o registro do link (e tira o destaque depois de alguns segundos)
+  useEffect(() => {
+    if (!destaque || !lancamentos.data) return
+    const t = setTimeout(() => {
+      document.getElementById(`lanc-${destaque}`)?.scrollIntoView({ block: "center", behavior: "smooth" })
+      setParams({}, { replace: true })
+    }, 200)
+    const t2 = setTimeout(() => setDestaque(null), 6000)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(t2)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destaque, !!lancamentos.data])
   const { modo } = useModo()
 
   const confirmados = useMemo(() => (lancamentos.data ?? []).filter((t) => t.status === "pago"), [lancamentos.data])
@@ -352,6 +376,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
                         mostrarConta={!contaId}
                         onAbrir={() => (selecao.ativo ? selecao.alternar(t.id) : setDetalhe(t))}
                         marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
+                        destacado={destaque === t.id}
                       />
                     ))}
                   </ul>
@@ -444,6 +469,7 @@ function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
 }
 
 function LinhaExtrato({
+  destacado,
   t,
   conta,
   mostrarConta,
@@ -455,12 +481,13 @@ function LinhaExtrato({
   mostrarConta: boolean
   onAbrir: () => void
   marcado?: boolean
+  destacado?: boolean
 }) {
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
   const fatura = t.natureza === "pagamento_fatura"
   return (
-    <li>
+    <li id={`lanc-${t.id}`} className={cn(destacado && "bg-amber-500/15 ring-1 ring-amber-500/50 ring-inset")}>
       <button
         type="button"
         onClick={onAbrir}

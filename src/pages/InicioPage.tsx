@@ -24,6 +24,7 @@ import {
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
+import { prepararTeclado } from "@/lib/rolagem"
 import { salvarConta } from "@/components/SeletorConta"
 import {
   BotaoIrParaFatura,
@@ -91,7 +92,13 @@ export function InicioPage() {
               <Button variant="outline" size="icon" onClick={() => setOrganizando(true)} aria-label="Organizar a tela" title="Organizar a tela">
                 <LayoutDashboardIcon />
               </Button>
-              <Button size="sm" onClick={() => setRapido(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  prepararTeclado()
+                  setRapido(true)
+                }}
+              >
                 <ZapIcon /> Rápido
               </Button>
             </>
@@ -625,20 +632,23 @@ function Painel({
       {indicadores && (indicadores.atrasados.length > 0 || !!indicadores.primeiroNegativo) && (
         <div className="grid gap-2">
           {indicadores.primeiroNegativo && (
-            <Alerta icon={TrendingDownIcon} cor="rose" onClick={() => navigate("/projecao")}>
+            <Alerta icon={TrendingDownIcon} cor="rose" onClick={() => navigate(`/projecao?dia=${indicadores.primeiroNegativo!.data}`)}>
+              {/* Datas e valores levam direto ao dia na Projeção */}
               {indicadores.primeiroNegativo.data === hoje ? "O saldo já está negativo hoje" : (
                 <>
-                  O saldo fica negativo em <strong>{dataLonga(indicadores.primeiroNegativo.data)}</strong>
+                  O saldo fica negativo em{" "}
+                  <LinkDia dia={indicadores.primeiroNegativo.data}>{dataLonga(indicadores.primeiroNegativo.data)}</LinkDia>
                 </>
               )}{" "}
-              ({formatarMoeda(indicadores.primeiroNegativo.saldo)})
+              (<LinkDia dia={indicadores.primeiroNegativo.data}>{formatarMoeda(indicadores.primeiroNegativo.saldo)}</LinkDia>)
               {indicadores.menor.data !== indicadores.primeiroNegativo.data && (
                 <>
                   {" "}
-                  e chega a <strong>{formatarMoeda(indicadores.menor.saldo)}</strong> em {dataCurta(indicadores.menor.data)}
+                  e chega a <LinkDia dia={indicadores.menor.data}>{formatarMoeda(indicadores.menor.saldo)}</LinkDia> em{" "}
+                  <LinkDia dia={indicadores.menor.data}>{dataCurta(indicadores.menor.data)}</LinkDia>
                 </>
               )}
-              . Toque para ver a projeção.
+              . Toque para ver na projeção.
             </Alerta>
           )}
           {indicadores.atrasados.length > 0 && (
@@ -1004,6 +1014,24 @@ function Mini({
       <span className={cn("truncate text-sm font-semibold tabular-nums", classe)}>{formatarMoeda(valor)}</span>
       <span className="truncate text-[11px] text-muted-foreground">{detalhe}</span>
     </button>
+  )
+}
+
+/** Trecho do alerta que leva ao dia na Projeção. */
+function LinkDia({ dia, children }: { dia: string; children: ReactNode }) {
+  const navigate = useNavigate()
+  return (
+    <strong
+      role="link"
+      tabIndex={0}
+      onClick={(e) => {
+        e.stopPropagation()
+        navigate(`/projecao?dia=${dia}`)
+      }}
+      className="cursor-pointer underline decoration-dotted underline-offset-2"
+    >
+      {children}
+    </strong>
   )
 }
 
