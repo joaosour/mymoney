@@ -11,6 +11,7 @@ import { dataLonga } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarHora, temColunaLocal } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
+import { gravarPreferencia } from "@/lib/preferencias"
 import type { Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import type { Ponto } from "./Mapa"
@@ -33,6 +34,17 @@ export function tipoDaTransacao(t: Transacao) {
 }
 
 // ---------- Busca de lugares (Photon / OpenStreetMap) ----------
+
+// Último local salvo: a busca prioriza lugares perto dele (sua cidade)
+const CHAVE_ULTIMO = "mymoney:ultimo-local"
+function ultimoLocal(): Ponto | null {
+  try {
+    const v = localStorage.getItem(CHAVE_ULTIMO)
+    return v ? (JSON.parse(v) as Ponto) : null
+  } catch {
+    return null
+  }
+}
 
 type FeaturePhoton = {
   geometry: { coordinates: [number, number] }
@@ -154,7 +166,7 @@ function EscolherLocalDialog({
     if (q.length < 3) return
     const t = setTimeout(() => {
       setBuscando(true)
-      buscarLugares(q, local)
+      buscarLugares(q, local ?? ultimoLocal())
         .then(setResultados)
         .catch((e: Error) => toast.error(e.message))
         .finally(() => setBuscando(false))
@@ -188,6 +200,7 @@ function EscolherLocalDialog({
     setSalvando(false)
     if (error) return toast.error("Não foi possível salvar o local", { description: error.message })
     toast.success(l ? "Local salvo" : "Local removido")
+    if (l) gravarPreferencia(CHAVE_ULTIMO, JSON.stringify({ lat: Number(l.lat.toFixed(3)), lon: Number(l.lon.toFixed(3)) }))
     recarregarTudo()
     onSalvo(l)
     onFechar()

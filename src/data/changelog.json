@@ -2,6 +2,14 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Busca de lugares prioriza a região do último local salvo",
+    "itens": [
+      "Local da transação: a busca traz primeiro os lugares perto do último local salvo (sua cidade)"
+    ]
+  },
+  {
+    "hash": "9976a68",
+    "data": "2026-11-29",
     "titulo": "Containers no Início, local no mapa, edição um a um e acerto com o banco",
     "itens": [
       "Sugestões de descrição: o espaço fica reservado mesmo sem sugestões (\"Sem sugestões\")",
