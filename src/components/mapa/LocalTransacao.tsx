@@ -19,7 +19,7 @@ import type { Ponto } from "./Mapa"
 const Mapa = lazy(() => import("./Mapa"))
 
 type Local = Ponto & { nome: string }
-type Resultado = Local & { detalhe: string }
+type Resultado = Local & { detalhe: string; km?: number }
 
 /** Pix, débito, crédito... (pela origem e pela descrição) */
 export function tipoDaTransacao(t: Transacao) {
@@ -56,9 +56,17 @@ function descrever(p: FeaturePhoton["properties"]) {
   return [rua, p.district, p.city, p.state].filter(Boolean).join(" · ")
 }
 
-async function buscarLugares(q: string, perto: Ponto | null): Promise<Resultado[]> {
-  const vies = perto ? `&lat=${perto.lat.toFixed(3)}&lon=${perto.lon.toFixed(3)}` : ""
-  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8${vies}`)
+/** Distância em km entre dois pontos */
+function distanciaKm(a: Ponto, b: Ponto) {
+  const rad = (g: number) => (g * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLon = rad(b.lon - a.lon)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
+}
+
+async function consultar(url: string): Promise<Resultado[]> {
+  const r = await fetch(url)
   if (!r.ok) throw new Error("A busca de lugares não respondeu")
   const j = (await r.json()) as { features: FeaturePhoton[] }
   return j.features.map((f) => ({
@@ -67,6 +75,27 @@ async function buscarLugares(q: string, perto: Ponto | null): Promise<Resultado[
     nome: f.properties.name ?? f.properties.street ?? "Lugar",
     detalhe: descrever(f.properties),
   }))
+}
+
+/**
+ * Busca começando por perto: primeiro só na sua região (uns 25 km em volta), do mais perto ao
+ * mais longe; se achar pouco, completa com resultados mais longe (ainda puxando para perto).
+ */
+async function buscarLugares(q: string, perto: Ponto | null): Promise<Resultado[]> {
+  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}`
+  if (!perto) return consultar(`${base}&limit=10`)
+  const { lat, lon } = perto
+  const d = 0.25
+  const vies = `&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&location_bias_scale=0.1&zoom=12`
+  const naRegiao = await consultar(`${base}&limit=15${vies}&bbox=${lon - d},${lat - d},${lon + d},${lat + d}`)
+  let lista = naRegiao
+  if (naRegiao.length < 4) {
+    const longe = await consultar(`${base}&limit=10${vies}`)
+    lista = [...naRegiao, ...longe.filter((x) => !naRegiao.some((y) => Math.abs(y.lat - x.lat) < 1e-5 && Math.abs(y.lon - x.lon) < 1e-5))]
+  }
+  return lista
+    .map((r) => ({ ...r, km: distanciaKm(perto, r) }))
+    .sort((a, b) => a.km - b.km)
 }
 
 async function nomeDoPonto(p: Ponto): Promise<string> {
@@ -166,7 +195,7 @@ function EscolherLocalDialog({
     if (q.length < 3) return
     const t = setTimeout(() => {
       setBuscando(true)
-      buscarLugares(q, local ?? ultimoLocal())
+      buscarLugares(q, aqui ?? ultimoLocal() ?? local)
         .then(setResultados)
         .catch((e: Error) => toast.error(e.message))
         .finally(() => setBuscando(false))
@@ -175,11 +204,17 @@ function EscolherLocalDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busca])
 
-  // Sem local ainda: começa na sua localização atual (o aparelho pede permissão na 1ª vez)
+  // Sua localização atual: a busca começa por perto dela; sem local salvo, o mapa começa nela
+  // (o aparelho pede permissão na 1ª vez)
+  const [aqui, setAqui] = useState<Ponto | null>(null)
   useEffect(() => {
-    if (inicial || !navigator.geolocation) return
+    if (!navigator.geolocation) return
     navigator.geolocation.getCurrentPosition(
-      (pos) => setLocal((l) => l ?? { lat: pos.coords.latitude, lon: pos.coords.longitude, nome: "Você está aqui" }),
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lon: pos.coords.longitude }
+        setAqui(p)
+        if (!inicial) setLocal((l) => l ?? { ...p, nome: "Você está aqui" })
+      },
       () => {
         /* sem permissão: o mapa começa no último local salvo ou no Brasil */
       },
@@ -261,7 +296,11 @@ function EscolherLocalDialog({
                   <MapPinIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0">
                     <span className="block truncate">{r.nome}</span>
-                    {r.detalhe && <span className="block truncate text-xs text-muted-foreground">{r.detalhe}</span>}
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {r.km != null && <span className="font-medium text-sky-300">{r.km < 1 ? `${Math.round(r.km * 1000)} m` : `${r.km.toFixed(1).replace(".", ",")} km`}</span>}
+                      {r.km != null && r.detalhe && " · "}
+                      {r.detalhe}
+                    </span>
                   </span>
                 </button>
               </li>

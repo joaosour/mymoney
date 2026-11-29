@@ -1,28 +1,29 @@
-// Mapa (Leaflet + OpenStreetMap/CARTO). Carregado só quando um mapa aparece na tela.
+// Mapa (MapLibre + OpenFreeMap, sem chave). Desenhado em vetor: fica nítido em qualquer tela e
+// com textos legíveis. Carregado só quando um mapa aparece na tela.
 import { useEffect, useRef } from "react"
-import L from "leaflet"
-import "leaflet/dist/leaflet.css"
+import * as maplibregl from "maplibre-gl"
+import "maplibre-gl/dist/maplibre-gl.css"
+// O MapLibre desenha num "worker" separado: o Vite empacota ele num arquivo só e passamos o endereço
+import urlDoWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
+
+maplibregl.setWorkerUrl(urlDoWorker)
 
 export type Ponto = { lat: number; lon: number }
 
 /** Centro do Brasil, para quando não há ponto ainda */
 const BRASIL: Ponto = { lat: -14.2, lon: -51.9 }
+const ESTILO = "https://tiles.openfreemap.org/styles/liberty"
 
-function camadaDeFundo() {
-  // OpenStreetMap (sem chave). No tema escuro, as imagens ganham um filtro (ver index.css).
-  return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 20,
-    maxNativeZoom: 19,
-    // Tela de alta densidade (iPhone): busca imagens de um nível acima, para ficar nítido
-    detectRetina: true,
-    className: "mapa-fundo",
-  })
+function alfinete() {
+  const el = document.createElement("div")
+  el.style.cssText =
+    "width:22px;height:22px;border-radius:9999px;background:#f43f5e;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)"
+  return el
 }
 
 /**
- * Mapa com um ponto. Com `onEscolher`, tocar no mapa escolhe o ponto; sem ele, é só para ver
- * (mini mapa estático, sem arrastar).
+ * Mapa com um ponto. Com `onEscolher`, tocar no mapa escolhe o ponto (e dá para arrastar e dar
+ * zoom); sem ele, é só para ver (mini mapa parado).
  */
 export default function Mapa({
   ponto,
@@ -36,8 +37,8 @@ export default function Mapa({
   zoom?: number
 }) {
   const div = useRef<HTMLDivElement>(null)
-  const mapa = useRef<L.Map | null>(null)
-  const marca = useRef<L.CircleMarker | null>(null)
+  const mapa = useRef<maplibregl.Map | null>(null)
+  const marca = useRef<maplibregl.Marker | null>(null)
   const escolher = useRef(onEscolher)
   useEffect(() => {
     escolher.current = onEscolher
@@ -47,22 +48,23 @@ export default function Mapa({
   useEffect(() => {
     if (!div.current) return
     const interativo = !!escolher.current
-    const m = L.map(div.current, {
-      zoomControl: interativo,
-      dragging: interativo,
-      scrollWheelZoom: interativo,
-      doubleClickZoom: interativo,
-      touchZoom: interativo,
-      boxZoom: false,
-      keyboard: false,
-      attributionControl: true,
-    }).setView(ponto ? [ponto.lat, ponto.lon] : [BRASIL.lat, BRASIL.lon], ponto ? zoom : 4)
-    camadaDeFundo().addTo(m)
-    m.attributionControl.setPrefix(false)
-    if (interativo) m.on("click", (e: L.LeafletMouseEvent) => escolher.current?.({ lat: e.latlng.lat, lon: e.latlng.lng }))
+    const m = new maplibregl.Map({
+      container: div.current,
+      style: ESTILO,
+      center: ponto ? [ponto.lon, ponto.lat] : [BRASIL.lon, BRASIL.lat],
+      zoom: ponto ? zoom : 3.5,
+      interactive: interativo,
+      attributionControl: { compact: true },
+    })
+    if (interativo) {
+      m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right")
+      m.on("click", (e: maplibregl.MapMouseEvent) => escolher.current?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }))
+    }
+    // Créditos começam recolhidos (só o "i"), para não tampar o mapa
+    m.on("load", () => div.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"))
     mapa.current = m
     // O mapa nasce dentro de um modal que ainda está animando: recalcula o tamanho
-    const t = setTimeout(() => m.invalidateSize(), 250)
+    const t = setTimeout(() => m.resize(), 300)
     return () => {
       clearTimeout(t)
       m.remove()
@@ -81,11 +83,10 @@ export default function Mapa({
       marca.current = null
       return
     }
-    const ll = L.latLng(ponto.lat, ponto.lon)
-    if (marca.current) marca.current.setLatLng(ll)
-    else
-      marca.current = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 3, fillColor: "#f43f5e", fillOpacity: 1 }).addTo(m)
-    m.setView(ll, Math.max(m.getZoom(), zoom - 2), { animate: true })
+    const ll: [number, number] = [ponto.lon, ponto.lat]
+    if (marca.current) marca.current.setLngLat(ll)
+    else marca.current = new maplibregl.Marker({ element: alfinete() }).setLngLat(ll).addTo(m)
+    m.easeTo({ center: ll, zoom: Math.max(m.getZoom(), zoom - 1), duration: 500 })
   }, [ponto, zoom])
 
   return <div ref={div} className={className} />

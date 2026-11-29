@@ -2,6 +2,15 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Mapa claro e nítido e busca de lugares a partir da sua localização",
+    "itens": [
+      "Mapa vetorial claro (MapLibre + OpenFreeMap): liso em qualquer tela e com textos legíveis; créditos recolhidos",
+      "Busca de lugares começa pela sua região (uns 25 km em volta da localização atual), do mais perto ao mais longe, com a distância de cada resultado"
+    ]
+  },
+  {
+    "hash": "9f02faa",
+    "data": "2026-11-29",
     "titulo": "Filtros de classificação no extrato e escolha de categoria mais rápida",
     "itens": [
       "Extrato: categoria › subcategoria em cada registro",
