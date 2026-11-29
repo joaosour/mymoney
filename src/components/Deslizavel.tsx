@@ -31,7 +31,8 @@ export function Deslizavel({
   const permitido = (d: number) => (d < 0 ? !!esquerda : d > 0 ? !!direita : true)
 
   return (
-    <div className={cn("relative overflow-hidden", className)}>
+    // isolate + contain:paint: no iPhone, garante que nada do deslize passe da largura da linha
+    <div className={cn("relative isolate w-full max-w-full overflow-hidden [contain:paint]", className)} style={{ touchAction: "pan-y" }}>
       {/* Fundo com o ícone do lado que está aparecendo */}
       {dx !== 0 && (
         <div
@@ -46,7 +47,7 @@ export function Deslizavel({
       )}
       <div
         style={{ transform: dx ? `translateX(${dx}px)` : undefined, touchAction: "pan-y" }}
-        className={cn("relative bg-card", solto && "transition-transform duration-200")}
+        className={cn("relative w-full bg-card will-change-transform", solto && "transition-transform duration-200")}
         onTouchStart={(e) => {
           inicio.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, eixo: null }
           setSolto(false)
@@ -60,7 +61,7 @@ export function Deslizavel({
             if (Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my)) i.eixo = "x"
             else if (Math.abs(my) > 8) i.eixo = "y"
           }
-          if (i.eixo === "x" && permitido(mx)) setDx(Math.max(-140, Math.min(140, mx)))
+          if (i.eixo === "x" && permitido(mx)) setDx(Math.max(-120, Math.min(120, mx)))
         }}
         onTouchEnd={() => {
           const lado: LadoDeslize | null = dx <= -LIMITE ? "esquerda" : dx >= LIMITE ? "direita" : null

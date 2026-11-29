@@ -2,6 +2,15 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Deslizar no extrato sem passar da largura da linha",
+    "itens": [
+      "O fundo de hora/categoria ao deslizar fica dentro da linha (corte forçado no iPhone)",
+      "Deslocamento máximo menor e a área de conteúdo não rola para o lado"
+    ]
+  },
+  {
+    "hash": "63fc3bd",
+    "data": "2026-11-29",
     "titulo": "Deslizar no extrato, hora rápida, ordem por hora e ajustes de mapa e barra",
     "itens": [
       "Adição rápida: deslizar não abre mais o seletor de data; novo passo Hora (só números: 1432 = 14:32)",

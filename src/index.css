@@ -312,3 +312,8 @@
   background: var(--muted);
   font: inherit;
 }
+
+/* A área de conteúdo nunca rola para o lado (no iPhone, deslizar um registro não arrasta a tela) */
+#rolagem {
+  overscroll-behavior-x: none;
+}
