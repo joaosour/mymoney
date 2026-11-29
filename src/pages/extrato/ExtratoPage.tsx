@@ -41,6 +41,7 @@ import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
 import { contasNoModo, useModo } from "@/lib/modo"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
 import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
@@ -75,6 +76,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const [importando, setImportando] = useState(false)
   const [nova, setNova] = useState(false)
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
+  const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
   const excluir = useExcluirLancamento()
 
@@ -172,6 +174,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
             <Button onClick={() => setNova(true)}>
               <PlusIcon /> Nova
             </Button>
+            <MenuSelecao selecao={selecao} />
           </div>
         }
       >
@@ -267,7 +270,14 @@ function Extrato({ contas }: { contas: Conta[] }) {
                 <Card className="py-0">
                   <ul className="divide-y">
                     {lista.map((t) => (
-                      <LinhaExtrato key={t.id} t={t} conta={contaDoItem(t)} mostrarConta={!contaId} onAbrir={() => setDetalhe(t)} />
+                      <LinhaExtrato
+                        key={t.id}
+                        t={t}
+                        conta={contaDoItem(t)}
+                        mostrarConta={!contaId}
+                        onAbrir={() => (selecao.ativo ? selecao.alternar(t.id) : setDetalhe(t))}
+                        marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
+                      />
                     ))}
                   </ul>
                 </Card>
@@ -287,6 +297,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
           setMes(m)
         }}
       />
+
+      {selecao.ativo && <div className="h-36" />}
+      <BarraSelecao selecao={selecao} itens={filtrados} todosIds={filtrados.map((t) => t.id)} />
 
       <LancamentoDialog
         open={nova}
@@ -341,18 +354,25 @@ function LinhaExtrato({
   conta,
   mostrarConta,
   onAbrir,
+  marcado,
 }: {
   t: Transacao
   conta: Conta
   mostrarConta: boolean
   onAbrir: () => void
+  marcado?: boolean
 }) {
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
   const fatura = t.natureza === "pagamento_fatura"
   return (
     <li>
-      <button type="button" onClick={onAbrir} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30">
+      <button
+        type="button"
+        onClick={onAbrir}
+        className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30", marcado && "bg-primary/10")}
+      >
+        {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
         <div className="relative shrink-0">
           <div
             className={cn(

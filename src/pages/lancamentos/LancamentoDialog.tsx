@@ -56,6 +56,8 @@ type Props = {
   conta: Conta
   /** Com mais de uma, o formulário deixa escolher a conta */
   contas?: Conta[]
+  /** Categoria já marcada ao abrir (ex.: Alimentação na abertura rápida) */
+  categoriaInicial?: string | null
 }
 
 type NaoSalvos = { lista: number; formulario: boolean }
@@ -129,6 +131,7 @@ function LancamentoForm({
   onNaoSalvos,
   conta,
   contas,
+  categoriaInicial,
 }: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
   const criar = useCriarLancamentos()
   const descricaoRef = useRef<HTMLInputElement>(null)
@@ -139,7 +142,7 @@ function LancamentoForm({
   const [valor, setValor] = useState<number | null>(null)
   const [data, setData] = useState(hojeISO())
   const [status, setStatus] = useState<"pendente" | "pago" | null>(null)
-  const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
+  const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? SEM_CATEGORIA)
   const [entidade, setEntidade] = useState<Entidade>(conta.entidade_padrao ?? "pessoal")
   const [observacao, setObservacao] = useState("")
   const [etiquetas, setEtiquetas] = useState<string[]>([])
@@ -361,8 +364,8 @@ function LancamentoForm({
               <SelectContent>
                 <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
                 {categorias.data?.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.nome}
+                  <SelectItem key={c.id} value={c.id} className={c.nivel ? "pl-6" : undefined}>
+                    {c.rotulo}
                   </SelectItem>
                 ))}
               </SelectContent>

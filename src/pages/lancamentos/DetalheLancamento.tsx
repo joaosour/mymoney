@@ -22,6 +22,7 @@ type Form = {
   /** Transferência entre contas próprias (não conta como receita/despesa) */
   transferencia: boolean
   etiquetas: string[]
+  apelido: string
   descricao: string
   valor: number | null
   data: string
@@ -36,6 +37,7 @@ function formDe(item: Transacao): Form {
     natureza: ehEntrada(item.natureza) ? "receita" : "despesa",
     transferencia: ehTransferencia(item.natureza),
     etiquetas: item.etiquetas ?? [],
+    apelido: item.apelido ?? "",
     descricao: item.descricao,
     valor: item.valor,
     data: item.data,
@@ -90,6 +92,7 @@ export function DetalheLancamento({
               }),
           etiquetas: form.etiquetas,
           descricao: form.descricao.trim(),
+          apelido: form.apelido.trim() || null,
           valor: form.valor!,
           data: form.data,
           status: form.status,
@@ -152,8 +155,27 @@ export function DetalheLancamento({
         />
       )}
       <div className="grid gap-2">
-        <Label htmlFor="detl-descricao">Descrição</Label>
-        <Input id="detl-descricao" value={form.descricao} onChange={(e) => set("descricao", e.target.value)} />
+        <Label htmlFor="detl-apelido">Nome personalizado</Label>
+        <Input
+          id="detl-apelido"
+          placeholder="Opcional: como você quer ver este lançamento"
+          value={form.apelido}
+          onChange={(e) => set("apelido", e.target.value)}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="detl-descricao">{item.importacao_id ? "Nome no extrato (original)" : "Descrição (original)"}</Label>
+        <Input
+          id="detl-descricao"
+          value={form.descricao}
+          // O nome que veio do banco fica guardado como está; para mudar o que aparece, use o nome personalizado
+          readOnly={!!item.importacao_id}
+          className={item.importacao_id ? "text-muted-foreground" : undefined}
+          onChange={(e) => set("descricao", e.target.value)}
+        />
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          O nome personalizado é o que aparece nas listas. O nome original ({item.importacao_id ? "do extrato" : "a descrição"}) fica guardado e aparece pequeno embaixo.
+        </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-2">

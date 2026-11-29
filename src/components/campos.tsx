@@ -35,8 +35,8 @@ export function CampoCategoria({
       <SelectContent>
         <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
         {categorias.data?.map((c) => (
-          <SelectItem key={c.id} value={c.id}>
-            {c.nome}
+          <SelectItem key={c.id} value={c.id} className={c.nivel ? "pl-6" : "font-medium"}>
+            {c.rotulo}
           </SelectItem>
         ))}
       </SelectContent>

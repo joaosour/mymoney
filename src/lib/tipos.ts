@@ -40,6 +40,26 @@ export type Categoria = {
   id: string
   nome: string
   tipo: "receita" | "despesa"
+  /** Categoria mãe (ex.: Feira → Alimentação) */
+  categoria_pai_id: string | null
+  /** Nome para listas: "Alimentação › Feira" */
+  rotulo: string
+  /** 0 = categoria, 1 = subcategoria */
+  nivel: 0 | 1
+}
+
+/** Ordena como árvore (mãe seguida das filhas) e monta o rótulo "Mãe › Filha". */
+export function arvoreDeCategorias<T extends { id: string; nome: string; categoria_pai_id: string | null }>(lista: T[]) {
+  const porId = new Map(lista.map((c) => [c.id, c]))
+  const raizes = lista.filter((c) => !c.categoria_pai_id || !porId.has(c.categoria_pai_id))
+  const filhas = (id: string) => lista.filter((c) => c.categoria_pai_id === id)
+  const comparar = (a: T, b: T) => a.nome.localeCompare(b.nome, "pt-BR")
+  return raizes.sort(comparar).flatMap((r) => [
+    { ...r, rotulo: r.nome, nivel: 0 as const },
+    ...filhas(r.id)
+      .sort(comparar)
+      .map((f) => ({ ...f, rotulo: `${r.nome} › ${f.nome}`, nivel: 1 as const })),
+  ])
 }
 
 export type Transacao = {

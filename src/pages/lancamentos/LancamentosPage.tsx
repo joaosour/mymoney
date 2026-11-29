@@ -56,6 +56,7 @@ import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 
 import { DetalheLancamento } from "./DetalheLancamento"
 import { LancamentoDialog } from "./LancamentoDialog"
@@ -115,6 +116,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
 
   const [dialogAberto, setDialogAberto] = useState(false)
   const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
+  const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
   const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
   const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
@@ -147,6 +149,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     for (const m of filtrados) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
     return [...mapa.entries()]
   }, [movimentos, filtro])
+  const visiveisParaSelecao = grupos.flatMap(([, l]) => l.flatMap((m) => (m.tipo === "lancamento" ? [m.item] : [])))
 
   async function executar(promessa: Promise<unknown>, sucesso: string) {
     try {
@@ -174,11 +177,12 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
         titulo="Lançamentos"
         descricao={contaId ? conta.nome : "Todas as contas"}
         acoes={
-          <Button
-            onClick={() => setDialogAberto(true)}
-          >
-            <PlusIcon /> Novo lançamento
-          </Button>
+          <>
+            <MenuSelecao selecao={selecao} />
+            <Button onClick={() => setDialogAberto(true)}>
+              <PlusIcon /> Novo
+            </Button>
+          </>
         }
       >
         <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
@@ -266,7 +270,8 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                         key={m.item.id}
                         item={m.item}
                         onAlternarStatus={() => alternarStatus(m.item)}
-                        onAbrir={() => setDetalhe({ item: m.item, editar: false })}
+                        onAbrir={() => (selecao.ativo ? selecao.alternar(m.item.id) : setDetalhe({ item: m.item, editar: false }))}
+                        marcado={selecao.ativo ? selecao.ids.has(m.item.id) : undefined}
                         onEditar={() => setDetalhe({ item: m.item, editar: true })}
                         onExcluir={() => {
                           setEscopoExclusao("este")
@@ -281,6 +286,13 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
           ))}
         </div>
       )}
+
+      {selecao.ativo && <div className="h-36" />}
+      <BarraSelecao
+        selecao={selecao}
+        itens={lancamentos.data ?? []}
+        todosIds={visiveisParaSelecao.map((t) => t.id)}
+      />
 
       <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contas={contas} />
 
@@ -367,8 +379,10 @@ function LinhaLancamento({
   onAlternarStatus,
   onEditar,
   onExcluir,
+  marcado,
 }: {
   item: Transacao
+  marcado?: boolean
   onAbrir: () => void
   onAlternarStatus: () => void
   onEditar: () => void
@@ -395,8 +409,10 @@ function LinhaLancamento({
       className={cn(
         "flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/30 focus-visible:bg-muted/40",
         previsto && "bg-muted/20",
+        marcado && "bg-primary/10",
       )}
     >
+      {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
       <div
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-full",

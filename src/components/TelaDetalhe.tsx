@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { ArrowLeftIcon, LockIcon, LockOpenIcon } from "lucide-react"
 
 import {
@@ -49,6 +49,7 @@ export function TelaDetalhe({
   rodape?: ReactNode
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
+  const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
 
   function pedirParaSair() {
     if (sujo) setConfirmar("sair")
@@ -87,24 +88,47 @@ export function TelaDetalhe({
           </header>
 
           {bloqueado && (
-            <p className="flex items-center gap-1.5 border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
-              <LockIcon className="size-3" /> Somente leitura. Toque em Editar para alterar.
-            </p>
+            <button
+              type="button"
+              onClick={() => onBloqueioChange(false)}
+              className="flex items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/70 active:bg-muted"
+            >
+              <LockIcon className="size-3 shrink-0" />
+              <span>
+                Somente leitura. <strong className="font-medium text-foreground">Toque aqui</strong> ou dê dois toques na tela para editar.
+              </span>
+            </button>
           )}
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4">
             {/* fieldset desabilitado trava todos os campos de uma vez */}
-            <fieldset disabled={bloqueado} className="grid min-w-0 grid-cols-1 gap-4 disabled:opacity-90">
-              {children}
-            </fieldset>
+            <div className="relative">
+              <fieldset disabled={bloqueado} className="grid min-w-0 grid-cols-1 gap-4 disabled:opacity-90">
+                {children}
+              </fieldset>
+              {/* Travado: uma camada por cima recebe os dois toques (campos desabilitados não recebem eventos).
+                  Rolar continua funcionando por baixo dela. */}
+              {bloqueado && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 z-10"
+                  onDoubleClick={() => onBloqueioChange(false)}
+                  onPointerUp={(e) => {
+                    if (e.pointerType === "mouse") return
+                    const agora = Date.now()
+                    const ultimo = ultimoToque.current
+                    if (ultimo && agora - ultimo.t < 350 && Math.hypot(e.clientX - ultimo.x, e.clientY - ultimo.y) < 40) {
+                      ultimoToque.current = null
+                      onBloqueioChange(false)
+                    } else ultimoToque.current = { t: agora, x: e.clientX, y: e.clientY }
+                  }}
+                />
+              )}
+            </div>
           </div>
 
+          {!bloqueado && (
           <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
-            {bloqueado ? (
-              <Button size="lg" onClick={alternarCadeado} aria-label="Liberar edição" className="min-w-32">
-                <LockIcon /> Editar
-              </Button>
-            ) : (
               <>
                 <Button
                   variant="outline"
@@ -118,8 +142,8 @@ export function TelaDetalhe({
                 </Button>
                 {rodape}
               </>
-            )}
           </footer>
+          )}
         </DialogContent>
       </Dialog>
 

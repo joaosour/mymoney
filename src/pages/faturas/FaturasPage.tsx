@@ -46,6 +46,8 @@ import { cn } from "@/lib/utils"
 import { CartaoDialog } from "./CartaoForm"
 import { CompraDialog } from "./CompraDialog"
 import { VencimentoDialog } from "./VencimentoDialog"
+import { PagamentoFatura } from "./PagamentoFatura"
+import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
 import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
@@ -63,27 +65,36 @@ function cartaoSalvo() {
 
 export function FaturasPage() {
   const cartoes = useCartoes()
-  const [cartaoId, setCartaoIdEstado] = useState<string | undefined>(cartaoSalvo)
+  // Links de outras telas: /faturas?cartao=<id>&competencia=<aaaa-mm-01> — lidos já no 1º render
+  const [params, setParams] = useSearchParams()
+  const [cartaoId, setCartaoIdEstado] = useState<string | undefined>(() => params.get("cartao") ?? cartaoSalvo())
   const [novoCartao, setNovoCartao] = useState(false)
   const [importando, setImportando] = useState(false)
-  // Depois de importar, abre direto no cartão e na fatura importados
-  const [irPara, setIrPara] = useState<{ cartaoId: string; competencia: string } | null>(null)
+  // Ir direto para um cartão e fatura (link de outra tela ou depois de importar).
+  // `vez` muda a cada pedido, para refazer a tela mesmo se o mês for o mesmo de antes.
+  const [irPara, setIrPara] = useState<{ cartaoId: string; competencia: string | null; vez: number } | null>(() => {
+    const id = params.get("cartao")
+    return id ? { cartaoId: id, competencia: params.get("competencia"), vez: Date.now() } : null
+  })
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartoes.data?.[0]
   const [slotNavegacao, setSlotNavegacao] = useState<HTMLDivElement | null>(null)
 
-  // Links de outras telas: /faturas?cartao=<id>&competencia=<aaaa-mm-01>
-  const [params, setParams] = useSearchParams()
   useEffect(() => {
     const id = params.get("cartao")
     if (!id) return
-    const competencia = params.get("competencia")
     setCartaoIdEstado(id)
-    if (competencia) setIrPara({ cartaoId: id, competencia })
+    try {
+      localStorage.setItem(CHAVE_CARTAO, id)
+    } catch {
+      // sem armazenamento local
+    }
+    setIrPara({ cartaoId: id, competencia: params.get("competencia"), vez: Date.now() })
     setParams({}, { replace: true })
   }, [params, setParams])
 
   function setCartaoId(id: string) {
     setCartaoIdEstado(id)
+    setIrPara(null)
     try {
       localStorage.setItem(CHAVE_CARTAO, id)
     } catch {
@@ -108,7 +119,7 @@ export function FaturasPage() {
         cartoes={cartoes.data ?? []}
         onImportado={(c, competencia) => {
           setCartaoId(c.id)
-          setIrPara({ cartaoId: c.id, competencia })
+          setIrPara({ cartaoId: c.id, competencia, vez: Date.now() })
         }}
       />
     </>
@@ -180,9 +191,9 @@ export function FaturasPage() {
 
       <FaturasDoCartao
         slotNavegacao={slotNavegacao}
-        key={`${cartao.id}|${irPara?.cartaoId === cartao.id ? irPara.competencia : ""}`}
+        key={`${cartao.id}|${irPara?.cartaoId === cartao.id ? irPara.vez : ""}`}
         cartao={cartao}
-        competenciaInicial={irPara?.cartaoId === cartao.id ? irPara.competencia : undefined}
+        competenciaInicial={irPara?.cartaoId === cartao.id ? (irPara.competencia ?? undefined) : undefined}
       />
       {dialogosGerais}
     </>
@@ -240,6 +251,8 @@ function FaturasDoCartao({
   }
 
   function aoAcionar(acao: AcaoItem, item: Transacao) {
+    // No modo seleção, tocar marca/desmarca
+    if (selecao.ativo && acao === "abrir") return selecao.alternar(item.id)
     switch (acao) {
       case "abrir":
         setDetalhe({ item, editar: false })
@@ -271,6 +284,7 @@ function FaturasDoCartao({
   }
 
   const { modo } = useModo()
+  const selecao = useSelecao()
   // Vencimento desta fatura (pode ter sido alterado só neste mês)
   const vencimentoReal = fatura.data?.data_vencimento ?? vencimento
   const [editandoVencimento, setEditandoVencimento] = useState(false)
@@ -370,6 +384,9 @@ function FaturasDoCartao({
           </dl>
         </CardContent>
 
+        {/* Paga ou não + pagar / vincular pagamento */}
+        {fatura.data && <PagamentoFatura fatura={fatura.data} cartao={cartao} />}
+
         <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
           <Button variant="ghost" size="sm" onClick={() => setEditandoCartao(true)} className="text-muted-foreground">
             <PencilIcon /> Cartão
@@ -381,9 +398,12 @@ function FaturasDoCartao({
           ) : (
             <span />
           )}
-          <Button size="sm" onClick={() => setCompraAberta(true)}>
-            <PlusIcon /> Compra
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {(itens.data?.length ?? 0) > 0 && <MenuSelecao selecao={selecao} className="size-8" />}
+            <Button size="sm" onClick={() => setCompraAberta(true)}>
+              <PlusIcon /> Compra
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -414,7 +434,12 @@ function FaturasDoCartao({
               <Card className="py-0">
                 <ul className="divide-y">
                   {lista.map((item) => (
-                    <ItemFatura key={item.id} item={item} onAcao={aoAcionar} />
+                    <ItemFatura
+                      key={item.id}
+                      item={item}
+                      onAcao={aoAcionar}
+                      marcado={selecao.ativo ? selecao.ids.has(item.id) : undefined}
+                    />
                   ))}
                 </ul>
               </Card>
@@ -438,6 +463,9 @@ function FaturasDoCartao({
           onExcluir={(item) => setExcluindo(item)}
         />
       )}
+
+      {selecao.ativo && <div className="h-36" />}
+      <BarraSelecao selecao={selecao} itens={itens.data ?? []} todosIds={(itens.data ?? []).map((t) => t.id)} />
 
       <VencimentoDialog
         aberto={editandoVencimento}

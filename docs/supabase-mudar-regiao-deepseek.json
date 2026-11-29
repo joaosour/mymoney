@@ -1,0 +1,59 @@
+{
+  "titulo": "MyMoney - recriar o projeto Supabase na região São Paulo (complemento do roteiro)",
+  "como_usar": "Este JSON complementa o roteiro \"MyMoney - configuração do Supabase\" enviado junto. Siga o roteiro original do início ao fim, com TODAS as mesmas regras (uma ação por vez, validar antes de avançar), aplicando as alterações abaixo. Ao final, gere o relatorio_final no mesmo formato do roteiro original, com os desvios desta rodada.",
+  "contexto": {
+    "situacao_atual": "Já existe um projeto chamado mymoney (Project ID jkdnwbeurtpbbmrvtoee) na região us-west-2, totalmente validado. O objetivo é ter o mesmo banco em São Paulo (sa-east-1), para reduzir a latência a partir do Brasil.",
+    "dados_no_projeto_antigo": "Só a conta e o cartão listados em alteracoes.etapa_7. Não há lançamentos, então nada precisa ser exportado."
+  },
+  "alteracoes": {
+    "etapa_1": {
+      "instrucao": [
+        "NÃO apagar o projeto antigo agora (isso é a última etapa deste complemento).",
+        "Criar um novo projeto com o nome mymoney-sp.",
+        "No campo Region, se aparecerem só grupos genéricos (ex.: Americas), procurar a opção de escolher uma região específica (costuma ser um link ou menu ao lado do campo, ex.: \"Select specific region\"/\"Specific\") e escolher South America (São Paulo) / sa-east-1.",
+        "Se mesmo assim não houver São Paulo, PARE e avise o usuário antes de criar: nesse caso a recomendação é manter o projeto antigo e encerrar este complemento, registrando isso nos desvios."
+      ],
+      "resultado_esperado": "Novo Project ID e região sa-east-1 (São Paulo), confirmada em Project Settings > General."
+    },
+    "etapa_2": {
+      "instrucao": [
+        "O .env.local já existe. Em vez de copiar o .env.example, apenas abrir o arquivo e trocar a URL e a chave pelas do NOVO projeto.",
+        "Comando: Set-Location \"C:UsersVictor SousaDownloadsDEVMyMoney\"; notepad .env.local"
+      ],
+      "resultado_esperado": "Mesma validação da ação 2.2, mas a URL deve começar com o NOVO Project ID. Rodar o git check-ignore exatamente depois do Set-Location para a pasta do projeto; ele deve imprimir .env.local."
+    },
+    "etapas_3_a_6": "Executar exatamente como no roteiro (o bloco 5.1 já inclui o revoke do historico_alteracoes; em 5.2 historico_alteracoes deve sair com anon_grava = false sem nenhum ajuste extra).",
+    "etapa_7": {
+      "instrucao": [
+        "Não perguntar todos os dados de novo. Apenas confirmar com o usuário se o saldo atual da conta ainda é 455.86 em 2026-11-29; se mudou, usar o saldo e a data novos.",
+        "Usar o SQL abaixo (ajustando só saldo/data se o usuário informar novos valores)."
+      ],
+      "sql_linhas": [
+        "with nova_conta as (",
+        "  insert into public.contas (nome, tipo, saldo_inicial, data_saldo_inicial)",
+        "  values ('Nubank', 'corrente', 455.86, '2026-11-29')",
+        "  returning id",
+        ")",
+        "insert into public.cartoes (nome, bandeira, final_cartao, dia_fechamento, dia_vencimento, limite, conta_pagamento_id)",
+        "select 'Nubank Gold', 'Mastercard', '8876', 11, 18, 10800.00, id",
+        "from nova_conta",
+        "returning nome, dia_fechamento, dia_vencimento;"
+      ]
+    },
+    "etapas_8_a_10": "Executar exatamente como no roteiro.",
+    "etapa_11_nova": {
+      "titulo": "Remover o projeto antigo (us-west-2)",
+      "instrucao": [
+        "Só depois que TODAS as etapas 1 a 10 do novo projeto estiverem validadas.",
+        "Antes, confirmar com o usuário que o app abre normalmente apontando para o novo projeto (ele pode só confirmar que rodou a ação 9.1 com sucesso).",
+        "No painel do Supabase, abrir o projeto ANTIGO (Project ID jkdnwbeurtpbbmrvtoee — conferir o ID antes!) > Project Settings > General > Delete project. A exclusão é definitiva.",
+        "Se o usuário preferir não excluir agora, pode usar Pause project e anotar nos desvios."
+      ],
+      "resultado_esperado": "Na lista de projetos do Supabase aparece apenas mymoney-sp (ou o antigo aparece como pausado)."
+    }
+  },
+  "campos_extras_no_relatorio_final": {
+    "projeto_antigo": "excluido | pausado | mantido",
+    "11_remocao_projeto_antigo": "ok | falhou: <detalhe>"
+  }
+}

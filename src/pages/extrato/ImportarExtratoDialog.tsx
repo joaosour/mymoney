@@ -57,7 +57,7 @@ import {
   type TipoMovimento,
 } from "@/lib/extrato"
 import { formatarMoeda } from "@/lib/format"
-import type { Cartao, Conta } from "@/lib/tipos"
+import type { Cartao, Categoria, Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 const fmtData = (iso: string) => iso.split("-").reverse().join("/")
@@ -385,7 +385,7 @@ function RevisaoExtrato({
   revisao: Revisao
   setRevisao: (r: Revisao) => void
   cartoes: Cartao[]
-  categorias: { receita: { id: string; nome: string }[]; despesa: { id: string; nome: string }[] }
+  categorias: { receita: Categoria[]; despesa: Categoria[] }
   salvando: boolean
   onVoltar: () => void
   onImportar: () => void
@@ -657,7 +657,7 @@ function LinhaMovimento({
   aberto: boolean
   onAbrir: () => void
   cartoes: Cartao[]
-  categorias: { receita: { id: string; nome: string }[]; despesa: { id: string; nome: string }[] }
+  categorias: { receita: Categoria[]; despesa: Categoria[] }
   onAlterar: (campos: Partial<MovimentoImportado>) => void
 }) {
   const rotulo = ROTULO[m.tipo]
@@ -757,8 +757,8 @@ function LinhaMovimento({
                   <SelectContent>
                     <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
                     {listaCategorias.map((c) => (
-                      <SelectItem key={c.id} value={c.nome}>
-                        {c.nome}
+                      <SelectItem key={c.id} value={c.nome} className={c.nivel ? "pl-6" : undefined}>
+                        {c.rotulo}
                       </SelectItem>
                     ))}
                   </SelectContent>

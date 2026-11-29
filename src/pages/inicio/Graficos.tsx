@@ -1,5 +1,5 @@
 // Gráficos do Início. Ficam num módulo separado (carregado sob demanda) para o app abrir leve.
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts"
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, XAxis, YAxis } from "recharts"
 
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { formatarMoeda } from "@/lib/format"
@@ -11,6 +11,10 @@ const CINZA_OUTRAS = "#71717a"
 
 const moedaCurta = (v: number) =>
   Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")}k` : String(Math.round(v))
+
+/** Rótulo de dado em cima da barra (some quando é zero). */
+const rotulo = (v: unknown) => (typeof v === "number" && Math.abs(v) >= 0.5 ? moedaCurta(v) : "")
+const estiloRotulo = { fill: "var(--muted-foreground)", fontSize: 10 }
 
 // ---------------------------------------------------------------------------
 
@@ -122,7 +126,7 @@ export function BarrasMeses({ dados, onSelecionar }: { dados: BarraMes[]; onSele
       <ChartContainer config={configMeses} className="aspect-auto h-48 w-full">
         <BarChart
           data={dados}
-          margin={{ left: 0, right: 4, top: 8, bottom: 0 }}
+          margin={{ left: 0, right: 4, top: 18, bottom: 0 }}
           barGap={2}
           onClick={(e) => {
             const i = (e as { activeTooltipIndex?: number | string } | null)?.activeTooltipIndex
@@ -157,8 +161,12 @@ export function BarrasMeses({ dados, onSelecionar }: { dados: BarraMes[]; onSele
               )
             }}
           />
-          <Bar dataKey="entradas" fill="var(--color-entradas)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-          <Bar dataKey="saidas" fill="var(--color-saidas)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+          <Bar dataKey="entradas" fill="var(--color-entradas)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false}>
+            <LabelList dataKey="entradas" position="top" offset={4} formatter={rotulo} style={estiloRotulo} />
+          </Bar>
+          <Bar dataKey="saidas" fill="var(--color-saidas)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false}>
+            <LabelList dataKey="saidas" position="top" offset={4} formatter={rotulo} style={estiloRotulo} />
+          </Bar>
         </BarChart>
       </ChartContainer>
     </div>
@@ -188,8 +196,8 @@ export function BarrasIphone({ dados, onSelecionar }: { dados: BarraIphone[]; on
       </div>
       <ChartContainer config={configIphone} className="aspect-auto h-40 w-full">
         <BarChart
-          data={dados}
-          margin={{ left: 0, right: 4, top: 8, bottom: 0 }}
+          data={dados.map((d) => ({ ...d, total: d.cartao + d.pix }))}
+          margin={{ left: 0, right: 4, top: 18, bottom: 0 }}
           onClick={(e) => {
             const i = (e as { activeTooltipIndex?: number | string } | null)?.activeTooltipIndex
             const d = i == null ? undefined : dados[Number(i)]
@@ -225,7 +233,9 @@ export function BarrasIphone({ dados, onSelecionar }: { dados: BarraIphone[]; on
             radius={[4, 4, 0, 0]}
             isAnimationActive={false}
             maxBarSize={26}
-          />
+          >
+            <LabelList dataKey="total" position="top" offset={4} formatter={rotulo} style={estiloRotulo} />
+          </Bar>
         </BarChart>
       </ChartContainer>
     </div>

@@ -22,6 +22,10 @@ import type { Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
+import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
+import { LinhaTransacao } from "@/components/transacoes"
+import type { Categoria } from "@/lib/tipos"
 
 type Form = {
   apelido: string
@@ -79,12 +83,21 @@ export function ClassificarPage() {
   const atual = fila && indice < fila.length ? porId.get(fila[indice]) : undefined
   const fimDaFila = !!fila && indice >= fila.length
 
-  // Categorias mais usadas no mês primeiro (atalhos)
-  const atalhos = useMemo(() => {
+  // Categorias mais usadas no mês primeiro (subcategorias contam para a mãe)
+  const ordemPorUso = useMemo(() => {
+    const porId = new Map((categorias.data ?? []).map((c) => [c.id, c]))
     const uso = new Map<string, number>()
-    for (const t of transacoes.data ?? []) if (t.categoria_id) uso.set(t.categoria_id, (uso.get(t.categoria_id) ?? 0) + 1)
-    return [...(categorias.data ?? [])].sort((a, b) => (uso.get(b.id) ?? 0) - (uso.get(a.id) ?? 0) || a.nome.localeCompare(b.nome))
+    for (const t of transacoes.data ?? []) {
+      if (!t.categoria_id) continue
+      const raiz = porId.get(t.categoria_id)?.categoria_pai_id ?? t.categoria_id
+      uso.set(raiz, (uso.get(raiz) ?? 0) + 1)
+    }
+    return (a: Categoria, b: Categoria) => (uso.get(b.id) ?? 0) - (uso.get(a.id) ?? 0) || a.nome.localeCompare(b.nome)
   }, [categorias.data, transacoes.data])
+
+  // Modo lista: marcar várias e mudar a categoria de uma vez
+  const selecao = useSelecao()
+  const itensFila = useMemo(() => (fila ?? []).map((id) => porId.get(id)).filter((t): t is Transacao => !!t), [fila, porId])
 
   const [form, setForm] = useState<Form | null>(null)
   const atualId = atual?.id
@@ -149,9 +162,12 @@ export function ClassificarPage() {
         titulo="Classificar"
         descricao="Uma despesa por vez: ajuste e siga"
         acoes={
-          <Button variant="outline" size="icon" aria-label="Configurar classificação" onClick={() => setConfigAberta(true)}>
-            <Settings2Icon />
-          </Button>
+          <>
+            {total > 0 && <MenuSelecao selecao={selecao} />}
+            <Button variant="outline" size="icon" aria-label="Configurar classificação" onClick={() => setConfigAberta(true)}>
+              <Settings2Icon />
+            </Button>
+          </>
         }
       >
         <MesNavegador
@@ -173,7 +189,26 @@ export function ClassificarPage() {
         )}
       </PageHeader>
 
-      {transacoes.isLoading || !fila ? (
+      {selecao.ativo ? (
+        <Card className="py-1">
+          <CardContent className="px-2">
+            <p className="px-2 py-2 text-xs text-muted-foreground">Toque para marcar. Depois escolha a categoria na barra de baixo.</p>
+            <ul className="grid">
+              {itensFila.map((t) => (
+                <LinhaTransacao
+                  key={t.id}
+                  item={t}
+                  mostrarData
+                  onAbrir={(x) => selecao.alternar(x.id)}
+                  marcado={selecao.ids.has(t.id)}
+                />
+              ))}
+            </ul>
+            <div className="h-36" />
+          </CardContent>
+          <BarraSelecao selecao={selecao} itens={itensFila} todosIds={itensFila.map((t) => t.id)} />
+        </Card>
+      ) : transacoes.isLoading || !fila ? (
         <Skeleton className="h-80 rounded-xl" />
       ) : total === 0 ? (
         <Card className="border-dashed">
@@ -248,23 +283,7 @@ export function ClassificarPage() {
               {mostra("categoria") && (
                 <div className="grid gap-2">
                   <Label>Categoria</Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {atalhos.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setForm({ ...form, categoria_id: form.categoria_id === c.id ? null : c.id })}
-                        className={cn(
-                          "rounded-full border px-3 py-1.5 text-sm transition-colors",
-                          form.categoria_id === c.id
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "text-muted-foreground hover:bg-muted/50",
-                        )}
-                      >
-                        {c.nome}
-                      </button>
-                    ))}
-                  </div>
+                  <ChipsCategoria valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} ordem={ordemPorUso} />
                 </div>
               )}
 
@@ -315,7 +334,7 @@ export function ClassificarPage() {
           </Card>
 
           {/* Navegação: as setas salvam o que mudou antes de trocar */}
-          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
+          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
             <Button type="button" variant="outline" size="lg" aria-label="Anterior" disabled={indice === 0 || salvando} onClick={() => void ir(-1)}>
               <ChevronLeftIcon />
             </Button>

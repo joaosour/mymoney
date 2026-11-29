@@ -106,7 +106,8 @@ export function useFaturasAPagar(inicio: string, fim: string) {
             composicao: composicao.get(f.id as string) ?? { pessoal: 0, empresa: 0, iphone: 0 },
           } as FaturaAPagar
         })
-        .filter((f) => f.restante > 0.005)
+        // Pago com diferença de centavos (até R$ 1) conta como pago, igual à tela de Faturas
+        .filter((f) => f.restante > 0.005 && !(f.total_pago > 0 && f.restante <= 1))
     },
   })
 }
@@ -186,7 +187,10 @@ export function useCriarLancamentos() {
 export type Escopo = "este" | "seguintes"
 
 export type CamposLancamento = Partial<
-  Pick<Transacao, "natureza" | "descricao" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao" | "etiquetas">
+  Pick<
+    Transacao,
+    "natureza" | "descricao" | "apelido" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao" | "etiquetas"
+  >
 >
 
 export function useAtualizarLancamento() {

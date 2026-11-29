@@ -626,8 +626,8 @@ function CampoCategoriaNome({
       <SelectContent>
         <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
         {categorias.map((c) => (
-          <SelectItem key={c.id} value={c.nome}>
-            {c.nome}
+          <SelectItem key={c.id} value={c.nome} className={c.nivel ? "pl-6" : undefined}>
+            {c.rotulo}
           </SelectItem>
         ))}
       </SelectContent>

@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useState, type MouseEvent } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { NavLink, Outlet, useLocation } from "react-router"
+import { NavLink, useLocation, useOutlet } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ProtecaoErro } from "@/components/ProtecaoErro"
+import { AberturaRapida } from "@/components/AberturaRapida"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
@@ -50,6 +51,9 @@ function LinkLateral({ to, label, icon: Icon }: ItemNavegacao) {
 
 export function AppLayout() {
   const location = useLocation()
+  // A página como elemento (não <Outlet/>): durante a animação de saída a tela antiga continua
+  // mostrando a página dela, em vez de já montar a nova (que montaria duas vezes).
+  const pagina = useOutlet()
   const [maisAberto, setMaisAberto] = useState(false)
   const emMais = navegacaoMais.some((n) => location.pathname.startsWith(n.to))
 
@@ -89,7 +93,7 @@ export function AppLayout() {
       </aside>
 
       {/* Conteúdo */}
-      <main className="min-w-0 flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-8 md:pb-10">
+      <main className="min-w-0 flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+5rem)] md:px-8 md:pb-10">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -101,16 +105,15 @@ export function AppLayout() {
           >
             {/* Trocar de tela limpa o erro (key) */}
             <ProtecaoErro key={location.pathname}>
-              <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>
-                <Outlet />
-              </Suspense>
+              <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>{pagina}</Suspense>
             </ProtecaoErro>
           </motion.div>
         </AnimatePresence>
       </main>
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
-      <nav className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 flex justify-around rounded-2xl border bg-card/85 p-1.5 shadow-lg backdrop-blur-md md:hidden">
+      {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t bg-card px-2 pt-1 pb-[max(calc(env(safe-area-inset-bottom)-14px),6px)] md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -119,7 +122,7 @@ export function AppLayout() {
             onClick={aoTocarAba(to, location.pathname)}
             className={({ isActive }) =>
               cn(
-                "flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-colors",
+                "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-muted-foreground transition-colors",
                 isActive && "bg-accent text-foreground",
               )
             }
@@ -132,7 +135,7 @@ export function AppLayout() {
           type="button"
           onClick={() => setMaisAberto(true)}
           className={cn(
-            "flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-colors",
+            "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-muted-foreground transition-colors",
             emMais && "bg-accent text-foreground",
           )}
         >
@@ -140,6 +143,8 @@ export function AppLayout() {
           Mais
         </button>
       </nav>
+
+      <AberturaRapida />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">

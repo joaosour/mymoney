@@ -6,6 +6,7 @@ import { ArrowLeftIcon, CreditCardIcon, InfoIcon, RepeatIcon, TagIcon } from "lu
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,12 +53,15 @@ export function LinhaTransacao({
   onAbrir,
   mostrarData,
   acao,
+  marcado,
 }: {
   item: Transacao
   onAbrir: (t: Transacao) => void
   mostrarData?: boolean
   /** Botão extra à direita (ex.: ir para a fatura) */
   acao?: ReactNode
+  /** No modo seleção: se está marcado (undefined = fora do modo seleção) */
+  marcado?: boolean
 }) {
   const cartoes = useCartoes()
   const contas = useContas()
@@ -72,8 +76,12 @@ export function LinhaTransacao({
       <button
         type="button"
         onClick={() => onAbrir(item)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted",
+          marcado && "bg-primary/10",
+        )}
       >
+        {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
         <BancoLogo banco={cartao?.banco ?? conta?.banco} tamanho="sm" className="size-8 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{nomeDe(item)}</span>
@@ -102,7 +110,7 @@ export function LinhaTransacao({
           {item.status === "pendente" && <span className="text-[10px] text-amber-400">previsto</span>}
         </span>
       </button>
-      {acao}
+      {marcado === undefined && acao}
     </li>
   )
 }
@@ -226,6 +234,11 @@ export type ConteudoPainel = {
 /** Tela cheia (painel no desktop) que explica um indicador e lista as transações dele. */
 export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPainel | null; onFechar: () => void }) {
   const [aberto, setAberto] = useState<Transacao | null>(null)
+  const selecao = useSelecao()
+  const fechar = () => {
+    selecao.sair()
+    onFechar()
+  }
   // Agrupa por dia (data efetiva), mais recentes primeiro
   const grupos = new Map<string, Transacao[]>()
   for (const t of [...(conteudo?.itens ?? [])].sort((a, b) => dataEfetiva(b).localeCompare(dataEfetiva(a)))) {
@@ -235,7 +248,7 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
 
   return (
     <>
-      <Dialog open={!!conteudo} onOpenChange={(o) => !o && onFechar()}>
+      <Dialog open={!!conteudo} onOpenChange={(o) => !o && fechar()}>
         <DialogContent
           showCloseButton={false}
           className={cn(
@@ -245,13 +258,14 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
           )}
         >
           <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 sm:pt-2">
-            <Button variant="ghost" size="sm" onClick={onFechar} className="gap-1">
+            <Button variant="ghost" size="sm" onClick={fechar} className="gap-1">
               <ArrowLeftIcon /> Voltar
             </Button>
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate text-sm font-semibold">{conteudo?.titulo}</DialogTitle>
               <DialogDescription className="truncate text-xs">{conteudo?.subtitulo ?? "Transações envolvidas"}</DialogDescription>
             </div>
+            {(conteudo?.itens.length ?? 0) > 0 && <MenuSelecao selecao={selecao} />}
           </header>
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -298,14 +312,22 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
                     </h3>
                     <ul className="grid">
                       {itens.map((t) => (
-                        <LinhaTransacao key={t.id} item={t} onAbrir={setAberto} acao={<BotaoIrParaFatura item={t} />} />
+                        <LinhaTransacao
+                          key={t.id}
+                          item={t}
+                          onAbrir={selecao.ativo ? (x) => selecao.alternar(x.id) : setAberto}
+                          marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
+                          acao={<BotaoIrParaFatura item={t} />}
+                        />
                       ))}
                     </ul>
                   </section>
                 ))}
               </>
             )}
+            {selecao.ativo && <div className="h-36" />}
           </div>
+          <BarraSelecao selecao={selecao} itens={conteudo?.itens ?? []} todosIds={(conteudo?.itens ?? []).map((t) => t.id)} />
         </DialogContent>
       </Dialog>
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}

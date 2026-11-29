@@ -24,6 +24,7 @@ import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { CaixaSelecao } from "@/components/selecao"
 
 export type AcaoItem =
   | "abrir"
@@ -38,9 +39,12 @@ export type AcaoItem =
 export function ItemFatura({
   item,
   onAcao,
+  marcado,
 }: {
   item: Transacao
   onAcao: (acao: AcaoItem, item: Transacao) => void
+  /** Modo seleção (undefined = fora dele) */
+  marcado?: boolean
 }) {
   const estorno = item.natureza === "estorno"
   const empresa = item.entidade === "empresa"
@@ -51,8 +55,12 @@ export function ItemFatura({
       <button
         type="button"
         onClick={() => onAcao("abrir", item)}
-        className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left transition-colors hover:bg-muted/30"
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left transition-colors hover:bg-muted/30",
+          marcado && "bg-primary/10",
+        )}
       >
+        {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
         <div
           className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",

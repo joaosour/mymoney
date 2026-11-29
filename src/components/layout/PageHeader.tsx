@@ -35,8 +35,9 @@ export function PageHeader({
       <div ref={sentinela} aria-hidden className="h-px" />
       <header
         className={cn(
-          "sticky top-0 z-30 -mx-4 mb-4 border-b bg-background/85 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 backdrop-blur-xl transition-[border-color,box-shadow] md:-mx-8 md:px-8",
-          rolado ? "border-border shadow-[0_10px_24px_-18px_rgb(0_0_0/0.9)]" : "border-transparent",
+          // Fundo sólido (sem sombra desfocada por cima do conteúdo)
+          "sticky top-0 z-30 -mx-4 mb-4 border-b bg-background px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 transition-[border-color] md:-mx-8 md:px-8",
+          rolado ? "border-border" : "border-transparent",
         )}
       >
         <div className="flex items-center justify-between gap-3">

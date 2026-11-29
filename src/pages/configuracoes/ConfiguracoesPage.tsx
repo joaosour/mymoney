@@ -14,7 +14,11 @@ import {
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
-import { SlidersHorizontalIcon } from "lucide-react"
+import { FolderTreeIcon, SlidersHorizontalIcon } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { arvoreDeCategorias } from "@/lib/tipos"
+
+const SEM_PAI = "__principal__"
 import { SeletorModo } from "@/components/Modo"
 import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
 
@@ -36,6 +40,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCartoes } from "@/lib/api"
 import {
@@ -278,9 +283,13 @@ function SecaoCategorias() {
   const salvar = useSalvarCategoria()
   const [tipo, setTipo] = useState<"despesa" | "receita">("despesa")
   const [nova, setNova] = useState("")
+  const [paiNova, setPaiNova] = useState<string>(SEM_PAI)
   const [mostrarArquivadas, setMostrarArquivadas] = useState(false)
 
-  const lista = (categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa))
+  // Árvore: categoria seguida das subcategorias
+  const lista = arvoreDeCategorias((categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa)))
+  // Só categorias principais podem ser "mãe" (um nível de subcategoria)
+  const maes = (categorias.data ?? []).filter((c) => c.tipo === tipo && c.ativa && !c.categoria_pai_id)
   const arquivadas = (categorias.data ?? []).filter((c) => c.tipo === tipo && !c.ativa).length
 
   async function executar(promessa: Promise<unknown>, ok: string) {
@@ -296,7 +305,10 @@ function SecaoCategorias() {
   async function adicionar() {
     const nome = nova.trim()
     if (!nome) return
-    await executar(salvar.mutateAsync({ nome, tipo, ativa: true }), "Categoria criada")
+    await executar(
+      salvar.mutateAsync({ nome, tipo, ativa: true, categoria_pai_id: paiNova === SEM_PAI ? null : paiNova }),
+      paiNova === SEM_PAI ? "Categoria criada" : "Subcategoria criada",
+    )
     setNova("")
   }
 
@@ -315,13 +327,26 @@ function SecaoCategorias() {
       </CardHeader>
       <CardContent className="grid gap-3">
         <form
-          className="flex gap-2"
+          className="grid gap-2 sm:grid-cols-[1fr_220px_auto]"
           onSubmit={(e) => {
             e.preventDefault()
             void adicionar()
           }}
         >
           <Input placeholder={`Nova categoria de ${tipo}`} value={nova} onChange={(e) => setNova(e.target.value)} />
+          <Select value={paiNova} onValueChange={setPaiNova}>
+            <SelectTrigger className="w-full" aria-label="Subcategoria de">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SEM_PAI}>Categoria principal</SelectItem>
+              {maes.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  Subcategoria de {m.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button type="submit" disabled={!nova.trim() || salvar.isPending}>
             <PlusIcon /> Criar
           </Button>
@@ -334,6 +359,12 @@ function SecaoCategorias() {
               <LinhaCategoria
                 key={c.id}
                 categoria={c}
+                nivel={c.nivel}
+                maes={maes.filter((m) => m.id !== c.id)}
+                temFilhas={(categorias.data ?? []).some((f) => f.categoria_pai_id === c.id)}
+                onMover={(pai) =>
+                  void executar(salvar.mutateAsync({ ...c, categoria_pai_id: pai }), pai ? "Virou subcategoria" : "Virou categoria principal")
+                }
                 onRenomear={(nome) => void executar(salvar.mutateAsync({ ...c, nome }), "Categoria renomeada")}
                 onArquivar={() =>
                   void executar(salvar.mutateAsync({ ...c, ativa: !c.ativa }), c.ativa ? "Categoria arquivada" : "Categoria reativada")
@@ -342,7 +373,10 @@ function SecaoCategorias() {
             ))}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">Categorias arquivadas somem das listas de escolha, mas continuam nos lançamentos antigos.</p>
+        <p className="text-xs text-muted-foreground">
+          Subcategorias (ex.: Alimentação › Feira) somam junto da categoria nos gráficos. O botão de pasta transforma uma categoria em
+          subcategoria de outra. Categorias arquivadas somem das listas de escolha, mas continuam nos lançamentos antigos.
+        </p>
       </CardContent>
     </Card>
   )
@@ -350,17 +384,25 @@ function SecaoCategorias() {
 
 function LinhaCategoria({
   categoria: c,
+  nivel,
+  maes,
+  temFilhas,
+  onMover,
   onRenomear,
   onArquivar,
 }: {
   categoria: CategoriaCompleta
+  nivel: 0 | 1
+  maes: CategoriaCompleta[]
+  temFilhas: boolean
+  onMover: (pai: string | null) => void
   onRenomear: (nome: string) => void
   onArquivar: () => void
 }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(c.nome)
   return (
-    <li className={cn("flex items-center gap-2 px-3 py-2", !c.ativa && "opacity-60")}>
+    <li className={cn("flex items-center gap-2 px-3 py-2", !c.ativa && "opacity-60", nivel === 1 && "pl-8")}>
       {editando ? (
         <form
           className="flex flex-1 gap-2"
@@ -389,11 +431,29 @@ function LinhaCategoria({
         </form>
       ) : (
         <>
-          <span className="min-w-0 flex-1 truncate text-sm">{c.nome}</span>
+          <span className={cn("min-w-0 flex-1 truncate text-sm", nivel === 0 && "font-medium")}>
+            {nivel === 1 && <span className="mr-1 text-muted-foreground">↳</span>}
+            {c.nome}
+          </span>
           {!c.ativa && <Badge variant="outline">arquivada</Badge>}
           <span className="text-xs text-muted-foreground tabular-nums">
             {c.usos} uso{c.usos === 1 ? "" : "s"}
           </span>
+          {!temFilhas && (
+            <Select value={c.categoria_pai_id ?? SEM_PAI} onValueChange={(v) => onMover(v === SEM_PAI ? null : v)}>
+              <SelectTrigger size="sm" className="h-7 w-auto gap-1 border-none px-1.5 text-muted-foreground shadow-none" aria-label="Mover para">
+                <FolderTreeIcon className="size-3.5" />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value={SEM_PAI}>Categoria principal</SelectItem>
+                {maes.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    Subcategoria de {m.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Button variant="ghost" size="icon-sm" aria-label="Renomear" onClick={() => setEditando(true)}>
             <PencilIcon />
           </Button>
@@ -607,8 +667,34 @@ function PerfilForm({
 }
 
 function SecaoPreferencias() {
+  const config = useConfiguracoes()
+  const salvarConfig = useSalvarConfiguracao()
+  const abrir = config.data?.abrirLancamento ?? false
   return (
     <div className="grid gap-4">
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Ao abrir o app</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <label className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <span className="text-sm">
+              Já abrir o formulário de novo lançamento
+              <span className="block text-xs text-muted-foreground">Despesa, data de hoje e categoria Alimentação, prontos para digitar.</span>
+            </span>
+            <Switch
+              checked={abrir}
+              disabled={salvarConfig.isPending || config.isLoading}
+              onCheckedChange={(v) =>
+                salvarConfig
+                  .mutateAsync({ chave: "abrir_lancamento", valor: v })
+                  .then(() => toast.success(v ? "O formulário vai abrir junto com o app" : "O app abre direto no Início"))
+                  .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+              }
+            />
+          </label>
+        </CardContent>
+      </Card>
       <Card className="gap-3">
         <CardHeader>
           <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>

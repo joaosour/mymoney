@@ -27,14 +27,21 @@ export function useSalvarConta() {
   })
 }
 
-export type CategoriaCompleta = { id: string; nome: string; tipo: "receita" | "despesa"; ativa: boolean; usos: number }
+export type CategoriaCompleta = {
+  id: string
+  nome: string
+  tipo: "receita" | "despesa"
+  ativa: boolean
+  usos: number
+  categoria_pai_id: string | null
+}
 
 /** Todas as categorias (inclusive arquivadas), com quantos lançamentos usam cada uma. */
 export function useCategoriasTodas() {
   return useQuery({
     queryKey: ["categorias", "todas"],
     queryFn: async () => {
-      const cats = (checar(await db().from("categorias").select("id, nome, tipo, ativa").order("nome")) ?? []) as Omit<
+      const cats = (checar(await db().from("categorias").select("id, nome, tipo, ativa, categoria_pai_id").order("nome")) ?? []) as Omit<
         CategoriaCompleta,
         "usos"
       >[]
@@ -51,9 +58,16 @@ export function useCategoriasTodas() {
 export function useSalvarCategoria() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (c: { id?: string; nome: string; tipo: "receita" | "despesa"; ativa: boolean }) => {
-      if (c.id) checar(await db().from("categorias").update({ nome: c.nome, ativa: c.ativa }).eq("id", c.id))
-      else checar(await db().from("categorias").insert({ nome: c.nome, tipo: c.tipo, ativa: true }))
+    mutationFn: async (c: {
+      id?: string
+      nome: string
+      tipo: "receita" | "despesa"
+      ativa: boolean
+      categoria_pai_id?: string | null
+    }) => {
+      const pai = c.categoria_pai_id ?? null
+      if (c.id) checar(await db().from("categorias").update({ nome: c.nome, ativa: c.ativa, categoria_pai_id: pai }).eq("id", c.id))
+      else checar(await db().from("categorias").insert({ nome: c.nome, tipo: c.tipo, ativa: true, categoria_pai_id: pai }))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["categorias"] }),
   })

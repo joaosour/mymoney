@@ -1,8 +1,9 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import {
   AlertTriangleIcon,
   ArrowDownRightIcon,
+  ArrowUpRightIcon,
   BriefcaseIcon,
   CalendarClockIcon,
   ChevronLeftIcon,
@@ -10,7 +11,6 @@ import {
   ChevronRightIcon as SetaIcon,
   CreditCardIcon,
   HistoryIcon,
-  LockIcon,
   PieChartIcon,
   SmartphoneIcon,
   TrendingDownIcon,
@@ -33,7 +33,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useCartoes } from "@/lib/api"
+import { useCartoes, useRaizesDeCategoria } from "@/lib/api"
 import { useFaturasPeriodo } from "@/lib/api-inicio"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import {
@@ -47,6 +47,7 @@ import {
 import {
   competenciaDaData,
   dataCurta,
+  dataLonga,
   datasDaFatura,
   hojeISO,
   nomeCompetencia,
@@ -59,7 +60,7 @@ import { formatarMoeda, nomeDoMes } from "@/lib/format"
 import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { SeletorModo } from "@/components/Modo"
-import { contasNoModo, useModo, type Modo } from "@/lib/modo"
+import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
 import { restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
 
@@ -131,6 +132,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
   const [painelId, setPainelId] = useState<string | null>(null)
   const [aberto, setAberto] = useState<Transacao | null>(null)
 
+  // Categoria mãe (Alimentação › Feira conta em Alimentação)
+  const raizDe = useRaizesDeCategoria()
+  const nomeRaiz = useCallback((t: Transacao) => raizDe(t.categoria_id)?.nome ?? t.categoria?.nome ?? "Sem categoria", [raizDe])
+
   const doMes = useMemo(
     () => (seisMeses.data ?? []).filter((t) => dataEfetiva(t) >= inicioMes && dataEfetiva(t) <= fimMes),
     [seisMeses.data, inicioMes, fimMes],
@@ -155,6 +160,8 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
         (m.data > hoje || m.previsto),
     )
     const menor = proximos.reduce((m, d) => (d.saldo < m.saldo ? d : m), proximos[0])
+    // Primeiro dia (a partir de hoje) em que o saldo fica negativo
+    const primeiroNegativo = proximos.find((d) => d.saldo < 0) ?? null
     const atrasados = lancamentos.data.filter((l) => l.status === "pendente" && l.data < hoje && l.data >= (ancora.get(l.conta_id ?? "") ?? ""))
     const vencendo = movs
       .filter((m) => m.previsto && m.data >= hoje && m.data <= somarDias(hoje, 10))
@@ -165,6 +172,7 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
       saldoFimMes: dia(fimMes),
       restantes,
       menor,
+      primeiroNegativo,
       atrasados,
       vencendo,
       porConta,
@@ -176,10 +184,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
     if (!seisMeses.data) return null
     const doGasto = doMes.filter((t) => gastoDe(t) !== 0)
     const total = soma(doGasto, gastoDe)
-    const empresa = doGasto.filter((t) => t.entidade === "empresa")
+    const empresa = doGasto.filter((t) => ehEmpresa(t))
     const porCategoria = new Map<string, number>()
     for (const t of doGasto) {
-      const nome = t.categoria?.nome ?? "Sem categoria"
+      const nome = nomeRaiz(t)
       porCategoria.set(nome, (porCategoria.get(nome) ?? 0) + gastoDe(t))
     }
     const ordenadas = [...porCategoria.entries()].filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1])
@@ -197,8 +205,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
       totalEmpresa: soma(empresa, gastoDe),
       categorias: topo,
       nomesOutras: new Set(outras.map(([n]) => n)),
+      receitas: doMes.filter((t) => entradaDe(t) !== 0),
+      totalReceitas: soma(doMes, entradaDe),
     }
-  }, [seisMeses.data, doMes])
+  }, [seisMeses.data, doMes, nomeRaiz])
 
   // ---------- Últimos 6 meses ----------
   const meses = useMemo(() => {
@@ -358,6 +368,16 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
         itens: gastos.itens,
       }
     }
+    if (tipo === "receitas" && gastos) {
+      return {
+        titulo: `Receitas de ${nomeMes(hoje)}`,
+        subtitulo: "Entradas nas contas no mês",
+        explicacao: <>Receitas lançadas nas contas no mês. Transferências entre suas contas e estornos de cartão não entram.</>,
+        linhas: [{ rotulo: "Total de receitas", valor: gastos.totalReceitas, destaque: true, classe: "text-emerald-400" }],
+        itens: gastos.receitas,
+        vazio: "Nenhuma receita neste mês.",
+      }
+    }
     if (tipo === "empresa" && gastos) {
       return {
         titulo: `Empresa em ${nomeMes(hoje)}`,
@@ -370,7 +390,7 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
     }
     if (tipo === "cat" && gastos) {
       const itens = gastos.itens.filter((t) =>
-        chave === "Outras" ? gastos.nomesOutras.has(t.categoria?.nome ?? "Sem categoria") : (t.categoria?.nome ?? "Sem categoria") === chave,
+        chave === "Outras" ? gastos.nomesOutras.has(nomeRaiz(t)) : nomeRaiz(t) === chave,
       )
       const total = soma(itens, gastoDe)
       return {
@@ -501,6 +521,27 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           detalhe="saldo previsto"
           onClick={() => setPainelId("fim")}
         />
+        {modo === "pessoal" ? (
+          <Indicador
+            titulo="Receitas do mês"
+            icon={ArrowUpRightIcon}
+            valor={gastos?.totalReceitas}
+            carregando={!gastos}
+            classeValor="text-emerald-400"
+            detalhe={gastos ? `${gastos.receitas.length} entrada${gastos.receitas.length === 1 ? "" : "s"}` : ""}
+            onClick={() => setPainelId("receitas")}
+          />
+        ) : (
+          <Indicador
+            titulo="Empresa no mês"
+            icon={BriefcaseIcon}
+            valor={gastos?.totalEmpresa}
+            carregando={!gastos}
+            classeValor="text-sky-400"
+            detalhe="gastos de empresa e iPhone"
+            onClick={() => setPainelId("empresa")}
+          />
+        )}
         <Indicador
           titulo="Gastos do mês"
           icon={ArrowDownRightIcon}
@@ -509,16 +550,6 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           classeValor="text-rose-400"
           detalhe={gastos ? `${formatarMoeda(gastos.noCartao)} no cartão` : ""}
           onClick={() => setPainelId("gastos")}
-        />
-        <Indicador
-          titulo="Empresa no mês"
-          icon={modo === "pessoal" ? LockIcon : BriefcaseIcon}
-          valor={gastos?.totalEmpresa}
-          carregando={!gastos}
-          classeValor="text-sky-400"
-          detalhe={modo === "pessoal" ? "oculto no modo Pessoal" : "gastos marcados como empresa"}
-          bloqueado={modo === "pessoal"}
-          onClick={() => setPainelId("empresa")}
         />
       </div>
 
@@ -548,12 +579,23 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
       )}
 
       {/* Alertas */}
-      {indicadores && (indicadores.atrasados.length > 0 || indicadores.menor.saldo < 0) && (
+      {indicadores && (indicadores.atrasados.length > 0 || !!indicadores.primeiroNegativo) && (
         <div className="grid gap-2">
-          {indicadores.menor.saldo < 0 && (
+          {indicadores.primeiroNegativo && (
             <Alerta icon={TrendingDownIcon} cor="rose" onClick={() => navigate("/projecao")}>
-              O saldo fica negativo nos próximos 30 dias: chega a <strong>{formatarMoeda(indicadores.menor.saldo)}</strong> em{" "}
-              {dataCurta(indicadores.menor.data)}. Toque para ver a projeção.
+              {indicadores.primeiroNegativo.data === hoje ? "O saldo já está negativo hoje" : (
+                <>
+                  O saldo fica negativo em <strong>{dataLonga(indicadores.primeiroNegativo.data)}</strong>
+                </>
+              )}{" "}
+              ({formatarMoeda(indicadores.primeiroNegativo.saldo)})
+              {indicadores.menor.data !== indicadores.primeiroNegativo.data && (
+                <>
+                  {" "}
+                  e chega a <strong>{formatarMoeda(indicadores.menor.saldo)}</strong> em {dataCurta(indicadores.menor.data)}
+                </>
+              )}
+              . Toque para ver a projeção.
             </Alerta>
           )}
           {indicadores.atrasados.length > 0 && (

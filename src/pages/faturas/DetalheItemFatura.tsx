@@ -170,8 +170,8 @@ export function DetalheItemFatura({
             onChange={(e) => set("apelido", e.target.value)}
           />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="det-descricao">{importado ? "Nome na fatura" : "Descrição"}</Label>
+        <div className="grid gap-1.5">
+          <Label htmlFor="det-descricao">{importado ? "Nome na fatura (original)" : "Descrição (original)"}</Label>
           <Input
             id="det-descricao"
             value={form.descricao}
@@ -180,6 +180,9 @@ export function DetalheItemFatura({
             className={importado ? "text-muted-foreground" : undefined}
             onChange={(e) => set("descricao", e.target.value)}
           />
+          <p className="text-[11px] leading-snug text-muted-foreground">
+          O nome personalizado é o que aparece nas listas. O nome original ({importado ? "da fatura" : "a descrição"}) fica guardado e aparece pequeno embaixo.
+        </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">

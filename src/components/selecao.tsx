@@ -1,0 +1,240 @@
+// Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
+import { useCallback, useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+
+import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { supabase } from "@/lib/supabase"
+import type { Entidade, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+export type Selecao = {
+  ativo: boolean
+  ids: Set<string>
+  iniciar: () => void
+  sair: () => void
+  alternar: (id: string) => void
+  definir: (ids: string[]) => void
+}
+
+export function useSelecao(): Selecao {
+  const [ativo, setAtivo] = useState(false)
+  const [ids, setIds] = useState<Set<string>>(new Set())
+  const alternar = useCallback(
+    (id: string) =>
+      setIds((s) => {
+        const n = new Set(s)
+        if (n.has(id)) n.delete(id)
+        else n.add(id)
+        return n
+      }),
+    [],
+  )
+  return {
+    ativo,
+    ids,
+    iniciar: () => setAtivo(true),
+    sair: () => {
+      setAtivo(false)
+      setIds(new Set())
+    },
+    alternar,
+    definir: (l) => setIds(new Set(l)),
+  }
+}
+
+/** Bolinha de marcação mostrada no começo da linha no modo seleção. */
+export function CaixaSelecao({ marcado }: { marcado: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+        marcado ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/50",
+      )}
+    >
+      {marcado && <CheckIcon className="size-3" strokeWidth={3} />}
+    </span>
+  )
+}
+
+/** Botão ⋮ com "Selecionar vários". */
+export function MenuSelecao({ selecao, className }: { selecao: Selecao; className?: string }) {
+  if (selecao.ativo) {
+    return (
+      <Button variant="outline" size="sm" onClick={selecao.sair} className={className}>
+        <XIcon /> Sair
+      </Button>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon" aria-label="Mais opções" className={className}>
+          <EllipsisVerticalIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={selecao.iniciar}>
+          <ListChecksIcon /> Selecionar vários
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Atualiza vários registros; parcelas da mesma compra recebem a mesma categoria/uso. */
+export function useAtualizarEmLote() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      itens,
+      campos,
+      etiqueta,
+    }: {
+      itens: Transacao[]
+      campos?: { categoria_id?: string | null; entidade?: Entidade }
+      /** Adiciona (true) ou tira (false) a etiqueta iPhone */
+      etiqueta?: { nome: string; incluir: boolean }
+    }) => {
+      if (!supabase) throw new Error("Supabase não configurado")
+      const ids = itens.map((t) => t.id)
+      if (campos) {
+        const r = await supabase.from("transacoes").update(campos).in("id", ids)
+        if (r.error) throw new Error(r.error.message)
+        const parcelamentos = [...new Set(itens.map((t) => t.parcelamento_id).filter(Boolean))] as string[]
+        if (parcelamentos.length) {
+          const r2 = await supabase.from("transacoes").update(campos).in("parcelamento_id", parcelamentos)
+          if (r2.error) throw new Error(r2.error.message)
+        }
+      }
+      if (etiqueta) {
+        // Etiquetas são uma lista por registro: atualiza um a um
+        for (const t of itens) {
+          const tem = t.etiquetas.includes(etiqueta.nome)
+          if (tem === etiqueta.incluir) continue
+          const nova = etiqueta.incluir ? [...t.etiquetas, etiqueta.nome] : t.etiquetas.filter((e) => e !== etiqueta.nome)
+          const r = await supabase.from("transacoes").update({ etiquetas: nova }).eq("id", t.id)
+          if (r.error) throw new Error(r.error.message)
+        }
+      }
+      return ids.length
+    },
+    onSuccess: () =>
+      Promise.all(
+        ["lancamentos", "itens", "fatura", "faturas-a-pagar", "historico", "categorias"].map((k) =>
+          qc.invalidateQueries({ queryKey: [k] }),
+        ),
+      ),
+  })
+}
+
+/** Barra fixa embaixo com as ações para os selecionados. */
+export function BarraSelecao({
+  selecao,
+  itens,
+  todosIds,
+}: {
+  selecao: Selecao
+  /** Registros visíveis (para achar os selecionados) */
+  itens: Transacao[]
+  /** Para o "marcar todos" */
+  todosIds: string[]
+}) {
+  const lote = useAtualizarEmLote()
+  const [escolhendo, setEscolhendo] = useState(false)
+  const [categoria, setCategoria] = useState<string | null>(null)
+  if (!selecao.ativo) return null
+  const selecionados = itens.filter((t) => selecao.ids.has(t.id))
+  const n = selecionados.length
+  const todos = n > 0 && n === todosIds.length
+
+  async function aplicar(args: Parameters<typeof lote.mutateAsync>[0], ok: string) {
+    try {
+      const q = await lote.mutateAsync(args)
+      toast.success(`${ok} (${q} registro${q > 1 ? "s" : ""})`)
+      selecao.sair()
+    } catch (e) {
+      toast.error("Não foi possível alterar", { description: (e as Error).message })
+    }
+  }
+
+  const todosIphone = n > 0 && selecionados.every((t) => t.etiquetas.includes("iPhone"))
+  // Receitas usam as categorias de receita
+  const tipoCategoria = n > 0 && selecionados.every((t) => t.natureza === "receita") ? "receita" : "despesa"
+
+  return (
+    <>
+      <div className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 mx-auto grid max-w-xl gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:bottom-4">
+        <div className="flex items-center justify-between gap-2 px-1 text-sm">
+          <button type="button" className="text-primary" onClick={() => selecao.definir(todos ? [] : todosIds)}>
+            {todos ? "Desmarcar todos" : "Marcar todos"}
+          </button>
+          <span className="font-medium tabular-nums">
+            {n} selecionado{n === 1 ? "" : "s"}
+          </span>
+          <Button variant="ghost" size="icon-sm" aria-label="Sair da seleção" onClick={selecao.sair}>
+            <XIcon />
+          </Button>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
+            <TagsIcon /> Categoria
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!n || lote.isPending}
+            onClick={() => {
+              const paraEmpresa = selecionados.some((t) => t.entidade !== "empresa")
+              void aplicar({ itens: selecionados, campos: { entidade: paraEmpresa ? "empresa" : "pessoal" } }, paraEmpresa ? "Marcado como empresa" : "Marcado como pessoal")
+            }}
+          >
+            {selecionados.some((t) => t.entidade !== "empresa") ? "→ Empresa" : "→ Pessoal"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!n || lote.isPending}
+            onClick={() =>
+              void aplicar(
+                { itens: selecionados, etiqueta: { nome: "iPhone", incluir: !todosIphone } },
+                todosIphone ? "Etiqueta iPhone removida" : "Etiqueta iPhone aplicada",
+              )
+            }
+          >
+            <TagIcon /> {todosIphone ? "− iPhone" : "+ iPhone"}
+          </Button>
+        </div>
+      </div>
+
+      <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Categoria para {n} registro{n === 1 ? "" : "s"}</DialogTitle>
+            <DialogDescription>Escolha a categoria (e a subcategoria, se quiser).</DialogDescription>
+          </DialogHeader>
+          <ChipsCategoria tipo={tipoCategoria} valor={categoria} onChange={setCategoria} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEscolhendo(false)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={lote.isPending}
+              onClick={() => {
+                setEscolhendo(false)
+                void aplicar({ itens: selecionados, campos: { categoria_id: categoria } }, categoria ? "Categoria alterada" : "Categoria removida")
+              }}
+            >
+              {categoria ? "Aplicar" : "Deixar sem categoria"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

@@ -1,10 +1,11 @@
+import { useMemo } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataDentroDaFatura, somarMeses } from "@/lib/datas"
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
-import type { Cartao, Categoria, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
+import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
 function db() {
   if (!supabase) throw new Error("Supabase não configurado (.env.local)")
@@ -55,13 +56,10 @@ export function useCategorias(tipo: "receita" | "despesa") {
   return useQuery({
     queryKey: ["categorias", tipo],
     queryFn: async () =>
-      checar(
-        await db()
-          .from("categorias")
-          .select("id, nome, tipo")
-          .eq("tipo", tipo)
-          .eq("ativa", true)
-          .order("nome"),
+      arvoreDeCategorias(
+        (checar(
+          await db().from("categorias").select("id, nome, tipo, categoria_pai_id").eq("tipo", tipo).eq("ativa", true).order("nome"),
+        ) ?? []) as Omit<Categoria, "rotulo" | "nivel">[],
       ) as Categoria[],
     staleTime: 30 * 60 * 1000,
   })
@@ -566,4 +564,20 @@ export function useAlterarVencimento() {
     },
     onSuccess: invalidar,
   })
+}
+
+/** Raiz (categoria mãe) de cada categoria: para somar subcategorias junto da mãe. */
+export function useRaizesDeCategoria() {
+  const d = useCategorias("despesa").data
+  const r = useCategorias("receita").data
+  // Função estável enquanto as categorias não mudam (não refaz os cálculos a cada render)
+  return useMemo(() => {
+    const porId = new Map([...(d ?? []), ...(r ?? [])].map((c) => [c.id, c]))
+    return (id: string | null | undefined) => {
+      if (!id) return null
+      const c = porId.get(id)
+      if (!c) return null
+      return c.categoria_pai_id ? (porId.get(c.categoria_pai_id) ?? c) : c
+    }
+  }, [d, r])
 }
