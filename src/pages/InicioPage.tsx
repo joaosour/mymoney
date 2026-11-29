@@ -12,6 +12,7 @@ import {
   CreditCardIcon,
   HistoryIcon,
   LayoutDashboardIcon,
+  ZapIcon,
   PieChartIcon,
   SmartphoneIcon,
   TrendingDownIcon,
@@ -68,6 +69,7 @@ import { FaixaPendencias } from "@/components/FaixaPendencias"
 import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
+const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
 const DonutCategorias = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.DonutCategorias })))
 const BarrasMeses = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasMeses })))
 const BarrasIphone = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasIphone })))
@@ -76,6 +78,7 @@ export function InicioPage() {
   const contas = useContas()
   const conta = contas.data?.[0]
   const [organizando, setOrganizando] = useState(false)
+  const [rapido, setRapido] = useState(false)
 
   return (
     <>
@@ -84,12 +87,22 @@ export function InicioPage() {
         descricao={DESCRICOES.inicio}
         acoes={
           !organizando && (
-            <Button variant="outline" size="sm" onClick={() => setOrganizando(true)} aria-label="Organizar a tela">
-              <LayoutDashboardIcon /> Organizar
-            </Button>
+            <>
+              <Button variant="outline" size="icon" onClick={() => setOrganizando(true)} aria-label="Organizar a tela" title="Organizar a tela">
+                <LayoutDashboardIcon />
+              </Button>
+              <Button size="sm" onClick={() => setRapido(true)}>
+                <ZapIcon /> Rápido
+              </Button>
+            </>
           )
         }
       />
+      {rapido && (
+        <Suspense fallback={null}>
+          <AdicaoRapida aberto={rapido} onFechar={() => setRapido(false)} />
+        </Suspense>
+      )}
       {contas.isLoading ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (

@@ -69,9 +69,18 @@ export function BancoLogo({
       <span
         aria-label={info.nome}
         title={info.nome}
-        className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden bg-white p-[3px] select-none", TAMANHOS[tamanho], className)}
+        className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden select-none", TAMANHOS[tamanho], className)}
+        style={{ backgroundColor: info.cor }}
       >
-        <img src={urlDoLogo(dominio)} alt={info.nome} loading="lazy" decoding="async" className="size-full object-contain" onError={() => setErro(true)} />
+        {/* O logo preenche o formato; a cor do banco completa as bordas */}
+        <img
+          src={urlDoLogo(dominio)}
+          alt={info.nome}
+          loading="lazy"
+          decoding="async"
+          className="size-full scale-[1.04] object-cover"
+          onError={() => setErro(true)}
+        />
       </span>
     )
   }

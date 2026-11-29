@@ -1,13 +1,12 @@
 import { lazy, Suspense, useMemo, useState } from "react"
 
-import { contaSalva } from "@/components/SeletorConta"
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { lembrarDepoisAte, usePendencias } from "@/lib/api-pendencias"
 
 // O formulário só é baixado quando a opção está ligada
-const LancamentoDialog = lazy(() => import("@/pages/lancamentos/LancamentoDialog").then((m) => ({ default: m.LancamentoDialog })))
+const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
 
 // Só uma vez por abertura do app (trocar de tela não reabre)
 let jaAbriu = false
@@ -28,7 +27,7 @@ export function AberturaRapida() {
     jaAbriu = true
     // Se o aviso de pendências for aparecer, ele tem prioridade
     const avisoPendencias = pendencias.lista.length > 0 && Date.now() > lembrarDepoisAte()
-    if (config.data!.abrirLancamento && !avisoPendencias) setAberto(true)
+    if (config.data!.adicaoRapida.abrir !== "nao" && !avisoPendencias) setAberto(true)
   }
 
   const alimentacao = useMemo(
@@ -40,11 +39,10 @@ export function AberturaRapida() {
     [categorias.data],
   )
   if (!pronto || !aberto) return null
-  const salva = contaSalva()
-  const conta = contas.data!.find((c) => c.id === salva) ?? contas.data!.find((c) => c.entidade_padrao === "pessoal") ?? contas.data![0]
+  const modo = config.data!.adicaoRapida.abrir === "cartao" ? "cartao" : "conta"
   return (
     <Suspense fallback={null}>
-      <LancamentoDialog open={aberto} onOpenChange={setAberto} conta={conta} contas={contas.data!} categoriaInicial={alimentacao} />
+      <AdicaoRapida aberto={aberto} onFechar={() => setAberto(false)} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
     </Suspense>
   )
 }

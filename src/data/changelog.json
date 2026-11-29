@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Adição rápida e logos no formato do contêiner",
+    "itens": [
+      "Adição rápida para conta e cartão: um campo por vez, Enter avança, revisão e salvar em segundo plano",
+      "Erros ficam numa seção para tentar de novo ou continuar editando (o que estava sendo digitado vira rascunho)",
+      "Passos configuráveis por modo e opção de abrir com o app (conta ou cartão); botão Rápido no Início",
+      "Logos preenchem o formato (círculo ou quadrado) com a cor da marca; desenhos em fundo branco"
+    ]
+  },
+  {
+    "hash": "8166340",
+    "data": "2026-11-29",
     "titulo": "Logos e ícones, barra de navegação fixa e lembrete com horário",
     "itens": [
       "Logos reais de lojas e bancos reconhecidos pela descrição; escolher logo de um registro vale para os próximos",

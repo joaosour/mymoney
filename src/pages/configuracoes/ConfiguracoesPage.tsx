@@ -32,6 +32,7 @@ import { arvoreDeCategorias } from "@/lib/tipos"
 const SEM_PAI = "__principal__"
 import { SeletorModo } from "@/components/Modo"
 import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
+import { ConfigAdicaoRapida } from "@/components/ConfigAdicaoRapida"
 
 import { BancoLogo, useBancos, type InfoBanco } from "@/components/BancoLogo"
 import { CampoBanco, CampoEntidade } from "@/components/campos"
@@ -52,7 +53,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCartoes } from "@/lib/api"
 import {
@@ -85,7 +85,11 @@ const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
 ]
 
 export function ConfiguracoesPage() {
-  const [secao, setSecao] = useState<Secao>("contas")
+  // Atalhos de outras telas: /configuracoes?secao=preferencias
+  const [secao, setSecao] = useState<Secao>(() => {
+    const s = new URLSearchParams(window.location.search).get("secao")
+    return s && SECOES.some((x) => x.id === s) ? (s as Secao) : "contas"
+  })
   return (
     <>
       <PageHeader titulo="Configurações" descricao={DESCRICOES.configuracoes}>
@@ -773,32 +777,15 @@ function PerfilForm({
 }
 
 function SecaoPreferencias() {
-  const config = useConfiguracoes()
-  const salvarConfig = useSalvarConfiguracao()
-  const abrir = config.data?.abrirLancamento ?? false
   return (
     <div className="grid gap-4">
       <Card className="gap-3">
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Ao abrir o app</CardTitle>
+          <CardTitle className="text-sm font-medium">Adição rápida</CardTitle>
+          <p className="text-xs text-muted-foreground">Formulário de um campo por vez para lançar rápido, na conta ou no cartão.</p>
         </CardHeader>
         <CardContent>
-          <label className="flex items-center justify-between gap-3 rounded-lg border p-3">
-            <span className="text-sm">
-              Já abrir o formulário de novo lançamento
-              <span className="block text-xs text-muted-foreground">Despesa, data de hoje e categoria Alimentação, prontos para digitar.</span>
-            </span>
-            <Switch
-              checked={abrir}
-              disabled={salvarConfig.isPending || config.isLoading}
-              onCheckedChange={(v) =>
-                salvarConfig
-                  .mutateAsync({ chave: "abrir_lancamento", valor: v })
-                  .then(() => toast.success(v ? "O formulário vai abrir junto com o app" : "O app abre direto no Início"))
-                  .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
-              }
-            />
-          </label>
+          <ConfigAdicaoRapida />
         </CardContent>
       </Card>
       <Card className="gap-3">

@@ -23,14 +23,22 @@ function confere(texto: string, inicio: string, padrao: string) {
   return padrao.startsWith("^") ? inicio.startsWith(p) : texto.includes(p)
 }
 
+export type MarcaVisivel = { nome: string; dominio: string; fundo?: string; glifo?: boolean }
+
+/** Aparência de um site: se for uma marca do catálogo, usa a cor/estilo dela. */
+export function aparenciaDe(dominio: string, nome: string): MarcaVisivel {
+  const m = MARCAS.find((x) => x.dominio === dominio)
+  return { nome: m?.nome ?? nome, dominio, fundo: m?.fundo, glifo: m?.glifo }
+}
+
 /** Marca da transação: primeiro as regras que você criou, depois o catálogo. */
-export function marcaDe(t: Pick<Transacao, "descricao" | "apelido">, regras: Regra[]): { nome: string; dominio: string } | null {
+export function marcaDe(t: Pick<Transacao, "descricao" | "apelido">, regras: Regra[]): MarcaVisivel | null {
   const inicio = chaveNome(t.descricao)
   const texto = chaveNome(`${t.apelido ?? ""} ${t.descricao}`)
   const r = regras.find((x) => confere(texto, inicio, x.padrao))
-  if (r) return r.dominio ? { nome: r.nome, dominio: r.dominio } : null
+  if (r) return r.dominio ? aparenciaDe(r.dominio, r.nome) : null
   const m = MARCAS.find((x: Marca) => x.padroes.some((p) => confere(texto, inicio, p)))
-  return m ? { nome: m.nome, dominio: m.dominio } : null
+  return m ? { nome: m.nome, dominio: m.dominio, fundo: m.fundo, glifo: m.glifo } : null
 }
 
 export function useRegrasLogo() {
@@ -55,13 +63,42 @@ export function useSalvarRegraLogo() {
   }
 }
 
-/** Logo de uma marca (imagem) com fundo claro; se a imagem não carregar, mostra o `reserva`. */
-export function LogoMarca({ dominio, nome, className, reserva }: { dominio: string; nome: string; className?: string; reserva?: ReactNode }) {
+/**
+ * Logo de uma marca no formato do contêiner (círculo, quadrado arredondado... vem do `className`).
+ * Marcas com fundo próprio: a imagem preenche tudo e a cor da marca completa as bordas.
+ * Logos que são só um desenho: fundo branco com folga. Se a imagem não carregar, mostra o `reserva`.
+ */
+export function LogoMarca({
+  dominio,
+  nome,
+  className,
+  reserva,
+  fundo,
+  glifo,
+}: {
+  dominio: string
+  nome: string
+  className?: string
+  reserva?: ReactNode
+  fundo?: string
+  glifo?: boolean
+}) {
   const [erro, setErro] = useState(false)
   if (erro) return <>{reserva ?? null}</>
+  const ap = fundo === undefined && glifo === undefined ? aparenciaDe(dominio, nome) : { fundo, glifo }
   return (
-    <span className={cn("flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1", className)}>
-      <img src={urlDoLogo(dominio)} alt={nome} loading="lazy" decoding="async" className="size-full object-contain" onError={() => setErro(true)} />
+    <span
+      className={cn("flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg", className)}
+      style={{ backgroundColor: ap.glifo ? "#ffffff" : (ap.fundo ?? "#ffffff") }}
+    >
+      <img
+        src={urlDoLogo(dominio)}
+        alt={nome}
+        loading="lazy"
+        decoding="async"
+        className={cn("size-full", ap.glifo ? "object-contain p-[18%]" : "scale-[1.04] object-cover")}
+        onError={() => setErro(true)}
+      />
     </span>
   )
 }
@@ -91,6 +128,7 @@ export function LogoTransacao({ item, reserva, className }: { item: Transacao; r
   const marca = marcaDe(item, regras)
   const cat = icone(item.categoria_id)
   const semMarca = cat ? <IconeCategoria icone={cat.icone} nome={cat.nome} className={className} /> : reserva
-  if (marca) return <LogoMarca dominio={marca.dominio} nome={marca.nome} className={className} reserva={semMarca} />
+  if (marca)
+    return <LogoMarca dominio={marca.dominio} nome={marca.nome} fundo={marca.fundo} glifo={marca.glifo} className={className} reserva={semMarca} />
   return <>{semMarca}</>
 }

@@ -40,6 +40,23 @@ export const CLASSIFICACAO_PADRAO: ConfigClassificacao = {
   avancarAoSalvar: true,
 }
 
+/** Passos da adição rápida (o resto fica em "Mais campos", recolhido) */
+export type PassoConta = "descricao" | "tipo" | "valor" | "data" | "categoria" | "conta" | "entidade" | "observacao" | "revisao"
+export type PassoCartao = "descricao" | "cartao" | "valor" | "parcelas" | "data" | "categoria" | "entidade" | "observacao" | "revisao"
+
+export type ConfigAdicaoRapida = {
+  /** O que abre junto com o app */
+  abrir: "nao" | "conta" | "cartao"
+  conta: PassoConta[]
+  cartao: PassoCartao[]
+}
+
+export const ADICAO_RAPIDA_PADRAO: ConfigAdicaoRapida = {
+  abrir: "nao",
+  conta: ["descricao", "tipo", "valor", "revisao"],
+  cartao: ["descricao", "cartao", "valor", "revisao"],
+}
+
 export type Configuracoes = {
   dataInicio: string
   titular: string | null
@@ -47,6 +64,8 @@ export type Configuracoes = {
   classificacao: ConfigClassificacao
   /** Abrir o formulário de novo lançamento (despesa, hoje, Alimentação) ao abrir o app */
   abrirLancamento: boolean
+  /** Adição rápida: passos de cada modo e o que abre com o app */
+  adicaoRapida: ConfigAdicaoRapida
   /** Descrições embaixo dos títulos ocultas (o usuário tocou no título) */
   ocultarDescricoes: boolean
   /** Organização da tela de Início (ordem, tamanho, ocultos) */
@@ -62,7 +81,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [] }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
@@ -73,6 +92,12 @@ export function useConfiguracoes() {
         ocultarDescricoes: mapa.get("ocultar_descricoes") === true,
         layoutInicio: mapa.get("layout_inicio") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
+        adicaoRapida: {
+          ...ADICAO_RAPIDA_PADRAO,
+          // quem já tinha "abrir o formulário" ligado continua abrindo o de conta
+          abrir: mapa.get("abrir_lancamento") === true ? "conta" : "nao",
+          ...((mapa.get("adicao_rapida") as Partial<ConfigAdicaoRapida> | undefined) ?? {}),
+        },
       }
     },
   })
