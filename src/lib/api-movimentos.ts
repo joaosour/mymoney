@@ -63,14 +63,16 @@ export function useTransacoesPeriodo(inicio: string, fim: string) {
 }
 
 /** Movimentos mais recentes (até hoje), paginados. */
-export function useMovimentosRecentes(ate: string, pagina: number, porPagina = 10) {
+export function useMovimentosRecentes(ate: string, pagina: number, porPagina = 10, origem: "conta" | "cartao" | "tudo" = "tudo") {
   const { modo } = useModo()
   return useQuery({
-    queryKey: ["lancamentos", "recentes", ate, pagina, porPagina, modo],
+    queryKey: ["lancamentos", "recentes", ate, pagina, porPagina, modo, origem],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const de = pagina * porPagina
       let consulta = db().from("transacoes").select(SELECT_COM_FATURA, { count: "exact" }).lte("data", ate)
+      if (origem === "conta") consulta = consulta.not("conta_id", "is", null)
+      else if (origem === "cartao") consulta = consulta.not("cartao_id", "is", null)
       // Filtro do modo no banco (para a paginação contar certo)
       if (modo !== "tudo") {
         const ids = await idsCategoriasIphone()

@@ -77,7 +77,13 @@ export function SugestoesDescricao({
     return [...comeca, ...contem].filter((s) => chaveNome(s.texto) !== q).slice(0, 15)
   }, [historico.data, texto])
 
-  if (lista.length === 0) return null
+  // Sem sugestões: guarda o mesmo espaço (o campo não pula)
+  if (lista.length === 0)
+    return (
+      <div className={cn("flex h-[34px] items-center pb-0.5 text-xs text-muted-foreground/70", className)}>
+        {historico.isLoading ? "Carregando sugestões..." : "Sem sugestões para o que foi digitado"}
+      </div>
+    )
   return (
     <div className={cn("trilho -mx-4 px-4", className)}>
       <ul className="flex w-max gap-1.5 pb-0.5">
@@ -88,7 +94,7 @@ export function SugestoesDescricao({
               // não tira o foco do campo (o teclado continua aberto)
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onEscolher(s)}
-              className="flex max-w-48 items-center gap-1 rounded-full border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted/50 active:bg-muted"
+              className="flex h-8 max-w-48 items-center gap-1 rounded-full border px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/50 active:bg-muted"
             >
               {s.vezes > 1 && <HistoryIcon className="size-3 shrink-0 opacity-60" />}
               <span className="truncate">{s.texto}</span>

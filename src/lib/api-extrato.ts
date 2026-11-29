@@ -57,6 +57,8 @@ export type ConfigAdicaoRapida = {
   teclado: "sempre" | "fecha"
 }
 
+export type OrigemRecentes = "conta" | "cartao" | "tudo"
+
 /** Como digitar valores em todo o app */
 export type ModoValor = "reais" | "centavos"
 
@@ -87,6 +89,8 @@ export type Configuracoes = {
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
   /** Como digitar valores em todos os campos de valor do app */
   modoValor: ModoValor
+  /** Movimentações recentes do Início: só conta, só cartão ou tudo */
+  origemRecentes: OrigemRecentes
   /** Saldos informados (visto no app do banco): por conta e por fatura */
   saldosReais: SaldosReais
 }
@@ -101,7 +105,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais" }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta" }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -114,6 +118,7 @@ export function useConfiguracoes() {
         layoutInicio: mapa.get("layout_inicio") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
+        origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
         modoValor:
           (mapa.get("modo_valor") as ModoValor | undefined) ??
           ((mapa.get("adicao_rapida") as Partial<ConfigAdicaoRapida> | undefined)?.valor === "centavos" ? "centavos" : "reais"),

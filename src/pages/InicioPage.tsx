@@ -1,4 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
+import { toast } from "sonner"
+import { SaveIcon } from "lucide-react"
+import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
   AlertTriangleIcon,
@@ -207,7 +210,7 @@ function Painel({
     const primeiroNegativo = proximos.find((d) => d.saldo < 0) ?? null
     const atrasados = lancamentos.data.filter((l) => l.status === "pendente" && l.data < hoje && l.data >= (ancora.get(l.conta_id ?? "") ?? ""))
     const vencendo = movs
-      .filter((m) => m.previsto && m.data >= hoje && m.data <= somarDias(hoje, 10))
+      .filter((m) => m.previsto && m.data >= hoje && m.data <= somarDias(hoje, 15))
       .sort((a, b) => a.data.localeCompare(b.data))
     return {
       saldoHoje: dia(hoje, { somenteConfirmados: true }),
@@ -700,26 +703,12 @@ function Painel({
     ),
     proximos: (
       <>
-        {/* Próximos vencimentos */}
-        <Secao titulo="Próximos 10 dias" icon={CalendarClockIcon}>
-          {!indicadores ? (
-            <Skeleton className="h-24" />
-          ) : indicadores.vencendo.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nada previsto para os próximos dias.</p>
-          ) : (
-            <ul className="grid min-w-0 grid-cols-1 gap-1.5">
-              {indicadores.vencendo.slice(0, 8).map((m) => (
-                <ItemProximo
-                  key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
-                  m={m}
-                  onClick={() =>
-                    m.tipo === "fatura" ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia)) : setAberto(m.item)
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </Secao>
+        {/* Próximos vencimentos (10 ou 15 dias, com páginas) */}
+        <ProximosDias
+          itens={indicadores?.vencendo ?? null}
+          hoje={hoje}
+          onAbrir={(m) => (m.tipo === "fatura" ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia)) : setAberto(m.item))}
+        />
       </>
     ),
     categorias: (
@@ -882,14 +871,64 @@ function Painel({
 // ---------------------------------------------------------------------------
 
 function MovimentosRecentes({ hoje, onAbrir }: { hoje: string; onAbrir: (t: Transacao) => void }) {
+  const config = useConfiguracoes()
+  const salvarConfig = useSalvarConfiguracao()
+  const padrao: OrigemRecentes = config.data?.origemRecentes ?? "conta"
+  const [escolhida, setEscolhida] = useState<OrigemRecentes | null>(null)
+  const origem = escolhida ?? padrao
   const [pagina, setPagina] = useState(0)
   const porPagina = 10
-  const consulta = useMovimentosRecentes(hoje, pagina, porPagina)
+  const consulta = useMovimentosRecentes(hoje, pagina, porPagina, origem)
   const total = consulta.data?.total ?? 0
   const paginas = Math.max(1, Math.ceil(total / porPagina))
 
   return (
     <Secao titulo="Movimentações recentes" icon={HistoryIcon} acao={<span className="text-xs text-muted-foreground tabular-nums">{total} no total</span>}>
+      {/* Conta | Cartão | Tudo; mudou do padrão → botão de salvar */}
+      <div className="mb-2 flex items-center gap-1.5">
+        <div className="grid flex-1 grid-cols-3 gap-0.5 rounded-lg border p-0.5">
+          {(
+            [
+              ["conta", "Conta"],
+              ["cartao", "Cartão"],
+              ["tudo", "Tudo"],
+            ] as const
+          ).map(([v, r]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => {
+                setEscolhida(v)
+                setPagina(0)
+              }}
+              className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", origem === v && "bg-accent text-foreground")}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        {origem !== padrao && (
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label="Salvar como padrão"
+            title="Salvar como padrão"
+            className="border-sky-500/50 text-sky-300"
+            disabled={salvarConfig.isPending}
+            onClick={() =>
+              salvarConfig
+                .mutateAsync({ chave: "movimentos_origem", valor: origem })
+                .then(() => {
+                  setEscolhida(null)
+                  toast.success("Padrão salvo", { description: "As movimentações recentes vão abrir sempre assim." })
+                })
+                .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+            }
+          >
+            <SaveIcon />
+          </Button>
+        )}
+      </div>
       {consulta.isLoading ? (
         <Skeleton className="h-64" />
       ) : (consulta.data?.itens.length ?? 0) === 0 ? (
@@ -901,17 +940,73 @@ function MovimentosRecentes({ hoje, onAbrir }: { hoje: string; onAbrir: (t: Tran
               <LinhaTransacao key={t.id} item={t} onAbrir={onAbrir} mostrarData acao={<BotaoIrParaFatura item={t} />} />
             ))}
           </ul>
-          <div className="mt-2 flex items-center justify-between border-t pt-2">
-            <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => p - 1)}>
-              <ChevronLeftIcon /> Anteriores
-            </Button>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {pagina + 1} de {paginas}
-            </span>
-            <Button variant="ghost" size="sm" disabled={pagina + 1 >= paginas} onClick={() => setPagina((p) => p + 1)}>
-              Mais antigas <ChevronRightIcon />
-            </Button>
-          </div>
+          <Paginas pagina={pagina} paginas={paginas} onMudar={setPagina} />
+        </>
+      )}
+    </Secao>
+  )
+}
+
+/** Anteriores / página x de y / mais antigas */
+function Paginas({ pagina, paginas, onMudar, rotulos = ["Anteriores", "Mais antigas"] }: { pagina: number; paginas: number; onMudar: (p: number) => void; rotulos?: [string, string] }) {
+  if (paginas <= 1) return null
+  return (
+    <div className="mt-2 flex items-center justify-between border-t pt-2">
+      <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => onMudar(pagina - 1)}>
+        <ChevronLeftIcon /> {rotulos[0]}
+      </Button>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {pagina + 1} de {paginas}
+      </span>
+      <Button variant="ghost" size="sm" disabled={pagina >= paginas - 1} onClick={() => onMudar(pagina + 1)}>
+        {rotulos[1]} <ChevronRightIcon />
+      </Button>
+    </div>
+  )
+}
+
+/** Próximos vencimentos: 10 ou 15 dias, 8 por página */
+function ProximosDias({ itens, hoje, onAbrir }: { itens: Movimento[] | null; hoje: string; onAbrir: (m: Movimento) => void }) {
+  const [dias, setDias] = useState<10 | 15>(10)
+  const [pagina, setPagina] = useState(0)
+  const porPagina = 8
+  const lista = (itens ?? []).filter((m) => m.data <= somarDias(hoje, dias))
+  const paginas = Math.max(1, Math.ceil(lista.length / porPagina))
+  const pag = Math.min(pagina, paginas - 1)
+  return (
+    <Secao
+      titulo={`Próximos ${dias} dias`}
+      icon={CalendarClockIcon}
+      acao={
+        <div className="grid grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+          {([10, 15] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => {
+                setDias(d)
+                setPagina(0)
+              }}
+              className={cn("rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground", dias === d && "bg-accent text-foreground")}
+            >
+              {d} dias
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {!itens ? (
+        <Skeleton className="h-24" />
+      ) : lista.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nada previsto para os próximos {dias} dias.</p>
+      ) : (
+        <>
+          <ul className="grid min-w-0 grid-cols-1 gap-1.5">
+            {lista.slice(pag * porPagina, (pag + 1) * porPagina).map((m) => (
+              <ItemProximo key={m.tipo === "fatura" ? m.fatura.id : m.item.id} m={m} onClick={() => onAbrir(m)} />
+            ))}
+          </ul>
+          <Paginas pagina={pag} paginas={paginas} onMudar={setPagina} rotulos={["Antes", "Depois"]} />
         </>
       )}
     </Secao>

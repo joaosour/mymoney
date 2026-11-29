@@ -2,6 +2,21 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Containers no Início, local no mapa, edição um a um e acerto com o banco",
+    "itens": [
+      "Sugestões de descrição: o espaço fica reservado mesmo sem sugestões (\"Sem sugestões\")",
+      "Edição em lote: lista os registros; cada campo pode ficar como está, igual para todos ou um a um",
+      "Local da transação (migração 20261201000200_local.sql): busca de lugares, toque no mapa ou localização do aparelho; mini mapa nos detalhes com tipo, data e hora",
+      "Acertar a diferença com o banco: tela mais larga, últimos registros do app para comparar, corrigir ou excluir, e diferença atualizada na hora",
+      "Movimentações recentes: Conta / Cartão / Tudo (padrão Conta, salvar como padrão), categoria › subcategoria nas listas",
+      "Próximos dias: 10 ou 15 dias, com páginas",
+      "Início: containers personalizáveis com abas (criar, nomear, pôr e tirar blocos, desfazer)",
+      "Correção: aviso do React ao abrir o app com a adição rápida"
+    ]
+  },
+  {
+    "hash": "0a9daa9",
+    "data": "2026-11-29",
     "titulo": "Edição em lote, valor inteiro/centavos, ações da conferência e horários",
     "itens": [
       "Início: lançamentos de conta com ícone de extrato (valores alinhados com os de cartão)",

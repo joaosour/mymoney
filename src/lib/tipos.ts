@@ -95,6 +95,10 @@ export type Transacao = {
   observacao: string | null
   /** Horário (HH:MM:SS), quando conhecido */
   hora?: string | null
+  /** Local (nome e coordenadas), quando definido */
+  local_nome?: string | null
+  local_lat?: number | null
+  local_lon?: number | null
   criado_em: string
   categoria: { id: string; nome: string } | null
   /** Fatura em que a compra caiu (só vem em algumas consultas) */

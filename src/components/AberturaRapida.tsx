@@ -26,10 +26,11 @@ export function AberturaRapida() {
     // A adição rápida tem prioridade: o aviso de pendências espera ela fechar
     if (config.data?.adicaoRapida.abrir === "nao" || (contas.data && contas.data.length === 0) || config.isError) {
       jaAbriu = true
-      definirAbertura("livre")
+      // Avisa os outros fora da renderização (eles atualizam o próprio estado)
+      queueMicrotask(() => definirAbertura("livre"))
     } else if (pronto) {
       jaAbriu = true
-      definirAbertura("rapida-aberta")
+      queueMicrotask(() => definirAbertura("rapida-aberta"))
       setAberto(true)
     }
   }

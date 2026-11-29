@@ -1,121 +1,234 @@
-// Editar vários registros de uma vez: liga só os campos que quer mudar.
+// Editar vários registros de uma vez. Para cada campo: não mudar, igual para todos, ou um a um
+// (aí cada registro da lista ganha o seu campo).
 import { useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
-import { ehDataValida, hojeISO } from "@/lib/datas"
-import type { Entidade, Transacao } from "@/lib/tipos"
+import { useCategorias } from "@/lib/api"
+import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+import { formatarMoeda } from "@/lib/format"
+import { supabase } from "@/lib/supabase"
+import { ehEntrada, nomeDe, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
-export type CamposLote = {
-  apelido?: string | null
-  data?: string
-  status?: "pago" | "pendente"
-  categoria_id?: string | null
-  entidade?: Entidade
-  observacao?: string | null
+type Vals = {
+  apelido: string
+  valor: number | null
+  data: string
+  status: "pago" | "pendente"
+  categoria_id: string | null
+  entidade: Entidade
+  observacao: string
+}
+type Campo = keyof Vals
+type Modo = "nao" | "todos" | "cada"
+
+const CAMPOS: { id: Campo; nome: string }[] = [
+  { id: "apelido", nome: "Nome" },
+  { id: "valor", nome: "Valor" },
+  { id: "data", nome: "Data" },
+  { id: "status", nome: "Situação" },
+  { id: "categoria_id", nome: "Categoria" },
+  { id: "entidade", nome: "Pessoal/Empresa" },
+  { id: "observacao", nome: "Observação" },
+]
+
+function valsDe(t: Transacao): Vals {
+  return {
+    apelido: t.apelido ?? "",
+    valor: t.valor,
+    data: t.data,
+    status: t.status === "pendente" ? "pendente" : "pago",
+    categoria_id: t.categoria_id,
+    entidade: t.entidade,
+    observacao: t.observacao ?? "",
+  }
 }
 
-type Campo = keyof CamposLote
+/** Vals → colunas da tabela (só os campos pedidos) */
+function colunas(v: Partial<Vals>, campos: Campo[]) {
+  const c: Record<string, unknown> = {}
+  for (const k of campos) {
+    if (k === "apelido") c.apelido = v.apelido?.trim() || null
+    else if (k === "observacao") c.observacao = v.observacao?.trim() || null
+    else if (k === "data") {
+      if (v.data && ehDataValida(v.data)) c.data = v.data
+    } else if (k === "valor") {
+      if (v.valor && v.valor > 0) c.valor = v.valor
+    } else c[k] = v[k]
+  }
+  return c
+}
 
 export function EdicaoEmLoteDialog({
-  aberto,
   itens,
   tipoCategoria,
-  salvando,
   onFechar,
-  onAplicar,
+  onConcluido,
 }: {
-  aberto: boolean
   itens: Transacao[]
   tipoCategoria: "receita" | "despesa"
-  salvando: boolean
   onFechar: () => void
-  onAplicar: (c: CamposLote) => void
+  onConcluido: () => void
 }) {
-  const [ligados, setLigados] = useState<Set<Campo>>(new Set())
-  const [apelido, setApelido] = useState("")
-  const [data, setData] = useState(hojeISO())
-  const [status, setStatus] = useState<"pago" | "pendente">("pago")
-  const [categoria, setCategoria] = useState<string | null>(null)
-  const [entidade, setEntidade] = useState<Entidade>("pessoal")
-  const [observacao, setObservacao] = useState("")
+  const qc = useQueryClient()
+  const [modos, setModos] = useState<Record<Campo, Modo>>({
+    apelido: "nao",
+    valor: "nao",
+    data: "nao",
+    status: "nao",
+    categoria_id: "nao",
+    entidade: "nao",
+    observacao: "nao",
+  })
+  const [todos, setTodos] = useState<Vals>({ ...valsDe(itens[0]), apelido: "", observacao: "", valor: null, data: hojeISO() })
+  const [cada, setCada] = useState<Record<string, Vals>>(() => Object.fromEntries(itens.map((t) => [t.id, valsDe(t)])))
+  const [salvando, setSalvando] = useState(false)
   // Situação (previsto/confirmado) só existe nos lançamentos da conta
-  const soConta = itens.length > 0 && itens.every((t) => t.conta_id)
+  const soConta = itens.every((t) => t.conta_id)
+  const campos = CAMPOS.filter((c) => c.id !== "status" || soConta)
+  const emTodos = campos.filter((c) => modos[c.id] === "todos").map((c) => c.id)
+  const emCada = campos.filter((c) => modos[c.id] === "cada").map((c) => c.id)
+  const qtd = emTodos.length + emCada.length
 
-  const liga = (c: Campo, v: boolean) =>
-    setLigados((s) => {
-      const n = new Set(s)
-      if (v) n.add(c)
-      else n.delete(c)
-      return n
-    })
-
-  const campos: CamposLote = {}
-  if (ligados.has("apelido")) campos.apelido = apelido.trim() || null
-  if (ligados.has("data") && ehDataValida(data)) campos.data = data
-  if (ligados.has("status") && soConta) campos.status = status
-  if (ligados.has("categoria_id")) campos.categoria_id = categoria
-  if (ligados.has("entidade")) campos.entidade = entidade
-  if (ligados.has("observacao")) campos.observacao = observacao.trim() || null
-  const qtd = Object.keys(campos).length
+  async function aplicar() {
+    if (!supabase || qtd === 0) return
+    setSalvando(true)
+    try {
+      const marco = await marcoSeguro()
+      const ids = itens.map((t) => t.id)
+      const comuns = colunas(todos, emTodos)
+      if (Object.keys(comuns).length) {
+        const r = await supabase.from("transacoes").update(comuns).in("id", ids)
+        if (r.error) throw new Error(r.error.message)
+        // Categoria e pessoal/empresa valem para todas as parcelas da compra
+        const daCompra = Object.fromEntries(Object.entries(comuns).filter(([k]) => k === "categoria_id" || k === "entidade"))
+        const parcelamentos = [...new Set(itens.map((t) => t.parcelamento_id).filter(Boolean))] as string[]
+        if (Object.keys(daCompra).length && parcelamentos.length) {
+          const r2 = await supabase.from("transacoes").update(daCompra).in("parcelamento_id", parcelamentos)
+          if (r2.error) throw new Error(r2.error.message)
+        }
+      }
+      if (emCada.length)
+        for (const t of itens) {
+          const c = colunas(cada[t.id], emCada)
+          if (!Object.keys(c).length) continue
+          const r = await supabase.from("transacoes").update(c).eq("id", t.id)
+          if (r.error) throw new Error(r.error.message)
+        }
+      await Promise.all(
+        ["lancamentos", "itens", "fatura", "faturas-a-pagar", "historico", "categorias"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      )
+      avisarComDesfazer(`${itens.length} registro${itens.length > 1 ? "s" : ""} editado${itens.length > 1 ? "s" : ""}`, marco)
+      onConcluido()
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
 
   return (
-    <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog open onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             Editar {itens.length} registro{itens.length === 1 ? "" : "s"}
           </DialogTitle>
-          <DialogDescription>Ligue só o que quer mudar; o resto fica como está em cada registro.</DialogDescription>
+          <DialogDescription>Para cada campo: deixe como está, aplique o mesmo valor em todos, ou edite um a um na lista.</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-2">
-          <Bloco titulo="Nome personalizado" ligado={ligados.has("apelido")} onLigar={(v) => liga("apelido", v)}>
-            <Input value={apelido} onChange={(e) => setApelido(e.target.value)} placeholder="Vazio = volta ao nome original" autoCapitalize="sentences" />
-          </Bloco>
-          <Bloco titulo="Data" ligado={ligados.has("data")} onLigar={(v) => liga("data", v)}>
-            <Input type="date" value={data} onChange={(e) => setData(e.target.value)} />
-          </Bloco>
-          {soConta && (
-            <Bloco titulo="Situação" ligado={ligados.has("status")} onLigar={(v) => liga("status", v)}>
-              <Segmentos
-                valor={status}
-                opcoes={[
-                  ["pago", "Confirmado"],
-                  ["pendente", "Previsto"],
-                ]}
-                onChange={(v) => setStatus(v as "pago" | "pendente")}
-              />
-            </Bloco>
-          )}
-          <Bloco titulo="Categoria" ligado={ligados.has("categoria_id")} onLigar={(v) => liga("categoria_id", v)}>
-            <ChipsCategoria tipo={tipoCategoria} valor={categoria} onChange={setCategoria} />
-          </Bloco>
-          <Bloco titulo="Pessoal ou empresa" ligado={ligados.has("entidade")} onLigar={(v) => liga("entidade", v)}>
-            <Segmentos
-              valor={entidade}
-              opcoes={[
-                ["pessoal", "Pessoal"],
-                ["empresa", "Empresa"],
-              ]}
-              onChange={(v) => setEntidade(v as Entidade)}
-            />
-          </Bloco>
-          <Bloco titulo="Observação" ligado={ligados.has("observacao")} onLigar={(v) => liga("observacao", v)}>
-            <Input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Vazio = apaga a observação" />
-          </Bloco>
+        {/* O que mudar e como */}
+        <div className="grid gap-1.5">
+          {campos.map((c) => (
+            <div key={c.id} className="flex items-center gap-2">
+              <span className="w-[5.5rem] shrink-0 text-xs sm:w-28 sm:text-sm">{c.nome}</span>
+              <div className="grid flex-1 grid-cols-3 gap-0.5 rounded-lg border p-0.5">
+                {(
+                  [
+                    ["nao", "Manter"],
+                    ["todos", "Todos iguais"],
+                    ["cada", "Um a um"],
+                  ] as const
+                ).map(([m, r]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setModos((x) => ({ ...x, [c.id]: m }))}
+                    className={cn(
+                      "rounded-md py-1 text-[11px] font-medium whitespace-nowrap text-muted-foreground",
+                      modos[c.id] === m && (m === "nao" ? "bg-muted text-foreground" : "bg-primary/20 text-foreground"),
+                    )}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
+
+        {/* Valor para todos */}
+        {emTodos.length > 0 && (
+          <div className="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
+            <p className="text-xs font-medium text-muted-foreground">Igual para todos</p>
+            {emTodos.map((k) => (
+              <Rotulado key={k} rotulo={CAMPOS.find((c) => c.id === k)!.nome}>
+                {k === "categoria_id" ? (
+                  <ChipsCategoria tipo={tipoCategoria} valor={todos.categoria_id} onChange={(v) => setTodos((x) => ({ ...x, categoria_id: v }))} />
+                ) : (
+                  <CampoVal campo={k} vals={todos} onChange={(v) => setTodos((x) => ({ ...x, ...v }))} tipoCategoria={tipoCategoria} />
+                )}
+              </Rotulado>
+            ))}
+          </div>
+        )}
+
+        {/* Os registros (com os campos "um a um") */}
+        <ul className="grid gap-2">
+          {itens.map((t) => {
+            const entrada = ehEntrada(t.natureza) || t.natureza === "estorno"
+            return (
+              <li key={t.id} className="grid gap-2 rounded-lg border p-2.5">
+                <div className="flex min-w-0 items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate font-medium">{nomeDe(t)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{dataCurta(t.data)}</span>
+                  <span className={cn("shrink-0 font-semibold tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")}>
+                    {entrada ? "+" : "−"}
+                    {formatarMoeda(t.valor)}
+                  </span>
+                </div>
+                {emCada.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {emCada.map((k) => (
+                      <Rotulado key={k} rotulo={CAMPOS.find((c) => c.id === k)!.nome}>
+                        <CampoVal
+                          campo={k}
+                          vals={cada[t.id]}
+                          onChange={(v) => setCada((x) => ({ ...x, [t.id]: { ...x[t.id], ...v } }))}
+                          tipoCategoria={ehEntrada(t.natureza) ? "receita" : "despesa"}
+                        />
+                      </Rotulado>
+                    ))}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
 
         <DialogFooter>
           <Button variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button disabled={qtd === 0 || salvando} onClick={() => onAplicar(campos)}>
-            {salvando ? "Aplicando..." : qtd ? `Aplicar ${qtd} mudança${qtd > 1 ? "s" : ""}` : "Aplicar"}
+          <Button disabled={qtd === 0 || salvando} onClick={() => void aplicar()}>
+            {salvando ? "Salvando..." : qtd ? `Salvar ${qtd} campo${qtd > 1 ? "s" : ""}` : "Escolha o que mudar"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -123,31 +236,69 @@ export function EdicaoEmLoteDialog({
   )
 }
 
-function Bloco({ titulo, ligado, onLigar, children }: { titulo: string; ligado: boolean; onLigar: (v: boolean) => void; children: ReactNode }) {
+function Rotulado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
-    <div className={cn("grid gap-2 rounded-lg border px-3 py-2", ligado && "border-primary/50 bg-primary/5")}>
-      <label className="flex items-center justify-between gap-2 text-sm">
-        {titulo}
-        <Switch checked={ligado} onCheckedChange={onLigar} />
-      </label>
-      {ligado && children}
+    <div className="grid min-w-0 gap-1">
+      <span className="text-[11px] text-muted-foreground">{rotulo}</span>
+      {children}
     </div>
   )
 }
 
-function Segmentos({ valor, opcoes, onChange }: { valor: string; opcoes: [string, string][]; onChange: (v: string) => void }) {
-  return (
-    <div className="grid grid-cols-2 gap-1 rounded-lg border p-1">
-      {opcoes.map(([v, r]) => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => onChange(v)}
-          className={cn("rounded-md py-1.5 text-sm font-medium text-muted-foreground", valor === v && "bg-accent text-foreground")}
+/** Um campo compacto (o "um a um" usa seletor nativo de categoria, que cabe na linha). */
+function CampoVal({
+  campo,
+  vals,
+  onChange,
+  tipoCategoria,
+}: {
+  campo: Campo
+  vals: Vals
+  onChange: (v: Partial<Vals>) => void
+  tipoCategoria: "receita" | "despesa"
+}) {
+  const categorias = useCategorias(tipoCategoria)
+  switch (campo) {
+    case "apelido":
+      return <Input value={vals.apelido} onChange={(e) => onChange({ apelido: e.target.value })} placeholder="Vazio = nome original" className="h-9" />
+    case "observacao":
+      return <Input value={vals.observacao} onChange={(e) => onChange({ observacao: e.target.value })} placeholder="Vazio = sem observação" className="h-9" />
+    case "valor":
+      return <MoneyInput value={vals.valor} onValueChange={(v) => onChange({ valor: v })} className="h-9" />
+    case "data":
+      return <Input type="date" value={vals.data} onChange={(e) => onChange({ data: e.target.value })} className="h-9 text-sm" />
+    case "status":
+    case "entidade": {
+      const ops = campo === "status" ? ([["pago", "Confirmado"], ["pendente", "Previsto"]] as const) : ([["pessoal", "Pessoal"], ["empresa", "Empresa"]] as const)
+      return (
+        <div className="grid h-9 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+          {ops.map(([v, r]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => onChange({ [campo]: v } as Partial<Vals>)}
+              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals[campo] === v && "bg-accent text-foreground")}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+      )
+    }
+    case "categoria_id":
+      return (
+        <select
+          value={vals.categoria_id ?? ""}
+          onChange={(e) => onChange({ categoria_id: e.target.value || null })}
+          className="h-9 w-full min-w-0 rounded-md border bg-transparent px-2 text-sm [&>option]:bg-card"
         >
-          {r}
-        </button>
-      ))}
-    </div>
-  )
+          <option value="">Sem categoria</option>
+          {(categorias.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.rotulo}
+            </option>
+          ))}
+        </select>
+      )
+  }
 }

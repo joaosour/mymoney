@@ -303,3 +303,12 @@
     animation: none;
   }
 }
+
+/* Mapa no tema escuro: inverte as cores do OpenStreetMap (fica escuro, com ruas claras) */
+.dark .mapa-fundo {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+}
+.leaflet-container {
+  background: var(--muted);
+  font: inherit;
+}

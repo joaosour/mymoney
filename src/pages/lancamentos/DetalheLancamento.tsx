@@ -12,6 +12,7 @@ import { CampoCategoria, CampoEntidade, CampoEtiquetas, CampoNatureza, CampoSitu
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
+import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -121,6 +122,7 @@ export function DetalheLancamento({
 
   return (
     <TelaDetalhe
+        depois={<CartaoLocal item={item} />}
       aberto
       titulo={nomeDe(item)}
       subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : form.transferencia ? (receita ? "Transferência recebida" : "Transferência enviada") : receita ? "Receita" : "Despesa"} · ${conta.nome}`}

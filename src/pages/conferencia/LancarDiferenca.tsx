@@ -1,5 +1,5 @@
 // Lançar de uma vez os registros que explicam a diferença entre o app e o banco (opcional).
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { BadgeCheckIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -7,9 +7,12 @@ import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { useCriarCompra } from "@/lib/api"
-import type { ItemConferencia } from "@/lib/conferencia"
-import { dataDentroDaFatura, hojeISO } from "@/lib/datas"
+import { useCriarCompra, useItensFatura } from "@/lib/api"
+import { useLancamentos } from "@/lib/api-lancamentos"
+import { DetalheTransacao, LinhaTransacao } from "@/components/transacoes"
+import type { Transacao } from "@/lib/tipos"
+import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/conferencia"
+import { dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { horaAgora, comHora } from "@/lib/hora"
@@ -20,8 +23,15 @@ type Linha = { id: string; descricao: string; valor: number | null; positivo: bo
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 
-export function LancarDiferenca({ item, diferenca, onFechar }: { item: ItemConferencia; diferenca: number; onFechar: () => void }) {
+export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: ItemConferencia; diferenca: number; onFechar: () => void }) {
   const criarCompra = useCriarCompra()
+  const conferencia = useConferencia()
+  const vivo =
+    item.tipo === "conta"
+      ? conferencia.contas?.find((i) => i.conta.id === item.conta.id)
+      : conferencia.faturas?.find((i) => i.fatura.id === item.fatura.id)
+  const diferenca = (vivo && difDe(vivo)) ?? inicial
+  const [aberto, setAberto] = useState<Transacao | null>(null)
   const ehConta = item.tipo === "conta"
   const hoje = hojeISO()
   // "positivo" = o que aumenta o número do app: entrada na conta, compra na fatura
@@ -91,15 +101,19 @@ export function LancarDiferenca({ item, diferenca, onFechar }: { item: ItemConfe
 
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Lançar o que falta?</DialogTitle>
+          <DialogTitle>Acertar a diferença com o banco</DialogTitle>
           <DialogDescription>
-            O banco está {diferenca > 0 ? "acima" : "abaixo"} do app em <strong>{formatarMoeda(Math.abs(diferenca))}</strong>. Se souber o que
-            é, lance aqui (pode dividir em vários). É opcional.
+            O banco está {diferenca > 0 ? "acima" : "abaixo"} do app em <strong>{formatarMoeda(Math.abs(diferenca))}</strong>. Pode faltar
+            lançar algo no app, ou pode haver registro no app que não existe no banco (ou com valor errado). Compare os últimos registros
+            com o app do banco: toque num deles para corrigir ou excluir, e lance aqui o que faltar.
           </DialogDescription>
         </DialogHeader>
 
+        <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        <section className="grid min-w-0 content-start gap-2">
+        <p className="text-sm font-medium">Lançar no app</p>
         <ul className="grid gap-2">
           {linhas.map((l, k) => (
             <li key={l.id} className="grid gap-1.5 rounded-lg border p-2">
@@ -119,7 +133,7 @@ export function LancarDiferenca({ item, diferenca, onFechar }: { item: ItemConfe
                 )}
               </div>
               <div className="flex gap-1.5">
-                <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+                <div className="grid h-9 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
                   {[true, false].map((p) => (
                     <button
                       key={String(p)}
@@ -134,11 +148,9 @@ export function LancarDiferenca({ item, diferenca, onFechar }: { item: ItemConfe
                     </button>
                   ))}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <MoneyInput value={l.valor} onValueChange={(v) => mudar(l.id, { valor: v })} />
-                </div>
-                <Input type="date" value={l.data} onChange={(e) => mudar(l.id, { data: e.target.value })} className="w-[8.5rem] shrink-0 px-2 text-xs" />
+                <Input type="date" value={l.data} onChange={(e) => mudar(l.id, { data: e.target.value })} className="h-9 min-w-0 flex-1 px-2 text-sm" />
               </div>
+              <MoneyInput value={l.valor} onValueChange={(v) => mudar(l.id, { valor: v })} className="h-10 text-base" />
             </li>
           ))}
         </ul>
@@ -168,15 +180,56 @@ export function LancarDiferenca({ item, diferenca, onFechar }: { item: ItemConfe
           </span>
         </div>
 
+        </section>
+
+        {/* Últimos registros no app, do mais recente ao mais antigo, para comparar com o banco */}
+        <section className="grid min-w-0 content-start gap-2">
+          <p className="text-sm font-medium">
+            Últimos registros no app <span className="text-xs font-normal text-muted-foreground">(toque para corrigir ou excluir)</span>
+          </p>
+          <UltimosRegistros item={item} onAbrir={setAberto} />
+        </section>
+        </div>
+
         <DialogFooter className="flex-row flex-wrap">
           <Button type="button" variant="ghost" className="mr-auto" onClick={onFechar}>
-            Agora não
+            Fechar
           </Button>
           <Button type="button" disabled={validas.length === 0 || salvando} onClick={() => void salvar()}>
             {salvando ? "Lançando..." : `Lançar ${validas.length > 1 ? validas.length : ""}`.trim()}
           </Button>
         </DialogFooter>
       </DialogContent>
+      {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
     </Dialog>
+  )
+}
+
+/** Últimos registros da conta (ou da fatura), do mais recente ao mais antigo */
+function UltimosRegistros({ item, onAbrir }: { item: ItemConferencia; onAbrir: (t: Transacao) => void }) {
+  const hoje = hojeISO()
+  const [qtd, setQtd] = useState(15)
+  const daConta = useLancamentos(somarDias(hoje, -90), hoje, item.tipo === "conta" ? item.conta.id : null, { semModo: true })
+  const daFatura = useItensFatura(item.tipo === "fatura" ? item.fatura.id : undefined)
+  const lista = useMemo(() => {
+    const base = item.tipo === "conta" ? (daConta.data ?? []).filter((t) => t.status === "pago") : (daFatura.data ?? [])
+    return [...base].sort((a, b) => b.data.localeCompare(a.data) || b.criado_em.localeCompare(a.criado_em))
+  }, [item.tipo, daConta.data, daFatura.data])
+  const carregando = item.tipo === "conta" ? daConta.isLoading : daFatura.isLoading
+  if (carregando) return <div className="h-48 animate-pulse rounded-lg bg-muted/40" />
+  if (lista.length === 0) return <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Nenhum registro recente.</p>
+  return (
+    <>
+      <ul className="-mx-1 grid max-h-[50svh] overflow-y-auto rounded-lg border px-1 md:max-h-[26rem]">
+        {lista.slice(0, qtd).map((t) => (
+          <LinhaTransacao key={t.id} item={t} onAbrir={onAbrir} mostrarData />
+        ))}
+      </ul>
+      {lista.length > qtd && (
+        <Button type="button" variant="ghost" size="sm" className="justify-self-center" onClick={() => setQtd((q) => q + 15)}>
+          Mostrar mais ({lista.length - qtd})
+        </Button>
+      )}
+    </>
   )
 }

@@ -850,6 +850,15 @@ function SecaoPreferencias() {
       </Card>
       <Card className="gap-3">
         <CardHeader>
+          <CardTitle className="text-sm font-medium">Movimentações recentes (Início)</CardTitle>
+          <p className="text-xs text-muted-foreground">O que aparece na lista de movimentações recentes ao abrir o Início.</p>
+        </CardHeader>
+        <CardContent>
+          <OrigemRecentesConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
           <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
           <p className="text-xs text-muted-foreground">
             Isola o app inteiro: Pessoal esconde o que é da empresa (marcado como Empresa ou iPhone) e Empresa esconde o pessoal —
@@ -940,5 +949,36 @@ function UnificarDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function OrigemRecentesConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const atual = config.data?.origemRecentes ?? "conta"
+  return (
+    <div className="grid grid-cols-3 gap-1 rounded-xl border p-1">
+      {(
+        [
+          ["conta", "Só conta"],
+          ["cartao", "Só cartão"],
+          ["tudo", "Tudo"],
+        ] as const
+      ).map(([v, r]) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() =>
+            salvar
+              .mutateAsync({ chave: "movimentos_origem", valor: v })
+              .then(() => toast.success("Preferência salva"))
+              .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+          }
+          className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", atual === v && "bg-accent text-foreground")}
+        >
+          {r}
+        </button>
+      ))}
+    </div>
   )
 }

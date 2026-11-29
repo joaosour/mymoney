@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useCartoes, useExcluirTransacao } from "@/lib/api"
+import { useCartoes, useExcluirTransacao, useRaizesDeCategoria } from "@/lib/api"
 import { useContas, useExcluirLancamento } from "@/lib/api-lancamentos"
 import { dataEfetiva, ehIphone, useFaturaDaTransacao } from "@/lib/api-movimentos"
 import { dataLonga, nomeMes } from "@/lib/datas"
@@ -71,6 +71,10 @@ export function LinhaTransacao({
 }) {
   const cartoes = useCartoes()
   const contas = useContas()
+  const raizDe = useRaizesDeCategoria()
+  const raiz = raizDe(item.categoria_id)
+  // "Alimentação › Padaria" quando é subcategoria
+  const nomeCategoria = item.categoria?.nome ? (raiz && raiz.nome !== item.categoria.nome ? `${raiz.nome} › ${item.categoria.nome}` : item.categoria.nome) : null
   const cartao = item.cartao_id ? cartoes.data?.find((c) => c.id === item.cartao_id) : undefined
   const conta = item.conta_id ? contas.data?.find((c) => c.id === item.conta_id) : undefined
   const v = valorComSinal(item)
@@ -105,7 +109,7 @@ export function LinhaTransacao({
             {mostrarData && <span className="shrink-0 tabular-nums">{dataLonga(dataEfetiva(item)).replace(/ de \d{4}$/, "")} ·</span>}
             {cartao && <CreditCardIcon className="size-3 shrink-0" />}
             <span className="truncate">
-              {[origem, item.categoria?.nome, item.parcela_numero ? `${item.parcela_numero}/${item.parcela_total}` : null]
+              {[origem, nomeCategoria, item.parcela_numero ? `${item.parcela_numero}/${item.parcela_total}` : null]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

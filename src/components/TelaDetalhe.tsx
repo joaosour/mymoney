@@ -33,6 +33,7 @@ export function TelaDetalhe({
   children,
   rodape,
   acoesTopo,
+  depois,
 }: {
   aberto: boolean
   titulo: string
@@ -50,6 +51,8 @@ export function TelaDetalhe({
   rodape?: ReactNode
   /** Botões no topo, sempre disponíveis (ex.: Ver no extrato) */
   acoesTopo?: ReactNode
+  /** Conteúdo depois dos campos que funciona mesmo com a tela travada (ex.: mapa do local) */
+  depois?: ReactNode
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
   const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
@@ -129,6 +132,7 @@ export function TelaDetalhe({
                 />
               )}
             </div>
+            {depois && <div className="mt-4 grid gap-4">{depois}</div>}
           </div>
 
           {!bloqueado && (

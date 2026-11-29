@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
-import { EdicaoEmLoteDialog, type CamposLote } from "@/components/EdicaoEmLote"
+import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -111,13 +111,10 @@ export function useAtualizarEmLote() {
     mutationFn: async ({
       itens,
       campos,
-      soEstes,
       etiqueta,
     }: {
       itens: Transacao[]
       campos?: { categoria_id?: string | null; entidade?: Entidade }
-      /** Campos que valem só para os escolhidos (não passam para as outras parcelas) */
-      soEstes?: Omit<CamposLote, "categoria_id" | "entidade">
       /** Adiciona (true) ou tira (false) a etiqueta iPhone */
       etiqueta?: { nome: string; incluir: boolean }
     }) => {
@@ -131,10 +128,6 @@ export function useAtualizarEmLote() {
           const r2 = await supabase.from("transacoes").update(campos).in("parcelamento_id", parcelamentos)
           if (r2.error) throw new Error(r2.error.message)
         }
-      }
-      if (soEstes && Object.keys(soEstes).length) {
-        const r = await supabase.from("transacoes").update(soEstes).in("id", ids)
-        if (r.error) throw new Error(r.error.message)
       }
       if (etiqueta) {
         // Etiquetas são uma lista por registro: atualiza um a um
@@ -306,22 +299,12 @@ export function BarraSelecao({
 
       {editando && (
         <EdicaoEmLoteDialog
-          aberto
           itens={selecionados}
           tipoCategoria={tipoCategoria}
-          salvando={lote.isPending}
           onFechar={() => setEditando(false)}
-          onAplicar={(c) => {
-            const { categoria_id, entidade, ...resto } = c
-            const campos = {
-              ...("categoria_id" in c ? { categoria_id } : {}),
-              ...("entidade" in c ? { entidade } : {}),
-            }
+          onConcluido={() => {
             setEditando(false)
-            void aplicar(
-              { itens: selecionados, campos: Object.keys(campos).length ? campos : undefined, soEstes: resto },
-              "Registros editados",
-            )
+            selecao.sair()
           }}
         />
       )}
