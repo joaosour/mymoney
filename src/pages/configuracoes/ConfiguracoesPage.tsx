@@ -1,3 +1,4 @@
+import { DESLIZAR_PADRAO, type AcaoDeslizar } from "@/lib/api-extrato"
 import { useState } from "react"
 import {
   ArchiveIcon,
@@ -859,6 +860,27 @@ function SecaoPreferencias() {
       </Card>
       <Card className="gap-3">
         <CardHeader>
+          <CardTitle className="text-sm font-medium">Deslizar registros (Extrato)</CardTitle>
+          <p className="text-xs text-muted-foreground">O que acontece ao deslizar um registro do extrato para cada lado.</p>
+        </CardHeader>
+        <CardContent>
+          <DeslizarConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            No app instalado, o iPhone pode deixar uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
+            sumir, volte um pouco.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <AjusteBarraConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
           <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
           <p className="text-xs text-muted-foreground">
             Isola o app inteiro: Pessoal esconde o que é da empresa (marcado como Empresa ou iPhone) e Empresa esconde o pessoal —
@@ -979,6 +1001,78 @@ function OrigemRecentesConfig() {
           {r}
         </button>
       ))}
+    </div>
+  )
+}
+
+function DeslizarConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const atual = config.data?.deslizar ?? DESLIZAR_PADRAO
+  const ACOES: [AcaoDeslizar, string][] = [
+    ["hora", "Definir hora"],
+    ["categoria", "Categoria"],
+    ["entidade", "Pessoal ↔ Empresa"],
+    ["excluir", "Excluir"],
+    ["nada", "Nada"],
+  ]
+  const gravar = (lado: "esquerda" | "direita", acao: AcaoDeslizar) =>
+    salvar
+      .mutateAsync({ chave: "deslizar_extrato", valor: { ...atual, [lado]: acao } })
+      .then(() => toast.success("Preferência salva"))
+      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+  return (
+    <div className="grid gap-3">
+      {(
+        [
+          ["esquerda", "Deslizar para a esquerda ←"],
+          ["direita", "Deslizar para a direita →"],
+        ] as const
+      ).map(([lado, rotulo]) => (
+        <div key={lado} className="grid gap-1.5">
+          <p className="text-sm">{rotulo}</p>
+          <div className="flex flex-wrap gap-1">
+            {ACOES.map(([a, r]) => (
+              <button
+                key={a}
+                type="button"
+                onClick={() => gravar(lado, a)}
+                className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium text-muted-foreground", atual[lado] === a && "border-primary bg-primary/15 text-foreground")}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AjusteBarraConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const atual = config.data?.ajusteBarra ?? 0
+  const mudar = (v: number) => {
+    const n = Math.max(0, Math.min(80, v))
+    // Mostra na hora; grava logo em seguida
+    document.documentElement.style.setProperty("--ajuste-barra", `${n}px`)
+    salvar.mutate({ chave: "ajuste_barra", valor: n })
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => mudar(atual - 4)} disabled={atual <= 0}>
+        Subir
+      </Button>
+      <span className="min-w-20 text-center text-sm tabular-nums">{atual} px</span>
+      <Button variant="outline" size="sm" onClick={() => mudar(atual + 4)} disabled={atual >= 80}>
+        Descer
+      </Button>
+      {atual > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => mudar(0)}>
+          Zerar
+        </Button>
+      )}
     </div>
   )
 }

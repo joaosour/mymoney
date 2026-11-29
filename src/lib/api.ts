@@ -160,6 +160,8 @@ export type NovaCompra = {
   valor: number
   data: string
   data_processamento: string | null
+  /** Hora "HH:MM" (sem ela: a hora do registro, se a data for hoje) */
+  hora?: string | null
   categoria_id: string | null
   entidade: Entidade
   etiquetas?: string[]
@@ -220,7 +222,7 @@ export function useCriarCompra() {
       }
 
       if (!c.parcelamento) {
-        checar(await db().from("transacoes").insert(comHora({ ...base, data_processamento: c.data_processamento }, c.data === hojeISO() ? horaAgora() : null)))
+        checar(await db().from("transacoes").insert(comHora({ ...base, data_processamento: c.data_processamento }, c.hora ?? (c.data === hojeISO() ? horaAgora() : null))))
         avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
       }

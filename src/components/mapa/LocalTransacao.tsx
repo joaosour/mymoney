@@ -175,6 +175,25 @@ function EscolherLocalDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busca])
 
+  // Sem local ainda: começa na sua localização atual (o aparelho pede permissão na 1ª vez)
+  useEffect(() => {
+    if (inicial || !navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setLocal((l) => l ?? { lat: pos.coords.latitude, lon: pos.coords.longitude, nome: "Você está aqui" }),
+      () => {
+        /* sem permissão: o mapa começa no último local salvo ou no Brasil */
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // Quando a posição atual chega, troca "Você está aqui" pelo nome do lugar
+  useEffect(() => {
+    if (local?.nome !== "Você está aqui") return
+    const p = { lat: local.lat, lon: local.lon }
+    void nomeDoPonto(p).then((nome) => setLocal((l) => (l && l.lat === p.lat && l.lon === p.lon ? { ...p, nome } : l)))
+  }, [local])
+
   const noMapa = async (p: Ponto) => {
     setLocal({ ...p, nome: "Buscando o nome…" })
     const nome = await nomeDoPonto(p)

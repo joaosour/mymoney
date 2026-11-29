@@ -43,8 +43,8 @@ export const CLASSIFICACAO_PADRAO: ConfigClassificacao = {
 }
 
 /** Passos da adição rápida (o resto fica em "Mais campos", recolhido) */
-export type PassoConta = "descricao" | "tipo" | "valor" | "data" | "categoria" | "conta" | "entidade" | "observacao" | "revisao"
-export type PassoCartao = "descricao" | "cartao" | "valor" | "parcelas" | "data" | "categoria" | "entidade" | "observacao" | "revisao"
+export type PassoConta = "descricao" | "tipo" | "valor" | "data" | "hora" | "categoria" | "conta" | "entidade" | "observacao" | "revisao"
+export type PassoCartao = "descricao" | "cartao" | "valor" | "parcelas" | "data" | "hora" | "categoria" | "entidade" | "observacao" | "revisao"
 
 export type ConfigAdicaoRapida = {
   /** O que abre junto com o app */
@@ -58,6 +58,11 @@ export type ConfigAdicaoRapida = {
 }
 
 export type OrigemRecentes = "conta" | "cartao" | "tudo"
+
+export type AcaoDeslizar = "hora" | "categoria" | "entidade" | "excluir" | "nada"
+export type ConfigDeslizar = { esquerda: AcaoDeslizar; direita: AcaoDeslizar }
+/** esquerda = deslizar da direita para a esquerda */
+export const DESLIZAR_PADRAO: ConfigDeslizar = { esquerda: "hora", direita: "categoria" }
 
 /** Como digitar valores em todo o app */
 export type ModoValor = "reais" | "centavos"
@@ -89,6 +94,10 @@ export type Configuracoes = {
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
   /** Como digitar valores em todos os campos de valor do app */
   modoValor: ModoValor
+  /** iPhone instalado: quantos px a barra de navegação desce além da borda */
+  ajusteBarra: number
+  /** Extrato: o que acontece ao deslizar um registro para cada lado */
+  deslizar: ConfigDeslizar
   /** Movimentações recentes do Início: só conta, só cartão ou tudo */
   origemRecentes: OrigemRecentes
   /** Saldos informados (visto no app do banco): por conta e por fatura */
@@ -105,7 +114,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta" }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -119,6 +128,8 @@ export function useConfiguracoes() {
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
+        ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
+        deslizar: { ...DESLIZAR_PADRAO, ...((mapa.get("deslizar_extrato") as Partial<ConfigDeslizar> | undefined) ?? {}) },
         modoValor:
           (mapa.get("modo_valor") as ModoValor | undefined) ??
           ((mapa.get("adicao_rapida") as Partial<ConfigAdicaoRapida> | undefined)?.valor === "centavos" ? "centavos" : "reais"),

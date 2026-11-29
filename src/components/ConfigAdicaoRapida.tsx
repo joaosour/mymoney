@@ -18,6 +18,7 @@ const NOMES: Record<string, string> = {
   tipo: "Despesa ou receita",
   valor: "Valor",
   data: "Data",
+  hora: "Hora",
   categoria: "Categoria",
   conta: "Conta",
   cartao: "Cartão",
@@ -26,8 +27,8 @@ const NOMES: Record<string, string> = {
   parcelas: "Parcelas",
   revisao: "Revisão antes de salvar",
 }
-const TODOS_CONTA: PassoConta[] = ["descricao", "tipo", "valor", "data", "categoria", "conta", "entidade", "observacao", "revisao"]
-const TODOS_CARTAO: PassoCartao[] = ["descricao", "cartao", "valor", "parcelas", "data", "categoria", "entidade", "observacao", "revisao"]
+const TODOS_CONTA: PassoConta[] = ["descricao", "tipo", "valor", "data", "hora", "categoria", "conta", "entidade", "observacao", "revisao"]
+const TODOS_CARTAO: PassoCartao[] = ["descricao", "cartao", "valor", "parcelas", "data", "hora", "categoria", "entidade", "observacao", "revisao"]
 
 /** Configuração da adição rápida: o que abre com o app e os passos de cada modo. */
 export function ConfigAdicaoRapida() {

@@ -12,7 +12,10 @@ function camadaDeFundo() {
   // OpenStreetMap (sem chave). No tema escuro, as imagens ganham um filtro (ver index.css).
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
+    maxZoom: 20,
+    maxNativeZoom: 19,
+    // Tela de alta densidade (iPhone): busca imagens de um nível acima, para ficar nítido
+    detectRetina: true,
     className: "mapa-fundo",
   })
 }

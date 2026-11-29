@@ -1,10 +1,12 @@
 // Editar vários registros de uma vez. Para cada campo: não mudar, igual para todos, ou um a um
 // (aí cada registro da lista ganha o seu campo).
-import { useState, type ReactNode } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { CampoHora, horaValida } from "@/components/CampoHora"
+import { compararRecentes, formatarHora, temColunaHora } from "@/lib/hora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -21,6 +23,8 @@ type Vals = {
   apelido: string
   valor: number | null
   data: string
+  /** "HH:MM" ou "" */
+  hora: string
   status: "pago" | "pendente"
   categoria_id: string | null
   entidade: Entidade
@@ -33,6 +37,7 @@ const CAMPOS: { id: Campo; nome: string }[] = [
   { id: "apelido", nome: "Nome" },
   { id: "valor", nome: "Valor" },
   { id: "data", nome: "Data" },
+  { id: "hora", nome: "Hora" },
   { id: "status", nome: "Situação" },
   { id: "categoria_id", nome: "Categoria" },
   { id: "entidade", nome: "Pessoal/Empresa" },
@@ -44,6 +49,7 @@ function valsDe(t: Transacao): Vals {
     apelido: t.apelido ?? "",
     valor: t.valor,
     data: t.data,
+    hora: formatarHora(t.hora) ?? "",
     status: t.status === "pendente" ? "pendente" : "pago",
     categoria_id: t.categoria_id,
     entidade: t.entidade,
@@ -57,6 +63,7 @@ function colunas(v: Partial<Vals>, campos: Campo[]) {
   for (const k of campos) {
     if (k === "apelido") c.apelido = v.apelido?.trim() || null
     else if (k === "observacao") c.observacao = v.observacao?.trim() || null
+    else if (k === "hora") c.hora = horaValida(v.hora ?? "") ?? null
     else if (k === "data") {
       if (v.data && ehDataValida(v.data)) c.data = v.data
     } else if (k === "valor") {
@@ -82,6 +89,7 @@ export function EdicaoEmLoteDialog({
     apelido: "nao",
     valor: "nao",
     data: "nao",
+    hora: "nao",
     status: "nao",
     categoria_id: "nao",
     entidade: "nao",
@@ -92,7 +100,26 @@ export function EdicaoEmLoteDialog({
   const [salvando, setSalvando] = useState(false)
   // Situação (previsto/confirmado) só existe nos lançamentos da conta
   const soConta = itens.every((t) => t.conta_id)
-  const campos = CAMPOS.filter((c) => c.id !== "status" || soConta)
+  const campos = CAMPOS.filter((c) => (c.id !== "status" || soConta) && (c.id !== "hora" || temColunaHora()))
+  const refsHora = useRef(new Map<string, HTMLInputElement>())
+
+  // Lista na ordem "mais recente no topo", já com a data/hora editadas (hora só conta quando completa)
+  const ordenados = useMemo(() => {
+    const efetivo = (t: Transacao) => {
+      const v = cada[t.id]
+      const data = modos.data === "cada" && ehDataValida(v.data) ? v.data : modos.data === "todos" && ehDataValida(todos.data) ? todos.data : t.data
+      const horaEditada = modos.hora === "cada" ? horaValida(v.hora) : modos.hora === "todos" ? horaValida(todos.hora) : null
+      return { data, hora: horaEditada ?? (modos.hora === "nao" ? t.hora : v.hora === "" ? null : t.hora), criado_em: t.criado_em }
+    }
+    return [...itens].sort((a, b) => compararRecentes(efetivo(a), efetivo(b)))
+  }, [itens, cada, todos, modos])
+
+  /** Hora completa num registro: vai direto para a hora do próximo da lista */
+  const proximaHora = (id: string) => {
+    const k = ordenados.findIndex((t) => t.id === id)
+    const prox = ordenados[k + 1]
+    if (prox) requestAnimationFrame(() => refsHora.current.get(prox.id)?.focus())
+  }
   const emTodos = campos.filter((c) => modos[c.id] === "todos").map((c) => c.id)
   const emCada = campos.filter((c) => modos[c.id] === "cada").map((c) => c.id)
   const qtd = emTodos.length + emCada.length
@@ -192,13 +219,16 @@ export function EdicaoEmLoteDialog({
 
         {/* Os registros (com os campos "um a um") */}
         <ul className="grid gap-2">
-          {itens.map((t) => {
+          {ordenados.map((t) => {
             const entrada = ehEntrada(t.natureza) || t.natureza === "estorno"
             return (
               <li key={t.id} className="grid gap-2 rounded-lg border p-2.5">
                 <div className="flex min-w-0 items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 truncate font-medium">{nomeDe(t)}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{dataCurta(t.data)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {dataCurta(t.data)}
+                    {t.hora && ` ${formatarHora(t.hora)}`}
+                  </span>
                   <span className={cn("shrink-0 font-semibold tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")}>
                     {entrada ? "+" : "−"}
                     {formatarMoeda(t.valor)}
@@ -208,12 +238,27 @@ export function EdicaoEmLoteDialog({
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {emCada.map((k) => (
                       <Rotulado key={k} rotulo={CAMPOS.find((c) => c.id === k)!.nome}>
-                        <CampoVal
-                          campo={k}
-                          vals={cada[t.id]}
-                          onChange={(v) => setCada((x) => ({ ...x, [t.id]: { ...x[t.id], ...v } }))}
-                          tipoCategoria={ehEntrada(t.natureza) ? "receita" : "despesa"}
-                        />
+                        {k === "hora" ? (
+                          <CampoHora
+                            ref={(el) => {
+                              if (el) refsHora.current.set(t.id, el)
+                              else refsHora.current.delete(t.id)
+                            }}
+                            value={cada[t.id].hora}
+                            onChange={(v) => setCada((x) => ({ ...x, [t.id]: { ...x[t.id], hora: v } }))}
+                            onCompleto={() => proximaHora(t.id)}
+                            enterKeyHint="next"
+                            onKeyDown={(e) => e.key === "Enter" && proximaHora(t.id)}
+                            className="h-9"
+                          />
+                        ) : (
+                          <CampoVal
+                            campo={k}
+                            vals={cada[t.id]}
+                            onChange={(v) => setCada((x) => ({ ...x, [t.id]: { ...x[t.id], ...v } }))}
+                            tipoCategoria={ehEntrada(t.natureza) ? "receita" : "despesa"}
+                          />
+                        )}
                       </Rotulado>
                     ))}
                   </div>
@@ -267,6 +312,8 @@ function CampoVal({
       return <MoneyInput value={vals.valor} onValueChange={(v) => onChange({ valor: v })} className="h-9" />
     case "data":
       return <Input type="date" value={vals.data} onChange={(e) => onChange({ data: e.target.value })} className="h-9 text-sm" />
+    case "hora":
+      return <CampoHora value={vals.hora} onChange={(v) => onChange({ hora: v })} className="h-9" />
     case "status":
     case "entidade": {
       const ops = campo === "status" ? ([["pago", "Confirmado"], ["pendente", "Previsto"]] as const) : ([["pessoal", "Pessoal"], ["empresa", "Empresa"]] as const)

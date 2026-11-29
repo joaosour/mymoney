@@ -2,6 +2,19 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Deslizar no extrato, hora rápida, ordem por hora e ajustes de mapa e barra",
+    "itens": [
+      "Adição rápida: deslizar não abre mais o seletor de data; novo passo Hora (só números: 1432 = 14:32)",
+      "Extrato e edição em lote: ordem por data e hora (mais recente no topo; sem hora por último)",
+      "Edição em lote: campo Hora; no \"um a um\" pula sozinho para o próximo e reordena a lista",
+      "Extrato: deslizar para a esquerda define a hora, para a direita a categoria; ações configuráveis (hora, categoria, pessoal/empresa, excluir, nada)",
+      "Barra de navegação: menos espaço embaixo e ajuste fino no iPhone em Configurações",
+      "Mapa: imagens em alta resolução e começa na localização atual"
+    ]
+  },
+  {
+    "hash": "f4d7584",
+    "data": "2026-11-29",
     "titulo": "Busca de lugares prioriza a região do último local salvo",
     "itens": [
       "Local da transação: a busca traz primeiro os lugares perto do último local salvo (sua cidade)"

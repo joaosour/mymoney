@@ -41,6 +41,7 @@ import type { Cartao, Conta, Entidade } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { avisarLancado } from "@/lib/lancados"
 import { comHora, horaAgora } from "@/lib/hora"
+import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
@@ -53,6 +54,8 @@ type Form = {
   tipo: "despesa" | "receita"
   valor: number | null
   data: string
+  /** "HH:MM"; vazio = hora do registro (se a data for hoje) */
+  hora: string
   categoria_id: string | null
   conta_id: string | null
   cartao_id: string | null
@@ -68,6 +71,7 @@ const NOMES_PASSO: Record<Passo, string> = {
   tipo: "Despesa ou receita",
   valor: "Valor",
   data: "Data",
+  hora: "Hora",
   categoria: "Categoria",
   conta: "Conta",
   cartao: "Cartão",
@@ -128,6 +132,7 @@ export function AdicaoRapida({
     tipo: "despesa",
     valor: null,
     data: hojeISO(),
+    hora: "",
     categoria_id: categoriaPadrao ?? null,
     conta_id: contaPadrao,
     cartao_id: cartaoPadrao,
@@ -163,6 +168,7 @@ export function AdicaoRapida({
   // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
   const foco = useRef<HTMLInputElement | null>(null)
   const segura = useRef<HTMLInputElement | null>(null)
+  const inicioToque = useRef<{ x: number; y: number } | null>(null)
   const focarPasso = () => {
     if (foco.current) focarComTeclado(foco.current)
     else if (tecladoSempre) focarComTeclado(segura.current)
@@ -229,7 +235,7 @@ export function AdicaoRapida({
         entidade: d.entidade ?? c?.entidade_padrao ?? "pessoal",
         observacao: d.observacao.trim() || null,
         etiquetas: [],
-      }, d.data === hojeISO() ? horaAgora() : null))
+      }, horaValida(d.hora) ?? (d.data === hojeISO() ? horaAgora() : null)))
       if (r.error) throw new Error(r.error.message)
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
       if (d.data <= hojeISO() && d.conta_id)
@@ -243,6 +249,7 @@ export function AdicaoRapida({
         valor: n > 1 ? dividirEmParcelas(d.valor!, n)[0] : d.valor!,
         data: d.data,
         data_processamento: null,
+        hora: horaValida(d.hora),
         categoria_id: d.categoria_id,
         entidade: d.entidade ?? "pessoal",
         etiquetas: [],
@@ -372,8 +379,19 @@ export function AdicaoRapida({
           </div>
         )
       case "data":
+        // Sem ref de foco: a roleta de data só abre quando você toca no campo (deslizar não abre)
+        return <Input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} onKeyDown={aoEnter} className="h-14 text-lg" />
+      case "hora":
         return (
-          <Input ref={foco} type="date" value={form.data} onChange={(e) => set("data", e.target.value)} onKeyDown={aoEnter} enterKeyHint="next" className="h-14 text-lg" />
+          <CampoHora
+            ref={foco}
+            value={form.hora}
+            onChange={(v) => set("hora", v)}
+            onKeyDown={aoEnter}
+            enterKeyHint="next"
+            placeholder={`agora (${horaAgora()})`}
+            className="h-14 text-2xl"
+          />
         )
       case "categoria":
         return <ChipsCategoria tipo={modo === "conta" ? form.tipo : "despesa"} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
@@ -451,7 +469,7 @@ export function AdicaoRapida({
                 {formatarMoeda(form.valor)}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {modo === "conta" ? conta?.nome : cartao?.nome} · {dataCurta(form.data)} · {entidade === "empresa" ? "Empresa" : "Pessoal"}
+                {modo === "conta" ? conta?.nome : cartao?.nome} · {dataCurta(form.data)}{horaValida(form.hora) ? ` ${horaValida(form.hora)}` : ""} · {entidade === "empresa" ? "Empresa" : "Pessoal"}
                 {modo === "cartao" && cartao && ` · fatura de ${nomeCompetencia(competenciaDaData(form.data, cartao.dia_fechamento))}`}
                 {modo === "cartao" && form.parcelas > 1 && ` · ${form.parcelas}x`}
               </p>
@@ -465,8 +483,8 @@ export function AdicaoRapida({
   // Campos que não são passos ficam em "Mais campos"
   const todos: Passo[] =
     modo === "conta"
-      ? ["tipo", "data", "categoria", "conta", "entidade", "observacao"]
-      : ["cartao", "parcelas", "data", "categoria", "entidade", "observacao"]
+      ? ["tipo", "data", "hora", "categoria", "conta", "entidade", "observacao"]
+      : ["cartao", "parcelas", "data", "hora", "categoria", "entidade", "observacao"]
   const extras = todos.filter((p) => !passos.includes(p))
 
   return (
@@ -480,9 +498,16 @@ export function AdicaoRapida({
         }}
         // O iPhone só abre o teclado num toque: se ele estiver fechado (ex.: o formulário abriu
         // junto com o app, ou tocou em "OK" no teclado), qualquer toque na folha abre de novo.
+        onTouchStart={(e) => {
+          inicioToque.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+        }}
         onTouchEnd={(e) => {
           const alvo = e.target as HTMLElement
           if (alvo.closest("input, textarea, select, [data-sem-teclado]")) return
+          // Deslizar/rolar não é toque: não abre teclado nem seletor
+          const t = e.changedTouches[0]
+          const i = inicioToque.current
+          if (i && Math.hypot(t.clientX - i.x, t.clientY - i.y) > 10) return
           if (!tecladoAberto()) focarPasso()
         }}
         className="max-h-[calc(100svh-env(safe-area-inset-top)-0.5rem)] gap-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-md"
@@ -748,6 +773,8 @@ function CampoExtra({
       )
     case "data":
       return <Input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
+    case "hora":
+      return <CampoHora value={form.hora} onChange={(v) => set("hora", v)} placeholder={`agora (${horaAgora()})`} />
     case "categoria":
       return <ChipsCategoria tipo={modo === "conta" ? form.tipo : "despesa"} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
     case "conta":

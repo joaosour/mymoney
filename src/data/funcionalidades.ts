@@ -22,6 +22,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Conferir saldos: informe o saldo que aparece no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, e pergunta se soma cada novo lançamento no valor do banco; no Extrato, uma linha fina mostra o saldo do banco e a diferença; somar a diferença, somar/tirar valor e lançar o que falta em lote",
       "Edição em lote (Extrato e Lançamentos): toque no ícone para selecionar; cada campo pode ficar como está, igual para todos ou ser editado um a um",
       "Local da transação: buscar o lugar, tocar no mapa ou usar a localização; mini mapa nos detalhes com tipo, data e hora",
+      "Extrato: deslizar o registro para definir a hora (←) ou a categoria (→), ações configuráveis; registros ordenados por data e hora",
       "Início: containers com abas (ex.: Movimentações recentes + Próximos dias), filtro Conta/Cartão/Tudo com padrão salvo, próximos 10 ou 15 dias com páginas",
       "Valores: digitar em inteiro (5 = R$ 5,00) ou centavos, padrão para todo o app; preferências salvas no banco",
       "Faixa no topo do Início: pendências piscando com borda animada, ou “Tudo certo!” em verde",

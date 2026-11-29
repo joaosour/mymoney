@@ -38,3 +38,20 @@ export function horaNoTexto(texto: string): string | null {
   const m = texto.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/)
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null
 }
+
+/**
+ * Ordem "mais recente no topo": data (desc); no mesmo dia, os com hora primeiro (hora desc);
+ * os sem hora depois, na ordem em que foram adicionados (o último adicionado em cima).
+ */
+export function compararRecentes(
+  a: { data: string; hora?: string | null; criado_em: string },
+  b: { data: string; hora?: string | null; criado_em: string },
+) {
+  if (a.data !== b.data) return a.data < b.data ? 1 : -1
+  const ha = a.hora ? a.hora.slice(0, 5) : null
+  const hb = b.hora ? b.hora.slice(0, 5) : null
+  if (ha && hb && ha !== hb) return ha < hb ? 1 : -1
+  if (ha && !hb) return -1
+  if (!ha && hb) return 1
+  return a.criado_em < b.criado_em ? 1 : a.criado_em > b.criado_em ? -1 : 0
+}

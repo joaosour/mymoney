@@ -52,11 +52,20 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
 import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
 import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
+import { Deslizavel, type LadoDeslize } from "@/components/Deslizavel"
+import { CategoriaDialog, HoraDialog } from "@/components/AcoesRapidasRegistro"
+import { DESLIZAR_PADRAO, type AcaoDeslizar, type ConfigDeslizar } from "@/lib/api-extrato"
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+import { prepararTeclado } from "@/lib/rolagem"
+import { supabase } from "@/lib/supabase"
+import { useQueryClient } from "@tanstack/react-query"
+import { BriefcaseIcon, ClockIcon, TagsIcon, Trash2Icon } from "lucide-react"
+import type { ReactNode } from "react"
 import { EditarReal } from "../conferencia/ConferenciaPage"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 import { gravarPreferencia } from "@/lib/preferencias"
-import { formatarHora } from "@/lib/hora"
+import { compararRecentes, formatarHora } from "@/lib/hora"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
 type Periodo = "mes" | "ano" | "tudo"
@@ -111,6 +120,30 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
   const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  // Deslizar um registro: hora, categoria, pessoal/empresa ou excluir (Configurações → Preferências)
+  const configDeslizar = useConfiguracoes().data?.deslizar ?? DESLIZAR_PADRAO
+  const [horaDe, setHoraDe] = useState<Transacao | null>(null)
+  const [categoriaDe, setCategoriaDe] = useState<Transacao | null>(null)
+  const qcDeslizar = useQueryClient()
+  function acaoDeslizar(t: Transacao, acao: AcaoDeslizar) {
+    if (acao === "hora") {
+      // Já pega o teclado dentro do toque (no iPhone ele só abre assim)
+      prepararTeclado()
+      setHoraDe(t)
+    } else if (acao === "categoria") setCategoriaDe(t)
+    else if (acao === "excluir") setExcluindo(t)
+    else if (acao === "entidade") {
+      const nova = t.entidade === "empresa" ? "pessoal" : "empresa"
+      void (async () => {
+        if (!supabase) return
+        const marco = await marcoSeguro()
+        const { error } = await supabase.from("transacoes").update({ entidade: nova }).eq("id", t.id)
+        if (error) return toast.error("Não foi possível alterar", { description: error.message })
+        await qcDeslizar.invalidateQueries({ queryKey: ["lancamentos"] })
+        avisarComDesfazer(nova === "empresa" ? "Marcado como empresa" : "Marcado como pessoal", marco)
+      })()
+    }
+  }
   const excluir = useExcluirLancamento()
 
   const setContaId = (id: string | null) => {
@@ -193,7 +226,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
 
   const grupos = useMemo(() => {
     const mapa = new Map<string, Transacao[]>()
-    for (const t of [...filtrados].sort((a, b) => (a.data < b.data ? 1 : -1))) mapa.set(t.data, [...(mapa.get(t.data) ?? []), t])
+    for (const t of [...filtrados].sort(compararRecentes)) mapa.set(t.data, [...(mapa.get(t.data) ?? []), t])
     return [...mapa.entries()]
   }, [filtrados])
 
@@ -387,6 +420,8 @@ function Extrato({ contas }: { contas: Conta[] }) {
                           if (!selecao.ativo) selecao.iniciar()
                           selecao.alternar(t.id)
                         }}
+                        deslizar={selecao.ativo ? undefined : configDeslizar}
+                        onDeslizar={(lado) => acaoDeslizar(t, configDeslizar[lado])}
                       />
                     ))}
                   </ul>
@@ -428,6 +463,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
           onExcluir={(t) => setExcluindo(t)}
         />
       )}
+
+      {horaDe && <HoraDialog item={horaDe} onFechar={() => setHoraDe(null)} />}
+      {categoriaDe && <CategoriaDialog item={categoriaDe} onFechar={() => setCategoriaDe(null)} />}
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>
@@ -478,7 +516,17 @@ function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
   )
 }
 
+const VISUAL_ACAO: Record<AcaoDeslizar, { icone: ReactNode; classe: string } | null> = {
+  hora: { icone: <ClockIcon className="size-5" />, classe: "bg-sky-600 text-white" },
+  categoria: { icone: <TagsIcon className="size-5" />, classe: "bg-violet-600 text-white" },
+  entidade: { icone: <BriefcaseIcon className="size-5" />, classe: "bg-amber-600 text-white" },
+  excluir: { icone: <Trash2Icon className="size-5" />, classe: "bg-rose-600 text-white" },
+  nada: null,
+}
+
 function LinhaExtrato({
+  deslizar,
+  onDeslizar,
   onIcone,
   destacado,
   t,
@@ -495,12 +543,20 @@ function LinhaExtrato({
   destacado?: boolean
   /** Toque no ícone: começa a seleção de vários com este marcado */
   onIcone?: () => void
+  /** Ações ao deslizar (fora do modo seleção) */
+  deslizar?: ConfigDeslizar
+  onDeslizar?: (lado: LadoDeslize) => void
 }) {
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
   const fatura = t.natureza === "pagamento_fatura"
   return (
     <li id={`lanc-${t.id}`} className={cn(destacado && "bg-amber-500/15 ring-1 ring-amber-500/50 ring-inset")}>
+      <Deslizavel
+        esquerda={deslizar ? VISUAL_ACAO[deslizar.esquerda] : null}
+        direita={deslizar ? VISUAL_ACAO[deslizar.direita] : null}
+        onAcao={(lado) => onDeslizar?.(lado)}
+      >
       <button
         type="button"
         onClick={onAbrir}
@@ -559,6 +615,7 @@ function LinhaExtrato({
           {formatarMoeda(t.valor)}
         </span>
       </button>
+      </Deslizavel>
     </li>
   )
 }

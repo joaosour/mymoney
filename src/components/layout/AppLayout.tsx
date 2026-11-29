@@ -11,6 +11,7 @@ import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { OfertaSaldoReal } from "@/components/OfertaSaldoReal"
 import { cn } from "@/lib/utils"
+import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
@@ -89,6 +90,11 @@ export function AppLayout() {
   useEffect(() => acompanharTeclado(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
+  // iPhone instalado: o quanto a barra de baixo desce (ajustado em Configurações → Preferências)
+  const ajusteBarra = useConfiguracoes().data?.ajusteBarra ?? 0
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ajuste-barra", `${ajusteBarra}px`)
+  }, [ajusteBarra])
   // Horário das transações: só usa se a coluna já existir no banco
   useEffect(() => void verificarColunaHora(), [])
 
@@ -100,7 +106,7 @@ export function AppLayout() {
   return (
     // A tela inteira tem altura fixa; só a área de conteúdo rola. A barra de baixo faz parte
     // do layout (não fica "solta" por cima), então nunca sobe nem pula no iPhone.
-    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(-1*var(--ajuste-barra,0px))] flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Barra lateral (desktop) */}
       <aside className="hidden h-full w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
         <div className="mb-8 flex items-center gap-2 px-2">
@@ -148,7 +154,7 @@ export function AppLayout() {
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
       {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
-      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-0.5 pb-[max(calc(env(safe-area-inset-bottom)-24px),4px)] md:hidden">
+      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-0.5 pb-[max(calc(env(safe-area-inset-bottom)-32px),2px)] md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
