@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
+import { formatarHora, temColunaHora } from "@/lib/hora"
 import { useNavigate } from "react-router"
 import { ReceiptTextIcon } from "lucide-react"
 
@@ -31,6 +32,7 @@ type Form = {
   descricao: string
   valor: number | null
   data: string
+  hora: string
   status: "pendente" | "pago"
   categoria_id: string | null
   entidade: Entidade
@@ -46,6 +48,7 @@ function formDe(item: Transacao): Form {
     descricao: item.descricao,
     valor: item.valor,
     data: item.data,
+    hora: formatarHora(item.hora) ?? "",
     status: item.status,
     categoria_id: item.categoria_id,
     entidade: item.entidade,
@@ -102,6 +105,7 @@ export function DetalheLancamento({
           apelido: form.apelido.trim() || null,
           valor: form.valor!,
           data: form.data,
+          ...(temColunaHora() ? { hora: form.hora || null } : {}),
           status: form.status,
           entidade: form.entidade,
           observacao: form.observacao.trim() || null,
@@ -203,7 +207,12 @@ export function DetalheLancamento({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="detl-data">Data</Label>
-          <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
+          <div className="flex gap-1.5">
+            <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="min-w-0 flex-1" />
+            {temColunaHora() && (
+              <Input aria-label="Horário" type="time" value={form.hora} onChange={(e) => set("hora", e.target.value)} className="w-[6.5rem] shrink-0" />
+            )}
+          </div>
         </div>
       </div>
       <div className="grid gap-2">

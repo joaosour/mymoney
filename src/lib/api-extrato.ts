@@ -4,6 +4,8 @@ import { dataDentroDaFatura, datasDaFatura, primeiroDiaDoMes, somarDias, somarMe
 import type { Existente } from "@/lib/extrato/analise"
 import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
 import { supabase } from "@/lib/supabase"
+import { aplicarPreferencias } from "@/lib/preferencias"
+import { comHora } from "@/lib/hora"
 import type { Cartao, Conta } from "@/lib/tipos"
 
 function db() {
@@ -50,14 +52,20 @@ export type ConfigAdicaoRapida = {
   conta: PassoConta[]
   cartao: PassoCartao[]
   /** Valor: "reais" = "5" vale R$ 5,00 (com vírgula para centavos); "centavos" = como maquininha */
-  valor: "reais" | "centavos"
+  valor: ModoValor
+  /** Teclado nos passos de botão: "sempre" continua aberto; "fecha" fecha e reabre no próximo campo */
+  teclado: "sempre" | "fecha"
 }
+
+/** Como digitar valores em todo o app */
+export type ModoValor = "reais" | "centavos"
 
 export const ADICAO_RAPIDA_PADRAO: ConfigAdicaoRapida = {
   abrir: "nao",
   conta: ["descricao", "tipo", "valor", "revisao"],
   cartao: ["descricao", "cartao", "valor", "revisao"],
   valor: "reais",
+  teclado: "sempre",
 }
 
 export type Configuracoes = {
@@ -77,6 +85,8 @@ export type Configuracoes = {
   bancosVisual: Record<string, { modo: "sigla" | "logo"; dominio?: string }>
   /** Logos escolhidos: texto da descrição → site da marca */
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
+  /** Como digitar valores em todos os campos de valor do app */
+  modoValor: ModoValor
   /** Saldos informados (visto no app do banco): por conta e por fatura */
   saldosReais: SaldosReais
 }
@@ -91,8 +101,9 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} } }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais" }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
+      aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
         titular: (mapa.get("titular") as string | null) ?? null,
@@ -103,6 +114,9 @@ export function useConfiguracoes() {
         layoutInicio: mapa.get("layout_inicio") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
+        modoValor:
+          (mapa.get("modo_valor") as ModoValor | undefined) ??
+          ((mapa.get("adicao_rapida") as Partial<ConfigAdicaoRapida> | undefined)?.valor === "centavos" ? "centavos" : "reais"),
         saldosReais: { contas: {}, faturas: {}, ...((mapa.get("saldos_reais") as Partial<SaldosReais> | undefined) ?? {}) },
         adicaoRapida: {
           ...ADICAO_RAPIDA_PADRAO,
@@ -243,7 +257,7 @@ export function useImportarExtrato() {
         const novos = movimentos.filter((m) => !m.previstoId)
         const linhas = novos.map((m) => {
           const pagamento = m.tipo === "pagamento_fatura" && faturaDe.has(m.chave)
-          return {
+          return comHora({
             natureza: pagamento ? "pagamento_fatura" : m.tipo === "pagamento_fatura" ? "despesa" : m.tipo,
             descricao: m.titulo.trim() || m.descricao,
             valor: Math.abs(m.valor),
@@ -257,7 +271,7 @@ export function useImportarExtrato() {
             importacao_id: importacao.id,
             fatura_paga_id: pagamento ? faturaDe.get(m.chave)! : null,
             observacao: null,
-          }
+          }, m.hora)
         })
         if (linhas.length) checar(await db().from("transacoes").insert(linhas))
 

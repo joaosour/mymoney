@@ -7,9 +7,10 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { MoneyInput } from "@/components/MoneyInput"
+import { LancarDiferenca } from "./LancarDiferenca"
 import { Skeleton } from "@/components/ui/skeleton"
-import { diferenca, lerValor, useConferencia, useSalvarSaldoReal, type ItemConferencia } from "@/lib/conferencia"
+import { diferenca, useConferencia, useSalvarSaldoReal, type ItemConferencia } from "@/lib/conferencia"
 import { dataCurta, hojeISO, nomeMes, primeiroDiaDoMes } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -47,6 +48,7 @@ function dica(i: ItemConferencia, dif: number) {
 export function ConferenciaPage() {
   const { contas, faturas } = useConferencia()
   const [editando, setEditando] = useState<ItemConferencia | null>(null)
+  const [lancando, setLancando] = useState<ItemConferencia | null>(null)
   const todos = [...(contas ?? []), ...(faturas ?? [])]
   const informados = todos.filter((i) => i.real)
   const divergentes = informados.filter((i) => Math.abs(diferenca(i)!) >= 0.005)
@@ -71,10 +73,13 @@ export function ConferenciaPage() {
         </div>
       )}
 
-      <Secao titulo="Contas" itens={contas} onEditar={setEditando} />
-      <Secao titulo="Faturas de cartão" itens={faturas} onEditar={setEditando} vazio="Nenhuma fatura em aberto." />
+      <Secao titulo="Contas" itens={contas} onEditar={setEditando} onLancar={setLancando} />
+      <Secao titulo="Faturas de cartão" itens={faturas} onEditar={setEditando} onLancar={setLancando} vazio="Nenhuma fatura em aberto." />
 
       {editando && <EditarReal item={editando} onFechar={() => setEditando(null)} />}
+      {lancando && diferenca(lancando) !== null && (
+        <LancarDiferenca item={lancando} diferenca={diferenca(lancando)!} onFechar={() => setLancando(null)} />
+      )}
     </>
   )
 }
@@ -83,11 +88,13 @@ function Secao({
   titulo,
   itens,
   onEditar,
+  onLancar,
   vazio,
 }: {
   titulo: string
   itens: ItemConferencia[] | null
   onEditar: (i: ItemConferencia) => void
+  onLancar: (i: ItemConferencia) => void
   vazio?: string
 }) {
   return (
@@ -100,7 +107,12 @@ function Secao({
       ) : (
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {itens.map((i) => (
-            <CartaoConferencia key={i.tipo === "conta" ? i.conta.id : i.fatura.id} item={i} onEditar={() => onEditar(i)} />
+            <CartaoConferencia
+              key={i.tipo === "conta" ? i.conta.id : i.fatura.id}
+              item={i}
+              onEditar={() => onEditar(i)}
+              onLancar={() => onLancar(i)}
+            />
           ))}
         </div>
       )}
@@ -108,8 +120,9 @@ function Secao({
   )
 }
 
-function CartaoConferencia({ item, onEditar }: { item: ItemConferencia; onEditar: () => void }) {
+function CartaoConferencia({ item, onEditar, onLancar }: { item: ItemConferencia; onEditar: () => void; onLancar: () => void }) {
   const navigate = useNavigate()
+  const { gravar, isPending: salvando } = useSalvarSaldoReal()
   const dif = diferenca(item)
   const bate = dif !== null && Math.abs(dif) < 0.005
   const banco = item.tipo === "conta" ? item.conta.banco : (item.cartao?.banco ?? null)
@@ -190,31 +203,78 @@ function CartaoConferencia({ item, onEditar }: { item: ItemConferencia; onEditar
         </div>
       </div>
 
-      {dif !== null && !bate && <p className="text-xs text-amber-200/90">{dica(item, dif)}</p>}
+      {dif !== null && !bate && (
+        <div className="grid gap-1.5">
+          <p className="text-xs text-amber-200/90">{dica(item, dif)}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {/* Esqueceu de tocar em "Somar" ao lançar? Leva o valor do banco até o do app */}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              disabled={salvando}
+              onClick={(e) => {
+                e.stopPropagation()
+                gravar(item.tipo === "conta" ? "contas" : "faturas", item.tipo === "conta" ? item.conta.id : item.fatura.id, item.app)
+                  .then(() => toast.success("Valor do banco ajustado", { description: `Somado ${dif < 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}` }))
+                  .catch((er: Error) => toast.error("Não foi possível salvar", { description: er.message }))
+              }}
+            >
+              Somar {dif < 0 ? "+" : "−"}
+              {formatarMoeda(Math.abs(dif))} no banco
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              onClick={(e) => {
+                e.stopPropagation()
+                onLancar()
+              }}
+            >
+              Lançar o que falta
+            </Button>
+          </div>
+        </div>
+      )}
       {item.real && <p className="-mt-1.5 text-[11px] text-muted-foreground">Valor do banco informado {quando(item.real.em)}</p>}
     </div>
   )
 }
 
-/** Informar (ou corrigir) o valor visto no app do banco. */
+/** Informar (ou corrigir) o valor visto no app do banco. Ao salvar com diferença, oferece lançar o que falta. */
 export function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar: () => void }) {
   const { gravar, isPending } = useSalvarSaldoReal()
   const inicial = item.real?.valor ?? null
-  const [texto, setTexto] = useState(inicial === null ? "" : Math.abs(inicial).toFixed(2).replace(".", ","))
+  const [valorAbs, setValorAbs] = useState<number | null>(inicial === null ? null : Math.abs(inicial))
   // O teclado numérico do iPhone não tem "−": o sinal é escolhido ao lado (só para contas)
   const [negativo, setNegativo] = useState((inicial ?? 0) < 0)
-  const lido = lerValor(texto)
-  const valor = lido === null ? null : item.tipo === "conta" && negativo ? -Math.abs(lido) : Math.abs(lido)
+  const [extra, setExtra] = useState<number | null>(null)
+  const [lancar, setLancar] = useState<number | null>(null)
+  const valor = valorAbs === null ? null : item.tipo === "conta" && negativo ? -valorAbs : valorAbs
   const grupo = item.tipo === "conta" ? "contas" : "faturas"
   const id = item.tipo === "conta" ? item.conta.id : item.fatura.id
+
+  const definir = (v: number) => {
+    const r = Math.round(v * 100) / 100
+    setNegativo(r < 0)
+    setValorAbs(Math.abs(r))
+  }
 
   const salvar = (v: number | null) =>
     gravar(grupo, id, v)
       .then(() => {
         toast.success(v === null ? "Valor do banco removido" : "Valor do banco salvo")
-        onFechar()
+        const dif = v === null ? 0 : Math.round((v - item.app) * 100) / 100
+        // Ficou diferente do app: oferece lançar os registros que faltam (opcional)
+        if (Math.abs(dif) >= 0.005) setLancar(dif)
+        else onFechar()
       })
       .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+
+  if (lancar !== null) return <LancarDiferenca item={item} diferenca={lancar} onFechar={onFechar} />
 
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
@@ -226,51 +286,56 @@ export function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          {item.tipo === "conta" && (
-            <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg border p-1">
-              {[false, true].map((n) => (
-                <button
-                  key={String(n)}
-                  type="button"
-                  onClick={() => setNegativo(n)}
-                  className={cn("w-9 rounded-md text-lg font-semibold text-muted-foreground", negativo === n && (n ? "bg-rose-500/20 text-rose-300" : "bg-accent text-foreground"))}
-                  aria-label={n ? "Negativo" : "Positivo"}
-                >
-                  {n ? "−" : "+"}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="relative flex-1">
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground">R$</span>
-            <Input
+          {item.tipo === "conta" && <Sinal negativo={negativo} onChange={setNegativo} />}
+          <div className="min-w-0 flex-1">
+            <MoneyInput
               autoFocus
-              value={texto}
-              onChange={(e) => {
-                const t = e.target.value
-                if (t.trim().startsWith("-")) setNegativo(true)
-                setTexto(t.replace(/-/g, ""))
-              }}
+              value={valorAbs}
+              onValueChange={setValorAbs}
               onKeyDown={(e) => e.key === "Enter" && valor !== null && void salvar(valor)}
-              inputMode="decimal"
               enterKeyHint="done"
-              placeholder="0,00"
-              className="h-12 pl-10 text-lg tabular-nums"
+              className="h-12 text-lg"
             />
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="justify-self-start"
-          onClick={() => {
-            setNegativo(item.app < 0)
-            setTexto(Math.abs(item.app).toFixed(2).replace(".", ","))
-          }}
-        >
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => definir(item.app)}>
           Igual ao app ({formatarMoeda(item.app)})
         </Button>
+
+        {/* Somar (ou tirar) um valor do saldo informado, sem refazer a conta de cabeça */}
+        <div className="grid gap-1.5 rounded-lg border border-dashed p-2.5">
+          <p className="text-xs text-muted-foreground">Somar ou tirar um valor do saldo do banco</p>
+          <div className="flex gap-1.5">
+            <div className="min-w-0 flex-1">
+              <MoneyInput value={extra} onValueChange={setExtra} className="h-10" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 px-3"
+              disabled={!extra}
+              onClick={() => {
+                definir((valor ?? 0) - extra!)
+                setExtra(null)
+              }}
+            >
+              − Tirar
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 px-3"
+              disabled={!extra}
+              onClick={() => {
+                definir((valor ?? 0) + extra!)
+                setExtra(null)
+              }}
+            >
+              + Somar
+            </Button>
+          </div>
+        </div>
+
         <DialogFooter className="flex-row flex-wrap">
           {item.real && (
             <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={isPending} onClick={() => void salvar(null)}>
@@ -283,5 +348,23 @@ export function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function Sinal({ negativo, onChange }: { negativo: boolean; onChange: (n: boolean) => void }) {
+  return (
+    <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg border p-1">
+      {[false, true].map((n) => (
+        <button
+          key={String(n)}
+          type="button"
+          onClick={() => onChange(n)}
+          className={cn("w-9 rounded-md text-lg font-semibold text-muted-foreground", negativo === n && (n ? "bg-rose-500/20 text-rose-300" : "bg-accent text-foreground"))}
+          aria-label={n ? "Negativo" : "Positivo"}
+        >
+          {n ? "−" : "+"}
+        </button>
+      ))}
+    </div>
   )
 }

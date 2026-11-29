@@ -1,12 +1,13 @@
 // Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
 import { useCallback, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { EdicaoEmLoteDialog, type CamposLote } from "@/components/EdicaoEmLote"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -110,10 +111,13 @@ export function useAtualizarEmLote() {
     mutationFn: async ({
       itens,
       campos,
+      soEstes,
       etiqueta,
     }: {
       itens: Transacao[]
       campos?: { categoria_id?: string | null; entidade?: Entidade }
+      /** Campos que valem só para os escolhidos (não passam para as outras parcelas) */
+      soEstes?: Omit<CamposLote, "categoria_id" | "entidade">
       /** Adiciona (true) ou tira (false) a etiqueta iPhone */
       etiqueta?: { nome: string; incluir: boolean }
     }) => {
@@ -127,6 +131,10 @@ export function useAtualizarEmLote() {
           const r2 = await supabase.from("transacoes").update(campos).in("parcelamento_id", parcelamentos)
           if (r2.error) throw new Error(r2.error.message)
         }
+      }
+      if (soEstes && Object.keys(soEstes).length) {
+        const r = await supabase.from("transacoes").update(soEstes).in("id", ids)
+        if (r.error) throw new Error(r.error.message)
       }
       if (etiqueta) {
         // Etiquetas são uma lista por registro: atualiza um a um
@@ -163,6 +171,7 @@ export function BarraSelecao({
 }) {
   const lote = useAtualizarEmLote()
   const [escolhendo, setEscolhendo] = useState(false)
+  const [editando, setEditando] = useState(false)
   const [confirmarExcluir, setConfirmarExcluir] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -210,8 +219,11 @@ export function BarraSelecao({
             <XIcon />
           </Button>
         </div>
-        <div className="grid grid-cols-4 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-xs">
-          <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
+        <div className="grid grid-cols-5 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-[11px] max-sm:[&>button>svg]:hidden">
+          <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEditando(true)}>
+            <PencilIcon /> Editar
+          </Button>
+          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
             <TagsIcon /> Categoria
           </Button>
           <Button
@@ -291,6 +303,28 @@ export function BarraSelecao({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {editando && (
+        <EdicaoEmLoteDialog
+          aberto
+          itens={selecionados}
+          tipoCategoria={tipoCategoria}
+          salvando={lote.isPending}
+          onFechar={() => setEditando(false)}
+          onAplicar={(c) => {
+            const { categoria_id, entidade, ...resto } = c
+            const campos = {
+              ...("categoria_id" in c ? { categoria_id } : {}),
+              ...("entidade" in c ? { entidade } : {}),
+            }
+            setEditando(false)
+            void aplicar(
+              { itens: selecionados, campos: Object.keys(campos).length ? campos : undefined, soEstes: resto },
+              "Registros editados",
+            )
+          }}
+        />
+      )}
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
         <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">

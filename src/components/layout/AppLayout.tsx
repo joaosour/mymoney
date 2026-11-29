@@ -11,6 +11,7 @@ import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { OfertaSaldoReal } from "@/components/OfertaSaldoReal"
 import { cn } from "@/lib/utils"
+import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
 import { acompanharTeclado, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
@@ -88,6 +89,8 @@ export function AppLayout() {
   useEffect(() => acompanharTeclado(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
+  // Horário das transações: só usa se a coluna já existir no banco
+  useEffect(() => void verificarColunaHora(), [])
 
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 1500)

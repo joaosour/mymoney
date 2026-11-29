@@ -2,10 +2,11 @@ import { useMemo } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { datasDaRecorrencia } from "@/lib/api-lancamentos"
-import { competenciaDaData, dataDentroDaFatura, somarMeses } from "@/lib/datas"
+import { competenciaDaData, dataDentroDaFatura, somarMeses, hojeISO } from "@/lib/datas"
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado } from "@/lib/lancados"
+import { comHora, horaAgora } from "@/lib/hora"
 import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
 function db() {
@@ -219,7 +220,7 @@ export function useCriarCompra() {
       }
 
       if (!c.parcelamento) {
-        checar(await db().from("transacoes").insert({ ...base, data_processamento: c.data_processamento }))
+        checar(await db().from("transacoes").insert(comHora({ ...base, data_processamento: c.data_processamento }, c.data === hojeISO() ? horaAgora() : null)))
         avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
       }

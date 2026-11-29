@@ -93,6 +93,8 @@ export type Transacao = {
   fatura_paga_id: string | null
   final_cartao: string | null
   observacao: string | null
+  /** Horário (HH:MM:SS), quando conhecido */
+  hora?: string | null
   criado_em: string
   categoria: { id: string; nome: string } | null
   /** Fatura em que a compra caiu (só vem em algumas consultas) */

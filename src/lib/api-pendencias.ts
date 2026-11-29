@@ -9,6 +9,7 @@ import { normalizar, SELECT_COM_FATURA } from "@/lib/api-movimentos"
 import { hojeISO } from "@/lib/datas"
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
+import { gravarPreferencia } from "@/lib/preferencias"
 import { ehEntrada, type Transacao } from "@/lib/tipos"
 
 export type Pendencia =
@@ -81,8 +82,7 @@ export function lembrarDepoisAte(): number {
 
 function gravar(ate: number | null) {
   try {
-    if (ate) localStorage.setItem(CHAVE_ADIADO, String(ate))
-    else localStorage.removeItem(CHAVE_ADIADO)
+    gravarPreferencia(CHAVE_ADIADO, ate ? String(ate) : null)
   } catch {
     /* sem armazenamento local */
   }

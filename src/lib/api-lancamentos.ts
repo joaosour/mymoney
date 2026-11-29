@@ -6,6 +6,7 @@ import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado } from "@/lib/lancados"
+import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
 import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
 
@@ -165,7 +166,7 @@ export function useCriarLancamentos() {
       const linhas = rascunhos.flatMap((r) => {
         const datas = datasDaRecorrencia(r.data, r.recorrenteAte)
         const recorrencia_id = datas.length > 1 ? crypto.randomUUID() : null
-        return datas.map((data, i) => ({
+        return datas.map((data, i) => comHora({
           natureza: r.natureza,
           descricao: r.descricao,
           valor: r.valor,
@@ -178,7 +179,7 @@ export function useCriarLancamentos() {
           observacao: r.observacao.trim() || null,
           etiquetas: r.etiquetas,
           recorrencia_id,
-        }))
+        }, i === 0 && data === hoje ? horaAgora() : null))
       })
       checar(await db().from("transacoes").insert(linhas))
       // Confirmados até hoje mexem no saldo de hoje: avisa a conferência com o banco
@@ -196,7 +197,7 @@ export type Escopo = "este" | "seguintes"
 export type CamposLancamento = Partial<
   Pick<
     Transacao,
-    "natureza" | "descricao" | "apelido" | "valor" | "data" | "status" | "categoria_id" | "entidade" | "observacao" | "etiquetas"
+    "natureza" | "descricao" | "apelido" | "valor" | "data" | "hora" | "status" | "categoria_id" | "entidade" | "observacao" | "etiquetas"
   >
 >
 

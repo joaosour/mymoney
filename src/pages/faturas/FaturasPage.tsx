@@ -58,6 +58,7 @@ import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
 import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
+import { gravarPreferencia } from "@/lib/preferencias"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
 
 const CHAVE_CARTAO = "mymoney:cartao"
@@ -119,7 +120,7 @@ export function FaturasPage() {
     if (!id) return
     setCartaoIdEstado(id)
     try {
-      localStorage.setItem(CHAVE_CARTAO, id)
+      gravarPreferencia(CHAVE_CARTAO, id)
     } catch {
       // sem armazenamento local
     }
@@ -131,7 +132,7 @@ export function FaturasPage() {
     setCartaoIdEstado(id)
     setIrPara(null)
     try {
-      localStorage.setItem(CHAVE_CARTAO, id)
+      gravarPreferencia(CHAVE_CARTAO, id)
     } catch {
       // sem armazenamento local: só não lembra a escolha
     }

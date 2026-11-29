@@ -20,6 +20,8 @@ export type MovimentoBruto = {
   idExterno: string | null
   /** Saldo depois da movimentação (quando o arquivo traz) */
   saldoApos: number | null
+  /** Horário "HH:MM" (quando o arquivo traz) */
+  hora?: string | null
 }
 
 export type MetaExtrato = {

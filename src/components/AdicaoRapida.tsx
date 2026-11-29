@@ -3,6 +3,7 @@
 // (Configurações → Preferências) e o resto fica em "Mais campos", recolhido.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
+import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownIcon,
@@ -31,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useCartoes, useCriarCompra } from "@/lib/api"
-import { ADICAO_RAPIDA_PADRAO, useConfiguracoes, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
+import { ADICAO_RAPIDA_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ModoValor, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataCurta, ehDataValida, hojeISO, nomeCompetencia } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -39,8 +40,10 @@ import { supabase } from "@/lib/supabase"
 import type { Cartao, Conta, Entidade } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { avisarLancado } from "@/lib/lancados"
+import { comHora, horaAgora } from "@/lib/hora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
+import { gravarPreferencia } from "@/lib/preferencias"
 
 export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao
@@ -140,8 +143,10 @@ export function AdicaoRapida({
   // O que foi salvo nesta sessão do formulário (lista em cadeia)
   const [salvos, setSalvos] = useState<{ id: string; texto: string; valor: number; receita: boolean }[]>([])
   // Valor: em reais ("5" = R$ 5,00) ou em centavos (maquininha); o padrão vem das configurações
-  const [valorEmReais, setValorEmReais] = useState((config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO).valor !== "centavos")
-  const [valorTexto, setValorTexto] = useState("")
+  const modoPadrao = config.data?.modoValor ?? "reais"
+  const [modoValor, setModoValor] = useState<ModoValor>(modoPadrao)
+  const salvarConfig = useSalvarConfiguracao()
+  const tecladoSempre = (config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO).teclado !== "fecha"
 
   // Preenche conta/cartão padrão quando carregam
   useEffect(() => {
@@ -158,7 +163,11 @@ export function AdicaoRapida({
   // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
   const foco = useRef<HTMLInputElement | null>(null)
   const segura = useRef<HTMLInputElement | null>(null)
-  const focarPasso = () => focarComTeclado(foco.current ?? segura.current)
+  const focarPasso = () => {
+    if (foco.current) focarComTeclado(foco.current)
+    else if (tecladoSempre) focarComTeclado(segura.current)
+    else (document.activeElement as HTMLElement | null)?.blur()
+  }
   useEffect(() => {
     if (!aberto) return
     const t = setTimeout(focarPasso, 60)
@@ -209,7 +218,7 @@ export function AdicaoRapida({
     if (!supabase) throw new Error("Supabase não configurado")
     if (m === "conta") {
       const c = contas.data?.find((x) => x.id === d.conta_id)
-      const r = await supabase.from("transacoes").insert({
+      const r = await supabase.from("transacoes").insert(comHora({
         natureza: d.tipo,
         descricao: capitalizar(d.descricao.trim()),
         valor: d.valor,
@@ -220,7 +229,7 @@ export function AdicaoRapida({
         entidade: d.entidade ?? c?.entidade_padrao ?? "pessoal",
         observacao: d.observacao.trim() || null,
         etiquetas: [],
-      })
+      }, d.data === hojeISO() ? horaAgora() : null))
       if (r.error) throw new Error(r.error.message)
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
       if (d.data <= hojeISO() && d.conta_id)
@@ -268,7 +277,7 @@ export function AdicaoRapida({
     if (!prontoParaSalvar) return
     if (modo === "cartao" && form.cartao_id) {
       try {
-        localStorage.setItem(ULTIMO_CARTAO, form.cartao_id)
+        gravarPreferencia(ULTIMO_CARTAO, form.cartao_id)
       } catch {
         /* sem armazenamento local */
       }
@@ -277,7 +286,6 @@ export function AdicaoRapida({
     // Já volta para a descrição do próximo (mesma conta/cartão/data), com o teclado aberto
     flushSync(() => {
       setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo }))
-      setValorTexto("")
       setMaisCampos(false)
     })
     irPara(0)
@@ -328,51 +336,39 @@ export function AdicaoRapida({
         )
       case "valor":
         return (
-          <div className="grid gap-2" onKeyDown={aoEnter}>
-            {valorEmReais ? (
-              // Em reais: "5" = R$ 5,00; com vírgula vira centavos ("5,25")
-              <div className="relative">
-                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
-                <Input
-                  ref={foco}
-                  value={valorTexto}
-                  inputMode="decimal"
-                  enterKeyHint="next"
-                  placeholder="0"
-                  onChange={(e) => {
-                    const limpo = e.target.value.replace(/[^\d.,]/g, "").replace(".", ",")
-                    const [inteiro, ...resto] = limpo.split(",")
-                    const texto = resto.length ? `${inteiro},${resto.join("").slice(0, 2)}` : inteiro
-                    setValorTexto(texto)
-                    const n = Number(texto.replace(",", "."))
-                    set("valor", texto && Number.isFinite(n) ? Math.round(n * 100) / 100 : null)
-                  }}
-                  className={cn(
-                    "h-16 pl-12 text-3xl font-semibold tabular-nums",
-                    form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400",
-                  )}
-                />
-              </div>
-            ) : (
-              <MoneyInput
-                ref={foco}
-                value={form.valor}
-                onValueChange={(v) => set("valor", v)}
-                enterKeyHint="next"
-                className={cn("h-16 text-3xl font-semibold", form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400")}
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setValorEmReais((v) => !v)
-                setValorTexto(form.valor ? String(form.valor).replace(".", ",") : "")
+          <div className="grid gap-1.5" onKeyDown={aoEnter}>
+            <MoneyInput
+              ref={foco}
+              value={form.valor}
+              onValueChange={(v) => set("valor", v)}
+              modo={modoValor}
+              alternar
+              onModoChange={(m) => {
+                setModoValor(m)
                 setTimeout(() => foco.current?.focus({ preventScroll: true }), 0)
               }}
-              className="justify-self-start rounded-full border px-2.5 py-1 text-xs text-muted-foreground"
-            >
-              {valorEmReais ? "Digitando em reais (5 = R$ 5,00) · trocar para centavos" : "Digitando em centavos (maquininha) · trocar para reais"}
-            </button>
+              enterKeyHint="next"
+              className={cn("h-16 text-3xl font-semibold", form.tipo === "receita" && modo === "conta" ? "text-emerald-400" : "text-rose-400")}
+            />
+            {modoValor !== modoPadrao ? (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  salvarConfig
+                    .mutateAsync({ chave: "modo_valor", valor: modoValor })
+                    .then(() => toast.success("Padrão salvo", { description: "Vale para os próximos e para todos os campos de valor do app" }))
+                    .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+                }
+                className="justify-self-start text-xs text-sky-300 underline decoration-dotted underline-offset-2"
+              >
+                Usar “{modoValor === "reais" ? "inteiro" : "centavos"}” como padrão daqui para frente
+              </button>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {modoValor === "reais" ? "Inteiro: 5 = R$ 5,00 (vírgula para centavos) · padrão" : "Centavos: 500 = R$ 5,00 · padrão"}
+              </p>
+            )}
           </div>
         )
       case "data":

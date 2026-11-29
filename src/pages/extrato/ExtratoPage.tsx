@@ -55,6 +55,8 @@ import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
 import { EditarReal } from "../conferencia/ConferenciaPage"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
+import { gravarPreferencia } from "@/lib/preferencias"
+import { formatarHora } from "@/lib/hora"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
 type Periodo = "mes" | "ano" | "tudo"
@@ -119,7 +121,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const setPeriodo = (p: Periodo) => {
     setPeriodoEstado(p)
     try {
-      localStorage.setItem(CHAVE_PERIODO, p)
+      gravarPreferencia(CHAVE_PERIODO, p)
     } catch {
       // sem armazenamento local: só não lembra a escolha
     }
@@ -381,6 +383,10 @@ function Extrato({ contas }: { contas: Conta[] }) {
                         onAbrir={() => (selecao.ativo ? selecao.alternar(t.id) : setDetalhe(t))}
                         marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
                         destacado={destaque === t.id}
+                        onIcone={() => {
+                          if (!selecao.ativo) selecao.iniciar()
+                          selecao.alternar(t.id)
+                        }}
                       />
                     ))}
                   </ul>
@@ -473,6 +479,7 @@ function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
 }
 
 function LinhaExtrato({
+  onIcone,
   destacado,
   t,
   conta,
@@ -486,6 +493,8 @@ function LinhaExtrato({
   onAbrir: () => void
   marcado?: boolean
   destacado?: boolean
+  /** Toque no ícone: começa a seleção de vários com este marcado */
+  onIcone?: () => void
 }) {
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
@@ -498,7 +507,14 @@ function LinhaExtrato({
         className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30", marcado && "bg-primary/10")}
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
-        <div className="relative shrink-0">
+        <div
+          className="relative shrink-0"
+          onClick={(e) => {
+            if (!onIcone) return
+            e.stopPropagation()
+            onIcone()
+          }}
+        >
           <LogoTransacao
             item={t}
             className="size-9 rounded-full"
@@ -519,6 +535,7 @@ function LinhaExtrato({
           <p className="truncate text-sm font-medium">{nomeDe(t)}</p>
           {t.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{t.descricao}</p>}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            {t.hora && <span className="tabular-nums">{formatarHora(t.hora)} ·</span>}
             <span>{transf ? "Transferência" : fatura ? "Pagamento de fatura" : (t.categoria?.nome ?? "Sem categoria")}</span>
             {t.entidade === "empresa" && (
               <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">

@@ -2,7 +2,7 @@
 // linha de transação e a tela de detalhe certa (cartão ou conta), com edição e exclusão.
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { ArrowLeftIcon, CreditCardIcon, InfoIcon, RepeatIcon, TagIcon } from "lucide-react"
+import { ArrowLeftIcon, CreditCardIcon, InfoIcon, RepeatIcon, TagIcon, ReceiptTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
@@ -134,7 +134,22 @@ export function LinhaTransacao({
 /** Botão "fatura" ao lado de uma compra de cartão. */
 export function BotaoIrParaFatura({ item }: { item: Transacao }) {
   const navigate = useNavigate()
-  if (!item.cartao_id) return null
+  // Lançamento de conta: abre o registro no extrato (mesmo tamanho do botão do cartão, alinha os valores)
+  if (!item.cartao_id)
+    return item.conta_id ? (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Ver no extrato"
+        title="Ver no extrato"
+        onClick={() => navigate(`/extrato?conta=${item.conta_id}&mes=${item.data.slice(0, 7)}-01&destaque=${item.id}`)}
+        className="shrink-0 text-muted-foreground"
+      >
+        <ReceiptTextIcon />
+      </Button>
+    ) : (
+      <span className="size-8 shrink-0" />
+    )
   return (
     <Button
       variant="ghost"

@@ -1,8 +1,9 @@
 import { useNavigate } from "react-router"
-import { AlertTriangleIcon, BadgeCheckIcon } from "lucide-react"
+import { AlertTriangleIcon, BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 
 import { diasDeAtraso, type Pendencia } from "@/lib/api-pendencias"
 import { formatarMoeda } from "@/lib/format"
+import { diferenca, useConferencia } from "@/lib/conferencia"
 import { nomeDe } from "@/lib/tipos"
 
 function textoAtraso(data: string) {
@@ -13,7 +14,34 @@ function textoAtraso(data: string) {
 /** Faixa rolando no topo do Início avisando das pendências. */
 export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; carregando?: boolean }) {
   const navigate = useNavigate()
+  // Diferenças com o banco (Conferir saldos) também contam como alerta
+  const { contas, faturas } = useConferencia()
+  const divergentes = [...(contas ?? []), ...(faturas ?? [])].filter((i) => {
+    const d = diferenca(i)
+    return d !== null && Math.abs(d) >= 0.005
+  })
+  const textoBanco = divergentes
+    .map((i) => {
+      const d = diferenca(i)!
+      const nome = i.tipo === "conta" ? i.conta.nome : `Fatura ${i.cartao?.nome ?? i.fatura.cartao_nome}`
+      return `${nome}: banco ${d > 0 ? "+" : "−"}${formatarMoeda(Math.abs(d))}`
+    })
+    .join("  •  ")
   if (carregando) return <div className="h-[38px] rounded-xl border bg-card" />
+  if (itens.length === 0 && divergentes.length > 0)
+    return (
+      <button
+        type="button"
+        onClick={() => navigate("/conferencia")}
+        className="borda-viva piscar-alerta flex w-full min-w-0 items-center gap-2 rounded-xl border border-rose-500/40 py-2 pr-0 pl-3 text-left text-sm text-rose-300"
+      >
+        <LandmarkIcon className="size-4 shrink-0" />
+        <span className="shrink-0 font-semibold">
+          {divergentes.length} diferença{divergentes.length > 1 ? "s" : ""} com o banco
+        </span>
+        <Letreiro texto={textoBanco} />
+      </button>
+    )
   if (itens.length === 0)
     return (
       <button
@@ -29,6 +57,7 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
     .slice(0, 8)
     .map((p) => `${p.tipo === "fatura" ? `Fatura ${p.fatura.cartao_nome}` : nomeDe(p.item)} (${textoAtraso(p.data)})`)
     .join("  •  ")
+  const textoTudo = textoBanco ? `${texto}  •  ${textoBanco}` : texto
   return (
     <button
       type="button"
@@ -40,11 +69,18 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
         {itens.length} pendência{itens.length > 1 ? "s" : ""}
         {total > 0 && ` · ${formatarMoeda(total)}`}
       </span>
-      <span className="relative min-w-0 flex-1 overflow-hidden rounded-r-xl text-rose-200 [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
-        <span className="letreiro inline-block whitespace-nowrap">
-          {texto}  •  {texto}
-        </span>
-      </span>
+      <Letreiro texto={textoTudo} />
     </button>
+  )
+}
+
+/** Texto passando da direita para a esquerda */
+function Letreiro({ texto }: { texto: string }) {
+  return (
+    <span className="relative min-w-0 flex-1 overflow-hidden rounded-r-xl text-rose-200 [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
+      <span className="letreiro inline-block whitespace-nowrap">
+        {texto}  •  {texto}
+      </span>
+    </span>
   )
 }

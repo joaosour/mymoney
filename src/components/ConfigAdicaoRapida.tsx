@@ -71,21 +71,47 @@ export function ConfigAdicaoRapida() {
         <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
           {(
             [
-              ["reais", "Em reais (5 = R$ 5,00)"],
-              ["centavos", "Em centavos (maquininha)"],
+              ["reais", "Inteiro (5 = R$ 5,00)"],
+              ["centavos", "Centavos (maquininha)"],
             ] as const
           ).map(([v, r]) => (
             <button
               key={v}
               type="button"
-              onClick={() => gravar({ ...c, valor: v }, "Padrão do valor salvo")}
-              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (c.valor ?? "reais") === v && "bg-accent text-foreground")}
+              onClick={() =>
+                salvar
+                  .mutateAsync({ chave: "modo_valor", valor: v })
+                  .then(() => toast.success("Padrão do valor salvo", { description: "Vale para todos os campos de valor do app" }))
+                  .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+              }
+              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (config.data?.modoValor ?? "reais") === v && "bg-accent text-foreground")}
             >
               {r}
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">Em reais, use vírgula para os centavos (5,25). Dá para trocar no próprio formulário.</p>
+        <p className="text-xs text-muted-foreground">Vale para todos os campos de valor do app. No inteiro, use vírgula para os centavos (5,25). Dá para trocar no próprio campo da adição rápida.</p>
+      </div>
+      <div className="grid gap-2">
+        <p className="text-sm">Teclado nos passos de botão</p>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
+          {(
+            [
+              ["sempre", "Sempre aberto"],
+              ["fecha", "Fecha e reabre"],
+            ] as const
+          ).map(([v, r]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => gravar({ ...c, teclado: v }, v === "sempre" ? "O teclado fica aberto até salvar" : "O teclado fecha nos passos de botão")}
+              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (c.teclado ?? "sempre") === v && "bg-accent text-foreground")}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Nos passos como Despesa/Receita ou Pessoal/Empresa: manter o teclado aberto (mais rápido) ou fechar para ver tudo.</p>
       </div>
       <Passos
         titulo="Passos do lançamento na conta"

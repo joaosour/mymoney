@@ -4,6 +4,7 @@ import { lerData, lerValor } from "@/lib/importacao/comum"
 import type { LinhaPdf } from "@/lib/importacao/pdf-linhas"
 
 import type { LeituraExtrato, MovimentoBruto } from "./tipos"
+import { horaNoTexto } from "@/lib/hora"
 
 const RE_DINHEIRO = /^[+-]?\s?\d{1,3}(?:\.\d{3})*,\d{2}$/
 const valorDe = (t: string) => lerValor(t.replace(/^R\$\s?/, "").replace(/\s/g, "").replace(/^\+/, ""))
@@ -176,7 +177,7 @@ export function lerPdfExtratoNubank(linhas: LinhaPdf[], arquivo: string): Leitur
         continue
       }
       atual = {
-        mov: { origem: `pág. ${l.pagina}`, data, descricao: "", valor: sinal * Math.abs(v), idExterno: null, saldoApos: null },
+        mov: { origem: `pág. ${l.pagina}`, data, descricao: "", valor: sinal * Math.abs(v), idExterno: null, saldoApos: null, hora: horaNoTexto(l.texto) },
         tipo: s[0],
         contra: s.slice(1, -1).join(" "),
       }
@@ -278,6 +279,7 @@ export function lerPdfExtratoMercadoPago(linhas: LinhaPdf[], arquivo: string): L
       // O reembolso usa o mesmo ID do Pix original: o valor diferencia os dois
       idExterno: id ? `${id}|${valor.toFixed(2)}` : null,
       saldoApos: saldo,
+      hora: horaNoTexto(l.texto),
     })
   }
 

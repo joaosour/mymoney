@@ -2,6 +2,21 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Edição em lote, valor inteiro/centavos, ações da conferência e horários",
+    "itens": [
+      "Início: lançamentos de conta com ícone de extrato (valores alinhados com os de cartão)",
+      "Adição rápida: escolher se o teclado fica aberto ou fecha nos passos de botão",
+      "Campo de valor: modo inteiro (5 = R$ 5,00) ou centavos em todo o app; botões no campo da adição rápida e atalho para gravar o padrão",
+      "Preferências do aparelho (conta, período, cartão, último cartão, lembrete) também salvas no banco",
+      "Conferir saldos: somar a diferença no banco, somar/tirar valor ao saldo informado e lançar em lote o que falta",
+      "Extrato: tocar no ícone inicia a seleção; edição em lote de nome, data, situação, categoria, pessoal/empresa e observação",
+      "Faixa do Início: diferença com o banco vira alerta vermelho",
+      "Horário das transações (precisa da migração 20261201000100_hora.sql): lançamentos de hoje guardam a hora; importação guarda quando o arquivo traz"
+    ]
+  },
+  {
+    "hash": "7c27555",
+    "data": "2026-11-29",
     "titulo": "Soma dos selecionados e saldo do banco no Extrato",
     "itens": [
       "Seleção de vários (Extrato e Lançamentos): soma com sinal dos registros marcados, em letra pequena",

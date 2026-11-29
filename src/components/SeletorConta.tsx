@@ -3,6 +3,7 @@ import { LayersIcon } from "lucide-react"
 import { BancoLogo } from "@/components/BancoLogo"
 import type { Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { gravarPreferencia } from "@/lib/preferencias"
 
 /** Abas de conta (com "Todas", opcional). Valor null = todas. */
 export function SeletorConta({
@@ -63,7 +64,7 @@ export function contaSalva(): string | null | undefined {
 
 export function salvarConta(id: string | null) {
   try {
-    localStorage.setItem(CHAVE, id ?? "todas")
+    gravarPreferencia(CHAVE, id ?? "todas")
   } catch {
     // sem armazenamento local: só não lembra a escolha
   }
