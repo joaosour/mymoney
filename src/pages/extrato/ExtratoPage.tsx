@@ -3,6 +3,8 @@ import {
   ArrowDownIcon,
   ArrowLeftRightIcon,
   ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CreditCardIcon,
   PlusIcon,
   ReceiptTextIcon,
@@ -33,8 +35,9 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCartoes } from "@/lib/api"
+import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lancamentos"
-import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { dataLonga, hojeISO, nomeCompetencia, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { normalizar } from "@/lib/importacao/comum"
 import { formatarMoeda } from "@/lib/format"
 import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
@@ -48,6 +51,17 @@ import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
 import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
+type Periodo = "mes" | "ano" | "tudo"
+
+const CHAVE_PERIODO = "mymoney:extrato-periodo"
+function periodoSalvo(): Periodo {
+  try {
+    const v = localStorage.getItem(CHAVE_PERIODO)
+    return v === "ano" || v === "tudo" ? v : "mes"
+  } catch {
+    return "mes"
+  }
+}
 
 export function ExtratoPage() {
   const contas = useContas()
@@ -70,6 +84,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
     return salva === undefined ? null : salva && contas.some((c) => c.id === salva) ? salva : null
   })
   const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  const [periodo, setPeriodoEstado] = useState<Periodo>(periodoSalvo)
+  const config = useConfiguracoes()
+  const dataInicio = config.data?.dataInicio ?? "2026-10-01"
   const [tipo, setTipo] = useState<Tipo>("todos")
   const [soIphone, setSoIphone] = useState(false)
   const [busca, setBusca] = useState("")
@@ -85,10 +102,27 @@ function Extrato({ contas }: { contas: Conta[] }) {
     salvarConta(id)
   }
 
+  const setPeriodo = (p: Periodo) => {
+    setPeriodoEstado(p)
+    try {
+      localStorage.setItem(CHAVE_PERIODO, p)
+    } catch {
+      // sem armazenamento local: só não lembra a escolha
+    }
+  }
+
   const selecionadas = contaId ? contas.filter((c) => c.id === contaId) : contas
-  const fimMes = somarDias(somarMeses(mes, 1), -1)
-  // Do mês até a âncora (saldo informado) de cada conta: o saldo de cada dia depende disso
-  const { desde, ate } = periodoNecessario(selecionadas, mes, fimMes)
+  const ano = mes.slice(0, 4)
+  const fimDoMes = (m: string) => somarDias(somarMeses(primeiroDiaDoMes(m), 1), -1)
+  // Intervalo exibido. "Ano" e "Tudo" começam no início do app (out/2026): antes disso não há dados.
+  const [inicio, fimMes] =
+    periodo === "mes"
+      ? [mes, fimDoMes(mes)]
+      : periodo === "ano"
+        ? [`${ano}-01-01` < dataInicio ? dataInicio : `${ano}-01-01`, `${ano}-12-31`]
+        : [dataInicio, fimDoMes(hoje > dataInicio ? hoje : dataInicio)]
+  // Do período até a âncora (saldo informado) de cada conta: o saldo de cada dia depende disso
+  const { desde, ate } = periodoNecessario(selecionadas, inicio, fimMes)
   const lancamentos = useLancamentos(desde, ate, contaId)
   const { modo } = useModo()
 
@@ -97,13 +131,13 @@ function Extrato({ contas }: { contas: Conta[] }) {
   // Saldo (só confirmados) no fim de cada dia do mês
   const saldos = useMemo(() => {
     if (!selecionadas.length || !lancamentos.data) return new Map<string, number>()
-    const dias = projetarContas(contasNoModo(selecionadas, modo), movimentosDe(confirmados, []), mes, fimMes, {
+    const dias = projetarContas(contasNoModo(selecionadas, modo), movimentosDe(confirmados, []), inicio, fimMes, {
       somenteConfirmados: true,
     })
     return new Map(dias.map((d) => [d.data, d.saldo]))
-  }, [selecionadas, confirmados, lancamentos.data, mes, fimMes, modo])
+  }, [selecionadas, confirmados, lancamentos.data, inicio, fimMes, modo])
 
-  const doMes = confirmados.filter((t) => t.data >= mes && t.data <= fimMes)
+  const doMes = confirmados.filter((t) => t.data >= inicio && t.data <= fimMes)
   const filtrados = doMes.filter((t) => {
     if (soIphone && !t.etiquetas.includes("iPhone")) return false
     if (tipo === "entradas" && !(t.natureza === "receita")) return false
@@ -132,7 +166,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
     return [...mapa.entries()]
   }, [filtrados])
 
-  const saldoFimMes = saldos.get(fimMes > hoje && mes <= hoje ? hoje : fimMes)
+  const incluiHoje = fimMes > hoje && inicio <= hoje
+  const saldoFimMes = saldos.get(incluiHoje ? hoje : fimMes)
+  const rotuloPeriodo = periodo === "mes" ? nomeMes(mes) : periodo === "ano" ? ano : "o período"
   const contaDoItem = (t: Transacao) => contas.find((c) => c.id === t.conta_id) ?? contas[0]
 
   if (contas.length === 0) {
@@ -179,7 +215,39 @@ function Extrato({ contas }: { contas: Conta[] }) {
         }
       >
         <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
-        <MesNavegador mes={mes} onChange={setMes} solto />
+        <div className="flex items-center gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={periodo}
+            onValueChange={(v) => v && setPeriodo(v as Periodo)}
+            aria-label="Período"
+          >
+            <ToggleGroupItem value="mes">Mês</ToggleGroupItem>
+            <ToggleGroupItem value="ano">Ano</ToggleGroupItem>
+            <ToggleGroupItem value="tudo">Tudo</ToggleGroupItem>
+          </ToggleGroup>
+          <div className="min-w-0 flex-1">
+            {periodo === "mes" ? (
+              <MesNavegador mes={mes} onChange={setMes} solto />
+            ) : periodo === "ano" ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/60 px-1 py-0.5">
+                <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" onClick={() => setMes(somarMeses(mes, -12))}>
+                  <ChevronLeftIcon />
+                </Button>
+                <span className="font-semibold">{ano}</span>
+                <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" onClick={() => setMes(somarMeses(mes, 12))}>
+                  <ChevronRightIcon />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex h-9 items-center justify-center rounded-xl border bg-card/60 px-3 text-sm font-semibold">
+                Desde {nomeCompetencia(dataInicio)}
+              </div>
+            )}
+          </div>
+        </div>
         <div className="grid gap-2">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -221,7 +289,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
             <p className="text-sm font-semibold whitespace-nowrap text-rose-400 tabular-nums sm:text-lg">{formatarMoeda(totais.saidas)}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">{fimMes > hoje && mes <= hoje ? "Saldo hoje" : `Saldo ${nomeMes(mes).slice(0, 3)}`}</p>
+            <p className="text-xs text-muted-foreground">
+              {incluiHoje ? "Saldo hoje" : periodo === "mes" ? `Saldo ${nomeMes(mes).slice(0, 3)}` : "Saldo final"}
+            </p>
             <p
               className={cn(
                 "text-sm font-semibold whitespace-nowrap tabular-nums sm:text-lg",
@@ -251,16 +321,20 @@ function Extrato({ contas }: { contas: Conta[] }) {
               <ReceiptTextIcon className="size-5 text-muted-foreground" />
             </div>
             <p className="text-sm text-muted-foreground">
-              {doMes.length ? "Nada com esses filtros." : `Nenhum movimento em ${nomeMes(mes)}. Importe o extrato do mês.`}
+              {doMes.length
+                ? "Nada com esses filtros."
+                : `Nenhum movimento em ${rotuloPeriodo}. Importe o extrato${periodo === "mes" ? " do mês" : ""}.`}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {grupos.map(([data, lista]) => {
+          {grupos.map(([data, lista], i) => {
             const saldo = saldos.get(data)
+            const novoMes = periodo !== "mes" && (i === 0 || grupos[i - 1][0].slice(0, 7) !== data.slice(0, 7))
             return (
               <section key={data}>
+                {novoMes && <ResumoMes mes={data.slice(0, 7)} itens={filtrados} />}
                 <h2 className="mb-1.5 flex items-center justify-between gap-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   <span>{dataLonga(data)}</span>
                   {saldo != null && !Number.isNaN(saldo) && (
@@ -346,6 +420,25 @@ function Extrato({ contas }: { contas: Conta[] }) {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+/** Separador de mês (em "Ano" e "Tudo"): nome e totais do mês com os filtros atuais. */
+function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
+  const doMes = itens.filter((t) => t.data.startsWith(mes))
+  const entradas = doMes.filter((t) => t.natureza === "receita").reduce((a, t) => a + t.valor, 0)
+  const saidas = doMes
+    .filter((t) => t.natureza === "despesa" || t.natureza === "pagamento_fatura")
+    .reduce((a, t) => a + t.valor, 0)
+  return (
+    <div className="mb-3 flex items-baseline justify-between gap-2 border-b pb-1.5">
+      <h2 className="text-base font-semibold">{nomeCompetencia(`${mes}-01`)}</h2>
+      <span className="text-xs whitespace-nowrap tabular-nums">
+        <span className="text-emerald-400">+ {formatarMoeda(entradas)}</span>
+        <span className="mx-1.5 text-muted-foreground">·</span>
+        <span className="text-rose-400">− {formatarMoeda(saidas)}</span>
+      </span>
+    </div>
   )
 }
 

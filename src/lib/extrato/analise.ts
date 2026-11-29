@@ -96,10 +96,22 @@ export function analisarExtrato(
 
   // Duplicados: pelo id do banco ou pela chave data|valor|texto (contagem, para repetições legítimas)
   const idsExistentes = new Set(opcoes.existentes.map((e) => e.id_externo).filter(Boolean))
-  const porChave = new Map<string, number>()
+  // Por data|valor, os textos ainda livres. O CSV e o PDF do mesmo banco cortam a descrição em pontos
+  // diferentes, então basta um texto começar com o outro.
+  const porDataValor = new Map<string, string[]>()
   for (const e of opcoes.existentes) {
-    const k = `${e.data}|${e.valor.toFixed(2)}|${chaveTexto(e.descricao).slice(0, 40)}`
-    porChave.set(k, (porChave.get(k) ?? 0) + 1)
+    const k = `${e.data}|${e.valor.toFixed(2)}`
+    porDataValor.set(k, [...(porDataValor.get(k) ?? []), chaveTexto(e.descricao)])
+  }
+  const consumirIgual = (data: string, valor: number, titulo: string) => {
+    const lista = porDataValor.get(`${data}|${valor.toFixed(2)}`)
+    if (!lista?.length) return false
+    const t = chaveTexto(titulo)
+    const parecido = (e: string) => e === t || (Math.min(e.length, t.length) >= 6 && (e.startsWith(t) || t.startsWith(e)))
+    const i = lista.findIndex(parecido)
+    if (i < 0) return false
+    lista.splice(i, 1)
+    return true
   }
   const previstosLivres = opcoes.existentes.filter(
     (e) => e.status === "pendente" && (e.natureza === "receita" || e.natureza === "despesa"),
@@ -154,14 +166,7 @@ export function analisarExtrato(
     // Duplicado?
     let duplicada = false
     if (m.idExterno && idsExistentes.has(m.idExterno)) duplicada = true
-    else {
-      const k = `${m.data}|${m.valor.toFixed(2)}|${chaveTexto(titulo).slice(0, 40)}`
-      const n = porChave.get(k) ?? 0
-      if (n > 0) {
-        duplicada = true
-        porChave.set(k, n - 1)
-      }
-    }
+    else if (consumirIgual(m.data, m.valor, titulo)) duplicada = true
     if (duplicada) avisos.push("Já existe na conta (importado antes): desmarcado para não duplicar.")
 
     // Conciliação: confirma um lançamento previsto de mesmo valor e data próxima

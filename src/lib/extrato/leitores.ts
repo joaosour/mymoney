@@ -96,11 +96,15 @@ const MESES_LONGOS: Record<string, string> = {
 
 /** Junta pedaços de descrição quebrados em linhas ("•••." + "240.672-••" -> "•••.240.672-••"). */
 function juntar(a: string, b: string) {
+  // "SOUSA -" + "61.367.911/0001-46" é separador " - " quebrado: mantém o espaço
+  if (/\s-$/.test(a)) return `${a} ${b}`
   return /[./-]$/.test(a) && /^[\d•/]/.test(b) ? a + b : `${a} ${b}`
 }
 
 const RODAPE_NUBANK =
   /^(Tem alguma dúvida|metropolitanas|Caso a solução|disponíveis em|Extrato gerado|VALORES EM R\$|O saldo líquido|Saldo do dia|Rendimento líquido)/i
+/** Avisos legais do fim do extrato: nada depois deles é movimento. */
+const FIM_NUBANK = /^(O saldo líquido|Não nos responsabilizamos|Asseguramos a autenticidade|Nu Financeira S\.A\.)/i
 
 export function lerPdfExtratoNubank(linhas: LinhaPdf[], arquivo: string): LeituraExtrato {
   // As 3 primeiras linhas da página 1 (nome, CPF/agência, número da conta) se repetem no topo de cada página
@@ -142,6 +146,11 @@ export function lerPdfExtratoNubank(linhas: LinhaPdf[], arquivo: string): Leitur
       if (/^Movimentações$/i.test(l.texto)) dentro = true
       continue
     }
+    if (FIM_NUBANK.test(l.texto)) {
+      fechar()
+      dentro = false
+      continue
+    }
     if (cabecalho.has(l.texto) || RODAPE_NUBANK.test(l.texto) || /^\d{2} DE [A-ZÇ]+ DE \d{4} a /i.test(l.texto)) continue
 
     const s = l.segmentos
@@ -175,6 +184,11 @@ export function lerPdfExtratoNubank(linhas: LinhaPdf[], arquivo: string): Leitur
     }
     // Continuação da descrição do movimento anterior. Parágrafos longos (avisos de rodapé) não entram,
     // e uma descrição que já terminou no número da conta está completa.
+    // "Estorno - Compra no débito via" ‖ "99Food" + "NuPay": o pedaço completa o tipo, não o destinatário
+    if (atual && /\bvia$/i.test(atual.tipo) && l.texto.length <= 20) {
+      atual.tipo = `${atual.tipo} ${l.texto}`
+      continue
+    }
     const completa = atual && /Conta:\s?\d[\d.]*-?[\dXx]$/.test(atual.contra)
     if (atual && !completa && l.texto.length <= 70) atual.contra = atual.contra ? juntar(atual.contra, l.texto) : l.texto
   }
@@ -290,5 +304,7 @@ export function lerPdfExtrato(linhas: LinhaPdf[], arquivo: string): LeituraExtra
   const texto = linhas.map((l) => l.texto).join("\n")
   if (/DETALHE DOS MOVIMENTOS/i.test(texto) && /mercado ?pago/i.test(texto)) return lerPdfExtratoMercadoPago(linhas, arquivo)
   if (/nubank/i.test(texto) && /Movimentações/i.test(texto)) return lerPdfExtratoNubank(linhas, arquivo)
+  if (/fatura do seu cart[aã]o|Detalhamento da Fatura|Total desta Fatura|Pagamento M[ií]nimo/i.test(texto))
+    throw new Error("Este PDF é fatura de cartão de crédito, não extrato de conta. Importe na aba Faturas.")
   throw new Error("Não reconheci este extrato. Formatos suportados: Nubank (CSV ou PDF) e Mercado Pago (PDF).")
 }
