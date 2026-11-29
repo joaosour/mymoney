@@ -19,7 +19,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Adição rápida (conta e cartão): um campo por vez, Enter avança, revisão, salva em segundo plano e guarda o que falhar; passos configuráveis; o teclado fica aberto do começo ao fim",
       "Barra de navegação sempre presa na base; tela embaçada enquanto carrega",
       "Pendências: aviso ao abrir o app (depois da adição rápida, se ela abrir junto), faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
-      "Conferir saldos: informe o saldo que aparece no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, e pergunta se soma cada novo lançamento no valor do banco",
+      "Conferir saldos: informe o saldo que aparece no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, e pergunta se soma cada novo lançamento no valor do banco; no Extrato, uma linha fina mostra o saldo do banco e a diferença",
       "Faixa no topo do Início: pendências piscando com borda animada, ou “Tudo certo!” em verde",
     ],
   },

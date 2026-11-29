@@ -2,6 +2,15 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Soma dos selecionados e saldo do banco no Extrato",
+    "itens": [
+      "Seleção de vários (Extrato e Lançamentos): soma com sinal dos registros marcados, em letra pequena",
+      "Extrato: linha fina embaixo dos totais com o saldo informado do banco e a diferença para o app (toque para informar ou corrigir)"
+    ]
+  },
+  {
+    "hash": "1019682",
+    "data": "2026-11-29",
     "titulo": "Conferir saldos com o banco, faixa de pendências animada e ajustes no iPhone",
     "itens": [
       "Conferir saldos: informe o saldo visto no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, com dica do que pode faltar lançar",

@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { supabase } from "@/lib/supabase"
-import type { Entidade, Transacao } from "@/lib/tipos"
+import { ehEntrada, type Entidade, type Transacao } from "@/lib/tipos"
+import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export type Selecao = {
@@ -168,6 +169,8 @@ export function BarraSelecao({
   if (!selecao.ativo) return null
   const selecionados = itens.filter((t) => selecao.ids.has(t.id))
   const n = selecionados.length
+  // Soma com sinal: entradas (e estornos) somam, saídas subtraem
+  const soma = selecionados.reduce((a, t) => a + (ehEntrada(t.natureza) || t.natureza === "estorno" ? t.valor : -t.valor), 0)
   const todos = n > 0 && n === todosIds.length
 
   async function aplicar(args: Parameters<typeof lote.mutateAsync>[0], ok: string) {
@@ -192,8 +195,16 @@ export function BarraSelecao({
           <button type="button" className="text-primary" onClick={() => selecao.definir(todos ? [] : todosIds)}>
             {todos ? "Desmarcar todos" : "Marcar todos"}
           </button>
-          <span className="font-medium tabular-nums">
-            {n} selecionado{n === 1 ? "" : "s"}
+          <span className="grid justify-items-center leading-tight">
+            <span className="font-medium tabular-nums">
+              {n} selecionado{n === 1 ? "" : "s"}
+            </span>
+            {n > 0 && (
+              <span className={cn("text-[11px] tabular-nums", soma < 0 ? "text-rose-400" : "text-emerald-400")}>
+                soma {soma < 0 ? "−" : "+"}
+                {formatarMoeda(Math.abs(soma))}
+              </span>
+            )}
           </span>
           <Button variant="ghost" size="icon-sm" aria-label="Sair da seleção" onClick={selecao.sair}>
             <XIcon />

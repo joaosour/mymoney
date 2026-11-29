@@ -52,6 +52,9 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
 import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
 import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
+import { EditarReal } from "../conferencia/ConferenciaPage"
+import { diferenca, useConferencia } from "@/lib/conferencia"
+import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
 type Periodo = "mes" | "ano" | "tudo"
@@ -327,6 +330,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
             </p>
           </div>
         </CardContent>
+        {contaId && <LinhaBanco contaId={contaId} />}
       </Card>
 
       {lancamentos.isLoading ? (
@@ -539,5 +543,57 @@ function LinhaExtrato({
         </span>
       </button>
     </li>
+  )
+}
+
+/**
+ * Uma linha fina embaixo dos totais: saldo visto no banco (informado) e a diferença para o app.
+ * Toque para informar ou corrigir.
+ */
+function LinhaBanco({ contaId }: { contaId: string }) {
+  const { contas } = useConferencia()
+  const [editando, setEditando] = useState(false)
+  const item = contas?.find((i) => i.conta.id === contaId)
+  if (!item) return null
+  const dif = diferenca(item)
+  const bate = dif !== null && Math.abs(dif) < 0.005
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setEditando(true)}
+        className={cn(
+          "flex w-full items-center gap-1.5 border-t px-4 py-1.5 text-left text-xs transition-colors hover:bg-muted/40",
+          dif !== null && !bate && "bg-amber-500/5",
+        )}
+      >
+        <LandmarkIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        {item.real ? (
+          <>
+            <span className="text-muted-foreground">Banco hoje</span>
+            <span className="font-medium tabular-nums">{formatarMoeda(item.real.valor)}</span>
+            <span
+              className={cn(
+                "ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 font-medium tabular-nums",
+                bate ? "bg-emerald-500/10 text-emerald-300" : "bg-amber-500/15 text-amber-300",
+              )}
+            >
+              {bate ? (
+                <>
+                  <BadgeCheckIcon className="size-3" /> bate
+                </>
+              ) : (
+                `dif. ${dif! > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif!))}`
+              )}
+            </span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">
+            Saldo no banco: <span className="text-sky-300">informar</span> para conferir com o app
+          </span>
+        )}
+      </button>
+      {editando && <EditarReal item={item} onFechar={() => setEditando(false)} />}
+    </>
   )
 }

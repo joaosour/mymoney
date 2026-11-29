@@ -197,7 +197,7 @@ function CartaoConferencia({ item, onEditar }: { item: ItemConferencia; onEditar
 }
 
 /** Informar (ou corrigir) o valor visto no app do banco. */
-function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar: () => void }) {
+export function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar: () => void }) {
   const { gravar, isPending } = useSalvarSaldoReal()
   const inicial = item.real?.valor ?? null
   const [texto, setTexto] = useState(inicial === null ? "" : Math.abs(inicial).toFixed(2).replace(".", ","))
