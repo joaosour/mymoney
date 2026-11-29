@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { ListOrderedIcon, MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { useAtualizarItemEGrupo } from "@/lib/api"
+import { AjustarParcelasDialog } from "./AjustarParcelasDialog"
 import { competenciaDaData, dataLonga, ehDataValida, hojeISO, nomeCompetencia } from "@/lib/datas"
 import { nomeDe, type Cartao, type Entidade, type Transacao } from "@/lib/tipos"
 
@@ -87,6 +88,7 @@ export function DetalheItemFatura({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
   const parcelado = !!item.parcelamento_id
+  const [ajustandoParcelas, setAjustandoParcelas] = useState(false)
   const recorrente = !!item.recorrencia_id
   const mudouCampoDeGrupo =
     CAMPOS_GRUPO.some((k) => JSON.stringify(form[k]) !== JSON.stringify(inicial[k])) || (recorrente && form.valor !== inicial.valor)
@@ -246,6 +248,18 @@ export function DetalheItemFatura({
           <CampoEtiquetas valor={form.etiquetas} onChange={(v) => set("etiquetas", v)} />
         </div>
 
+        {parcelado && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <span className="text-sm">
+              Parcela {item.parcela_numero} de {item.parcela_total}
+              <span className="block text-xs text-muted-foreground">Errou a quantidade ou o valor de alguma parcela?</span>
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAjustandoParcelas(true)}>
+              <ListOrderedIcon /> Ajustar parcelas
+            </Button>
+          </div>
+        )}
+
         <Separator />
         <div className="grid gap-2">
           <InfoDetalhe rotulo="Fatura">
@@ -274,6 +288,17 @@ export function DetalheItemFatura({
         </div>
         <HistoricoAlteracoes registroId={item.id} />
       </TelaDetalhe>
+
+      {parcelado && (
+        <AjustarParcelasDialog
+          aberto={ajustandoParcelas}
+          item={item}
+          cartao={cartao}
+          onFechar={() => setAjustandoParcelas(false)}
+          // As parcelas mudaram: fecha o detalhe para a lista recarregar com os valores novos
+          onSalvo={onFechar}
+        />
+      )}
 
       <AlertDialog open={perguntarGrupo} onOpenChange={setPerguntarGrupo}>
         <AlertDialogContent>

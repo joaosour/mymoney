@@ -35,7 +35,8 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCategorias, useCriarCompra, type NovaCompra } from "@/lib/api"
+import { useCartoes, useCategorias, useCriarCompra, type NovaCompra } from "@/lib/api"
+import { BancoLogo } from "@/components/BancoLogo"
 import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import {
   competenciaDaData,
@@ -123,6 +124,8 @@ export function dividirEmParcelas(total: number, n: number): number[] {
 
 type Rascunho = {
   chave: string
+  /** Cada compra da lista guarda o seu cartão */
+  cartao: Cartao
   dados: Omit<NovaCompra, "cartao">
   resumo: { nome: string; valor: number; credito: boolean; detalhe: string }
 }
@@ -131,9 +134,13 @@ function CompraForm({
   onOpenChange,
   onPedirParaFechar,
   onNaoSalvos,
-  cartao,
+  cartao: cartaoDaTela,
   competenciaVista,
 }: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
+  // Dá para trocar o cartão aqui mesmo, sem perder o que já foi preenchido
+  const cartoes = useCartoes()
+  const [cartaoId, setCartaoId] = useState(cartaoDaTela.id)
+  const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartaoDaTela
   const categorias = useCategorias("despesa")
   const criar = useCriarCompra()
   const descricaoRef = useRef<HTMLInputElement>(null)
@@ -234,6 +241,7 @@ function CompraForm({
     const qtdRec = recorrenteAte ? datasDaRecorrencia(data, recorrenteAte).length : 1
     return {
       chave: crypto.randomUUID(),
+      cartao,
       dados,
       resumo: {
         nome: apelido.trim() || descricao.trim(),
@@ -273,6 +281,7 @@ function CompraForm({
   function editarRascunho(r: Rascunho) {
     const d = r.dados
     setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
+    setCartaoId(r.cartao.id)
     setDescricao(d.descricao)
     setApelido(d.apelido ?? "")
     setCredito(!!d.credito)
@@ -309,7 +318,7 @@ function CompraForm({
     try {
       // Uma de cada vez: compras parceladas criam o parcelamento antes das parcelas
       for (const r of paraSalvar) {
-        lancamentos += await criar.mutateAsync({ cartao, ...r.dados })
+        lancamentos += await criar.mutateAsync({ cartao: r.cartao, ...r.dados })
         compras++
         setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
       }
@@ -331,8 +340,31 @@ function CompraForm({
     <>
       <DialogHeader>
         <DialogTitle>Nova compra</DialogTitle>
-        <DialogDescription>{cartao.nome} · adicione várias à lista e salve todas no final</DialogDescription>
+        <DialogDescription>Adicione várias à lista e salve todas no final</DialogDescription>
       </DialogHeader>
+
+      {(cartoes.data?.length ?? 0) > 1 && (
+        <div className="trilho -mx-6 px-6">
+          <div className="flex w-max gap-1.5" role="radiogroup" aria-label="Cartão">
+            {cartoes.data!.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={c.id === cartao.id}
+                onClick={() => setCartaoId(c.id)}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-sm transition-colors",
+                  c.id === cartao.id ? "border-foreground/40 bg-accent text-foreground" : "text-muted-foreground hover:bg-muted/50",
+                )}
+              >
+                <BancoLogo banco={c.banco} tamanho="sm" className="size-6" />
+                {c.nome}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form
         className="grid min-w-0 grid-cols-1 gap-4"
@@ -607,6 +639,7 @@ function CompraForm({
                     <p className="flex items-center gap-1 text-xs text-muted-foreground">
                       {r.dados.recorrenteAte && <RepeatIcon className="size-3 text-violet-400" />}
                       {r.resumo.detalhe}
+                      {rascunhos.some((x) => x.cartao.id !== r.cartao.id) && <span className="ml-1">· {r.cartao.nome}</span>}
                     </p>
                   </div>
                   <span className={cn("shrink-0 font-medium whitespace-nowrap tabular-nums", r.resumo.credito ? "text-emerald-400" : "text-rose-400")}>
