@@ -26,6 +26,7 @@ import type { Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 export type AcaoItem =
+  | "abrir"
   | "editar"
   | "alternar-entidade"
   | "mover-anterior"
@@ -45,50 +46,57 @@ export function ItemFatura({
   const empresa = item.entidade === "empresa"
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-          estorno ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground",
-        )}
+    <li className="flex items-center gap-1 pr-2">
+      {/* Tocar no card abre a tela de detalhe (travada) */}
+      <button
+        type="button"
+        onClick={() => onAcao("abrir", item)}
+        className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left transition-colors hover:bg-muted/30"
       >
-        {estorno ? (
-          <RotateCcwIcon className="size-4" />
-        ) : (
-          (item.categoria?.nome ?? item.descricao).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
-        )}
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{item.descricao}</p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{item.categoria?.nome ?? "Sem categoria"}</span>
-          {/* Em parcelas a data de processamento é só a referência interna de cada mês */}
-          {!item.parcela_numero && item.data_processamento && item.data_processamento !== item.data && (
-            <span>· processada {dataCurta(item.data_processamento)}</span>
+        <div
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+            estorno ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground",
           )}
-          {item.parcela_numero && (
-            <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
-              {item.parcela_numero}/{item.parcela_total}
-            </Badge>
-          )}
-          {empresa && (
-            <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
-              Empresa
-            </Badge>
-          )}
-          {item.fatura_manual && (
-            <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-amber-400">
-              <PinIcon className="size-3" /> movida
-            </Badge>
+        >
+          {estorno ? (
+            <RotateCcwIcon className="size-4" />
+          ) : (
+            (item.categoria?.nome ?? item.descricao).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
           )}
         </div>
-      </div>
 
-      <span className={cn("text-sm font-semibold tabular-nums", estorno && "text-emerald-400")}>
-        {estorno ? "− " : ""}
-        {formatarMoeda(item.valor)}
-      </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{item.descricao}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span>{item.categoria?.nome ?? "Sem categoria"}</span>
+            {/* Em parcelas a data de processamento é só a referência interna de cada mês */}
+            {!item.parcela_numero && item.data_processamento && item.data_processamento !== item.data && (
+              <span>· processada {dataCurta(item.data_processamento)}</span>
+            )}
+            {item.parcela_numero && (
+              <Badge variant="secondary" className="h-5 px-1.5 tabular-nums">
+                {item.parcela_numero}/{item.parcela_total}
+              </Badge>
+            )}
+            {empresa && (
+              <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
+                Empresa
+              </Badge>
+            )}
+            {item.fatura_manual && (
+              <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-amber-400">
+                <PinIcon className="size-3" /> movida
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <span className={cn("shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums", estorno && "text-emerald-400")}>
+          {estorno ? "− " : ""}
+          {formatarMoeda(item.valor)}
+        </span>
+      </button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

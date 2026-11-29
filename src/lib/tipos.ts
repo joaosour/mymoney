@@ -5,6 +5,7 @@ export type Conta = {
   id: string
   nome: string
   tipo: string
+  banco: string | null
   saldo_inicial: number
   data_saldo_inicial: string
 }
@@ -12,7 +13,9 @@ export type Conta = {
 export type Cartao = {
   id: string
   nome: string
+  banco: string | null
   bandeira: string | null
+  /** Só para identificar o cartão; a importação reconhece a fatura pelo banco */
   final_cartao: string | null
   dia_fechamento: number
   dia_vencimento: number
@@ -47,6 +50,7 @@ export type Transacao = {
   recorrencia_id: string | null
   importacao_id: string | null
   fatura_paga_id: string | null
+  final_cartao: string | null
   observacao: string | null
   criado_em: string
   categoria: { id: string; nome: string } | null

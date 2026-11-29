@@ -1,0 +1,210 @@
+import { useMemo, useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
+import { toast } from "sonner"
+
+import { CampoCategoria, CampoEntidade, CampoNatureza, CampoSituacao } from "@/components/campos"
+import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
+import { MoneyInput } from "@/components/MoneyInput"
+import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useAtualizarLancamento, type Escopo } from "@/lib/api-lancamentos"
+import { dataLonga } from "@/lib/datas"
+import type { Conta, Entidade, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+type Form = {
+  natureza: "receita" | "despesa"
+  descricao: string
+  valor: number | null
+  data: string
+  status: "pendente" | "pago"
+  categoria_id: string | null
+  entidade: Entidade
+  observacao: string
+}
+
+function formDe(item: Transacao): Form {
+  return {
+    natureza: item.natureza === "receita" ? "receita" : "despesa",
+    descricao: item.descricao,
+    valor: item.valor,
+    data: item.data,
+    status: item.status,
+    categoria_id: item.categoria_id,
+    entidade: item.entidade,
+    observacao: item.observacao ?? "",
+  }
+}
+
+/** Visualização (travada) e edição de um lançamento da conta. */
+export function DetalheLancamento({
+  item,
+  conta,
+  editarAoAbrir,
+  onFechar,
+  onExcluir,
+}: {
+  item: Transacao
+  conta: Conta
+  editarAoAbrir: boolean
+  onFechar: () => void
+  onExcluir: (item: Transacao) => void
+}) {
+  const atualizar = useAtualizarLancamento()
+  const inicial = useMemo(() => formDe(item), [item])
+  const [form, setForm] = useState<Form>(inicial)
+  const [escopo, setEscopo] = useState<Escopo>("este")
+  const [bloqueado, setBloqueado] = useState(!editarAoAbrir)
+  const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
+  const pagamentoFatura = item.natureza === "pagamento_fatura"
+  const receita = form.natureza === "receita"
+  const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && !!form.data
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+
+  async function salvar() {
+    if (!valido) return
+    try {
+      const n = await atualizar.mutateAsync({
+        item,
+        escopo,
+        campos: {
+          ...(pagamentoFatura ? {} : { natureza: form.natureza, categoria_id: form.categoria_id }),
+          descricao: form.descricao.trim(),
+          valor: form.valor!,
+          data: form.data,
+          status: form.status,
+          entidade: form.entidade,
+          observacao: form.observacao.trim() || null,
+        },
+      })
+      toast.success(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas")
+      setBloqueado(true)
+      onFechar()
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    }
+  }
+
+  return (
+    <TelaDetalhe
+      aberto
+      titulo={item.descricao}
+      subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : receita ? "Receita" : "Despesa"} · ${conta.nome}`}
+      icone={
+        <span
+          className={cn(
+            "flex size-8 items-center justify-center rounded-lg",
+            receita ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+          )}
+        >
+          {pagamentoFatura ? (
+            <CreditCardIcon className="size-4" />
+          ) : receita ? (
+            <ArrowUpIcon className="size-4" />
+          ) : (
+            <ArrowDownIcon className="size-4" />
+          )}
+        </span>
+      }
+      bloqueado={bloqueado}
+      onBloqueioChange={setBloqueado}
+      sujo={sujo}
+      onDescartar={() => {
+        setForm(inicial)
+        setEscopo("este")
+      }}
+      onFechar={onFechar}
+      rodape={
+        <>
+          <Button variant="destructive" onClick={() => onExcluir(item)} className="mr-auto">
+            <Trash2Icon /> Excluir
+          </Button>
+          <Button onClick={() => void salvar()} disabled={!sujo || !valido || atualizar.isPending}>
+            {atualizar.isPending ? "Salvando..." : "Salvar alterações"}
+          </Button>
+        </>
+      }
+    >
+      {!pagamentoFatura && (
+        <CampoNatureza
+          valor={form.natureza}
+          onChange={(v) => setForm((f) => ({ ...f, natureza: v, categoria_id: v === f.natureza ? f.categoria_id : null }))}
+        />
+      )}
+      <div className="grid gap-2">
+        <Label htmlFor="detl-descricao">Descrição</Label>
+        <Input id="detl-descricao" value={form.descricao} onChange={(e) => set("descricao", e.target.value)} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-2">
+          <Label htmlFor="detl-valor">Valor</Label>
+          <MoneyInput id="detl-valor" value={form.valor} onValueChange={(v) => set("valor", v)} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="detl-data">Data</Label>
+          <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
+        </div>
+      </div>
+      <div className="grid gap-2">
+        <Label>Situação</Label>
+        <CampoSituacao valor={form.status} onChange={(v) => set("status", v)} />
+      </div>
+      {!pagamentoFatura && (
+        <div className="grid gap-2">
+          <Label>Categoria</Label>
+          <CampoCategoria tipo={form.natureza} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
+        </div>
+      )}
+      <div className="grid gap-2">
+        <Label>De quem</Label>
+        <CampoEntidade valor={form.entidade} onChange={(v) => set("entidade", v)} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="detl-obs">Observação</Label>
+        <Input id="detl-obs" placeholder="Opcional" value={form.observacao} onChange={(e) => set("observacao", e.target.value)} />
+      </div>
+
+      {item.recorrencia_id && !bloqueado && (
+        <div className="grid gap-2 rounded-lg border p-3">
+          <Label className="font-normal">Lançamento recorrente. Aplicar a alteração em:</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={escopo}
+            onValueChange={(v) => v && setEscopo(v as Escopo)}
+            className="w-full"
+          >
+            <ToggleGroupItem value="este" className="flex-1">
+              Só neste
+            </ToggleGroupItem>
+            <ToggleGroupItem value="seguintes" className="flex-1">
+              Neste e nos próximos
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {escopo === "seguintes" && (
+            <p className="text-xs text-muted-foreground">
+              Data e situação mudam só neste; o resto vale para os próximos meses.
+            </p>
+          )}
+        </div>
+      )}
+
+      <Separator />
+      <div className="grid gap-2">
+        {item.recorrencia_id && (
+          <InfoDetalhe rotulo="Recorrência">
+            <span className="inline-flex items-center gap-1 text-violet-400">
+              <RepeatIcon className="size-3.5" /> mensal
+            </span>
+          </InfoDetalhe>
+        )}
+        <InfoDetalhe rotulo="Registrado em">{dataLonga(item.criado_em.slice(0, 10))}</InfoDetalhe>
+      </div>
+      <HistoricoAlteracoes registroId={item.id} />
+    </TelaDetalhe>
+  )
+}

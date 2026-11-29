@@ -94,7 +94,7 @@ function useInvalidar() {
   const qc = useQueryClient()
   return () =>
     Promise.all(
-      ["lancamentos", "faturas-a-pagar", "fatura", "itens"].map((k) =>
+      ["lancamentos", "faturas-a-pagar", "fatura", "itens", "historico"].map((k) =>
         qc.invalidateQueries({ queryKey: [k] }),
       ),
     )

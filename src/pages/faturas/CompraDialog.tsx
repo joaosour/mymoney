@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useAtualizarTransacao, useCategorias, useCriarCompra } from "@/lib/api"
+import { useCategorias, useCriarCompra } from "@/lib/api"
 import {
   competenciaDaData,
   datasDaFatura,
@@ -33,7 +33,7 @@ import {
   somarMeses,
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import type { Cartao, Entidade, Transacao } from "@/lib/tipos"
+import type { Cartao, Entidade } from "@/lib/tipos"
 
 const SEM_CATEGORIA = "__nenhuma__"
 
@@ -43,32 +43,29 @@ type Props = {
   cartao: Cartao
   /** Fatura que o usuário está vendo (usada para parcelas de compras antigas). */
   competenciaVista: string
-  /** Quando informado, o diálogo edita esta compra. */
-  editando?: Transacao | null
 }
 
 export function CompraDialog(props: Props) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-md">
-        {props.open && <CompraForm key={props.editando?.id ?? "nova"} {...props} />}
+      <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+        {props.open && <CompraForm {...props} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function CompraForm({ onOpenChange, cartao, competenciaVista, editando }: Props) {
+function CompraForm({ onOpenChange, cartao, competenciaVista }: Props) {
   const categorias = useCategorias("despesa")
   const criar = useCriarCompra()
-  const atualizar = useAtualizarTransacao()
 
-  const [descricao, setDescricao] = useState(editando?.descricao ?? "")
-  const [valor, setValor] = useState<number | null>(editando?.valor ?? null)
-  const [data, setData] = useState(editando?.data ?? hojeISO())
-  const [outraData, setOutraData] = useState(!!editando?.data_processamento)
-  const [processamento, setProcessamento] = useState(editando?.data_processamento ?? hojeISO())
-  const [categoriaId, setCategoriaId] = useState(editando?.categoria_id ?? SEM_CATEGORIA)
-  const [entidade, setEntidade] = useState<Entidade>(editando?.entidade ?? "pessoal")
+  const [descricao, setDescricao] = useState("")
+  const [valor, setValor] = useState<number | null>(null)
+  const [data, setData] = useState(hojeISO())
+  const [outraData, setOutraData] = useState(false)
+  const [processamento, setProcessamento] = useState(hojeISO())
+  const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
+  const [entidade, setEntidade] = useState<Entidade>("pessoal")
   const [parcelada, setParcelada] = useState(false)
   const [parcelaAtual, setParcelaAtual] = useState(1)
   const [parcelaTotal, setParcelaTotal] = useState(2)
@@ -81,7 +78,7 @@ function CompraForm({ onOpenChange, cartao, competenciaVista, editando }: Props)
   const { fechamento } = datasDaFatura(competenciaDestino, cartao.dia_fechamento, cartao.dia_vencimento)
   const parcelasValidas = !parcelada || (parcelaTotal >= 2 && parcelaAtual >= 1 && parcelaAtual <= parcelaTotal)
   const podeSalvar = descricao.trim() !== "" && !!valor && valor > 0 && !!data && parcelasValidas
-  const salvando = criar.isPending || atualizar.isPending
+  const salvando = criar.isPending
   const qtdSeguintes = parcelaTotal - parcelaAtual
 
   async function salvar() {
@@ -95,24 +92,19 @@ function CompraForm({ onOpenChange, cartao, competenciaVista, editando }: Props)
       entidade,
     }
     try {
-      if (editando) {
-        await atualizar.mutateAsync({ id: editando.id, ...campos })
-        toast.success("Compra atualizada")
-      } else {
-        const qtd = await criar.mutateAsync({
-          cartao,
-          ...campos,
-          parcelamento: parcelada
-            ? {
-                atual: parcelaAtual,
-                total: parcelaTotal,
-                lancarSeguintes,
-                competenciaParcelaAtual: parcelaAntiga ? competenciaVista : null,
-              }
-            : null,
-        })
-        toast.success(qtd > 1 ? `${qtd} parcelas lançadas` : "Compra lançada")
-      }
+      const qtd = await criar.mutateAsync({
+        cartao,
+        ...campos,
+        parcelamento: parcelada
+          ? {
+              atual: parcelaAtual,
+              total: parcelaTotal,
+              lancarSeguintes,
+              competenciaParcelaAtual: parcelaAntiga ? competenciaVista : null,
+            }
+          : null,
+      })
+      toast.success(qtd > 1 ? `${qtd} parcelas lançadas` : "Compra lançada")
       onOpenChange(false)
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
@@ -122,7 +114,7 @@ function CompraForm({ onOpenChange, cartao, competenciaVista, editando }: Props)
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editando ? "Editar compra" : "Nova compra"}</DialogTitle>
+        <DialogTitle>Nova compra</DialogTitle>
         <DialogDescription>{cartao.nome}</DialogDescription>
       </DialogHeader>
 
@@ -205,56 +197,54 @@ function CompraForm({ onOpenChange, cartao, competenciaVista, editando }: Props)
           </div>
         </div>
 
-        {!editando && (
-          <div className="grid gap-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="parcelada" className="font-normal">
-                Compra parcelada
-              </Label>
-              <Switch id="parcelada" checked={parcelada} onCheckedChange={setParcelada} />
-            </div>
-            {parcelada && (
-              <>
-                <div className="flex items-center gap-2 text-sm">
-                  Parcela
-                  <Input
-                    type="number"
-                    min={1}
-                    className="w-16 tabular-nums"
-                    value={parcelaAtual}
-                    onChange={(e) => setParcelaAtual(Number(e.target.value))}
-                  />
-                  de
-                  <Input
-                    type="number"
-                    min={2}
-                    max={72}
-                    className="w-16 tabular-nums"
-                    value={parcelaTotal}
-                    onChange={(e) => setParcelaTotal(Number(e.target.value))}
-                  />
-                </div>
-                {qtdSeguintes > 0 && parcelasValidas && (
-                  <div className="flex items-center justify-between gap-3">
-                    <Label htmlFor="seguintes" className="font-normal text-muted-foreground">
-                      {qtdSeguintes === 1
-                        ? `Lançar também a parcela ${parcelaTotal} na próxima fatura`
-                        : `Lançar também as parcelas ${parcelaAtual + 1} a ${parcelaTotal} nas próximas faturas`}
-                    </Label>
-                    <Switch id="seguintes" checked={lancarSeguintes} onCheckedChange={setLancarSeguintes} />
-                  </div>
-                )}
-                {valor && parcelasValidas ? (
-                  <p className="text-xs text-muted-foreground">
-                    Total da compra: {formatarMoeda(valor * parcelaTotal)}
-                    {lancarSeguintes && qtdSeguintes > 0 &&
-                      ` · última parcela em ${nomeMes(somarMeses(competenciaDestino, qtdSeguintes))}`}
-                  </p>
-                ) : null}
-              </>
-            )}
+        <div className="grid gap-3 rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="parcelada" className="font-normal">
+              Compra parcelada
+            </Label>
+            <Switch id="parcelada" checked={parcelada} onCheckedChange={setParcelada} />
           </div>
-        )}
+          {parcelada && (
+            <>
+              <div className="flex items-center gap-2 text-sm">
+                Parcela
+                <Input
+                  type="number"
+                  min={1}
+                  className="w-16 tabular-nums"
+                  value={parcelaAtual}
+                  onChange={(e) => setParcelaAtual(Number(e.target.value))}
+                />
+                de
+                <Input
+                  type="number"
+                  min={2}
+                  max={72}
+                  className="w-16 tabular-nums"
+                  value={parcelaTotal}
+                  onChange={(e) => setParcelaTotal(Number(e.target.value))}
+                />
+              </div>
+              {qtdSeguintes > 0 && parcelasValidas && (
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="seguintes" className="font-normal text-muted-foreground">
+                    {qtdSeguintes === 1
+                      ? `Lançar também a parcela ${parcelaTotal} na próxima fatura`
+                      : `Lançar também as parcelas ${parcelaAtual + 1} a ${parcelaTotal} nas próximas faturas`}
+                  </Label>
+                  <Switch id="seguintes" checked={lancarSeguintes} onCheckedChange={setLancarSeguintes} />
+                </div>
+              )}
+              {valor && parcelasValidas ? (
+                <p className="text-xs text-muted-foreground">
+                  Total da compra: {formatarMoeda(valor * parcelaTotal)}
+                  {lancarSeguintes && qtdSeguintes > 0 &&
+                    ` · última parcela em ${nomeMes(somarMeses(competenciaDestino, qtdSeguintes))}`}
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
 
         <p className="rounded-lg bg-muted px-3 py-2 text-sm">
           {parcelada ? `Parcela ${parcelaAtual} vai` : "Vai"} para a fatura de{" "}

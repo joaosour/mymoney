@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PlusIcon, UploadIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import {
   AlertDialog,
@@ -16,13 +17,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   useAtualizarTransacao,
@@ -44,16 +38,65 @@ import {
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
 
+import { CartaoDialog } from "./CartaoForm"
 import { CompraDialog } from "./CompraDialog"
+import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
 import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
 
+const CHAVE_CARTAO = "mymoney:cartao"
+
+function cartaoSalvo() {
+  try {
+    return localStorage.getItem(CHAVE_CARTAO) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function FaturasPage() {
   const cartoes = useCartoes()
-  const [cartaoId, setCartaoId] = useState<string>()
+  const [cartaoId, setCartaoIdEstado] = useState<string | undefined>(cartaoSalvo)
+  const [novoCartao, setNovoCartao] = useState(false)
+  const [importando, setImportando] = useState(false)
+  // Depois de importar, abre direto no cartão e na fatura importados
+  const [irPara, setIrPara] = useState<{ cartaoId: string; competencia: string } | null>(null)
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartoes.data?.[0]
+
+  function setCartaoId(id: string) {
+    setCartaoIdEstado(id)
+    try {
+      localStorage.setItem(CHAVE_CARTAO, id)
+    } catch {
+      // sem armazenamento local: só não lembra a escolha
+    }
+  }
+
+  const acoes = (
+    <div className="flex items-center gap-2">
+      <Button variant="outline" onClick={() => setImportando(true)}>
+        <UploadIcon /> Importar
+      </Button>
+    </div>
+  )
+
+  const dialogosGerais = (
+    <>
+      <CartaoDialog cartao={null} open={novoCartao} onOpenChange={setNovoCartao} onSalvo={(c) => setCartaoId(c.id)} />
+      <ImportarFaturaDialog
+        open={importando}
+        onOpenChange={setImportando}
+        cartoes={cartoes.data ?? []}
+        onImportado={(c, competencia) => {
+          setCartaoId(c.id)
+          setIrPara({ cartaoId: c.id, competencia })
+        }}
+      />
+    </>
+  )
 
   if (cartoes.isLoading) {
     return (
@@ -67,38 +110,70 @@ export function FaturasPage() {
   if (cartoes.error || !cartao) {
     return (
       <>
-        <PageHeader titulo="Faturas" />
+        <PageHeader titulo="Faturas" acoes={acoes} />
         <Card className="border-dashed">
-          <CardContent className="py-8 text-sm text-muted-foreground">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
             {cartoes.error ? `Erro ao carregar cartões: ${cartoes.error.message}` : "Nenhum cartão cadastrado."}
+            {!cartoes.error && (
+              <Button onClick={() => setNovoCartao(true)}>
+                <PlusIcon /> Cadastrar cartão
+              </Button>
+            )}
           </CardContent>
         </Card>
+        {dialogosGerais}
       </>
     )
   }
 
   return (
-    <FaturasDoCartao
-      key={cartao.id}
-      cartao={cartao}
-      cartoes={cartoes.data!}
-      onTrocarCartao={setCartaoId}
-    />
+    <>
+      <PageHeader titulo="Faturas" acoes={acoes} />
+
+      {/* Cartões como abas */}
+      <div className="-mx-4 mb-4 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+        <div className="flex w-max gap-2">
+          {cartoes.data!.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCartaoId(c.id)}
+              className={cn(
+                "flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
+                c.id === cartao.id ? "border-foreground/30 bg-accent" : "text-muted-foreground hover:bg-muted/50",
+              )}
+            >
+              <BancoLogo banco={c.banco} />
+              <span>
+                <span className="block text-sm font-medium text-foreground">{c.nome}</span>
+                <span className="block text-xs">{c.final_cartao ? `final ${c.final_cartao}` : "sem final"}</span>
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setNovoCartao(true)}
+            className="flex items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-sm text-muted-foreground hover:bg-muted/50"
+          >
+            <PlusIcon className="size-4" /> Cartão
+          </button>
+        </div>
+      </div>
+
+      <FaturasDoCartao
+        key={`${cartao.id}|${irPara?.cartaoId === cartao.id ? irPara.competencia : ""}`}
+        cartao={cartao}
+        competenciaInicial={irPara?.cartaoId === cartao.id ? irPara.competencia : undefined}
+      />
+      {dialogosGerais}
+    </>
   )
 }
 
-function FaturasDoCartao({
-  cartao,
-  cartoes,
-  onTrocarCartao,
-}: {
-  cartao: Cartao
-  cartoes: Cartao[]
-  onTrocarCartao: (id: string) => void
-}) {
+function FaturasDoCartao({ cartao, competenciaInicial }: { cartao: Cartao; competenciaInicial?: string }) {
   const hoje = hojeISO()
   const competenciaAberta = competenciaDaData(hoje, cartao.dia_fechamento)
-  const [competencia, setCompetencia] = useState(competenciaAberta)
+  const [competencia, setCompetencia] = useState(competenciaInicial ?? competenciaAberta)
 
   const fatura = useFatura(cartao.id, competencia)
   const itens = useItensFatura(fatura.data?.id)
@@ -107,10 +182,10 @@ function FaturasDoCartao({
   const excluir = useExcluirTransacao()
 
   const [compraAberta, setCompraAberta] = useState(false)
-  const [editando, setEditando] = useState<Transacao | null>(null)
+  const [editandoCartao, setEditandoCartao] = useState(false)
+  const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
   const [estornando, setEstornando] = useState<Transacao | null>(null)
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
-  const [importando, setImportando] = useState(false)
 
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
   const situacao =
@@ -124,10 +199,7 @@ function FaturasDoCartao({
 
   const grupos = useMemo(() => {
     const mapa = new Map<string, Transacao[]>()
-    for (const item of itens.data ?? []) {
-      const chave = item.data
-      mapa.set(chave, [...(mapa.get(chave) ?? []), item])
-    }
+    for (const item of itens.data ?? []) mapa.set(item.data, [...(mapa.get(item.data) ?? []), item])
     return [...mapa.entries()]
   }, [itens.data])
 
@@ -142,9 +214,11 @@ function FaturasDoCartao({
 
   function aoAcionar(acao: AcaoItem, item: Transacao) {
     switch (acao) {
+      case "abrir":
+        setDetalhe({ item, editar: false })
+        break
       case "editar":
-        setEditando(item)
-        setCompraAberta(true)
+        setDetalhe({ item, editar: true })
         break
       case "alternar-entidade": {
         const nova = item.entidade === "empresa" ? "pessoal" : "empresa"
@@ -154,17 +228,11 @@ function FaturasDoCartao({
       case "mover-anterior":
       case "mover-seguinte": {
         const destino = somarMeses(competencia, acao === "mover-seguinte" ? 1 : -1)
-        void executar(
-          mover.mutateAsync({ item, cartao, competencia: destino }),
-          `Movida para a fatura de ${nomeMes(destino)}`,
-        )
+        void executar(mover.mutateAsync({ item, cartao, competencia: destino }), `Movida para a fatura de ${nomeMes(destino)}`)
         break
       }
       case "fatura-automatica":
-        void executar(
-          atualizar.mutateAsync({ id: item.id, fatura_manual: false }),
-          "Voltou para a fatura pela data",
-        )
+        void executar(atualizar.mutateAsync({ id: item.id, fatura_manual: false }), "Voltou para a fatura pela data")
         break
       case "estorno":
         setEstornando(item)
@@ -177,52 +245,13 @@ function FaturasDoCartao({
 
   const resumo = fatura.data
   const carregando = fatura.isLoading || (!!resumo && itens.isLoading)
+  const usoLimite = cartao.limite && resumo ? Math.min(100, (resumo.total_fatura / cartao.limite) * 100) : null
 
   return (
     <>
-      <PageHeader
-        titulo="Faturas"
-        descricao={`${cartao.nome}${cartao.final_cartao ? ` · final ${cartao.final_cartao}` : ""}`}
-        acoes={
-          <div className="flex items-center gap-2">
-            {cartoes.length > 1 && (
-              <Select value={cartao.id} onValueChange={onTrocarCartao}>
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {cartoes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Button variant="outline" onClick={() => setImportando(true)}>
-              <UploadIcon /> Importar CSV
-            </Button>
-            <Button
-              onClick={() => {
-                setEditando(null)
-                setCompraAberta(true)
-              }}
-            >
-              <PlusIcon /> Nova compra
-            </Button>
-          </div>
-        }
-      />
-
-      {/* Navegação entre faturas */}
       <Card className="mb-4 gap-0 overflow-hidden py-0">
         <div className="flex items-center justify-between gap-2 border-b px-2 py-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Fatura anterior"
-            onClick={() => setCompetencia(somarMeses(competencia, -1))}
-          >
+          <Button variant="ghost" size="icon" aria-label="Fatura anterior" onClick={() => setCompetencia(somarMeses(competencia, -1))}>
             <ChevronLeftIcon />
           </Button>
           <div className="text-center">
@@ -236,12 +265,7 @@ function FaturasDoCartao({
               fecha {dataCurta(fechamento)} · vence {dataCurta(vencimento)}
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Próxima fatura"
-            onClick={() => setCompetencia(somarMeses(competencia, 1))}
-          >
+          <Button variant="ghost" size="icon" aria-label="Próxima fatura" onClick={() => setCompetencia(somarMeses(competencia, 1))}>
             <ChevronRightIcon />
           </Button>
         </div>
@@ -252,9 +276,20 @@ function FaturasDoCartao({
             {fatura.isLoading ? (
               <Skeleton className="mt-1 h-9 w-40" />
             ) : (
-              <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                {formatarMoeda(resumo?.total_fatura ?? 0)}
-              </p>
+              <p className="text-3xl font-semibold tracking-tight tabular-nums">{formatarMoeda(resumo?.total_fatura ?? 0)}</p>
+            )}
+            {usoLimite != null && (
+              <div className="mt-2 max-w-64">
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn("h-full rounded-full", usoLimite > 80 ? "bg-rose-500" : usoLimite > 50 ? "bg-amber-500" : "bg-sky-500")}
+                    style={{ width: `${usoLimite}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {Math.round(usoLimite)}% do limite de {formatarMoeda(cartao.limite)}
+                </p>
+              </div>
             )}
           </div>
           <dl className="grid grid-cols-3 gap-4 text-sm sm:text-right">
@@ -273,16 +308,23 @@ function FaturasDoCartao({
           </dl>
         </CardContent>
 
-        {competencia !== competenciaAberta && (
-          <div className="border-t px-5 py-2 text-center">
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
+          <Button variant="ghost" size="sm" onClick={() => setEditandoCartao(true)} className="text-muted-foreground">
+            <PencilIcon /> Cartão
+          </Button>
+          {competencia !== competenciaAberta ? (
             <Button variant="link" size="sm" onClick={() => setCompetencia(competenciaAberta)}>
               Ir para a fatura aberta ({nomeMes(competenciaAberta)})
             </Button>
-          </div>
-        )}
+          ) : (
+            <span />
+          )}
+          <Button size="sm" onClick={() => setCompraAberta(true)}>
+            <PlusIcon /> Compra
+          </Button>
+        </div>
       </Card>
 
-      {/* Itens */}
       {carregando ? (
         <div className="grid gap-2">
           {[0, 1, 2].map((i) => (
@@ -291,9 +333,7 @@ function FaturasDoCartao({
         </div>
       ) : fatura.error || itens.error ? (
         <Card className="border-destructive/40">
-          <CardContent className="py-6 text-sm text-destructive">
-            {(fatura.error ?? itens.error)?.message}
-          </CardContent>
+          <CardContent className="py-6 text-sm text-destructive">{(fatura.error ?? itens.error)?.message}</CardContent>
         </Card>
       ) : grupos.length === 0 ? (
         <Card className="border-dashed">
@@ -308,9 +348,7 @@ function FaturasDoCartao({
         <div className="grid grid-cols-1 gap-4">
           {grupos.map(([data, lista]) => (
             <section key={data}>
-              <h2 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {dataLonga(data)}
-              </h2>
+              <h2 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{dataLonga(data)}</h2>
               <Card className="py-0">
                 <ul className="divide-y">
                   {lista.map((item) => (
@@ -323,25 +361,21 @@ function FaturasDoCartao({
         </div>
       )}
 
-      <CompraDialog
-        open={compraAberta}
-        onOpenChange={(o) => {
-          setCompraAberta(o)
-          if (!o) setEditando(null)
-        }}
-        cartao={cartao}
-        competenciaVista={competencia}
-        editando={editando}
-      />
-
+      <CompraDialog open={compraAberta} onOpenChange={setCompraAberta} cartao={cartao} competenciaVista={competencia} />
+      <CartaoDialog cartao={cartao} open={editandoCartao} onOpenChange={setEditandoCartao} />
       <EstornoDialog origem={estornando} cartao={cartao} onClose={() => setEstornando(null)} />
 
-      <ImportarFaturaDialog
-        open={importando}
-        onOpenChange={setImportando}
-        cartao={cartao}
-        onImportado={setCompetencia}
-      />
+      {detalhe && (
+        <DetalheItemFatura
+          key={detalhe.item.id}
+          item={detalhe.item}
+          cartao={cartao}
+          competenciaFatura={competencia}
+          editarAoAbrir={detalhe.editar}
+          onFechar={() => setDetalhe(null)}
+          onExcluir={(item) => setExcluindo(item)}
+        />
+      )}
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>
@@ -359,6 +393,7 @@ function FaturasDoCartao({
               variant="destructive"
               onClick={() => {
                 if (excluindo) void executar(excluir.mutateAsync(excluindo.id), "Compra excluída")
+                if (detalhe?.item.id === excluindo?.id) setDetalhe(null)
                 setExcluindo(null)
               }}
             >

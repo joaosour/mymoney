@@ -25,8 +25,27 @@ export function useCartoes() {
       const rows = checar(
         await db().from("cartoes").select("*").eq("ativo", true).order("criado_em"),
       )
-      return (rows ?? []).map((c) => ({ ...c, limite: c.limite == null ? null : Number(c.limite) })) as Cartao[]
+      return (rows ?? []).map((c) => ({
+        ...c,
+        banco: c.banco ?? null,
+        limite: c.limite == null ? null : Number(c.limite),
+      })) as Cartao[]
     },
+  })
+}
+
+export type DadosCartao = Omit<Cartao, "id"> & { id?: string }
+
+export function useSalvarCartao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...dados }: DadosCartao) => {
+      const row = id
+        ? checar(await db().from("cartoes").update(dados).eq("id", id).select("*").single())
+        : checar(await db().from("cartoes").insert(dados).select("*").single())
+      return row as Cartao
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["cartoes"] }),
   })
 }
 
@@ -91,13 +110,39 @@ export function useItensFatura(faturaId: string | undefined) {
   })
 }
 
+export type RegistroHistorico = {
+  id: number
+  operacao: "UPDATE" | "DELETE"
+  campos_alterados: string[] | null
+  antes: Record<string, unknown> | null
+  criado_em: string
+}
+
+/** Últimas alterações de um registro (gravadas pelo trigger do banco). */
+export function useHistorico(registroId: string | undefined) {
+  return useQuery({
+    queryKey: ["historico", registroId],
+    enabled: !!registroId,
+    staleTime: 0,
+    queryFn: async () =>
+      (checar(
+        await db()
+          .from("historico_alteracoes")
+          .select("id, operacao, campos_alterados, antes, criado_em")
+          .eq("registro_id", registroId!)
+          .order("criado_em", { ascending: false })
+          .limit(10),
+      ) ?? []) as RegistroHistorico[],
+  })
+}
+
 // ---------- Alterações ----------
 
 function useInvalidarFaturas() {
   const qc = useQueryClient()
   return () =>
     Promise.all(
-      ["fatura", "itens", "faturas-a-pagar", "lancamentos"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ["fatura", "itens", "faturas-a-pagar", "lancamentos", "historico"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
     )
 }
 
@@ -276,6 +321,7 @@ export type ItemParaImportar = {
   grupoParcela: string | null
   lancarFuturas: boolean
   origemChave: string | null
+  finalCartao: string | null
 }
 
 export function useImportarFatura() {
@@ -348,18 +394,23 @@ export function useImportarFatura() {
         // Todas as linhas com exatamente os mesmos campos: num insert em lote, campo ausente vira null
         const linha = (item: ItemParaImportar, extra: { parcela_numero?: number; data_processamento?: string } = {}) => {
           const futura = extra.parcela_numero != null
+          const foraDaFatura = competenciaDaData(item.data, fech) !== competencia
+          // Parcela de compra antiga (ex.: compra de maio, parcela 6/12 nesta fatura): a data é da compra,
+          // então a data de processamento aponta para esta fatura (não é uma "movida" manual)
+          const parcelaAntiga = !futura && !!item.parcela && foraDaFatura
           return {
             id: futura ? crypto.randomUUID() : ids.get(item.chave)!,
             natureza: item.tipo === "compra" ? "despesa" : "estorno",
             descricao: item.descricao,
             valor: item.valor,
             data: item.data,
-            data_processamento: extra.data_processamento ?? null,
+            data_processamento: extra.data_processamento ?? (parcelaAntiga ? dataDentroDaFatura(competencia, fech) : null),
             status: "pago",
             cartao_id: cartao.id,
+            final_cartao: item.finalCartao,
             // Itens do arquivo vão para a fatura escolhida; parcelas futuras, pela data de processamento
             fatura_id: futura ? null : faturaId,
-            fatura_manual: futura ? false : competenciaDaData(item.data, fech) !== competencia,
+            fatura_manual: futura || parcelaAntiga ? false : foraDaFatura,
             categoria_id: item.categoria_id,
             entidade: item.entidade,
             importacao_id: importacao.id,

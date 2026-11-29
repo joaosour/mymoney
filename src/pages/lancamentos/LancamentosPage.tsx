@@ -55,6 +55,7 @@ import { movimentosDe, type Movimento } from "@/lib/projecao"
 import type { Conta, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
+import { DetalheLancamento } from "./DetalheLancamento"
 import { LancamentoDialog } from "./LancamentoDialog"
 import { PagarFaturaDialog } from "./PagarFaturaDialog"
 
@@ -100,7 +101,7 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
   const excluir = useExcluirLancamento()
 
   const [dialogAberto, setDialogAberto] = useState(false)
-  const [editando, setEditando] = useState<Transacao | null>(null)
+  const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
   const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
   const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
@@ -158,10 +159,7 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
         descricao={conta.nome}
         acoes={
           <Button
-            onClick={() => {
-              setEditando(null)
-              setDialogAberto(true)
-            }}
+            onClick={() => setDialogAberto(true)}
           >
             <PlusIcon /> Novo lançamento
           </Button>
@@ -249,10 +247,8 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
                         key={m.item.id}
                         item={m.item}
                         onAlternarStatus={() => alternarStatus(m.item)}
-                        onEditar={() => {
-                          setEditando(m.item)
-                          setDialogAberto(true)
-                        }}
+                        onAbrir={() => setDetalhe({ item: m.item, editar: false })}
+                        onEditar={() => setDetalhe({ item: m.item, editar: true })}
                         onExcluir={() => {
                           setEscopoExclusao("este")
                           setExcluindo(m.item)
@@ -267,15 +263,21 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
         </div>
       )}
 
-      <LancamentoDialog
-        open={dialogAberto}
-        onOpenChange={(o) => {
-          setDialogAberto(o)
-          if (!o) setEditando(null)
-        }}
-        conta={conta}
-        editando={editando}
-      />
+      <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} />
+
+      {detalhe && (
+        <DetalheLancamento
+          key={detalhe.item.id}
+          item={detalhe.item}
+          conta={conta}
+          editarAoAbrir={detalhe.editar}
+          onFechar={() => setDetalhe(null)}
+          onExcluir={(item) => {
+            setEscopoExclusao("este")
+            setExcluindo(item)
+          }}
+        />
+      )}
 
       <PagarFaturaDialog fatura={pagando} conta={conta} onClose={() => setPagando(null)} />
 
@@ -311,6 +313,7 @@ function LancamentosDaConta({ conta }: { conta: Conta }) {
               variant="destructive"
               onClick={() => {
                 if (excluindo) {
+                  if (detalhe?.item.id === excluindo.id) setDetalhe(null)
                   excluir
                     .mutateAsync({ item: excluindo, escopo: escopoExclusao })
                     .then((n) => toast.success(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído"))
@@ -341,11 +344,13 @@ function Resumo({ titulo, valor, classe }: { titulo: string; valor: number; clas
 
 function LinhaLancamento({
   item,
+  onAbrir,
   onAlternarStatus,
   onEditar,
   onExcluir,
 }: {
   item: Transacao
+  onAbrir: () => void
   onAlternarStatus: () => void
   onEditar: () => void
   onExcluir: () => void
@@ -356,7 +361,22 @@ function LinhaLancamento({
   const atrasado = previsto && item.data < hojeISO()
 
   return (
-    <li className={cn("flex items-center gap-3 px-4 py-3", previsto && "bg-muted/20")}>
+    // Tocar no card abre a tela de detalhe (travada); o selo de situação e o menu têm ação própria
+    <li
+      role="button"
+      tabIndex={0}
+      onClick={onAbrir}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          onAbrir()
+        }
+      }}
+      className={cn(
+        "flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/30 focus-visible:bg-muted/40",
+        previsto && "bg-muted/20",
+      )}
+    >
       <div
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-full",
@@ -403,7 +423,10 @@ function LinhaLancamento({
         </span>
         <button
           type="button"
-          onClick={onAlternarStatus}
+          onClick={(e) => {
+            e.stopPropagation()
+            onAlternarStatus()
+          }}
           title="Tocar para alternar entre previsto e confirmado"
           className={cn(
             "flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium transition-colors",
@@ -419,26 +442,29 @@ function LinhaLancamento({
         </button>
       </div>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Ações do lançamento">
-            <MoreHorizontalIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onSelect={onEditar}>
-            <PencilIcon /> Editar
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onAlternarStatus}>
-            {previsto ? <CheckIcon /> : <CircleDashedIcon />}
-            {previsto ? "Marcar como confirmado" : "Voltar para previsto"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={onExcluir}>
-            <Trash2Icon /> Excluir
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {/* Cliques no menu (que abre num portal) não devem abrir a tela de detalhe */}
+      <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Ações do lançamento">
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onSelect={onEditar}>
+              <PencilIcon /> Editar
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onAlternarStatus}>
+              {previsto ? <CheckIcon /> : <CircleDashedIcon />}
+              {previsto ? "Marcar como confirmado" : "Voltar para previsto"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onExcluir}>
+              <Trash2Icon /> Excluir
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </li>
   )
 }

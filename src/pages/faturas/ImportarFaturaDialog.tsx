@@ -5,13 +5,14 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  FileSpreadsheetIcon,
+  FileTextIcon,
   LayersIcon,
   RotateCcwIcon,
   UploadIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { BancoLogo, infoBanco } from "@/components/BancoLogo"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,177 +36,53 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { buscarConferenciaImportacao, useCategorias, useImportarFatura } from "@/lib/api"
-import { dataCurta, datasDaFatura, nomeCompetencia, somarMeses } from "@/lib/datas"
+import { dataCurta, datasDaFatura, nomeCompetencia, partesISO, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { analisarCsvNubank, type AnaliseImportacao, type LinhaImportada } from "@/lib/importacao-nubank"
+import {
+  analisar,
+  FORMATOS_SUPORTADOS,
+  lerArquivoFatura,
+  type AnaliseImportacao,
+  type LeituraArquivo,
+  type LinhaImportada,
+} from "@/lib/importacao"
 import type { Cartao, Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
-const SEM_CATEGORIA = "__nenhuma__"
+import { CartaoForm } from "./CartaoForm"
 
-type Estado = {
-  arquivo: string
-  analise: AnaliseImportacao
-  linhas: LinhaImportada[]
-  competencia: string
-  importadoAntes: string[]
-}
+const SEM_CATEGORIA = "__nenhuma__"
 
 export function ImportarFaturaDialog({
   open,
   onOpenChange,
-  cartao,
+  cartoes,
   onImportado,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
-  cartao: Cartao
-  onImportado: (competencia: string) => void
+  cartoes: Cartao[]
+  onImportado: (cartao: Cartao, competencia: string) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[94svh] flex-col gap-0 p-0 sm:max-w-3xl">
-        {open && <Importador cartao={cartao} onClose={() => onOpenChange(false)} onImportado={onImportado} />}
+      <DialogContent className="flex max-h-[94svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        {open && <Importador cartoes={cartoes} onClose={() => onOpenChange(false)} onImportado={onImportado} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function chaveDuplicata(data: string, valor: number, descricao: string) {
-  return `${data}|${valor.toFixed(2)}|${descricao.trim().toLowerCase()}`
+/**
+ * O cartão é reconhecido só pelo banco: físico, virtual, temporário ou adicional
+ * do mesmo banco caem todos no mesmo cartão (e na mesma fatura).
+ */
+function acharCartao(leitura: LeituraArquivo, cartoes: Cartao[]) {
+  return cartoes.find((c) => c.banco === leitura.meta.banco) ?? null
 }
 
-function Importador({
-  cartao,
-  onClose,
-  onImportado,
-}: {
-  cartao: Cartao
-  onClose: () => void
-  onImportado: (competencia: string) => void
-}) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const categorias = useCategorias("despesa")
-  const importar = useImportarFatura()
-  const [estado, setEstado] = useState<Estado | null>(null)
-  const [lendo, setLendo] = useState(false)
-
-  async function carregar(arquivo: File) {
-    setLendo(true)
-    try {
-      const texto = await arquivo.text()
-      const analise = analisarCsvNubank(texto, {
-        nomeArquivo: arquivo.name,
-        diaFechamento: cartao.dia_fechamento,
-        diaVencimento: cartao.dia_vencimento,
-      })
-      if (analise.linhas.length === 0) {
-        toast.error("Nenhum item encontrado no arquivo", {
-          description: analise.erros.length ? `${analise.erros.length} linha(s) com erro.` : "O arquivo parece vazio.",
-        })
-        return
-      }
-      const conf = await buscarConferenciaImportacao(cartao.id, analise.competencia, arquivo.name)
-      setEstado({
-        arquivo: arquivo.name,
-        analise,
-        linhas: marcarDuplicadas(analise.linhas, conf.existentes),
-        competencia: analise.competencia,
-        importadoAntes: conf.anteriores,
-      })
-    } catch (e) {
-      toast.error("Não foi possível ler o arquivo", { description: (e as Error).message })
-    } finally {
-      setLendo(false)
-    }
-  }
-
-  if (!estado) {
-    return (
-      <>
-        <DialogHeader className="p-6 pb-2">
-          <DialogTitle>Importar fatura (CSV)</DialogTitle>
-          <DialogDescription>{cartao.nome} · formato do Nubank (date, title, amount)</DialogDescription>
-        </DialogHeader>
-        <div className="p-6 pt-2">
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              const f = e.dataTransfer.files[0]
-              if (f) void carregar(f)
-            }}
-            className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
-          >
-            <div className="flex size-12 items-center justify-center rounded-xl bg-muted">
-              <UploadIcon className="size-5" />
-            </div>
-            <div>
-              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher arquivo .csv"}</p>
-              <p className="mt-1 text-sm text-muted-foreground">ou arraste o arquivo para cá</p>
-            </div>
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void carregar(f)
-              e.target.value = ""
-            }}
-          />
-        </div>
-      </>
-    )
-  }
-
-  return (
-    <Revisao
-      cartao={cartao}
-      estado={estado}
-      setEstado={setEstado}
-      categorias={categorias.data ?? []}
-      salvando={importar.isPending}
-      onVoltar={() => setEstado(null)}
-      onImportar={async () => {
-        const porNome = new Map((categorias.data ?? []).map((c) => [c.nome, c.id]))
-        const incluidas = estado.linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
-        const chavesIncluidas = new Set(incluidas.map((l) => l.chave))
-        try {
-          const r = await importar.mutateAsync({
-            cartao,
-            competencia: estado.competencia,
-            arquivo: estado.arquivo,
-            dadosBrutos: { analise: { ...estado.analise, linhas: undefined }, linhas: estado.linhas },
-            itens: incluidas.map((l) => ({
-              chave: l.chave,
-              tipo: l.tipo as "compra" | "estorno" | "credito",
-              descricao: l.descricao.trim(),
-              valor: l.valor,
-              data: l.data,
-              categoria_id: l.categoriaNome ? (porNome.get(l.categoriaNome) ?? null) : null,
-              entidade: l.entidade,
-              parcela: l.parcela,
-              grupoParcela: l.grupoParcela,
-              lancarFuturas: l.lancarFuturas,
-              origemChave: l.origemChave && chavesIncluidas.has(l.origemChave) ? l.origemChave : null,
-            })),
-          })
-          toast.success(`${r.importados} itens importados`, {
-            description: r.futuras ? `+ ${r.futuras} parcelas futuras lançadas` : undefined,
-          })
-          onImportado(estado.competencia)
-          onClose()
-        } catch (e) {
-          toast.error("A importação falhou", { description: (e as Error).message })
-        }
-      }}
-    />
-  )
+function chaveDuplicata(data: string, valor: number, descricao: string) {
+  return `${data}|${valor.toFixed(2)}|${descricao.trim().toLowerCase()}`
 }
 
 function marcarDuplicadas(
@@ -222,79 +99,343 @@ function marcarDuplicadas(
     const n = restantes.get(k) ?? 0
     if (n === 0) return l
     restantes.set(k, n - 1)
-    return {
-      ...l,
-      duplicada: true,
-      incluir: false,
-      avisos: [...l.avisos, "Já existe um item igual nesta fatura (desmarcado para não duplicar)."],
-    }
+    return { ...l, duplicada: true, incluir: false, avisos: [...l.avisos, "Já existe um item igual nesta fatura (desmarcado para não duplicar)."] }
   })
+}
+
+type Revisao = {
+  cartao: Cartao
+  analise: AnaliseImportacao
+  linhas: LinhaImportada[]
+  competencia: string
+  importadoAntes: string[]
+}
+
+function Importador({
+  cartoes,
+  onClose,
+  onImportado,
+}: {
+  cartoes: Cartao[]
+  onClose: () => void
+  onImportado: (cartao: Cartao, competencia: string) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const categorias = useCategorias("despesa")
+  const importar = useImportarFatura()
+  const [lendo, setLendo] = useState(false)
+  const [leitura, setLeitura] = useState<LeituraArquivo | null>(null)
+  const [escolhendoCartao, setEscolhendoCartao] = useState(false)
+  const [revisao, setRevisao] = useState<Revisao | null>(null)
+
+  async function prepararRevisao(l: LeituraArquivo, cartao: Cartao) {
+    const analise = analisar(l, cartao)
+    const conf = await buscarConferenciaImportacao(cartao.id, analise.competencia, l.meta.arquivo)
+    setRevisao({
+      cartao,
+      analise,
+      linhas: marcarDuplicadas(analise.linhas, conf.existentes),
+      competencia: analise.competencia,
+      importadoAntes: conf.anteriores,
+    })
+    setEscolhendoCartao(false)
+  }
+
+  async function carregar(arquivo: File) {
+    setLendo(true)
+    try {
+      const l = await lerArquivoFatura(arquivo)
+      if (l.linhas.length === 0) {
+        toast.error("Nenhum lançamento encontrado no arquivo", {
+          description: l.erros.length ? `${l.erros.length} linha(s) com erro.` : "O arquivo parece vazio.",
+        })
+        return
+      }
+      setLeitura(l)
+      const cartao = acharCartao(l, cartoes)
+      if (cartao) await prepararRevisao(l, cartao)
+      else setEscolhendoCartao(true)
+    } catch (e) {
+      toast.error("Não foi possível ler o arquivo", { description: (e as Error).message })
+    } finally {
+      setLendo(false)
+    }
+  }
+
+  // ---------- 1. Escolher arquivo ----------
+  if (!leitura) {
+    return (
+      <>
+        <DialogHeader className="p-6 pb-2">
+          <DialogTitle>Importar fatura</DialogTitle>
+          <DialogDescription>{FORMATOS_SUPORTADOS}. O cartão é reconhecido pelo arquivo.</DialogDescription>
+        </DialogHeader>
+        <div className="p-6 pt-2">
+          <button
+            type="button"
+            disabled={lendo}
+            onClick={() => inputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              const f = e.dataTransfer.files[0]
+              if (f) void carregar(f)
+            }}
+            className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
+          >
+            <div className="flex size-12 items-center justify-center rounded-xl bg-muted">
+              <UploadIcon className="size-5" />
+            </div>
+            <div>
+              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher arquivo (.csv ou .pdf)"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">ou arraste o arquivo para cá</p>
+            </div>
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.pdf,text/csv,application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void carregar(f)
+              e.target.value = ""
+            }}
+          />
+        </div>
+      </>
+    )
+  }
+
+  // ---------- 2. Cartão (quando não foi reconhecido, ou ao trocar) ----------
+  if (escolhendoCartao || !revisao) {
+    return (
+      <EscolhaCartao
+        leitura={leitura}
+        cartoes={cartoes}
+        onVoltar={() => {
+          setLeitura(null)
+          setEscolhendoCartao(false)
+          setRevisao(null)
+        }}
+        onEscolhido={(c) => void prepararRevisao(leitura, c)}
+      />
+    )
+  }
+
+  // ---------- 3. Revisão ----------
+  return (
+    <RevisaoItens
+      revisao={revisao}
+      setRevisao={setRevisao}
+      categorias={categorias.data ?? []}
+      salvando={importar.isPending}
+      onTrocarCartao={() => setEscolhendoCartao(true)}
+      onVoltar={() => {
+        setLeitura(null)
+        setRevisao(null)
+      }}
+      onImportar={async () => {
+        const porNome = new Map((categorias.data ?? []).map((c) => [c.nome, c.id]))
+        const incluidas = revisao.linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
+        const chaves = new Set(incluidas.map((l) => l.chave))
+        try {
+          const cartao = revisao.cartao
+          const r = await importar.mutateAsync({
+            cartao,
+            competencia: revisao.competencia,
+            arquivo: leitura.meta.arquivo,
+            dadosBrutos: { meta: leitura.meta, conferencias: revisao.analise.conferencias, linhas: revisao.linhas },
+            itens: incluidas.map((l) => ({
+              chave: l.chave,
+              tipo: l.tipo as "compra" | "estorno" | "credito",
+              descricao: l.descricao.trim(),
+              valor: l.valor,
+              data: l.data,
+              categoria_id: l.categoriaNome ? (porNome.get(l.categoriaNome) ?? null) : null,
+              entidade: l.entidade,
+              parcela: l.parcela,
+              grupoParcela: l.grupoParcela,
+              lancarFuturas: l.lancarFuturas,
+              origemChave: l.origemChave && chaves.has(l.origemChave) ? l.origemChave : null,
+              finalCartao: l.finalCartao,
+            })),
+          })
+          toast.success(`${r.importados} itens importados`, {
+            description: r.futuras ? `+ ${r.futuras} parcelas futuras lançadas` : undefined,
+          })
+          onImportado(cartao, revisao.competencia)
+          onClose()
+        } catch (e) {
+          toast.error("A importação falhou", { description: (e as Error).message })
+        }
+      }}
+    />
+  )
+}
+
+// ---------------- Cartão ----------------
+
+function EscolhaCartao({
+  leitura,
+  cartoes,
+  onVoltar,
+  onEscolhido,
+}: {
+  leitura: LeituraArquivo
+  cartoes: Cartao[]
+  onVoltar: () => void
+  onEscolhido: (c: Cartao) => void
+}) {
+  const { meta } = leitura
+  const banco = infoBanco(meta.banco)
+  const [modo, setModo] = useState<"novo" | "existente">("novo")
+  const [escolhido, setEscolhido] = useState(cartoes[0]?.id ?? "")
+  const vencDia = meta.vencimento ? partesISO(meta.vencimento).dia : undefined
+  const produto = meta.nomeProduto
+    ? " " + meta.nomeProduto.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase())
+    : ""
+
+  return (
+    <>
+      <DialogHeader className="border-b p-5 pb-4">
+        <DialogTitle className="flex items-center gap-2">
+          <BancoLogo banco={meta.banco} tamanho="sm" /> Fatura {banco.nome}
+        </DialogTitle>
+        <DialogDescription>
+          {meta.arquivo} · {leitura.linhas.length} lançamentos
+        </DialogDescription>
+      </DialogHeader>
+      <div className="flex-1 overflow-x-hidden overflow-y-auto p-5">
+        <p className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm">
+          Não encontrei um cartão cadastrado para esta fatura. Cadastre agora (os campos já vêm preenchidos com os dados da
+          fatura; confira) ou escolha um cartão existente.
+        </p>
+        {cartoes.length > 0 && (
+          <ToggleGroup type="single" variant="outline" value={modo} onValueChange={(v) => v && setModo(v as typeof modo)} className="mb-4 w-full">
+            <ToggleGroupItem value="novo" className="flex-1">
+              Cadastrar cartão
+            </ToggleGroupItem>
+            <ToggleGroupItem value="existente" className="flex-1">
+              Usar cartão existente
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
+        {modo === "novo" ? (
+          <CartaoForm
+            inicial={{
+              nome: `${banco.nome}${produto}`,
+              banco: meta.banco,
+              final_cartao: meta.finais[0] ?? null,
+              dia_fechamento: meta.diaFechamentoSugerido ?? undefined,
+              dia_vencimento: vencDia,
+              limite: meta.limite,
+            }}
+            textoSalvar="Cadastrar e continuar"
+            onCancelar={onVoltar}
+            onSalvo={onEscolhido}
+          />
+        ) : (
+          <div className="grid gap-4">
+            <Select value={escolhido} onValueChange={setEscolhido}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cartoes.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <BancoLogo banco={c.banco} tamanho="sm" /> {c.nome} {c.final_cartao ? `· final ${c.final_cartao}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {cartoes.find((c) => c.id === escolhido)?.banco !== meta.banco && (
+              <p className="flex items-start gap-2 text-sm text-amber-400">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" /> Este cartão é de outro banco. Confira antes de continuar.
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={onVoltar}>
+                Outro arquivo
+              </Button>
+              <Button
+                disabled={!escolhido}
+                onClick={() => {
+                  const c = cartoes.find((x) => x.id === escolhido)
+                  if (c) onEscolhido(c)
+                }}
+              >
+                Continuar
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  )
 }
 
 // ---------------- Revisão ----------------
 
 type Filtro = "todos" | "avisos" | "parcelas" | "creditos"
 
-function Revisao({
-  cartao,
-  estado,
-  setEstado,
+function RevisaoItens({
+  revisao,
+  setRevisao,
   categorias,
   salvando,
+  onTrocarCartao,
   onVoltar,
   onImportar,
 }: {
-  cartao: Cartao
-  estado: Estado
-  setEstado: (e: Estado) => void
+  revisao: Revisao
+  setRevisao: (r: Revisao) => void
   categorias: Categoria[]
   salvando: boolean
+  onTrocarCartao: () => void
   onVoltar: () => void
   onImportar: () => void
 }) {
-  const { analise, linhas, competencia } = estado
+  const { analise, linhas, competencia, cartao } = revisao
+  const { meta } = analise
   const [filtro, setFiltro] = useState<Filtro>("todos")
 
   function alterar(chaves: string[], campos: Partial<LinhaImportada>) {
     const set = new Set(chaves)
-    setEstado({ ...estado, linhas: linhas.map((l) => (set.has(l.chave) ? { ...l, ...campos } : l)) })
+    setRevisao({ ...revisao, linhas: linhas.map((l) => (set.has(l.chave) ? { ...l, ...campos } : l)) })
   }
 
   const stats = useMemo(() => {
     const incluidas = linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
-    const total = incluidas.reduce((a, l) => a + (l.tipo === "compra" ? l.valor : -l.valor), 0)
     const compras = linhas.filter((l) => l.tipo === "compra")
-    const futuras = incluidas
-      .filter((l) => l.lancarFuturas && l.parcela)
-      .reduce((a, l) => a + (l.parcela!.total - l.parcela!.numero), 0)
     return {
       incluidas: incluidas.length,
-      total: Math.round(total * 100) / 100,
+      total: Math.round(incluidas.reduce((a, l) => a + (l.tipo === "compra" ? l.valor : -l.valor), 0) * 100) / 100,
       compras: compras.length,
-      creditos: linhas.filter((l) => l.tipo === "estorno" || l.tipo === "credito").length,
-      pagamentos: linhas.filter((l) => l.tipo === "pagamento").length,
       comCategoria: compras.filter((l) => l.categoriaNome).length,
       duplicadas: linhas.filter((l) => l.duplicada).length,
       comAviso: linhas.filter((l) => l.avisos.length > 0).length,
-      futuras,
+      futuras: incluidas.filter((l) => l.lancarFuturas && l.parcela).reduce((a, l) => a + (l.parcela!.total - l.parcela!.numero), 0),
     }
   }, [linhas])
 
-  const lidas = analise.linhas.length
-  const totalArq = analise.totalLinhasArquivo
-  const precisao = totalArq ? Math.round((lidas / totalArq) * 100) : 0
+  const conferencias = [
+    ...analise.conferencias,
+    { ok: stats.comCategoria === stats.compras, texto: `Categoria sugerida para ${stats.comCategoria} de ${stats.compras} compras` },
+    {
+      ok: stats.duplicadas === 0 && revisao.importadoAntes.length === 0,
+      texto:
+        (revisao.importadoAntes.length > 0
+          ? `Este arquivo já foi importado ${revisao.importadoAntes.length}x (último em ${dataCurta(revisao.importadoAntes[0].slice(0, 10))})`
+          : "Arquivo ainda não importado") + (stats.duplicadas > 0 ? ` · ${stats.duplicadas} item(ns) já existem na fatura` : ""),
+    },
+  ]
+  const tudoOk = conferencias.every((c) => c.ok)
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
 
-  // Blocos: compras parceladas com mais de uma linha viram um grupo; o resto fica avulso
   const blocos = useMemo(() => {
     const visivel = (l: LinhaImportada) =>
-      filtro === "avisos"
-        ? l.avisos.length > 0
-        : filtro === "parcelas"
-          ? !!l.parcela
-          : filtro === "creditos"
-            ? l.tipo !== "compra"
-            : true
+      filtro === "avisos" ? l.avisos.length > 0 : filtro === "parcelas" ? !!l.parcela : filtro === "creditos" ? l.tipo !== "compra" : true
     const porGrupo = new Map<string, LinhaImportada[]>()
     for (const l of linhas) if (l.grupoParcela) porGrupo.set(l.grupoParcela, [...(porGrupo.get(l.grupoParcela) ?? []), l])
     const vistos = new Set<string>()
@@ -305,11 +446,7 @@ function Revisao({
       if (grupo && grupo.length > 1) {
         if (vistos.has(l.grupoParcela!)) continue
         vistos.add(l.grupoParcela!)
-        out.push({
-          tipo: "grupo",
-          chave: l.grupoParcela!,
-          linhas: [...grupo].sort((a, b) => a.parcela!.numero - b.parcela!.numero),
-        })
+        out.push({ tipo: "grupo", chave: l.grupoParcela!, linhas: [...grupo].sort((a, b) => a.parcela!.numero - b.parcela!.numero) })
       } else out.push({ tipo: "linha", linha: l })
     }
     return out
@@ -318,8 +455,9 @@ function Revisao({
   return (
     <>
       <DialogHeader className="border-b p-5 pb-4">
-        <DialogTitle className="flex items-center gap-2">
-          <FileSpreadsheetIcon className="size-5 text-muted-foreground" /> {estado.arquivo}
+        <DialogTitle className="flex min-w-0 items-center gap-2">
+          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{meta.arquivo}</span>
         </DialogTitle>
         <DialogDescription>Revise os itens antes de importar. Nada foi salvo ainda.</DialogDescription>
       </DialogHeader>
@@ -329,48 +467,26 @@ function Revisao({
         <section className="mb-5 grid gap-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Análise da leitura</h3>
-            <Badge
-              variant="outline"
-              className={cn(
-                precisao === 100 ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400",
-              )}
-            >
-              {precisao}% das linhas lidas
+            <Badge variant="outline" className={tudoOk ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
+              {tudoOk ? "Tudo confere" : "Verifique os avisos"}
             </Badge>
           </div>
           <ul className="grid gap-1.5 text-sm">
-            <Checagem ok={analise.erros.length === 0}>
-              {lidas} de {totalArq} linhas lidas
-              {analise.erros.length > 0 && ` · ${analise.erros.length} com erro`}
-            </Checagem>
-            {analise.erros.map((e) => (
-              <li key={e.linhaArquivo} className="ml-6 font-mono text-xs text-amber-400">
-                linha {e.linhaArquivo}: {e.motivo} — {e.conteudo}
+            {conferencias.map((c) => (
+              <li key={c.texto} className="flex items-start gap-2">
+                {c.ok ? (
+                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-400" />
+                )}
+                <span>{c.texto}</span>
               </li>
             ))}
-            <Checagem ok>
-              {stats.compras} compras · {stats.creditos} créditos/estornos
-              {stats.pagamentos > 0 && ` · ${stats.pagamentos} pagamento(s) ignorado(s)`}
-            </Checagem>
-            <Checagem ok={analise.grupos.length === 0 || analise.grupos.every((g) => g.antecipado || g.ultimaPresente <= g.total)}>
-              {analise.grupos.length} compra(s) parcelada(s)
-              {analise.grupos.filter((g) => g.antecipado).length > 0 &&
-                ` · ${analise.grupos.filter((g) => g.antecipado).length} com parcelas antecipadas`}
-            </Checagem>
-            <Checagem ok={stats.comCategoria === stats.compras}>
-              Categoria sugerida para {stats.comCategoria} de {stats.compras} compras
-            </Checagem>
-            <Checagem ok={stats.duplicadas === 0 && estado.importadoAntes.length === 0}>
-              {estado.importadoAntes.length > 0
-                ? `Este arquivo já foi importado ${estado.importadoAntes.length}x (último em ${dataCurta(estado.importadoAntes[0].slice(0, 10))})`
-                : "Arquivo ainda não importado"}
-              {stats.duplicadas > 0 && ` · ${stats.duplicadas} item(ns) já existem na fatura`}
-            </Checagem>
-            {analise.periodo && (
-              <Checagem ok={analise.avisosGerais.length === 0}>
-                Compras de {dataCurta(analise.periodo.inicio)} a {dataCurta(analise.periodo.fim)}
-              </Checagem>
-            )}
+            {analise.erros.map((e) => (
+              <li key={e.origem + e.conteudo} className="ml-6 font-mono text-xs break-all text-amber-400">
+                {e.origem}: {e.motivo}: {e.conteudo}
+              </li>
+            ))}
             {analise.avisosGerais.map((a) => (
               <li key={a} className="ml-6 text-xs text-amber-400">
                 {a}
@@ -380,52 +496,52 @@ function Revisao({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5">
             <div>
               <p className="text-xs text-muted-foreground">Total lido no arquivo</p>
-              <p className="text-xl font-semibold tabular-nums">{formatarMoeda(analise.totalArquivo)}</p>
+              <p className="text-xl font-semibold tabular-nums">{formatarMoeda(analise.totalLido)}</p>
             </div>
             <p className="max-w-64 text-xs text-muted-foreground">
-              Confira com o total da fatura no app do Nubank: se bater, a leitura está completa.
+              {meta.totalDeclarado != null
+                ? `A fatura informa ${formatarMoeda(meta.totalDeclarado)}${meta.vencimento ? `, vencimento ${dataCurta(meta.vencimento)}` : ""}.`
+                : "Confira com o total da fatura no app do banco: se bater, a leitura está completa."}
             </p>
           </div>
         </section>
 
-        {/* Fatura de destino */}
-        <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-          <div>
-            <p className="text-xs text-muted-foreground">Fatura de destino</p>
-            <p className="font-semibold">{nomeCompetencia(competencia)}</p>
-            <p className="text-xs text-muted-foreground">
-              fecha {dataCurta(fechamento)} · vence {dataCurta(vencimento)}
-              {competencia === analise.competencia && ` · detectada pelo ${analise.origemCompetencia}`}
-            </p>
+        {/* Cartão e fatura de destino */}
+        <section className="mb-5 grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+          <div className="flex items-center gap-3">
+            <BancoLogo banco={cartao.banco} />
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Cartão</p>
+              <p className="truncate font-semibold">{cartao.nome}</p>
+              <button type="button" onClick={onTrocarCartao} className="text-xs text-primary underline-offset-4 hover:underline">
+                Trocar cartão
+              </button>
+            </div>
           </div>
-          <div className="flex gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Fatura anterior"
-              onClick={() => setEstado({ ...estado, competencia: somarMeses(competencia, -1) })}
-            >
-              <ChevronLeftIcon />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Próxima fatura"
-              onClick={() => setEstado({ ...estado, competencia: somarMeses(competencia, 1) })}
-            >
-              <ChevronRightIcon />
-            </Button>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted-foreground">Fatura de destino</p>
+              <p className="font-semibold">{nomeCompetencia(competencia)}</p>
+              <p className="text-xs text-muted-foreground">
+                fecha {dataCurta(fechamento)} · vence {dataCurta(vencimento)}
+              </p>
+            </div>
+            <div className="flex gap-1">
+              <Button variant="outline" size="icon" aria-label="Fatura anterior" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, -1) })}>
+                <ChevronLeftIcon />
+              </Button>
+              <Button variant="outline" size="icon" aria-label="Próxima fatura" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, 1) })}>
+                <ChevronRightIcon />
+              </Button>
+            </div>
           </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            {competencia === analise.competencia ? `Fatura detectada pelo ${analise.origemCompetencia}.` : "Fatura escolhida manualmente."}
+          </p>
         </section>
 
         <div className="-mx-5 mb-3 overflow-x-auto px-5 pb-1">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={filtro}
-            onValueChange={(v) => v && setFiltro(v as Filtro)}
-          >
+          <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
             <ToggleGroupItem value="todos">Todos ({linhas.length})</ToggleGroupItem>
             <ToggleGroupItem value="avisos">Com avisos ({stats.comAviso})</ToggleGroupItem>
             <ToggleGroupItem value="parcelas">Parcelas</ToggleGroupItem>
@@ -436,12 +552,7 @@ function Revisao({
         <div className="grid grid-cols-1 gap-3">
           {blocos.map((b) =>
             b.tipo === "grupo" ? (
-              <GrupoParcelasCard
-                key={b.chave}
-                linhas={b.linhas}
-                categorias={categorias}
-                onAlterar={alterar}
-              />
+              <GrupoParcelasCard key={b.chave} linhas={b.linhas} categorias={categorias} onAlterar={alterar} />
             ) : (
               <LinhaCard
                 key={b.linha.chave}
@@ -474,19 +585,6 @@ function Revisao({
   )
 }
 
-function Checagem({ ok, children }: { ok: boolean; children: React.ReactNode }) {
-  return (
-    <li className="flex items-start gap-2">
-      {ok ? (
-        <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />
-      ) : (
-        <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-400" />
-      )}
-      <span>{children}</span>
-    </li>
-  )
-}
-
 const ROTULO_TIPO: Record<string, { texto: string; classe: string }> = {
   compra: { texto: "Compra", classe: "border-rose-500/40 text-rose-400" },
   estorno: { texto: "Estorno", classe: "border-emerald-500/40 text-emerald-400" },
@@ -507,7 +605,7 @@ function Avisos({ avisos }: { avisos: string[] }) {
   )
 }
 
-function CampoCategoria({
+function CampoCategoriaNome({
   valor,
   categorias,
   onChange,
@@ -535,13 +633,7 @@ function CampoCategoria({
 
 function CampoEntidade({ valor, onChange }: { valor: string; onChange: (v: "pessoal" | "empresa") => void }) {
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      value={valor}
-      onValueChange={(v) => v && onChange(v as "pessoal" | "empresa")}
-      className="w-full"
-    >
+    <ToggleGroup type="single" variant="outline" value={valor} onValueChange={(v) => v && onChange(v as "pessoal" | "empresa")} className="w-full">
       <ToggleGroupItem value="pessoal" className="flex-1">
         Pessoal
       </ToggleGroupItem>
@@ -568,10 +660,9 @@ function LinhaCard({
   const rotulo = ROTULO_TIPO[l.tipo]
   const podeFuturas =
     !!l.parcela && !!grupoInfo && !grupoInfo.antecipado && l.parcela.numero === grupoInfo.ultimaPresente && l.parcela.numero < l.parcela.total
-  const desativada = !l.incluir
 
   return (
-    <article className={cn("grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-4 transition-opacity", desativada && "opacity-50")}>
+    <article className={cn("grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-4 transition-opacity", !l.incluir && "opacity-50")}>
       <header className="flex items-start gap-3">
         <Switch
           checked={l.incluir}
@@ -591,18 +682,13 @@ function LinhaCard({
                 {l.parcela.numero}/{l.parcela.total}
               </Badge>
             )}
-            <span className="text-xs text-muted-foreground">linha {l.linhaArquivo}</span>
+            <span className="text-xs text-muted-foreground">{l.origem}</span>
           </div>
           <p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={l.descricaoOriginal}>
             {l.descricaoOriginal}
           </p>
         </div>
-        <span
-          className={cn(
-            "font-semibold tabular-nums",
-            l.tipo === "compra" ? "text-rose-400" : "text-emerald-400",
-          )}
-        >
+        <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", l.tipo === "compra" ? "text-rose-400" : "text-emerald-400")}>
           {l.tipo === "compra" ? "" : "− "}
           {formatarMoeda(l.valor)}
         </span>
@@ -628,7 +714,7 @@ function LinhaCard({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label className="text-xs">Categoria</Label>
-                <CampoCategoria valor={l.categoriaNome} categorias={categorias} onChange={(n) => onAlterar({ categoriaNome: n })} />
+                <CampoCategoriaNome valor={l.categoriaNome} categorias={categorias} onChange={(n) => onAlterar({ categoriaNome: n })} />
               </div>
               <div className="grid gap-1.5">
                 <Label className="text-xs">De quem</Label>
@@ -637,7 +723,7 @@ function LinhaCard({
             </div>
           ) : origem ? (
             <p className="text-xs text-muted-foreground">
-              Vinculado à compra <strong className="text-foreground">{origem.descricao}</strong> (linha {origem.linhaArquivo})
+              Vinculado à compra <strong className="text-foreground">{origem.descricao}</strong> ({origem.origem})
             </p>
           ) : null}
           {podeFuturas && (
@@ -675,12 +761,7 @@ function GrupoParcelasCard({
   return (
     <article className={cn("grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-violet-500/30 p-4", desativado && "opacity-50")}>
       <header className="flex items-start gap-3">
-        <Switch
-          checked={!desativado}
-          onCheckedChange={(v) => onAlterar(chaves, { incluir: v })}
-          aria-label="Incluir parcelas"
-          className="mt-0.5"
-        />
+        <Switch checked={!desativado} onCheckedChange={(v) => onAlterar(chaves, { incluir: v })} aria-label="Incluir parcelas" className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="border-violet-500/40 text-violet-400">
@@ -695,7 +776,7 @@ function GrupoParcelasCard({
             {linhas.length} × {formatarMoeda(primeira.valor)}
           </p>
         </div>
-        <span className="font-semibold text-rose-400 tabular-nums">{formatarMoeda(total)}</span>
+        <span className="shrink-0 font-semibold whitespace-nowrap text-rose-400 tabular-nums">{formatarMoeda(total)}</span>
       </header>
 
       {!desativado && (
@@ -707,11 +788,7 @@ function GrupoParcelasCard({
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">Categoria (todas)</Label>
-              <CampoCategoria
-                valor={primeira.categoriaNome}
-                categorias={categorias}
-                onChange={(n) => onAlterar(chaves, { categoriaNome: n })}
-              />
+              <CampoCategoriaNome valor={primeira.categoriaNome} categorias={categorias} onChange={(n) => onAlterar(chaves, { categoriaNome: n })} />
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">De quem (todas)</Label>
@@ -730,16 +807,12 @@ function GrupoParcelasCard({
             <ul className="grid gap-1 rounded-lg border p-2">
               {linhas.map((l) => (
                 <li key={l.chave} className="flex items-center gap-3 px-1 py-1 text-sm">
-                  <Switch
-                    checked={l.incluir}
-                    onCheckedChange={(v) => onAlterar([l.chave], { incluir: v })}
-                    aria-label={`Incluir parcela ${l.parcela!.numero}`}
-                  />
+                  <Switch checked={l.incluir} onCheckedChange={(v) => onAlterar([l.chave], { incluir: v })} aria-label={`Incluir parcela ${l.parcela!.numero}`} />
                   <span className="w-12 tabular-nums">
                     {l.parcela!.numero}/{l.parcela!.total}
                   </span>
                   <span className="flex-1 text-xs text-muted-foreground">
-                    {dataCurta(l.data)} · linha {l.linhaArquivo}
+                    {dataCurta(l.data)} · {l.origem}
                   </span>
                   <span className="tabular-nums">{formatarMoeda(l.valor)}</span>
                 </li>

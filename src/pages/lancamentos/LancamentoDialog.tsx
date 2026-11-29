@@ -37,14 +37,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCategorias } from "@/lib/api"
 import {
   datasDaRecorrencia,
-  useAtualizarLancamento,
   useCriarLancamentos,
-  type Escopo,
   type Rascunho,
 } from "@/lib/api-lancamentos"
 import { dataCurta, hojeISO, nomeCompetencia, partesISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import type { Conta, Entidade, Transacao } from "@/lib/tipos"
+import type { Conta, Entidade } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 const SEM_CATEGORIA = "__nenhuma__"
@@ -53,8 +51,6 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   conta: Conta
-  /** Quando informado, edita este lançamento (sem lista e sem recorrência nova). */
-  editando?: Transacao | null
 }
 
 type NaoSalvos = { lista: number; formulario: boolean }
@@ -76,7 +72,6 @@ export function LancamentoDialog(props: Props) {
         <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
           {props.open && (
             <LancamentoForm
-              key={props.editando?.id ?? "novo"}
               {...props}
               onPedirParaFechar={pedirParaFechar}
               onNaoSalvos={(n) => (naoSalvos.current = n)}
@@ -128,27 +123,22 @@ function LancamentoForm({
   onPedirParaFechar,
   onNaoSalvos,
   conta,
-  editando,
 }: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
   const criar = useCriarLancamentos()
-  const atualizar = useAtualizarLancamento()
   const descricaoRef = useRef<HTMLInputElement>(null)
 
-  const [natureza, setNatureza] = useState<"receita" | "despesa">(
-    editando?.natureza === "receita" ? "receita" : "despesa",
-  )
+  const [natureza, setNatureza] = useState<"receita" | "despesa">("despesa")
   const categorias = useCategorias(natureza)
-  const [descricao, setDescricao] = useState(editando?.descricao ?? "")
-  const [valor, setValor] = useState<number | null>(editando?.valor ?? null)
-  const [data, setData] = useState(editando?.data ?? hojeISO())
-  const [status, setStatus] = useState<"pendente" | "pago" | null>(editando?.status ?? null)
-  const [categoriaId, setCategoriaId] = useState(editando?.categoria_id ?? SEM_CATEGORIA)
-  const [entidade, setEntidade] = useState<Entidade>(editando?.entidade ?? "pessoal")
-  const [observacao, setObservacao] = useState(editando?.observacao ?? "")
+  const [descricao, setDescricao] = useState("")
+  const [valor, setValor] = useState<number | null>(null)
+  const [data, setData] = useState(hojeISO())
+  const [status, setStatus] = useState<"pendente" | "pago" | null>(null)
+  const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
+  const [entidade, setEntidade] = useState<Entidade>("pessoal")
+  const [observacao, setObservacao] = useState("")
   const [recorrente, setRecorrente] = useState(false)
   const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem")
   const [mesFinal, setMesFinal] = useState(somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7))
-  const [escopo, setEscopo] = useState<Escopo>("este")
   const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
 
   // Sem escolha explícita: data futura = previsto; hoje ou passado = confirmado
@@ -157,12 +147,12 @@ function LancamentoForm({
   const ocorrencias = datasDaRecorrencia(data, recorrenteAte)
   const formValido = descricao.trim() !== "" && !!valor && valor > 0 && !!data && ocorrencias.length > 0
   const formVazio = descricao.trim() === "" && !valor
-  const salvando = criar.isPending || atualizar.isPending
+  const salvando = criar.isPending
   const receita = natureza === "receita"
 
-  // Avisa o diálogo do que ainda não foi salvo (na edição não há lista)
+  // Avisa o diálogo do que ainda não foi salvo
   const qtdNaLista = rascunhos.length
-  const formularioSujo = !editando && !formVazio
+  const formularioSujo = !formVazio
   useEffect(() => {
     onNaoSalvos({ lista: qtdNaLista, formulario: formularioSujo })
   }, [qtdNaLista, formularioSujo, onNaoSalvos])
@@ -213,32 +203,13 @@ function LancamentoForm({
     }
   }
 
-  const paraSalvar = editando ? [] : [...rascunhos, ...(formValido ? [rascunhoAtual()] : [])]
+  const paraSalvar = [...rascunhos, ...(formValido ? [rascunhoAtual()] : [])]
 
   async function salvar() {
     try {
-      if (editando) {
-        if (!formValido) return
-        const n = await atualizar.mutateAsync({
-          item: editando,
-          escopo,
-          campos: {
-            natureza,
-            descricao: descricao.trim(),
-            valor: valor!,
-            data,
-            status: statusEfetivo,
-            categoria_id: categoriaId === SEM_CATEGORIA ? null : categoriaId,
-            entidade,
-            observacao: observacao.trim() || null,
-          },
-        })
-        toast.success(n > 1 ? `${n} lançamentos atualizados` : "Lançamento atualizado")
-      } else {
-        if (paraSalvar.length === 0) return
-        const n = await criar.mutateAsync({ conta, rascunhos: paraSalvar })
-        toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo")
-      }
+      if (paraSalvar.length === 0) return
+      const n = await criar.mutateAsync({ conta, rascunhos: paraSalvar })
+      toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo")
       onOpenChange(false)
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
@@ -248,9 +219,9 @@ function LancamentoForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editando ? "Editar lançamento" : "Novos lançamentos"}</DialogTitle>
+        <DialogTitle>Novos lançamentos</DialogTitle>
         <DialogDescription>
-          {editando ? conta.nome : "Preencha, toque em “Adicionar à lista” e repita. No fim, salve todos de uma vez."}
+          Preencha, toque em “Adicionar à lista” e repita. No fim, salve todos de uma vez.
         </DialogDescription>
       </DialogHeader>
 
@@ -258,8 +229,7 @@ function LancamentoForm({
         className="grid min-w-0 grid-cols-1 gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          if (editando) void salvar()
-          else adicionarALista()
+          adicionarALista()
         }}
       >
         <ToggleGroup
@@ -377,75 +347,48 @@ function LancamentoForm({
           </div>
         </div>
 
-        {editando?.recorrencia_id ? (
-          <div className="grid gap-2 rounded-lg border p-3">
-            <Label className="font-normal">Este lançamento é recorrente. Aplicar a alteração em:</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={escopo}
-              onValueChange={(v) => v && setEscopo(v as Escopo)}
-              className="w-full"
-            >
-              <ToggleGroupItem value="este" className="flex-1">
-                Só neste
-              </ToggleGroupItem>
-              <ToggleGroupItem value="seguintes" className="flex-1">
-                Neste e nos próximos
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {escopo === "seguintes" && (
+        <div className="grid gap-3 rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="lanc-rec" className="flex items-center gap-2 font-normal">
+              <RepeatIcon className="size-4 text-violet-400" /> Repetir todo mês
+            </Label>
+            <Switch id="lanc-rec" checked={recorrente} onCheckedChange={setRecorrente} />
+          </div>
+          {recorrente && (
+            <>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={modoRec}
+                onValueChange={(v) => v && setModoRec(v as ModoRecorrencia)}
+                className="w-full"
+              >
+                <ToggleGroupItem value="12" className="flex-1">
+                  12 meses
+                </ToggleGroupItem>
+                <ToggleGroupItem value="fim-ano-que-vem" className="flex-1">
+                  Até dez/{partesISO(hojeISO()).ano + 1}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="mes" className="flex-1">
+                  Até o mês…
+                </ToggleGroupItem>
+              </ToggleGroup>
+              {modoRec === "mes" && (
+                <Input type="month" value={mesFinal} onChange={(e) => setMesFinal(e.target.value)} />
+              )}
               <p className="text-xs text-muted-foreground">
-                Data e situação mudam só neste; descrição, valor, categoria e o resto valem para os próximos.
+                {ocorrencias.length > 1
+                  ? `Cria ${ocorrencias.length} lançamentos, de ${nomeCompetencia(ocorrencias[0])} a ${nomeCompetencia(ocorrencias[ocorrencias.length - 1])}. Os futuros entram como previstos.`
+                  : "O mês final precisa ser depois do mês da data."}
               </p>
-            )}
-          </div>
-        ) : !editando ? (
-          <div className="grid gap-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="lanc-rec" className="flex items-center gap-2 font-normal">
-                <RepeatIcon className="size-4 text-violet-400" /> Repetir todo mês
-              </Label>
-              <Switch id="lanc-rec" checked={recorrente} onCheckedChange={setRecorrente} />
-            </div>
-            {recorrente && (
-              <>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={modoRec}
-                  onValueChange={(v) => v && setModoRec(v as ModoRecorrencia)}
-                  className="w-full"
-                >
-                  <ToggleGroupItem value="12" className="flex-1">
-                    12 meses
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="fim-ano-que-vem" className="flex-1">
-                    Até dez/{partesISO(hojeISO()).ano + 1}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="mes" className="flex-1">
-                    Até o mês…
-                  </ToggleGroupItem>
-                </ToggleGroup>
-                {modoRec === "mes" && (
-                  <Input type="month" value={mesFinal} onChange={(e) => setMesFinal(e.target.value)} />
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {ocorrencias.length > 1
-                    ? `Cria ${ocorrencias.length} lançamentos, de ${nomeCompetencia(ocorrencias[0])} a ${nomeCompetencia(ocorrencias[ocorrencias.length - 1])}. Os futuros entram como previstos.`
-                    : "O mês final precisa ser depois do mês da data."}
-                </p>
-              </>
-            )}
-          </div>
-        ) : null}
+            </>
+          )}
+        </div>
 
-        {!editando && (
-          <Button type="submit" variant="secondary" disabled={!formValido}>
-            <PlusIcon /> Adicionar à lista
-          </Button>
-        )}
+        <Button type="submit" variant="secondary" disabled={!formValido}>
+          <PlusIcon /> Adicionar à lista
+        </Button>
 
         {rascunhos.length > 0 && (
           <div className="grid min-w-0 grid-cols-1 gap-1.5">
@@ -508,23 +451,17 @@ function LancamentoForm({
           <Button type="button" variant="outline" onClick={onPedirParaFechar}>
             Cancelar
           </Button>
-          {editando ? (
-            <Button type="submit" disabled={!formValido || salvando}>
-              {salvando ? "Salvando..." : "Salvar"}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={() => void salvar()}
-              disabled={paraSalvar.length === 0 || salvando || (!formVazio && !formValido)}
-            >
-              {salvando
-                ? "Salvando..."
-                : paraSalvar.length > 1
-                  ? `Salvar todos (${paraSalvar.length})`
-                  : "Salvar"}
-            </Button>
-          )}
+          <Button
+            type="button"
+            onClick={() => void salvar()}
+            disabled={paraSalvar.length === 0 || salvando || (!formVazio && !formValido)}
+          >
+            {salvando
+              ? "Salvando..."
+              : paraSalvar.length > 1
+                ? `Salvar todos (${paraSalvar.length})`
+                : "Salvar"}
+          </Button>
         </DialogFooter>
       </form>
     </>
