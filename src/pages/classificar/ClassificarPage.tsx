@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon } from "lucide-react"
+import { toast } from "sonner"
+
+import { BancoLogo } from "@/components/BancoLogo"
+import { CampoEntidade, CampoEtiquetas } from "@/components/campos"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { MesNavegador } from "@/components/MesNavegador"
+import { MoneyInput } from "@/components/MoneyInput"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useAtualizarItemEGrupo, useCartoes, useCategorias } from "@/lib/api"
+import { CLASSIFICACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
+import { useAtualizarLancamento, useContas } from "@/lib/api-lancamentos"
+import { dataEfetiva, useTransacoesPeriodo } from "@/lib/api-movimentos"
+import { dataLonga, ehDataValida, hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import type { Entidade, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
+
+type Form = {
+  apelido: string
+  categoria_id: string | null
+  observacao: string
+  entidade: Entidade
+  etiquetas: string[]
+  data: string
+  valor: number | null
+}
+
+const formDe = (t: Transacao): Form => ({
+  apelido: t.apelido ?? "",
+  categoria_id: t.categoria_id,
+  observacao: t.observacao ?? "",
+  entidade: t.entidade,
+  etiquetas: t.etiquetas,
+  data: t.data,
+  valor: t.valor,
+})
+
+/** Classificação rápida: uma despesa por vez, editar nome/categoria e seguir para a próxima. */
+export function ClassificarPage() {
+  const config = useConfiguracoes()
+  const cfg = config.data?.classificacao ?? CLASSIFICACAO_PADRAO
+  const [mes, setMes] = useState(primeiroDiaDoMes(hojeISO()))
+  const fim = somarDias(somarMeses(mes, 1), -1)
+  const transacoes = useTransacoesPeriodo(mes, fim)
+  const categorias = useCategorias("despesa")
+  const cartoes = useCartoes()
+  const contas = useContas()
+  const atualizarItem = useAtualizarItemEGrupo()
+  const atualizarLanc = useAtualizarLancamento()
+  const [configAberta, setConfigAberta] = useState(false)
+
+  // A fila é "congelada" ao carregar: classificar um item não o tira da lista (o índice não pula)
+  const [fila, setFila] = useState<string[] | null>(null)
+  const [indice, setIndice] = useState(0)
+  const chaveFila = `${mes}|${cfg.fila}|${cfg.origem}`
+  const ultimaChave = useRef("")
+  useEffect(() => {
+    if (!transacoes.data || ultimaChave.current === chaveFila) return
+    ultimaChave.current = chaveFila
+    const ids = transacoes.data
+      .filter((t) => t.natureza === "despesa" || t.natureza === "estorno")
+      .filter((t) => cfg.origem === "tudo" || (cfg.origem === "cartao" ? !!t.cartao_id : !!t.conta_id))
+      .filter((t) => cfg.fila === "todas" || !t.categoria_id)
+      .sort((a, b) => dataEfetiva(a).localeCompare(dataEfetiva(b)))
+      .map((t) => t.id)
+    setFila(ids)
+    setIndice(0)
+  }, [transacoes.data, chaveFila, cfg.fila, cfg.origem])
+
+  const porId = useMemo(() => new Map((transacoes.data ?? []).map((t) => [t.id, t])), [transacoes.data])
+  const atual = fila && indice < fila.length ? porId.get(fila[indice]) : undefined
+  const fimDaFila = !!fila && indice >= fila.length
+
+  // Categorias mais usadas no mês primeiro (atalhos)
+  const atalhos = useMemo(() => {
+    const uso = new Map<string, number>()
+    for (const t of transacoes.data ?? []) if (t.categoria_id) uso.set(t.categoria_id, (uso.get(t.categoria_id) ?? 0) + 1)
+    return [...(categorias.data ?? [])].sort((a, b) => (uso.get(b.id) ?? 0) - (uso.get(a.id) ?? 0) || a.nome.localeCompare(b.nome))
+  }, [categorias.data, transacoes.data])
+
+  const [form, setForm] = useState<Form | null>(null)
+  const atualId = atual?.id
+  useEffect(() => {
+    // Carrega o formulário só quando muda de item (não sobrescreve o que está sendo digitado)
+    const t = atualId ? porId.get(atualId) : undefined
+    setForm(t ? formDe(t) : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atualId])
+
+  const inicial = atual ? formDe(atual) : null
+  const sujo = !!form && !!inicial && JSON.stringify(form) !== JSON.stringify(inicial)
+  const salvando = atualizarItem.isPending || atualizarLanc.isPending
+  const mostra = (c: (typeof cfg.campos)[number]) => cfg.campos.includes(c)
+  const valido = !!form && ehDataValida(form.data) && !!form.valor && form.valor > 0
+  const nomeRef = useRef<HTMLInputElement>(null)
+
+  async function salvar(): Promise<boolean> {
+    if (!atual || !form || !sujo) return true
+    if (!valido) {
+      toast.error("Confira a data e o valor")
+      return false
+    }
+    const campos = {
+      apelido: form.apelido.trim() || null,
+      categoria_id: form.categoria_id,
+      observacao: form.observacao.trim() || null,
+      entidade: form.entidade,
+      etiquetas: form.etiquetas,
+      data: form.data,
+      valor: form.valor!,
+    }
+    try {
+      if (atual.cartao_id) {
+        // Parcelas da mesma compra recebem o mesmo nome/categoria
+        await atualizarItem.mutateAsync({ item: atual, campos, aplicarNoGrupo: !!atual.parcelamento_id })
+      } else {
+        const { apelido, ...resto } = campos
+        await atualizarLanc.mutateAsync({ item: atual, escopo: "este", campos: resto })
+        if (apelido !== (atual.apelido ?? null)) await atualizarItem.mutateAsync({ item: atual, campos: { apelido }, aplicarNoGrupo: false })
+      }
+      return true
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+      return false
+    }
+  }
+
+  async function ir(delta: number) {
+    if (!(await salvar())) return
+    setIndice((i) => Math.max(0, Math.min((fila?.length ?? 0), i + delta)))
+    requestAnimationFrame(() => nomeRef.current?.focus({ preventScroll: true }))
+  }
+
+  const cartao = atual?.cartao_id ? cartoes.data?.find((c) => c.id === atual.cartao_id) : undefined
+  const conta = atual?.conta_id ? contas.data?.find((c) => c.id === atual.conta_id) : undefined
+  const total = fila?.length ?? 0
+
+  return (
+    <>
+      <PageHeader
+        titulo="Classificar"
+        descricao="Uma despesa por vez: ajuste e siga"
+        acoes={
+          <Button variant="outline" size="icon" aria-label="Configurar classificação" onClick={() => setConfigAberta(true)}>
+            <Settings2Icon />
+          </Button>
+        }
+      >
+        <MesNavegador
+          mes={mes}
+          onChange={async (m) => {
+            if (await salvar()) setMes(m)
+          }}
+          solto
+        />
+        {total > 0 && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(Math.min(indice, total) / total) * 100}%` }} />
+            </div>
+            <span className="tabular-nums">
+              {Math.min(indice + 1, total)} de {total}
+            </span>
+          </div>
+        )}
+      </PageHeader>
+
+      {transacoes.isLoading || !fila ? (
+        <Skeleton className="h-80 rounded-xl" />
+      ) : total === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
+            <CheckCircle2Icon className="size-8 text-emerald-400" />
+            {cfg.fila === "sem_categoria" ? "Nenhuma despesa sem categoria neste mês." : "Nenhuma despesa neste mês."}
+          </CardContent>
+        </Card>
+      ) : fimDaFila ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <CheckCircle2Icon className="size-10 text-emerald-400" />
+            <p className="font-medium">Fim da fila! {total} despesa{total > 1 ? "s" : ""} revisada{total > 1 ? "s" : ""}.</p>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setIndice(total - 1)}>
+                <ChevronLeftIcon /> Voltar à última
+              </Button>
+              <Button
+                onClick={() => {
+                  ultimaChave.current = ""
+                  setFila(null)
+                  void transacoes.refetch()
+                }}
+              >
+                Recomeçar a fila
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : atual && form ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void ir(cfg.avancarAoSalvar ? 1 : 0)
+          }}
+          className="grid gap-4"
+        >
+          <Card className="gap-0 py-0">
+            <div className="flex items-center gap-3 border-b px-4 py-3">
+              <BancoLogo banco={cartao?.banco ?? conta?.banco} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium" title={atual.descricao}>
+                  {atual.descricao}
+                </p>
+                <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  {cartao && <CreditCardIcon className="size-3" />}
+                  {cartao?.nome ?? conta?.nome} · {dataLonga(dataEfetiva(atual))}
+                  {atual.parcela_numero ? ` · ${atual.parcela_numero}/${atual.parcela_total}` : ""}
+                </p>
+              </div>
+              <span className={cn("text-lg font-semibold tabular-nums", atual.natureza === "estorno" ? "text-emerald-400" : "text-rose-400")}>
+                {atual.natureza === "estorno" ? "+ " : "− "}
+                {formatarMoeda(atual.valor)}
+              </span>
+            </div>
+
+            <CardContent className="grid gap-4 px-4 py-4">
+              {mostra("nome") && (
+                <div className="grid gap-2">
+                  <Label htmlFor="cl-nome">Nome</Label>
+                  <Input
+                    id="cl-nome"
+                    ref={nomeRef}
+                    autoComplete="off"
+                    placeholder={atual.descricao}
+                    value={form.apelido}
+                    onChange={(e) => setForm({ ...form, apelido: e.target.value })}
+                  />
+                </div>
+              )}
+
+              {mostra("categoria") && (
+                <div className="grid gap-2">
+                  <Label>Categoria</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {atalhos.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setForm({ ...form, categoria_id: form.categoria_id === c.id ? null : c.id })}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-sm transition-colors",
+                          form.categoria_id === c.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:bg-muted/50",
+                        )}
+                      >
+                        {c.nome}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {mostra("observacao") && (
+                <div className="grid gap-2">
+                  <Label htmlFor="cl-obs">Observação</Label>
+                  <Input
+                    id="cl-obs"
+                    autoComplete="off"
+                    placeholder="Opcional"
+                    value={form.observacao}
+                    onChange={(e) => setForm({ ...form, observacao: e.target.value })}
+                  />
+                </div>
+              )}
+
+              {mostra("entidade") && (
+                <div className="grid gap-2">
+                  <Label>De quem</Label>
+                  <CampoEntidade valor={form.entidade} onChange={(v) => setForm({ ...form, entidade: v })} />
+                </div>
+              )}
+
+              {mostra("etiquetas") && (
+                <div className="grid gap-2">
+                  <Label>Etiquetas</Label>
+                  <CampoEtiquetas valor={form.etiquetas} onChange={(v) => setForm({ ...form, etiquetas: v })} />
+                </div>
+              )}
+
+              {(mostra("data") || mostra("valor")) && (
+                <div className="grid grid-cols-2 gap-3">
+                  {mostra("data") && (
+                    <div className="grid gap-2">
+                      <Label htmlFor="cl-data">Data</Label>
+                      <Input id="cl-data" type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} />
+                    </div>
+                  )}
+                  {mostra("valor") && (
+                    <div className="grid gap-2">
+                      <Label htmlFor="cl-valor">Valor</Label>
+                      <MoneyInput id="cl-valor" value={form.valor} onValueChange={(v) => setForm({ ...form, valor: v })} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Navegação: as setas salvam o que mudou antes de trocar */}
+          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
+            <Button type="button" variant="outline" size="lg" aria-label="Anterior" disabled={indice === 0 || salvando} onClick={() => void ir(-1)}>
+              <ChevronLeftIcon />
+            </Button>
+            <Button type="submit" size="lg" disabled={salvando}>
+              {salvando ? "Salvando..." : sujo ? (cfg.avancarAoSalvar ? "Salvar e próxima" : "Salvar") : "Próxima"}
+            </Button>
+            <Button type="button" variant="outline" size="lg" aria-label="Próxima" disabled={salvando} onClick={() => void ir(1)}>
+              <ChevronRightIcon />
+            </Button>
+          </div>
+          {sujo && <p className="-mt-2 text-center text-xs text-amber-400">Alterações não salvas: as setas salvam antes de trocar.</p>}
+        </form>
+      ) : (
+        <Skeleton className="h-80 rounded-xl" />
+      )}
+
+      <ConfigClassificacaoDialog aberto={configAberta} onFechar={() => setConfigAberta(false)} />
+    </>
+  )
+}

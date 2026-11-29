@@ -23,7 +23,7 @@ export function SeletorConta({
   ]
   if (opcoes.length <= 1) return null
   return (
-    <div className="trilho -mx-4 mb-4 px-4 pb-1 md:mx-0 md:px-0">
+    <div className="trilho -mx-4 px-4 pb-0.5 md:mx-0 md:px-0">
       <div className="flex w-max gap-2">
         {opcoes.map((o) => (
           <button

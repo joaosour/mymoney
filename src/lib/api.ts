@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataDentroDaFatura, somarMeses } from "@/lib/datas"
+import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import type { Cartao, Categoria, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
 
@@ -94,8 +95,10 @@ export function useFatura(cartaoId: string | undefined, competencia: string) {
 }
 
 export function useItensFatura(faturaId: string | undefined) {
+  const select = useFiltroDoModo<Transacao>()
   return useQuery({
     queryKey: ["itens", faturaId],
+    select,
     enabled: !!faturaId,
     queryFn: async () => {
       const rows = checar(
@@ -540,6 +543,26 @@ export function useExcluirTransacao() {
   return useMutation({
     mutationFn: async (id: string) => {
       checar(await db().from("transacoes").delete().eq("id", id))
+    },
+    onSuccess: invalidar,
+  })
+}
+
+/**
+ * Muda o vencimento de UMA fatura (só daquele mês). Ex.: venceu no sábado, dá para pagar
+ * na segunda. As outras faturas continuam com o dia de vencimento do cartão.
+ */
+export function useAlterarVencimento() {
+  const invalidar = useInvalidarFaturas()
+  return useMutation({
+    mutationFn: async ({ cartao, competencia, data }: { cartao: Cartao; competencia: string; data: string }) => {
+      const faturaId = checar(
+        await db().rpc("fn_obter_fatura", {
+          p_cartao_id: cartao.id,
+          p_data: dataDentroDaFatura(competencia, cartao.dia_fechamento),
+        }),
+      ) as string
+      checar(await db().from("faturas").update({ data_vencimento: data }).eq("id", faturaId))
     },
     onSuccess: invalidar,
   })

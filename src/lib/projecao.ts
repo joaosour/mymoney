@@ -58,8 +58,12 @@ export function contaPagadora(cartoes: Cartao[], contas: Conta[]) {
 }
 
 /**
- * Saldo dia a dia. O saldo inicial da conta vale para o COMEÇO do dia data_saldo_inicial;
- * movimentos a partir desse dia entram na conta.
+ * Saldo dia a dia. O saldo inicial da conta é uma ÂNCORA: vale para o COMEÇO do dia
+ * data_saldo_inicial. Depois dela o saldo anda para frente com os movimentos; antes dela
+ * é calculado para trás (saldo da âncora menos o que entrou/saiu entre o dia e a âncora).
+ * Assim dá para informar o saldo de hoje e ainda ver o histórico importado.
+ * Antes da âncora só contam movimentos confirmados: o saldo informado já é real, então
+ * um previsto que ficou para trás (ex.: fatura não marcada como paga) não mexe nele.
  */
 export function projetar(
   conta: Conta,
@@ -68,28 +72,31 @@ export function projetar(
   fim: string,
   { somenteConfirmados = false } = {},
 ): DiaProjecao[] {
-  const validos = movimentos.filter(
-    (m) => m.data >= conta.data_saldo_inicial && (!somenteConfirmados || !m.previsto),
-  )
+  const validos = movimentos.filter((m) => !somenteConfirmados || !m.previsto)
   const sinal = (m: Movimento) => (m.entrada ? m.valor : -m.valor)
+  const ancora = conta.data_saldo_inicial
+  const contaNoSaldo = (m: Movimento) => m.data >= ancora || !m.previsto
 
-  let saldo =
-    conta.saldo_inicial +
-    validos.filter((m) => m.data < inicio).reduce((acc, m) => acc + sinal(m), 0)
+  // Saldo no começo do dia `inicio`
+  let saldo = conta.saldo_inicial
+  for (const m of validos) {
+    if (m.data >= ancora && m.data < inicio) saldo += sinal(m)
+    else if (m.data >= inicio && m.data < ancora && contaNoSaldo(m)) saldo -= sinal(m)
+  }
 
   const dias: DiaProjecao[] = []
   for (let d = inicio; d <= fim; d = somarDias(d, 1)) {
     const doDia = validos.filter((m) => m.data === d)
-    const entradas = doDia.filter((m) => m.entrada).reduce((a, m) => a + m.valor, 0)
-    const saidas = doDia.filter((m) => !m.entrada).reduce((a, m) => a + m.valor, 0)
-    const antesDoInicio = d < conta.data_saldo_inicial
+    const contam = doDia.filter(contaNoSaldo)
+    const entradas = contam.filter((m) => m.entrada).reduce((a, m) => a + m.valor, 0)
+    const saidas = contam.filter((m) => !m.entrada).reduce((a, m) => a + m.valor, 0)
     saldo += entradas - saidas
     dias.push({
       data: d,
       entradas,
       saidas,
       saldoDia: entradas - saidas,
-      saldo: antesDoInicio ? Number.NaN : Math.round(saldo * 100) / 100,
+      saldo: Math.round(saldo * 100) / 100 || 0,
       movimentos: doDia,
     })
   }
@@ -122,4 +129,15 @@ export function projetarContas(
       movimentos: dias.flatMap((d) => d.movimentos),
     }
   })
+}
+
+/** Período que precisa ser carregado para projetar [inicio, fim]: vai até a âncora de cada conta. */
+export function periodoNecessario(contas: Conta[], inicio: string, fim: string) {
+  let desde = inicio
+  let ate = fim
+  for (const c of contas) {
+    if (c.data_saldo_inicial < desde) desde = c.data_saldo_inicial
+    if (c.data_saldo_inicial > ate) ate = c.data_saldo_inicial
+  }
+  return { desde, ate }
 }

@@ -180,12 +180,27 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
             <PlusIcon /> Novo lançamento
           </Button>
         }
-      />
-
-      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+      >
+        <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+        <MesNavegador mes={mes} onChange={setMes} solto />
+        <div className="trilho -mx-4 px-4 md:mx-0 md:px-0">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={filtro}
+            onValueChange={(v) => v && setFiltro(v as Filtro)}
+            className="w-max"
+          >
+            <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
+            <ToggleGroupItem value="receitas">Receitas</ToggleGroupItem>
+            <ToggleGroupItem value="despesas">Despesas</ToggleGroupItem>
+            <ToggleGroupItem value="previstos">Previstos ({totais.previstos})</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      </PageHeader>
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
-        <MesNavegador mes={mes} onChange={setMes} />
         <CardContent className="grid grid-cols-3 gap-2 px-4 py-4 sm:gap-3 sm:px-5">
           <Resumo titulo="Receitas" valor={totais.receitas} classe="text-emerald-400" />
           <Resumo titulo="Despesas" valor={totais.despesas} classe="text-rose-400" />
@@ -203,20 +218,6 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
           </div>
         )}
       </Card>
-
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        value={filtro}
-        onValueChange={(v) => v && setFiltro(v as Filtro)}
-        className="mb-4"
-      >
-        <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
-        <ToggleGroupItem value="receitas">Receitas</ToggleGroupItem>
-        <ToggleGroupItem value="despesas">Despesas</ToggleGroupItem>
-        <ToggleGroupItem value="previstos">Previstos ({totais.previstos})</ToggleGroupItem>
-      </ToggleGroup>
 
       {carregando ? (
         <div className="grid gap-2">

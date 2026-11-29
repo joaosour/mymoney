@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { useCallback } from "react"
+
+import { noModo, useModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { nomeDe } from "@/lib/tipos"
 
@@ -51,8 +54,17 @@ type Linha = {
 
 /** Todas as séries recorrentes (assinaturas no cartão e contas fixas), agrupadas. */
 export function useRecorrencias() {
+  const { modo } = useModo()
+  const select = useCallback(
+    (l: Serie[]) =>
+      modo === "tudo"
+        ? l
+        : l.filter((s) => noModo(modo, { entidade: s.entidade, etiquetas: [], categoria: s.categoria ? { id: "", nome: s.categoria } : null })),
+    [modo],
+  )
   return useQuery({
     queryKey: ["lancamentos", "recorrencias"],
+    select,
     queryFn: async () => {
       const rows = (checar(
         await db()

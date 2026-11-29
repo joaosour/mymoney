@@ -21,7 +21,31 @@ export const valorComSinal = (natureza: string, valor: number) => (ENTRADAS.has(
 
 // ---------- Configurações gerais ----------
 
-export type Configuracoes = { dataInicio: string; titular: string | null }
+/** Campos que aparecem na tela de classificação */
+export type CampoClassificacao = "nome" | "categoria" | "observacao" | "entidade" | "etiquetas" | "data" | "valor"
+
+export type ConfigClassificacao = {
+  campos: CampoClassificacao[]
+  /** Quais transações entram na fila */
+  fila: "sem_categoria" | "todas"
+  origem: "tudo" | "cartao" | "conta"
+  /** Avança sozinho para a próxima ao salvar */
+  avancarAoSalvar: boolean
+}
+
+export const CLASSIFICACAO_PADRAO: ConfigClassificacao = {
+  campos: ["nome", "categoria", "observacao"],
+  fila: "sem_categoria",
+  origem: "tudo",
+  avancarAoSalvar: true,
+}
+
+export type Configuracoes = {
+  dataInicio: string
+  titular: string | null
+  modo: "tudo" | "pessoal" | "empresa" | null
+  classificacao: ConfigClassificacao
+}
 
 export function useConfiguracoes() {
   return useQuery({
@@ -30,11 +54,13 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
         titular: (mapa.get("titular") as string | null) ?? null,
+        modo: (mapa.get("modo") as Configuracoes["modo"]) ?? null,
+        classificacao: { ...CLASSIFICACAO_PADRAO, ...((mapa.get("classificacao") as Partial<ConfigClassificacao>) ?? {}) },
       }
     },
   })

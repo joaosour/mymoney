@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
+import { useNavigate } from "react-router"
+import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 
 import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
+import { contasNoModo, useModo } from "@/lib/modo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -15,8 +17,10 @@ import { Switch } from "@/components/ui/switch"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { dataCurta, dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { contaPagadora, movimentosDe, projetarContas, type DiaProjecao } from "@/lib/projecao"
-import { nomeDe, type Conta } from "@/lib/tipos"
+import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type DiaProjecao } from "@/lib/projecao"
+import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { DetalheTransacao, linkFatura } from "@/components/transacoes"
+import { ehIphone } from "@/lib/modo"
 import { cn } from "@/lib/utils"
 
 export function ProjecaoPage() {
@@ -63,19 +67,37 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
   const [somenteConfirmados, setSomenteConfirmados] = useState(false)
   const [todosOsDias, setTodosOsDias] = useState(false)
+  // iPhone no cartão é pago com a venda de iPhone: dá para tirar da conta ou ver só ele
+  const [iphone, setIphone] = useState<"considerar" | "ocultar" | "so">("considerar")
+  const [detalhe, setDetalhe] = useState<Transacao | null>(null)
+  const navigate = useNavigate()
   const [aberto, setAberto] = useState<string | null>(null)
+  const { modo } = useModo()
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
   // Tudo desde o saldo inicial até o fim do mês visto (o saldo depende do histórico)
-  const desde = selecionadas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), mes)
-  const lancamentos = useLancamentos(desde, fimDoMes, contaId)
-  const faturas = useFaturasAPagar(desde, fimDoMes)
+  const { desde, ate } = periodoNecessario(selecionadas, mes, fimDoMes)
+  const lancamentos = useLancamentos(desde, ate, contaId)
+  const faturas = useFaturasAPagar(desde, ate)
 
   const dias = useMemo(() => {
     if (!lancamentos.data || !faturas.data) return []
-    const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], contas))
-    return projetarContas(selecionadas, movs, mes, fimDoMes, { somenteConfirmados })
-  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados])
+    const r2 = (v: number) => Math.round(v * 100) / 100
+    const lanc = iphone === "so" ? lancamentos.data.filter(ehIphone) : lancamentos.data
+    const fats =
+      iphone === "considerar"
+        ? faturas.data
+        : faturas.data
+            .map((f) => {
+              const doIphone = Math.max(0, Math.min(f.restante, f.composicao?.iphone ?? 0))
+              return { ...f, restante: r2(iphone === "so" ? doIphone : f.restante - doIphone) }
+            })
+            .filter((f) => f.restante > 0.005)
+    const movs = movimentosDe(lanc, fats, contaPagadora(cartoes.data ?? [], contas))
+    // "Só iPhone" mostra o fluxo do iPhone acumulado (parte de zero)
+    const base = contasNoModo(selecionadas, modo).map((c) => (iphone === "so" ? { ...c, saldo_inicial: 0 } : c))
+    return projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
+  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, modo, iphone])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
   const resumo = useMemo(() => {
@@ -97,11 +119,12 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
 
   return (
     <>
-      <PageHeader titulo="Projeção" descricao={`${contaId ? conta.nome : "Todas as contas"} · saldo dia a dia`} />
-      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+      <PageHeader titulo="Projeção" descricao={`${contaId ? conta.nome : "Todas as contas"} · saldo dia a dia`}>
+        <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+        <MesNavegador mes={mes} onChange={setMes} solto />
+      </PageHeader>
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
-        <MesNavegador mes={mes} onChange={setMes} />
         {carregando ? (
           <CardContent className="p-5">
             <Skeleton className="h-48 w-full" />
@@ -204,7 +227,34 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
             Mostrar dias sem movimento
           </Label>
         </div>
+        {modo !== "pessoal" && (
+          <>
+            <div className="flex items-center gap-2">
+              <Switch
+                id="ocultar-iphone"
+                checked={iphone === "ocultar"}
+                onCheckedChange={(v) => setIphone(v ? "ocultar" : "considerar")}
+              />
+              <Label htmlFor="ocultar-iphone" className="font-normal">
+                Ocultar iPhone das faturas
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch id="so-iphone" checked={iphone === "so"} onCheckedChange={(v) => setIphone(v ? "so" : "considerar")} />
+              <Label htmlFor="so-iphone" className="font-normal">
+                Só iPhone
+              </Label>
+            </div>
+          </>
+        )}
       </div>
+      {iphone !== "considerar" && modo !== "pessoal" && (
+        <p className="mb-3 rounded-lg bg-fuchsia-500/10 px-3 py-2 text-xs text-fuchsia-200">
+          {iphone === "ocultar"
+            ? "Compras de iPhone no cartão ficam fora: as faturas entram só com o resto (o iPhone é pago com a venda)."
+            : "Só o que é iPhone: lançamentos com iPhone e a parte de iPhone das faturas. O saldo mostra o fluxo acumulado do iPhone, partindo de zero."}
+        </p>
+      )}
 
       {!carregando && resumo && (
         <Card className="py-0">
@@ -258,10 +308,16 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                   {expandido && (
                     <ul className="grid gap-1 px-4 pb-3">
                       {d.movimentos.map((m) => (
-                        <li
-                          key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
-                          className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs"
-                        >
+                        <li key={m.tipo === "fatura" ? m.fatura.id : m.item.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              m.tipo === "fatura"
+                                ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia))
+                                : setDetalhe(m.item)
+                            }
+                            className="flex w-full items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted"
+                          >
                           {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 text-orange-400" />}
                           <span className="min-w-0 flex-1 truncate">
                             {m.tipo === "fatura"
@@ -272,6 +328,8 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                           <span className={cn("tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
                             {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
                           </span>
+                          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -282,6 +340,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           </ul>
         </Card>
       )}
+      {detalhe && <DetalheTransacao item={detalhe} onFechar={() => setDetalhe(null)} />}
     </>
   )
 }

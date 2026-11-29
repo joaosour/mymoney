@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { createPortal } from "react-dom"
+import { useSearchParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -38,10 +40,12 @@ import {
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Transacao } from "@/lib/tipos"
+import { useModo } from "@/lib/modo"
 import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "./CartaoForm"
 import { CompraDialog } from "./CompraDialog"
+import { VencimentoDialog } from "./VencimentoDialog"
 import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
 import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
@@ -65,6 +69,18 @@ export function FaturasPage() {
   // Depois de importar, abre direto no cartão e na fatura importados
   const [irPara, setIrPara] = useState<{ cartaoId: string; competencia: string } | null>(null)
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartoes.data?.[0]
+  const [slotNavegacao, setSlotNavegacao] = useState<HTMLDivElement | null>(null)
+
+  // Links de outras telas: /faturas?cartao=<id>&competencia=<aaaa-mm-01>
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const id = params.get("cartao")
+    if (!id) return
+    const competencia = params.get("competencia")
+    setCartaoIdEstado(id)
+    if (competencia) setIrPara({ cartaoId: id, competencia })
+    setParams({}, { replace: true })
+  }, [params, setParams])
 
   function setCartaoId(id: string) {
     setCartaoIdEstado(id)
@@ -128,10 +144,9 @@ export function FaturasPage() {
 
   return (
     <>
-      <PageHeader titulo="Faturas" acoes={acoes} />
-
+      <PageHeader titulo="Faturas" acoes={acoes}>
       {/* Cartões como abas */}
-      <div className="trilho -mx-4 mb-4 px-4 pb-1 md:mx-0 md:px-0">
+      <div className="trilho -mx-4 px-4 pb-0.5 md:mx-0 md:px-0">
         <div className="flex w-max gap-2">
           {cartoes.data!.map((c) => (
             <button
@@ -159,8 +174,12 @@ export function FaturasPage() {
           </button>
         </div>
       </div>
+      {/* A navegação entre faturas (de dentro de FaturasDoCartao) é desenhada aqui, fixa */}
+      <div ref={setSlotNavegacao} className="empty:hidden" />
+      </PageHeader>
 
       <FaturasDoCartao
+        slotNavegacao={slotNavegacao}
         key={`${cartao.id}|${irPara?.cartaoId === cartao.id ? irPara.competencia : ""}`}
         cartao={cartao}
         competenciaInicial={irPara?.cartaoId === cartao.id ? irPara.competencia : undefined}
@@ -170,7 +189,15 @@ export function FaturasPage() {
   )
 }
 
-function FaturasDoCartao({ cartao, competenciaInicial }: { cartao: Cartao; competenciaInicial?: string }) {
+function FaturasDoCartao({
+  cartao,
+  competenciaInicial,
+  slotNavegacao,
+}: {
+  cartao: Cartao
+  competenciaInicial?: string
+  slotNavegacao: HTMLElement | null
+}) {
   const hoje = hojeISO()
   const competenciaAberta = competenciaDaData(hoje, cartao.dia_fechamento)
   const [competencia, setCompetencia] = useState(competenciaInicial ?? competenciaAberta)
@@ -243,36 +270,71 @@ function FaturasDoCartao({ cartao, competenciaInicial }: { cartao: Cartao; compe
     }
   }
 
-  const resumo = fatura.data
+  const { modo } = useModo()
+  // Vencimento desta fatura (pode ter sido alterado só neste mês)
+  const vencimentoReal = fatura.data?.data_vencimento ?? vencimento
+  const [editandoVencimento, setEditandoVencimento] = useState(false)
+  // No modo Pessoal/Empresa os totais vêm só dos itens do modo (a lista já vem filtrada)
+  const resumo = useMemo(() => {
+    const f = fatura.data
+    if (!f || modo === "tudo" || !itens.data) return f
+    const compras = itens.data.filter((t) => t.natureza === "despesa").reduce((a, t) => a + t.valor, 0)
+    const estornos = itens.data.filter((t) => t.natureza === "estorno").reduce((a, t) => a + t.valor, 0)
+    return {
+      ...f,
+      total_compras: compras,
+      total_estornos: estornos,
+      total_fatura: Math.round((compras - estornos) * 100) / 100,
+      total_empresa: modo === "empresa" ? compras - estornos : 0,
+    }
+  }, [fatura.data, itens.data, modo])
   const carregando = fatura.isLoading || (!!resumo && itens.isLoading)
   const usoLimite = cartao.limite && resumo ? Math.min(100, (resumo.total_fatura / cartao.limite) * 100) : null
 
+  const navegacao = (
+      <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/60 px-1 py-0.5">
+        <Button variant="ghost" size="icon-sm" aria-label="Fatura anterior" onClick={() => setCompetencia(somarMeses(competencia, -1))}>
+          <ChevronLeftIcon />
+        </Button>
+        <div className="text-center">
+          <div className="flex items-center justify-center gap-2">
+            <span className="font-semibold">{nomeCompetencia(competencia)}</span>
+            <Badge variant="outline" className={situacao.classe}>
+              {situacao.texto}
+            </Badge>
+          </div>
+          <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
+            fecha {dataCurta(fechamento)} · vence
+            <button
+              type="button"
+              onClick={() => setEditandoVencimento(true)}
+              aria-label="Alterar o vencimento desta fatura"
+              className={cn(
+                "inline-flex items-center gap-0.5 rounded px-1 underline decoration-dotted underline-offset-2 hover:bg-muted",
+                vencimentoReal !== vencimento && "text-amber-400",
+              )}
+            >
+              {dataCurta(vencimentoReal)}
+              <PencilIcon className="size-3" />
+            </button>
+          </p>
+        </div>
+        <Button variant="ghost" size="icon-sm" aria-label="Próxima fatura" onClick={() => setCompetencia(somarMeses(competencia, 1))}>
+          <ChevronRightIcon />
+        </Button>
+      </div>
+  )
+
   return (
     <>
+      {slotNavegacao ? createPortal(navegacao, slotNavegacao) : navegacao}
       <Card className="mb-4 gap-0 overflow-hidden py-0">
-        <div className="flex items-center justify-between gap-2 border-b px-2 py-2">
-          <Button variant="ghost" size="icon" aria-label="Fatura anterior" onClick={() => setCompetencia(somarMeses(competencia, -1))}>
-            <ChevronLeftIcon />
-          </Button>
-          <div className="text-center">
-            <div className="flex items-center justify-center gap-2">
-              <span className="font-semibold">{nomeCompetencia(competencia)}</span>
-              <Badge variant="outline" className={situacao.classe}>
-                {situacao.texto}
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              fecha {dataCurta(fechamento)} · vence {dataCurta(vencimento)}
-            </p>
-          </div>
-          <Button variant="ghost" size="icon" aria-label="Próxima fatura" onClick={() => setCompetencia(somarMeses(competencia, 1))}>
-            <ChevronRightIcon />
-          </Button>
-        </div>
 
         <CardContent className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
-            <p className="text-sm text-muted-foreground">Total da fatura</p>
+            <p className="text-sm text-muted-foreground">
+              {modo === "tudo" ? "Total da fatura" : `Parte ${modo === "pessoal" ? "pessoal" : "da empresa"} da fatura`}
+            </p>
             {fatura.isLoading ? (
               <Skeleton className="mt-1 h-9 w-40" />
             ) : (
@@ -376,6 +438,16 @@ function FaturasDoCartao({ cartao, competenciaInicial }: { cartao: Cartao; compe
           onExcluir={(item) => setExcluindo(item)}
         />
       )}
+
+      <VencimentoDialog
+        aberto={editandoVencimento}
+        cartao={cartao}
+        competencia={competencia}
+        atual={vencimentoReal}
+        padrao={vencimento}
+        fechamento={fechamento}
+        onFechar={() => setEditandoVencimento(false)}
+      />
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>

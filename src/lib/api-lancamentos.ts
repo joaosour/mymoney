@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { hojeISO, nomeMes, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
+import { composicaoDasFaturas, restanteNoModo } from "@/lib/composicao"
+import { useFiltroDoModo, useModo } from "@/lib/modo"
+import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
 
@@ -42,8 +45,10 @@ export function useContas() {
  * Com contaId, só daquela conta.
  */
 export function useLancamentos(inicio: string, fim: string, contaId?: string | null) {
+  const select = useFiltroDoModo<Transacao>()
   return useQuery({
     queryKey: ["lancamentos", inicio, fim, contaId ?? "todas"],
+    select,
     queryFn: async () => {
       let consulta = db()
         .from("transacoes")
@@ -62,8 +67,18 @@ export type FaturaAPagar = FaturaResumo & { restante: number }
 
 /** Faturas de cartão com valor ainda não pago, com vencimento entre as datas. */
 export function useFaturasAPagar(inicio: string, fim: string) {
+  const { modo } = useModo()
+  // No modo Pessoal/Empresa, cada fatura conta só a parte do modo
+  const select = useCallback(
+    (lista: FaturaAPagar[]) =>
+      modo === "tudo"
+        ? lista
+        : lista.map((f) => ({ ...f, restante: restanteNoModo(f, modo) })).filter((f) => f.restante > 0.005),
+    [modo],
+  )
   return useQuery({
     queryKey: ["faturas-a-pagar", inicio, fim],
+    select,
     queryFn: async () => {
       const rows = checar(
         await db()
@@ -74,6 +89,7 @@ export function useFaturasAPagar(inicio: string, fim: string) {
           .lte("data_vencimento", fim)
           .order("data_vencimento"),
       )
+      const composicao = await composicaoDasFaturas((rows ?? []).map((f) => f.id as string))
       return (rows ?? [])
         .map((f) => {
           const total = Number(f.total_fatura)
@@ -87,6 +103,7 @@ export function useFaturasAPagar(inicio: string, fim: string) {
             total_pago: pago,
             qtd_itens: Number(f.qtd_itens),
             restante: Math.round((total - pago) * 100) / 100,
+            composicao: composicao.get(f.id as string) ?? { pessoal: 0, empresa: 0, iphone: 0 },
           } as FaturaAPagar
         })
         .filter((f) => f.restante > 0.005)

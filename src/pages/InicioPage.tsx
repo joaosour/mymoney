@@ -1,39 +1,71 @@
-import { useMemo } from "react"
-import { Link } from "react-router"
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import { Link, useNavigate } from "react-router"
 import {
   AlertTriangleIcon,
   ArrowDownRightIcon,
   BriefcaseIcon,
   CalendarClockIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronRightIcon as SetaIcon,
   CreditCardIcon,
+  HistoryIcon,
+  LockIcon,
   PieChartIcon,
+  SmartphoneIcon,
   TrendingDownIcon,
+  TrendingUpIcon,
   WalletIcon,
   type LucideIcon,
 } from "lucide-react"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { salvarConta } from "@/components/SeletorConta"
+import {
+  BotaoIrParaFatura,
+  DetalheTransacao,
+  LinhaTransacao,
+  linkFatura,
+  PainelTransacoes,
+  type ConteudoPainel,
+} from "@/components/transacoes"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCartoes } from "@/lib/api"
-import { useFaturasPeriodo, useGastosPeriodo } from "@/lib/api-inicio"
+import { useFaturasPeriodo } from "@/lib/api-inicio"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import {
+  compras,
+  dataEfetiva,
+  ehIphone,
+  useMovimentosRecentes,
+  useTransacoesIphone,
+  useTransacoesPeriodo,
+} from "@/lib/api-movimentos"
 import {
   competenciaDaData,
   dataCurta,
   datasDaFatura,
   hojeISO,
+  nomeCompetencia,
   nomeMes,
   primeiroDiaDoMes,
   somarDias,
   somarMeses,
 } from "@/lib/datas"
 import { formatarMoeda, nomeDoMes } from "@/lib/format"
-import { contaPagadora, movimentosDe, projetarContas } from "@/lib/projecao"
-import { ehTransferencia, nomeDe, type Cartao, type Conta } from "@/lib/tipos"
-import { salvarConta } from "@/components/SeletorConta"
+import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Movimento } from "@/lib/projecao"
+import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
+import { SeletorModo } from "@/components/Modo"
+import { contasNoModo, useModo, type Modo } from "@/lib/modo"
+import { restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
+
+const DonutCategorias = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.DonutCategorias })))
+const BarrasMeses = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasMeses })))
+const BarrasIphone = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasIphone })))
 
 export function InicioPage() {
   const contas = useContas()
@@ -41,7 +73,9 @@ export function InicioPage() {
 
   return (
     <>
-      <PageHeader titulo="Início" descricao={nomeDoMes()} />
+      <PageHeader titulo="Início" descricao={nomeDoMes()}>
+        <SeletorModo />
+      </PageHeader>
       {contas.isLoading ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
@@ -61,36 +95,67 @@ export function InicioPage() {
   )
 }
 
-function Painel({ contas }: { contas: Conta[] }) {
+// ---------- Regras de soma ----------
+
+/** Gasto (positivo) ou estorno (negativo) — conta e cartão. Transferências e pagamento de fatura não são gasto. */
+function gastoDe(t: Transacao) {
+  if (t.natureza === "despesa") return t.valor
+  if (t.natureza === "estorno") return -t.valor
+  return 0
+}
+/** Entrada de dinheiro de verdade numa conta (sem transferência entre contas próprias). */
+function entradaDe(t: Transacao) {
+  return t.conta_id && ehEntrada(t.natureza) && !ehTransferencia(t.natureza) ? t.valor : 0
+}
+const soma = (l: Transacao[], f: (t: Transacao) => number) => l.reduce((a, t) => a + f(t), 0)
+
+function Painel({ contas: todasContas }: { contas: Conta[] }) {
+  const navigate = useNavigate()
+  const { modo } = useModo()
+  const contas = useMemo(() => contasNoModo(todasContas, modo), [todasContas, modo])
   const hoje = hojeISO()
   const inicioMes = primeiroDiaDoMes(hoje)
   const fimMes = somarDias(somarMeses(inicioMes, 1), -1)
   const horizonte = somarDias(hoje, 30)
-  const ate = horizonte > fimMes ? horizonte : fimMes
-  const desde = contas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), inicioMes)
+  const { desde, ate } = periodoNecessario(contas, inicioMes, horizonte > fimMes ? horizonte : fimMes)
+  const inicio6 = somarMeses(inicioMes, -5)
 
   const lancamentos = useLancamentos(desde, ate)
   const faturasAPagar = useFaturasAPagar(desde, ate)
   const cartoes = useCartoes()
   // Até 24 meses à frente: as parcelas futuras também ocupam o limite do cartão
   const faturas = useFaturasPeriodo(somarMeses(inicioMes, -2), somarMeses(inicioMes, 24))
-  const gastos = useGastosPeriodo(inicioMes, fimMes)
+  const seisMeses = useTransacoesPeriodo(inicio6, fimMes)
+  const iphone = useTransacoesIphone()
 
+  const [painelId, setPainelId] = useState<string | null>(null)
+  const [aberto, setAberto] = useState<Transacao | null>(null)
+
+  const doMes = useMemo(
+    () => (seisMeses.data ?? []).filter((t) => dataEfetiva(t) >= inicioMes && dataEfetiva(t) <= fimMes),
+    [seisMeses.data, inicioMes, fimMes],
+  )
+
+  // ---------- Saldo e projeção ----------
   const indicadores = useMemo(() => {
     if (!lancamentos.data || !faturasAPagar.data) return null
     const movs = movimentosDe(lancamentos.data, faturasAPagar.data, contaPagadora(cartoes.data ?? [], contas))
-    const dia = (d: string, opcoes?: { somenteConfirmados?: boolean }) =>
-      projetarContas(contas, movs, d, d, opcoes)[0]?.saldo ?? NaN
+    const dia = (d: string, opcoes?: { somenteConfirmados?: boolean }) => projetarContas(contas, movs, d, d, opcoes)[0]?.saldo ?? NaN
     const proximos = projetarContas(contas, movs, hoje, horizonte)
-    // Saldo confirmado de hoje em cada conta (ex.: Nubank pessoal x Mercado Pago)
     const porConta = contas.map((c) => ({
       conta: c,
       saldo: projetarContas([c], movs, hoje, hoje, { somenteConfirmados: true })[0]?.saldo ?? NaN,
     }))
-    const semTransf = (m: (typeof movs)[number]) => !(m.tipo === "lancamento" && ehTransferencia(m.item.natureza))
+    const ancora = new Map(contas.map((c) => [c.id, c.data_saldo_inicial]))
+    // O que falta acontecer até o fim do mês (previstos atrasados entram; antes da âncora, não)
+    const restantes = movs.filter(
+      (m) =>
+        m.data <= fimMes &&
+        m.data >= (ancora.get(m.contaId ?? "") ?? "") &&
+        (m.data > hoje || m.previsto),
+    )
     const menor = proximos.reduce((m, d) => (d.saldo < m.saldo ? d : m), proximos[0])
-    const doMes = movs.filter((m) => m.data >= inicioMes && m.data <= fimMes && semTransf(m))
-    const atrasados = lancamentos.data.filter((l) => l.status === "pendente" && l.data < hoje)
+    const atrasados = lancamentos.data.filter((l) => l.status === "pendente" && l.data < hoje && l.data >= (ancora.get(l.conta_id ?? "") ?? ""))
     const vencendo = movs
       .filter((m) => m.previsto && m.data >= hoje && m.data <= somarDias(hoje, 10))
       .sort((a, b) => a.data.localeCompare(b.data))
@@ -98,38 +163,327 @@ function Painel({ contas }: { contas: Conta[] }) {
       saldoHoje: dia(hoje, { somenteConfirmados: true }),
       saldoPrevistoHoje: dia(hoje),
       saldoFimMes: dia(fimMes),
-      receitasMes: doMes.filter((m) => m.entrada).reduce((a, m) => a + m.valor, 0),
-      saidasMes: doMes.filter((m) => !m.entrada).reduce((a, m) => a + m.valor, 0),
+      restantes,
       menor,
       atrasados,
       vencendo,
       porConta,
     }
-  }, [lancamentos.data, faturasAPagar.data, cartoes.data, contas, hoje, horizonte, inicioMes, fimMes])
+  }, [lancamentos.data, faturasAPagar.data, cartoes.data, contas, hoje, horizonte, fimMes])
 
-  const resumoGastos = useMemo(() => {
-    if (!gastos.data) return null
-    const sinal = (g: { natureza: string; valor: number }) => (g.natureza === "estorno" ? -g.valor : g.valor)
-    const total = gastos.data.reduce((a, g) => a + sinal(g), 0)
-    const empresa = gastos.data.filter((g) => g.entidade === "empresa").reduce((a, g) => a + sinal(g), 0)
-    const noCartao = gastos.data.filter((g) => g.noCartao).reduce((a, g) => a + sinal(g), 0)
+  // ---------- Gastos do mês ----------
+  const gastos = useMemo(() => {
+    if (!seisMeses.data) return null
+    const doGasto = doMes.filter((t) => gastoDe(t) !== 0)
+    const total = soma(doGasto, gastoDe)
+    const empresa = doGasto.filter((t) => t.entidade === "empresa")
     const porCategoria = new Map<string, number>()
-    for (const g of gastos.data) {
-      const nome = g.categoria ?? "Sem categoria"
-      porCategoria.set(nome, (porCategoria.get(nome) ?? 0) + sinal(g))
+    for (const t of doGasto) {
+      const nome = t.categoria?.nome ?? "Sem categoria"
+      porCategoria.set(nome, (porCategoria.get(nome) ?? 0) + gastoDe(t))
     }
     const ordenadas = [...porCategoria.entries()].filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1])
-    const topo = ordenadas.slice(0, 6)
-    const resto = ordenadas.slice(6).reduce((a, [, v]) => a + v, 0)
-    if (resto > 0.005) topo.push(["Outras", resto])
-    return { total, empresa, noCartao, categorias: topo }
-  }, [gastos.data])
+    const topo = ordenadas.slice(0, 6).map(([nome, valor]) => ({ nome, valor }))
+    const outras = ordenadas.slice(6)
+    const resto = outras.reduce((a, [, v]) => a + v, 0)
+    if (resto > 0.005) topo.push({ nome: "Outras", valor: resto })
+    return {
+      itens: doGasto,
+      total,
+      noCartao: soma(doGasto.filter((t) => t.cartao_id), gastoDe),
+      naConta: soma(doGasto.filter((t) => t.conta_id), gastoDe),
+      estornos: soma(doGasto.filter((t) => t.natureza === "estorno"), (t) => t.valor),
+      empresa,
+      totalEmpresa: soma(empresa, gastoDe),
+      categorias: topo,
+      nomesOutras: new Set(outras.map(([n]) => n)),
+    }
+  }, [seisMeses.data, doMes])
+
+  // ---------- Últimos 6 meses ----------
+  const meses = useMemo(() => {
+    if (!seisMeses.data) return null
+    const lista = Array.from({ length: 6 }, (_, i) => {
+      const mes = somarMeses(inicio6, i)
+      const fim = somarDias(somarMeses(mes, 1), -1)
+      const itens = seisMeses.data.filter((t) => dataEfetiva(t) >= mes && dataEfetiva(t) <= fim)
+      return {
+        mes,
+        rotulo: nomeMes(mes).slice(0, 3),
+        entradas: Math.round(soma(itens, entradaDe) * 100) / 100,
+        saidas: Math.max(0, Math.round(soma(itens, gastoDe) * 100) / 100),
+        itens: itens.filter((t) => entradaDe(t) !== 0 || gastoDe(t) !== 0),
+      }
+    })
+    // Meses antes do primeiro movimento (antes do app começar) não aparecem
+    const primeiro = lista.findIndex((m) => m.itens.length > 0)
+    return primeiro <= 0 ? lista : lista.slice(Math.min(primeiro, lista.length - 2))
+  }, [seisMeses.data, inicio6])
+
+  // ---------- iPhone ----------
+  const resumoIphone = useMemo(() => {
+    if (!iphone.data) return null
+    const todos = iphone.data
+    const noCartao = todos.filter((t) => t.cartao_id && t.natureza === "despesa")
+    const pix = todos.filter((t) => t.conta_id && (t.natureza === "despesa" || t.natureza === "transferencia_saida"))
+    const vendas = todos.filter((t) => t.conta_id && (t.natureza === "receita" || t.natureza === "transferencia_entrada"))
+    const comprasCartao = compras(noCartao)
+    const aPagar = noCartao.filter((t) => t.fatura?.status !== "paga")
+    // Faturas ainda não pagas que têm iPhone, com o vencimento
+    const porFatura = new Map<string, { faturaId: string; cartaoId: string; competencia: string; vencimento: string; valor: number; itens: Transacao[] }>()
+    for (const t of aPagar) {
+      if (!t.fatura) continue
+      const f = porFatura.get(t.fatura.id) ?? {
+        faturaId: t.fatura.id,
+        cartaoId: t.cartao_id!,
+        competencia: t.fatura.competencia,
+        vencimento: t.fatura.data_vencimento,
+        valor: 0,
+        itens: [],
+      }
+      f.valor += t.valor
+      f.itens.push(t)
+      porFatura.set(t.fatura.id, f)
+    }
+    const porCartao = new Map<string, { cartaoId: string; compras: number; total: number; aPagar: number; itens: Transacao[] }>()
+    for (const c of comprasCartao) {
+      const id = c.principal.cartao_id!
+      const g = porCartao.get(id) ?? { cartaoId: id, compras: 0, total: 0, aPagar: 0, itens: [] }
+      g.compras++
+      g.total += c.total
+      g.itens.push(...c.parcelas)
+      g.aPagar += c.parcelas.filter((p) => p.fatura?.status !== "paga").reduce((a, p) => a + p.valor, 0)
+      porCartao.set(id, g)
+    }
+    const graf = Array.from({ length: 6 }, (_, i) => {
+      const mes = somarMeses(inicio6, i)
+      const fim = somarDias(somarMeses(mes, 1), -1)
+      const no = (t: Transacao) => t.data >= mes && t.data <= fim
+      return {
+        mes,
+        rotulo: nomeMes(mes).slice(0, 3),
+        // compra no cartão conta pelo valor total, no mês da compra
+        cartao: Math.round(comprasCartao.filter((c) => no(c.principal)).reduce((a, c) => a + c.total, 0) * 100) / 100,
+        pix: Math.round(soma(pix.filter(no), (t) => t.valor) * 100) / 100,
+      }
+    }).filter((_, i, l) => l.slice(0, i + 1).some((x) => x.cartao || x.pix) || i >= l.length - 2)
+    return {
+      todos,
+      noCartao,
+      comprasCartao,
+      totalCartao: comprasCartao.reduce((a, c) => a + c.total, 0),
+      aPagar,
+      totalAPagar: soma(aPagar, (t) => t.valor),
+      pix,
+      totalPix: soma(pix, (t) => t.valor),
+      vendas,
+      totalVendas: soma(vendas, (t) => t.valor),
+      faturas: [...porFatura.values()].sort((a, b) => a.vencimento.localeCompare(b.vencimento)),
+      porCartao: [...porCartao.values()].sort((a, b) => b.total - a.total),
+      graf,
+    }
+  }, [iphone.data, inicio6])
+
+  const nomeCartao = (id: string) => cartoes.data?.find((c) => c.id === id)?.nome ?? "Cartão"
+  const cartaoDe = (id: string) => cartoes.data?.find((c) => c.id === id)
+
+  // ---------- Painéis "de onde vem este número" ----------
+  const painel = useMemo((): ConteudoPainel | null => {
+    if (!painelId) return null
+    const [tipo, chave] = painelId.split("|")
+    if (tipo === "saldo" && indicadores) {
+      const confirmadosMes = (lancamentos.data ?? []).filter((t) => t.status === "pago" && t.data >= inicioMes && t.data <= hoje)
+      return {
+        titulo: "Saldo hoje",
+        subtitulo: "Só o que já aconteceu nas contas",
+        explicacao: (
+          <>
+            Saldo informado de cada conta (a âncora, em Configurações) mais tudo o que foi <strong>confirmado</strong> até hoje.
+            Previstos não entram; com eles o saldo seria {formatarMoeda(indicadores.saldoPrevistoHoje)}.
+          </>
+        ),
+        linhas: [
+          ...indicadores.porConta.map(({ conta, saldo }) => ({ rotulo: conta.nome, valor: saldo })),
+          { rotulo: "Total", valor: indicadores.saldoHoje, destaque: true },
+        ],
+        itens: confirmadosMes,
+        vazio: "Nenhum movimento confirmado neste mês.",
+      }
+    }
+    if (tipo === "fim" && indicadores) {
+      const r = indicadores.restantes
+      const ent = r.filter((m) => m.entrada).reduce((a, m) => a + m.valor, 0)
+      const fat = r.filter((m) => m.tipo === "fatura")
+      const sai = r.filter((m) => !m.entrada && m.tipo !== "fatura").reduce((a, m) => a + m.valor, 0)
+      return {
+        titulo: `Saldo no fim de ${nomeMes(hoje)}`,
+        subtitulo: "Saldo de hoje + o que ainda vai acontecer",
+        explicacao: (
+          <>
+            Parte do saldo confirmado de hoje e soma os previstos até {dataCurta(fimMes)} (inclusive os atrasados ainda não
+            confirmados) e as faturas de cartão que vencem no mês.
+          </>
+        ),
+        linhas: [
+          { rotulo: "Saldo confirmado hoje", valor: indicadores.saldoHoje },
+          { rotulo: "Entradas previstas", valor: ent, classe: "text-emerald-400" },
+          { rotulo: "Saídas previstas", valor: -sai, classe: "text-rose-400" },
+          ...fat.map((m) => ({
+            rotulo: m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome} · vence ${dataCurta(m.data)}` : "",
+            valor: -m.valor,
+            classe: "text-rose-400",
+          })),
+          { rotulo: "Saldo no fim do mês", valor: indicadores.saldoFimMes, destaque: true },
+        ],
+        itens: r.flatMap((m) => (m.tipo === "lancamento" ? [m.item] : [])),
+        vazio: "Nenhum lançamento previsto até o fim do mês.",
+      }
+    }
+    if (tipo === "gastos" && gastos) {
+      return {
+        titulo: `Gastos de ${nomeMes(hoje)}`,
+        subtitulo: "Conta + cartão, menos estornos",
+        explicacao: (
+          <>
+            Despesas lançadas nas contas e compras no cartão com data no mês (para o cartão vale a data de processamento).
+            Pagamento de fatura e transferências entre suas contas não entram, para não contar duas vezes.
+          </>
+        ),
+        linhas: [
+          { rotulo: "Nas contas", valor: gastos.naConta },
+          { rotulo: "No cartão", valor: gastos.noCartao + gastos.estornos },
+          { rotulo: "Estornos", valor: -gastos.estornos, classe: "text-emerald-400" },
+          { rotulo: "Total de gastos", valor: gastos.total, destaque: true },
+        ],
+        itens: gastos.itens,
+      }
+    }
+    if (tipo === "empresa" && gastos) {
+      return {
+        titulo: `Empresa em ${nomeMes(hoje)}`,
+        subtitulo: "Gastos marcados como Empresa",
+        explicacao: <>Mesma regra dos gastos do mês, só com o que está marcado como <strong>Empresa</strong> (pessoal fica de fora).</>,
+        linhas: [{ rotulo: "Total empresa", valor: gastos.totalEmpresa, destaque: true }],
+        itens: gastos.empresa,
+        vazio: "Nada marcado como empresa neste mês.",
+      }
+    }
+    if (tipo === "cat" && gastos) {
+      const itens = gastos.itens.filter((t) =>
+        chave === "Outras" ? gastos.nomesOutras.has(t.categoria?.nome ?? "Sem categoria") : (t.categoria?.nome ?? "Sem categoria") === chave,
+      )
+      const total = soma(itens, gastoDe)
+      return {
+        titulo: chave,
+        subtitulo: `Categoria · ${nomeMes(hoje)}`,
+        explicacao: (
+          <>
+            {formatarMoeda(total)} de {formatarMoeda(gastos.total)} gastos no mês (
+            {gastos.total > 0 ? Math.round((total / gastos.total) * 100) : 0}%). Estornos da categoria já descontados.
+          </>
+        ),
+        linhas: [{ rotulo: "Total da categoria", valor: total, destaque: true }],
+        itens,
+      }
+    }
+    if (tipo === "mes" && meses) {
+      const m = meses.find((x) => x.mes === chave)
+      if (!m) return null
+      return {
+        titulo: nomeCompetencia(m.mes),
+        subtitulo: "Entradas e saídas do mês",
+        explicacao: <>Entradas: receitas nas contas (sem transferências). Saídas: despesas nas contas e compras no cartão, menos estornos.</>,
+        linhas: [
+          { rotulo: "Entradas", valor: m.entradas, classe: "text-emerald-400" },
+          { rotulo: "Saídas", valor: -m.saidas, classe: "text-rose-400" },
+          { rotulo: "Resultado", valor: m.entradas - m.saidas, destaque: true },
+        ],
+        itens: m.itens,
+      }
+    }
+    if (tipo === "iphone-cartao" && resumoIphone) {
+      return {
+        titulo: "iPhones no cartão",
+        subtitulo: `${resumoIphone.comprasCartao.length} compra(s) · ${formatarMoeda(resumoIphone.totalCartao)}`,
+        explicacao: (
+          <>
+            Compras no cartão com a etiqueta <strong>iPhone</strong>. Uma compra parcelada conta uma vez, pelo total. Ainda falta pagar{" "}
+            {formatarMoeda(resumoIphone.totalAPagar)} em faturas não pagas.
+          </>
+        ),
+        linhas: resumoIphone.porCartao.map((c) => ({ rotulo: `${nomeCartao(c.cartaoId)} (${c.compras})`, valor: c.total })),
+        itens: resumoIphone.noCartao,
+      }
+    }
+    if (tipo === "iphone-cartao-um" && resumoIphone) {
+      const c = resumoIphone.porCartao.find((x) => x.cartaoId === chave)
+      if (!c) return null
+      return {
+        titulo: `iPhone no ${nomeCartao(c.cartaoId)}`,
+        subtitulo: `${c.compras} compra(s) · ${formatarMoeda(c.total)}`,
+        linhas: [
+          { rotulo: "Total comprado", valor: c.total },
+          { rotulo: "Já pago (faturas pagas)", valor: c.total - c.aPagar },
+          { rotulo: "A pagar", valor: c.aPagar, destaque: true },
+        ],
+        itens: c.itens,
+      }
+    }
+    if (tipo === "iphone-fatura" && resumoIphone) {
+      const f = resumoIphone.faturas.find((x) => x.faturaId === chave)
+      if (!f) return null
+      return {
+        titulo: `iPhone na fatura ${nomeCartao(f.cartaoId)}`,
+        subtitulo: `${nomeCompetencia(f.competencia)} · vence ${dataCurta(f.vencimento)}`,
+        explicacao: (
+          <>
+            Esta fatura vence em <strong>{dataCurta(f.vencimento)}</strong> e tem {formatarMoeda(f.valor)} em compras de iPhone (parcelas do
+            mês incluídas). <Link to={linkFatura(f.cartaoId, f.competencia)} className="underline underline-offset-4">Abrir a fatura</Link>
+          </>
+        ),
+        linhas: [{ rotulo: "iPhone nesta fatura", valor: f.valor, destaque: true }],
+        itens: f.itens,
+      }
+    }
+    if (tipo === "iphone-pix" && resumoIphone) {
+      return {
+        titulo: "iPhone no Pix / conta",
+        subtitulo: `${resumoIphone.pix.length} saída(s) · ${formatarMoeda(resumoIphone.totalPix)}`,
+        explicacao: <>Saídas das contas (Pix, débito, transferência) com a etiqueta iPhone.</>,
+        itens: resumoIphone.pix,
+      }
+    }
+    if (tipo === "iphone-vendas" && resumoIphone) {
+      return {
+        titulo: "Recebido de iPhone",
+        subtitulo: `${resumoIphone.vendas.length} entrada(s) · ${formatarMoeda(resumoIphone.totalVendas)}`,
+        explicacao: <>Entradas nas contas com a etiqueta iPhone (vendas recebidas).</>,
+        itens: resumoIphone.vendas,
+      }
+    }
+    if (tipo === "iphone-mes" && resumoIphone) {
+      const fim = somarDias(somarMeses(chave, 1), -1)
+      const itens = resumoIphone.todos.filter(
+        (t) => t.data >= chave && t.data <= fim && (t.natureza === "despesa" || t.natureza === "transferencia_saida"),
+      )
+      return { titulo: `iPhone em ${nomeCompetencia(chave)}`, subtitulo: "Compras do mês (cartão e Pix)", itens }
+    }
+    if (tipo === "atrasados" && indicadores) {
+      return {
+        titulo: "Previstos atrasados",
+        subtitulo: "Data já passou e ainda não foram confirmados",
+        explicacao: <>Abra cada um para confirmar (situação “pago”), mudar a data ou excluir.</>,
+        itens: indicadores.atrasados,
+      }
+    }
+    return null
+  }, [painelId, indicadores, gastos, meses, resumoIphone, lancamentos.data, inicioMes, hoje, fimMes, cartoes.data])
 
   const carregando = !indicadores
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      {/* Indicadores principais */}
+      {/* Indicadores principais: tocar explica o número */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Indicador
           titulo="Saldo hoje"
@@ -137,6 +491,7 @@ function Painel({ contas }: { contas: Conta[] }) {
           valor={indicadores?.saldoHoje}
           carregando={carregando}
           detalhe={indicadores ? `com previstos: ${formatarMoeda(indicadores.saldoPrevistoHoje)}` : ""}
+          onClick={() => setPainelId("saldo")}
         />
         <Indicador
           titulo={`Fim de ${nomeMes(hoje)}`}
@@ -144,22 +499,26 @@ function Painel({ contas }: { contas: Conta[] }) {
           valor={indicadores?.saldoFimMes}
           carregando={carregando}
           detalhe="saldo previsto"
+          onClick={() => setPainelId("fim")}
         />
         <Indicador
           titulo="Gastos do mês"
           icon={ArrowDownRightIcon}
-          valor={resumoGastos?.total}
-          carregando={!resumoGastos}
+          valor={gastos?.total}
+          carregando={!gastos}
           classeValor="text-rose-400"
-          detalhe={resumoGastos ? `${formatarMoeda(resumoGastos.noCartao)} no cartão` : ""}
+          detalhe={gastos ? `${formatarMoeda(gastos.noCartao)} no cartão` : ""}
+          onClick={() => setPainelId("gastos")}
         />
         <Indicador
           titulo="Empresa no mês"
-          icon={BriefcaseIcon}
-          valor={resumoGastos?.empresa}
-          carregando={!resumoGastos}
+          icon={modo === "pessoal" ? LockIcon : BriefcaseIcon}
+          valor={gastos?.totalEmpresa}
+          carregando={!gastos}
           classeValor="text-sky-400"
-          detalhe="gastos marcados como empresa"
+          detalhe={modo === "pessoal" ? "oculto no modo Pessoal" : "gastos marcados como empresa"}
+          bloqueado={modo === "pessoal"}
+          onClick={() => setPainelId("empresa")}
         />
       </div>
 
@@ -170,16 +529,19 @@ function Painel({ contas }: { contas: Conta[] }) {
               key={c.id}
               to="/extrato"
               onClick={() => salvarConta(c.id)}
-              className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/30"
+              className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/30 active:bg-muted/50"
             >
               <BancoLogo banco={c.banco} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{c.nome}</p>
-                <p className="text-xs text-muted-foreground">{c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje</p>
+                <p className="text-xs text-muted-foreground">
+                  {c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje
+                </p>
               </div>
               <span className={cn("font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
                 {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
               </span>
+              <SetaIcon className="size-4 text-muted-foreground" />
             </Link>
           ))}
         </div>
@@ -189,113 +551,261 @@ function Painel({ contas }: { contas: Conta[] }) {
       {indicadores && (indicadores.atrasados.length > 0 || indicadores.menor.saldo < 0) && (
         <div className="grid gap-2">
           {indicadores.menor.saldo < 0 && (
-            <Alerta icon={TrendingDownIcon} cor="rose">
+            <Alerta icon={TrendingDownIcon} cor="rose" onClick={() => navigate("/projecao")}>
               O saldo fica negativo nos próximos 30 dias: chega a <strong>{formatarMoeda(indicadores.menor.saldo)}</strong> em{" "}
-              {dataCurta(indicadores.menor.data)}. <Link to="/projecao" className="underline underline-offset-4">Ver projeção</Link>
+              {dataCurta(indicadores.menor.data)}. Toque para ver a projeção.
             </Alerta>
           )}
           {indicadores.atrasados.length > 0 && (
-            <Alerta icon={AlertTriangleIcon} cor="amber">
+            <Alerta icon={AlertTriangleIcon} cor="amber" onClick={() => setPainelId("atrasados")}>
               {indicadores.atrasados.length} lançamento{indicadores.atrasados.length > 1 ? "s" : ""} previsto
               {indicadores.atrasados.length > 1 ? "s" : ""} com data passada (
-              {formatarMoeda(indicadores.atrasados.reduce((a, l) => a + l.valor, 0))}). Confirme ou ajuste em{" "}
-              <Link to="/lancamentos" className="underline underline-offset-4">Lançamentos</Link>.
+              {formatarMoeda(indicadores.atrasados.reduce((a, l) => a + l.valor, 0))}). Toque para revisar.
             </Alerta>
           )}
         </div>
       )}
 
+      {/* Entradas x saídas */}
+      <Secao titulo="Entradas e saídas por mês" icon={TrendingUpIcon} acao={<span className="text-xs text-muted-foreground">toque num mês</span>}>
+        {!meses ? (
+          <Skeleton className="h-48" />
+        ) : (
+          <Suspense fallback={<Skeleton className="h-48" />}>
+            <BarrasMeses dados={meses} onSelecionar={(m) => setPainelId(`mes|${m}`)} />
+          </Suspense>
+        )}
+      </Secao>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Cartões */}
-        <Card className="gap-3">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-sm font-medium">
-              <CreditCardIcon className="size-4 text-muted-foreground" /> Cartões
-            </CardTitle>
-            <Link to="/faturas" className="text-xs text-muted-foreground hover:text-foreground">
-              Ver faturas
-            </Link>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {cartoes.isLoading || faturas.isLoading ? (
-              <Skeleton className="h-16" />
-            ) : (cartoes.data ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum cartão cadastrado.</p>
-            ) : (
-              cartoes.data!.map((c) => <ResumoCartao key={c.id} cartao={c} faturas={faturas.data ?? []} hoje={hoje} />)
-            )}
-          </CardContent>
-        </Card>
+        {/* Cartões: tocar abre a fatura do cartão */}
+        <Secao titulo="Cartões" icon={CreditCardIcon} acao={<Link to="/faturas" className="text-xs text-muted-foreground hover:text-foreground">Ver faturas</Link>}>
+          {cartoes.isLoading || faturas.isLoading ? (
+            <Skeleton className="h-16" />
+          ) : (cartoes.data ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum cartão cadastrado.</p>
+          ) : (
+            <div className="grid gap-2">
+              {cartoes.data!.map((c) => (
+                <ResumoCartao key={c.id} cartao={c} faturas={faturas.data ?? []} hoje={hoje} modo={modo} />
+              ))}
+            </div>
+          )}
+        </Secao>
 
         {/* Próximos vencimentos */}
-        <Card className="gap-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm font-medium">
-              <CalendarClockIcon className="size-4 text-muted-foreground" /> Próximos 10 dias
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!indicadores ? (
-              <Skeleton className="h-24" />
-            ) : indicadores.vencendo.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nada previsto para os próximos dias.</p>
-            ) : (
-              <ul className="grid gap-1.5">
-                {indicadores.vencendo.slice(0, 8).map((m) => (
-                  <li
-                    key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
-                    className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm"
-                  >
-                    <span className="w-11 shrink-0 text-xs text-muted-foreground tabular-nums">{dataCurta(m.data)}</span>
-                    <span className="min-w-0 flex-1 truncate">
-                      {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}
-                    </span>
-                    <span className={cn("shrink-0 tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
-                      {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+        <Secao titulo="Próximos 10 dias" icon={CalendarClockIcon}>
+          {!indicadores ? (
+            <Skeleton className="h-24" />
+          ) : indicadores.vencendo.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nada previsto para os próximos dias.</p>
+          ) : (
+            <ul className="grid gap-1.5">
+              {indicadores.vencendo.slice(0, 8).map((m) => (
+                <ItemProximo
+                  key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
+                  m={m}
+                  onClick={() =>
+                    m.tipo === "fatura" ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia)) : setAberto(m.item)
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        </Secao>
       </div>
 
       {/* Gastos por categoria */}
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm font-medium">
-            <PieChartIcon className="size-4 text-muted-foreground" /> Gastos de {nomeMes(hoje)} por categoria
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {!resumoGastos ? (
-            <Skeleton className="h-32" />
-          ) : resumoGastos.categorias.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p>
-          ) : (
-            <ul className="grid gap-2.5">
-              {resumoGastos.categorias.map(([nome, valor]) => {
-                const pct = resumoGastos.total > 0 ? (valor / resumoGastos.total) * 100 : 0
-                return (
-                  <li key={nome} className="grid gap-1">
-                    <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="truncate">{nome}</span>
-                      <span className="shrink-0 tabular-nums">
-                        {formatarMoeda(valor)} <span className="text-xs text-muted-foreground">{Math.round(pct)}%</span>
+      <Secao titulo={`Gastos de ${nomeMes(hoje)} por categoria`} icon={PieChartIcon}>
+        {!gastos ? (
+          <Skeleton className="h-48" />
+        ) : gastos.categorias.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p>
+        ) : (
+          <Suspense fallback={<Skeleton className="h-48" />}>
+            <DonutCategorias dados={gastos.categorias} total={gastos.total} onSelecionar={(n) => setPainelId(`cat|${n}`)} />
+          </Suspense>
+        )}
+      </Secao>
+
+      {/* iPhone (é da empresa: some no modo Pessoal) */}
+      {modo !== "pessoal" && <Secao
+        titulo="iPhone"
+        icon={SmartphoneIcon}
+        acao={<Link to="/empresa" className="text-xs text-muted-foreground hover:text-foreground">Gestão da empresa</Link>}
+      >
+        {!resumoIphone ? (
+          <Skeleton className="h-40" />
+        ) : resumoIphone.todos.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhuma transação com a etiqueta iPhone ainda. Marque compras e vendas com a etiqueta para vê-las aqui.
+          </p>
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid grid-cols-3 gap-2">
+              <Mini
+                titulo="No cartão"
+                valor={resumoIphone.totalCartao}
+                detalhe={`${resumoIphone.comprasCartao.length} compra${resumoIphone.comprasCartao.length === 1 ? "" : "s"}`}
+                onClick={() => setPainelId("iphone-cartao")}
+              />
+              <Mini
+                titulo="Pix / conta"
+                valor={resumoIphone.totalPix}
+                detalhe={`${resumoIphone.pix.length} saída${resumoIphone.pix.length === 1 ? "" : "s"}`}
+                onClick={() => setPainelId("iphone-pix")}
+              />
+              <Mini
+                titulo="Recebido"
+                valor={resumoIphone.totalVendas}
+                detalhe={`${resumoIphone.vendas.length} entrada${resumoIphone.vendas.length === 1 ? "" : "s"}`}
+                classe="text-emerald-400"
+                onClick={() => setPainelId("iphone-vendas")}
+              />
+            </div>
+
+            {resumoIphone.porCartao.length > 0 && (
+              <div className="grid gap-1.5">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Por cartão</p>
+                {resumoIphone.porCartao.map((c) => {
+                  const max = resumoIphone.porCartao[0].total || 1
+                  const cartao = cartaoDe(c.cartaoId)
+                  return (
+                    <button
+                      key={c.cartaoId}
+                      type="button"
+                      onClick={() => setPainelId(`iphone-cartao-um|${c.cartaoId}`)}
+                      className="grid gap-1.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                    >
+                      <span className="flex items-center gap-2.5 text-sm">
+                        <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{cartao?.nome ?? "Cartão"}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {c.compras} compra{c.compras > 1 ? "s" : ""} · a pagar {formatarMoeda(c.aPagar)}
+                          </span>
+                        </span>
+                        <span className="font-medium tabular-nums">{formatarMoeda(c.total)}</span>
                       </span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-rose-400/80" style={{ width: `${Math.max(pct, 1)}%` }} />
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <span className="block h-full rounded-full bg-[#d55181]" style={{ width: `${Math.max(2, (c.total / max) * 100)}%` }} />
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {resumoIphone.faturas.length > 0 && (
+              <div className="grid gap-1.5">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Faturas a pagar com iPhone</p>
+                <ul className="grid gap-1.5">
+                  {resumoIphone.faturas.map((f) => {
+                    const cartao = cartaoDe(f.cartaoId)
+                    const dias = Math.round((Date.parse(f.vencimento) - Date.parse(hoje)) / 86400000)
+                    return (
+                      <li key={f.faturaId} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setPainelId(`iphone-fatura|${f.faturaId}`)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
+                        >
+                          <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">
+                              {cartao?.nome} · {nomeMes(f.competencia).slice(0, 3)}
+                            </span>
+                            <span className={cn("block text-xs", dias < 0 ? "text-rose-400" : dias <= 7 ? "text-amber-400" : "text-muted-foreground")}>
+                              vence {dataCurta(f.vencimento)}
+                              {dias < 0 ? ` · venceu há ${-dias} dia${dias === -1 ? "" : "s"}` : dias === 0 ? " · hoje" : ` · em ${dias} dia${dias === 1 ? "" : "s"}`}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-medium tabular-nums">{formatarMoeda(f.valor)}</span>
+                        </button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Abrir fatura"
+                          className="text-muted-foreground"
+                          onClick={() => navigate(linkFatura(f.cartaoId, f.competencia))}
+                        >
+                          <CreditCardIcon />
+                        </Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            <div>
+              <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Compras por mês</p>
+              <Suspense fallback={<Skeleton className="h-40" />}>
+                <BarrasIphone dados={resumoIphone.graf} onSelecionar={(m) => setPainelId(`iphone-mes|${m}`)} />
+              </Suspense>
+            </div>
+          </div>
+        )}
+      </Secao>}
+
+      <MovimentosRecentes hoje={hoje} onAbrir={setAberto} />
+
+      <PainelTransacoes conteudo={painel} onFechar={() => setPainelId(null)} />
+      {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+function MovimentosRecentes({ hoje, onAbrir }: { hoje: string; onAbrir: (t: Transacao) => void }) {
+  const [pagina, setPagina] = useState(0)
+  const porPagina = 10
+  const consulta = useMovimentosRecentes(hoje, pagina, porPagina)
+  const total = consulta.data?.total ?? 0
+  const paginas = Math.max(1, Math.ceil(total / porPagina))
+
+  return (
+    <Secao titulo="Movimentações recentes" icon={HistoryIcon} acao={<span className="text-xs text-muted-foreground tabular-nums">{total} no total</span>}>
+      {consulta.isLoading ? (
+        <Skeleton className="h-64" />
+      ) : (consulta.data?.itens.length ?? 0) === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma movimentação ainda.</p>
+      ) : (
+        <>
+          <ul className={cn("-mx-2 grid max-h-[26rem] overflow-y-auto overscroll-contain", consulta.isFetching && "opacity-60")}>
+            {consulta.data!.itens.map((t) => (
+              <LinhaTransacao key={t.id} item={t} onAbrir={onAbrir} mostrarData acao={<BotaoIrParaFatura item={t} />} />
+            ))}
+          </ul>
+          <div className="mt-2 flex items-center justify-between border-t pt-2">
+            <Button variant="ghost" size="sm" disabled={pagina === 0} onClick={() => setPagina((p) => p - 1)}>
+              <ChevronLeftIcon /> Anteriores
+            </Button>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {pagina + 1} de {paginas}
+            </span>
+            <Button variant="ghost" size="sm" disabled={pagina + 1 >= paginas} onClick={() => setPagina((p) => p + 1)}>
+              Mais antigas <ChevronRightIcon />
+            </Button>
+          </div>
+        </>
+      )}
+    </Secao>
+  )
+}
+
+function Secao({ titulo, icon: Icon, acao, children }: { titulo: string; icon: LucideIcon; acao?: ReactNode; children: ReactNode }) {
+  return (
+    <Card className="gap-3">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-medium">
+          <Icon className="size-4 text-muted-foreground" /> {titulo}
+        </CardTitle>
+        {acao}
+      </CardHeader>
+      <CardContent className="min-w-0">{children}</CardContent>
+    </Card>
   )
 }
 
@@ -306,6 +816,8 @@ function Indicador({
   detalhe,
   carregando,
   classeValor,
+  bloqueado,
+  onClick,
 }: {
   titulo: string
   icon: LucideIcon
@@ -313,43 +825,124 @@ function Indicador({
   detalhe: string
   carregando: boolean
   classeValor?: string
+  /** Fora do modo atual: aparece apagado e não abre */
+  bloqueado?: boolean
+  onClick: () => void
 }) {
+  if (bloqueado) {
+    return (
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border border-dashed px-3.5 py-3.5 opacity-50 select-none">
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-sm font-medium text-muted-foreground">{titulo}</span>
+          <Icon className="size-4 text-muted-foreground" />
+        </span>
+        <span className="text-[clamp(1rem,4.6vw,1.5rem)] font-semibold tracking-widest text-muted-foreground">••••</span>
+        <span className="truncate text-xs text-muted-foreground">{detalhe}</span>
+      </div>
+    )
+  }
   return (
-    <Card className="gap-2">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{titulo}</CardTitle>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={carregando}
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card px-3.5 py-3.5 text-left shadow-xs transition-colors hover:bg-muted/30 active:bg-muted/50"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-medium text-muted-foreground">{titulo}</span>
         <Icon className="size-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        {carregando ? (
-          <Skeleton className="h-7 w-28" />
-        ) : (
-          <p
-            className={cn(
-              "text-xl font-semibold whitespace-nowrap tabular-nums sm:text-2xl",
-              valor != null && valor < 0 ? "text-rose-400" : classeValor,
-            )}
-          >
-            {formatarMoeda(valor)}
-          </p>
-        )}
-        <p className="truncate text-xs text-muted-foreground">{detalhe}</p>
-      </CardContent>
-    </Card>
+      </span>
+      {carregando ? (
+        <Skeleton className="h-7 w-28" />
+      ) : (
+        <span
+          className={cn(
+            "truncate text-[clamp(1rem,4.6vw,1.5rem)] font-semibold tabular-nums",
+            valor != null && valor < 0 ? "text-rose-400" : classeValor,
+          )}
+        >
+          {formatarMoeda(valor)}
+        </span>
+      )}
+      <span className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+        <span className="truncate">{detalhe}</span>
+        <SetaIcon className="size-3.5 shrink-0 opacity-50 transition-transform group-hover:translate-x-0.5" />
+      </span>
+    </button>
   )
 }
 
-function Alerta({ icon: Icon, cor, children }: { icon: LucideIcon; cor: "rose" | "amber"; children: React.ReactNode }) {
+function Mini({
+  titulo,
+  valor,
+  detalhe,
+  classe,
+  onClick,
+}: {
+  titulo: string
+  valor: number
+  detalhe: string
+  classe?: string
+  onClick: () => void
+}) {
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 rounded-lg border px-2.5 py-2 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+    >
+      <span className="truncate text-[11px] text-muted-foreground">{titulo}</span>
+      <span className={cn("truncate text-sm font-semibold tabular-nums", classe)}>{formatarMoeda(valor)}</span>
+      <span className="truncate text-[11px] text-muted-foreground">{detalhe}</span>
+    </button>
+  )
+}
+
+function Alerta({
+  icon: Icon,
+  cor,
+  children,
+  onClick,
+}: {
+  icon: LucideIcon
+  cor: "rose" | "amber"
+  children: ReactNode
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        "flex items-start gap-2 rounded-xl px-4 py-3 text-sm",
+        "flex items-start gap-2 rounded-xl px-4 py-3 text-left text-sm transition-opacity hover:opacity-90",
         cor === "rose" ? "bg-rose-500/10 text-rose-200" : "bg-amber-500/10 text-amber-200",
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" />
-      <p>{children}</p>
-    </div>
+      <span>{children}</span>
+    </button>
+  )
+}
+
+function ItemProximo({ m, onClick }: { m: Movimento; onClick: () => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex w-full items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
+      >
+        <span className="w-11 shrink-0 text-xs text-muted-foreground tabular-nums">{dataCurta(m.data)}</span>
+        {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
+        <span className="min-w-0 flex-1 truncate">
+          {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}
+          {m.tipo === "lancamento" && ehIphone(m.item) && <span className="ml-1 text-xs text-fuchsia-400">iPhone</span>}
+        </span>
+        <span className={cn("shrink-0 tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
+          {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
+        </span>
+      </button>
+    </li>
   )
 }
 
@@ -357,39 +950,40 @@ function ResumoCartao({
   cartao,
   faturas,
   hoje,
+  modo,
 }: {
   cartao: Cartao
-  faturas: { cartao_id: string; competencia: string; total_fatura: number; total_pago: number; status: string; data_vencimento: string }[]
+  faturas: FaturaResumo[]
   hoje: string
+  modo: Modo
 }) {
   const competenciaAberta = competenciaDaData(hoje, cartao.dia_fechamento)
   const doCartao = faturas.filter((f) => f.cartao_id === cartao.id)
   const aberta = doCartao.find((f) => f.competencia === competenciaAberta)
   // Fatura fechada ainda não paga (vence antes da aberta)
   const aPagar = doCartao.find(
-    (f) => f.competencia < competenciaAberta && f.status !== "paga" && f.total_fatura - f.total_pago > 0.005,
+    (f) => f.competencia < competenciaAberta && f.status !== "paga" && restanteNoModo(f, modo) > 0.005,
   )
   const { vencimento } = datasDaFatura(competenciaAberta, cartao.dia_fechamento, cartao.dia_vencimento)
-  const emAberto = doCartao.filter((f) => f.status !== "paga").reduce((a, f) => a + f.total_fatura - f.total_pago, 0)
+  const emAberto = doCartao.filter((f) => f.status !== "paga").reduce((a, f) => a + restanteNoModo(f, modo), 0)
   const uso = cartao.limite ? Math.min(100, (emAberto / cartao.limite) * 100) : null
 
   return (
     <div className="grid gap-2 rounded-lg border p-3">
-      <div className="flex items-center gap-3">
+      <Link to={linkFatura(cartao.id, competenciaAberta)} className="-m-1 flex items-center gap-3 rounded-md p-1 hover:bg-muted/40">
         <BancoLogo banco={cartao.banco} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{cartao.nome}</p>
-          <p className="text-xs text-muted-foreground">
-            fatura aberta · vence {dataCurta(vencimento)}
-          </p>
+          <p className="text-xs text-muted-foreground">fatura aberta · vence {dataCurta(aberta?.data_vencimento ?? vencimento)}</p>
         </div>
-        <span className="shrink-0 font-semibold tabular-nums">{formatarMoeda(aberta?.total_fatura ?? 0)}</span>
-      </div>
+        <span className="shrink-0 font-semibold tabular-nums">{formatarMoeda(aberta ? totalNoModo(aberta, modo) : 0)}</span>
+        <SetaIcon className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
       {aPagar && (
-        <p className="text-xs text-amber-400">
-          Fatura de {nomeMes(aPagar.competencia)} fechada: {formatarMoeda(aPagar.total_fatura - aPagar.total_pago)} a pagar até{" "}
+        <Link to={linkFatura(cartao.id, aPagar.competencia)} className="text-xs text-amber-400 underline-offset-4 hover:underline">
+          Fatura de {nomeMes(aPagar.competencia)} fechada: {formatarMoeda(restanteNoModo(aPagar, modo))} a pagar até{" "}
           {dataCurta(aPagar.data_vencimento)}
-        </p>
+        </Link>
       )}
       {uso != null && (
         <div>
@@ -401,6 +995,7 @@ function ResumoCartao({
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {Math.round(uso)}% do limite de {formatarMoeda(cartao.limite)} em faturas não pagas
+            {modo !== "tudo" && ` (parte ${modo === "pessoal" ? "pessoal" : "da empresa"})`}
           </p>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
+import { composicaoDasFaturas } from "@/lib/composicao"
 import { supabase } from "@/lib/supabase"
 import type { FaturaResumo } from "@/lib/tipos"
 
@@ -17,8 +18,8 @@ function checar<T>({ data, error }: { data: T; error: { message: string } | null
 export function useFaturasPeriodo(compInicio: string, compFim: string) {
   return useQuery({
     queryKey: ["fatura", "periodo", compInicio, compFim],
-    queryFn: async () =>
-      ((checar(
+    queryFn: async () => {
+      const lista = ((checar(
         await db()
           .from("vw_faturas_resumo")
           .select("*")
@@ -36,7 +37,10 @@ export function useFaturasPeriodo(compInicio: string, compFim: string) {
             total_pago: Number(f.total_pago),
             qtd_itens: Number(f.qtd_itens),
           }) as FaturaResumo,
-      ),
+      )
+      const composicao = await composicaoDasFaturas(lista.map((f) => f.id))
+      return lista.map((f) => ({ ...f, composicao: composicao.get(f.id) ?? { pessoal: 0, empresa: 0, iphone: 0 } }))
+    },
   })
 }
 

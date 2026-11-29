@@ -14,6 +14,9 @@ import {
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { SlidersHorizontalIcon } from "lucide-react"
+import { SeletorModo } from "@/components/Modo"
+import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
 
 import { BancoLogo, useBancos, type InfoBanco } from "@/components/BancoLogo"
 import { CampoBanco, CampoEntidade } from "@/components/campos"
@@ -53,9 +56,10 @@ import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "../faturas/CartaoForm"
 
-type Secao = "contas" | "cartoes" | "categorias" | "bancos" | "perfil"
+type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil"
 
 const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
+  { id: "preferencias", rotulo: "Preferências", icon: SlidersHorizontalIcon },
   { id: "contas", rotulo: "Contas", icon: WalletIcon },
   { id: "cartoes", rotulo: "Cartões", icon: CreditCardIcon },
   { id: "categorias", rotulo: "Categorias", icon: TagsIcon },
@@ -67,8 +71,8 @@ export function ConfiguracoesPage() {
   const [secao, setSecao] = useState<Secao>("contas")
   return (
     <>
-      <PageHeader titulo="Configurações" descricao="Contas, cartões, categorias, bancos e perfil" />
-      <div className="trilho -mx-4 mb-4 px-4 pb-1 md:mx-0 md:px-0">
+      <PageHeader titulo="Configurações" descricao="Contas, cartões, categorias, bancos e perfil">
+      <div className="trilho -mx-4 px-4 pb-0.5 md:mx-0 md:px-0">
         <ToggleGroup type="single" variant="outline" value={secao} onValueChange={(v) => v && setSecao(v as Secao)}>
           {SECOES.map(({ id, rotulo, icon: Icon }) => (
             <ToggleGroupItem key={id} value={id} className="gap-1.5 px-3">
@@ -77,6 +81,8 @@ export function ConfiguracoesPage() {
           ))}
         </ToggleGroup>
       </div>
+      </PageHeader>
+      {secao === "preferencias" && <SecaoPreferencias />}
       {secao === "contas" && <SecaoContas />}
       {secao === "cartoes" && <SecaoCartoes />}
       {secao === "categorias" && <SecaoCategorias />}
@@ -597,5 +603,34 @@ function PerfilForm({
         </Button>
       </CardContent>
     </Card>
+  )
+}
+
+function SecaoPreferencias() {
+  return (
+    <div className="grid gap-4">
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Isola o app inteiro: Pessoal esconde o que é da empresa (marcado como Empresa ou iPhone) e Empresa esconde o pessoal —
+            saldos, cartões, faturas, extrato, lançamentos e projeção. O saldo informado de cada conta fica com o uso padrão dela
+            (ex.: Mercado Pago = empresa). Também dá para trocar na tela de Início.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <SeletorModo />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Modo de classificação</CardTitle>
+          <p className="text-xs text-muted-foreground">Campos e fila da tela “Classificar despesas”.</p>
+        </CardHeader>
+        <CardContent>
+          <FormConfigClassificacao />
+        </CardContent>
+      </Card>
+    </div>
   )
 }

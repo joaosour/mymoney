@@ -19,6 +19,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme="dark"
       position="top-center"
+      // Abaixo do notch / barra de status do iPhone (PWA em tela cheia)
+      offset={{ top: "calc(env(safe-area-inset-top) + 12px)" }}
+      mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }}
       duration={3000}
       visibleToasts={3}
       richColors

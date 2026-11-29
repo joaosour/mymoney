@@ -37,7 +37,8 @@ import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lanca
 import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { normalizar } from "@/lib/importacao/comum"
 import { formatarMoeda } from "@/lib/format"
-import { movimentosDe, projetarContas } from "@/lib/projecao"
+import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
+import { contasNoModo, useModo } from "@/lib/modo"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -84,18 +85,21 @@ function Extrato({ contas }: { contas: Conta[] }) {
 
   const selecionadas = contaId ? contas.filter((c) => c.id === contaId) : contas
   const fimMes = somarDias(somarMeses(mes, 1), -1)
-  // Desde o saldo inicial mais antigo: o saldo de cada dia depende de todo o histórico
-  const desde = selecionadas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), mes)
-  const lancamentos = useLancamentos(desde, fimMes, contaId)
+  // Do mês até a âncora (saldo informado) de cada conta: o saldo de cada dia depende disso
+  const { desde, ate } = periodoNecessario(selecionadas, mes, fimMes)
+  const lancamentos = useLancamentos(desde, ate, contaId)
+  const { modo } = useModo()
 
   const confirmados = useMemo(() => (lancamentos.data ?? []).filter((t) => t.status === "pago"), [lancamentos.data])
 
   // Saldo (só confirmados) no fim de cada dia do mês
   const saldos = useMemo(() => {
     if (!selecionadas.length || !lancamentos.data) return new Map<string, number>()
-    const dias = projetarContas(selecionadas, movimentosDe(confirmados, []), mes, fimMes, { somenteConfirmados: true })
+    const dias = projetarContas(contasNoModo(selecionadas, modo), movimentosDe(confirmados, []), mes, fimMes, {
+      somenteConfirmados: true,
+    })
     return new Map(dias.map((d) => [d.data, d.saldo]))
-  }, [selecionadas, confirmados, lancamentos.data, mes, fimMes])
+  }, [selecionadas, confirmados, lancamentos.data, mes, fimMes, modo])
 
   const doMes = confirmados.filter((t) => t.data >= mes && t.data <= fimMes)
   const filtrados = doMes.filter((t) => {
@@ -170,12 +174,40 @@ function Extrato({ contas }: { contas: Conta[] }) {
             </Button>
           </div>
         }
-      />
-
-      <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+      >
+        <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+        <MesNavegador mes={mes} onChange={setMes} solto />
+        <div className="grid gap-2">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input placeholder="Buscar descrição ou categoria" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+          </div>
+          <div className="trilho -mx-4 px-4 pb-1 md:mx-0 md:px-0">
+            <div className="flex w-max items-center gap-2">
+              <ToggleGroup type="single" variant="outline" size="sm" value={tipo} onValueChange={(v) => v && setTipo(v as Tipo)}>
+                <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
+                <ToggleGroupItem value="entradas">Entradas</ToggleGroupItem>
+                <ToggleGroupItem value="saidas">Saídas</ToggleGroupItem>
+                <ToggleGroupItem value="transferencias">Transf.</ToggleGroupItem>
+                <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
+              </ToggleGroup>
+              <button
+                type="button"
+                onClick={() => setSoIphone(!soIphone)}
+                aria-pressed={soIphone}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium",
+                  soIphone ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground",
+                )}
+              >
+                <TagIcon className="size-3.5" /> iPhone
+              </button>
+            </div>
+          </div>
+        </div>
+      </PageHeader>
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
-        <MesNavegador mes={mes} onChange={setMes} />
         <CardContent className="grid grid-cols-3 gap-2 px-4 py-4">
           <div>
             <p className="text-xs text-muted-foreground">Entradas</p>
@@ -198,35 +230,6 @@ function Extrato({ contas }: { contas: Conta[] }) {
           </div>
         </CardContent>
       </Card>
-
-      <div className="mb-3 grid gap-2">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Buscar descrição ou categoria" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
-        </div>
-        <div className="trilho -mx-4 px-4 pb-1 md:mx-0 md:px-0">
-          <div className="flex w-max items-center gap-2">
-            <ToggleGroup type="single" variant="outline" size="sm" value={tipo} onValueChange={(v) => v && setTipo(v as Tipo)}>
-              <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
-              <ToggleGroupItem value="entradas">Entradas</ToggleGroupItem>
-              <ToggleGroupItem value="saidas">Saídas</ToggleGroupItem>
-              <ToggleGroupItem value="transferencias">Transf.</ToggleGroupItem>
-              <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
-            </ToggleGroup>
-            <button
-              type="button"
-              onClick={() => setSoIphone(!soIphone)}
-              aria-pressed={soIphone}
-              className={cn(
-                "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium",
-                soIphone ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground",
-              )}
-            >
-              <TagIcon className="size-3.5" /> iPhone
-            </button>
-          </div>
-        </div>
-      </div>
 
       {lancamentos.isLoading ? (
         <div className="grid gap-2">

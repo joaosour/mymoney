@@ -73,9 +73,13 @@ export type Transacao = {
   observacao: string | null
   criado_em: string
   categoria: { id: string; nome: string } | null
+  /** Fatura em que a compra caiu (só vem em algumas consultas) */
+  fatura?: { id: string; competencia: string; data_vencimento: string; status: "aberta" | "fechada" | "paga" } | null
 }
 
 export type FaturaResumo = {
+  /** Quanto da fatura é pessoal / empresa / iPhone (quando carregado) */
+  composicao?: { pessoal: number; empresa: number; iphone: number }
   id: string
   cartao_id: string
   cartao_nome: string

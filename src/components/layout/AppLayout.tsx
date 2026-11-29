@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useState, type MouseEvent } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { NavLink, Outlet, useLocation } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
@@ -19,11 +19,22 @@ function preCarregarAbas() {
   void import("@/pages/projecao/ProjecaoPage")
 }
 
+/** Já está na aba? Tocar de novo rola para o topo em vez de navegar. */
+function aoTocarAba(to: string, atual: string) {
+  return (e: MouseEvent<HTMLAnchorElement>) => {
+    if (atual !== to) return
+    e.preventDefault()
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+}
+
 function LinkLateral({ to, label, icon: Icon }: ItemNavegacao) {
+  const { pathname } = useLocation()
   return (
     <NavLink
       to={to}
       end={to === "/"}
+      onClick={aoTocarAba(to, pathname)}
       className={({ isActive }) =>
         cn(
           "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
@@ -41,6 +52,11 @@ export function AppLayout() {
   const location = useLocation()
   const [maisAberto, setMaisAberto] = useState(false)
   const emMais = navegacaoMais.some((n) => location.pathname.startsWith(n.to))
+
+  // Tela nova sempre abre no topo
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 1500)
@@ -73,7 +89,7 @@ export function AppLayout() {
       </aside>
 
       {/* Conteúdo */}
-      <main className="min-w-0 flex-1 px-4 pt-6 pb-28 md:px-8 md:pb-10">
+      <main className="min-w-0 flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:px-8 md:pb-10">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -94,12 +110,13 @@ export function AppLayout() {
       </main>
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-2xl border bg-card/85 p-1.5 shadow-lg backdrop-blur-md md:hidden">
+      <nav className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 flex justify-around rounded-2xl border bg-card/85 p-1.5 shadow-lg backdrop-blur-md md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === "/"}
+            onClick={aoTocarAba(to, location.pathname)}
             className={({ isActive }) =>
               cn(
                 "flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-colors",
@@ -125,7 +142,7 @@ export function AppLayout() {
       </nav>
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
-        <SheetContent side="bottom" className="rounded-t-2xl pb-8">
+        <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">
           <SheetHeader>
             <SheetTitle>Mais</SheetTitle>
             <SheetDescription className="sr-only">Outras áreas do app</SheetDescription>
@@ -135,7 +152,10 @@ export function AppLayout() {
               <NavLink
                 key={to}
                 to={to}
-                onClick={() => setMaisAberto(false)}
+                onClick={(e) => {
+                  setMaisAberto(false)
+                  aoTocarAba(to, location.pathname)(e)
+                }}
                 className={({ isActive }) =>
                   cn(
                     "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent",

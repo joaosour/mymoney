@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { BrowserRouter, Route, Routes } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
+import { ModoProvider } from "@/lib/modo"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { InicioPage } from "@/pages/InicioPage"
@@ -21,6 +22,13 @@ const RecorrenciasPage = lazy(() =>
 const ConfiguracoesPage = lazy(() =>
   import("@/pages/configuracoes/ConfiguracoesPage").then((m) => ({ default: m.ConfiguracoesPage })),
 )
+const EmpresaPage = lazy(() => import("@/pages/empresa/EmpresaPage").then((m) => ({ default: m.EmpresaPage })))
+const ClassificarPage = lazy(() =>
+  import("@/pages/classificar/ClassificarPage").then((m) => ({ default: m.ClassificarPage })),
+)
+const CalendarioPage = lazy(() =>
+  import("@/pages/calendario/CalendarioPage").then((m) => ({ default: m.CalendarioPage })),
+)
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
@@ -31,6 +39,7 @@ const queryClient = new QueryClient({
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <ModoProvider>
       <TooltipProvider>
         <BrowserRouter>
           <Routes>
@@ -42,12 +51,16 @@ export default function App() {
               <Route path="projecao" element={<ProjecaoPage />} />
               <Route path="recorrencias" element={<RecorrenciasPage />} />
               <Route path="configuracoes" element={<ConfiguracoesPage />} />
+              <Route path="empresa" element={<EmpresaPage />} />
+              <Route path="classificar" element={<ClassificarPage />} />
+              <Route path="calendario" element={<CalendarioPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>
           </Routes>
         </BrowserRouter>
         <Toaster />
       </TooltipProvider>
+      </ModoProvider>
     </QueryClientProvider>
   )
 }

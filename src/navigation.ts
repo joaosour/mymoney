@@ -1,5 +1,8 @@
 import {
   BotMessageSquareIcon,
+  BriefcaseIcon,
+  CalendarDaysIcon,
+  TagsIcon,
   CreditCardIcon,
   LayoutDashboardIcon,
   ListIcon,
@@ -27,6 +30,9 @@ export const navegacao: ItemNavegacao[] = [
 /** Demais áreas: no celular ficam no botão "Mais"; no desktop, na barra lateral. */
 export const navegacaoMais: ItemNavegacao[] = [
   { to: "/projecao", label: "Projeção", icon: TrendingUpIcon },
+  { to: "/calendario", label: "Calendário", icon: CalendarDaysIcon },
+  { to: "/classificar", label: "Classificar despesas", icon: TagsIcon },
+  { to: "/empresa", label: "Empresa (iPhones)", icon: BriefcaseIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
   { to: "/assistente", label: "Assistente", icon: BotMessageSquareIcon },

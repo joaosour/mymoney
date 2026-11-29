@@ -73,7 +73,7 @@ export function TelaDetalhe({
             "sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[90svh] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
-          <header className="flex items-center gap-2 border-b px-2 py-2">
+          <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 sm:pt-2">
             <Button variant="ghost" size="sm" onClick={pedirParaSair} className="gap-1">
               <ArrowLeftIcon /> Voltar
             </Button>
@@ -84,22 +84,11 @@ export function TelaDetalhe({
                 <DialogDescription className="truncate text-xs">{subtitulo ?? "Detalhes"}</DialogDescription>
               </div>
             </div>
-            <Button
-              variant={bloqueado ? "outline" : "secondary"}
-              size="sm"
-              onClick={alternarCadeado}
-              aria-pressed={!bloqueado}
-              aria-label={bloqueado ? "Liberar edição" : "Travar edição"}
-              className={cn(!bloqueado && "border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25")}
-            >
-              {bloqueado ? <LockIcon /> : <LockOpenIcon />}
-              {bloqueado ? "Editar" : "Editando"}
-            </Button>
           </header>
 
           {bloqueado && (
             <p className="flex items-center gap-1.5 border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
-              <LockIcon className="size-3" /> Somente leitura. Toque no cadeado para editar.
+              <LockIcon className="size-3" /> Somente leitura. Toque em Editar para alterar.
             </p>
           )}
 
@@ -110,7 +99,27 @@ export function TelaDetalhe({
             </fieldset>
           </div>
 
-          {!bloqueado && rodape && <footer className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">{rodape}</footer>}
+          <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+            {bloqueado ? (
+              <Button size="lg" onClick={alternarCadeado} aria-label="Liberar edição" className="min-w-32">
+                <LockIcon /> Editar
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={alternarCadeado}
+                  aria-label="Travar edição"
+                  title="Travar edição"
+                  className="border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                >
+                  <LockOpenIcon />
+                </Button>
+                {rodape}
+              </>
+            )}
+          </footer>
         </DialogContent>
       </Dialog>
 
