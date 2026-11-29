@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -59,7 +60,7 @@ export function RecorrenciasPage() {
 
   return (
     <>
-      <PageHeader titulo="Recorrências" descricao="Assinaturas, contas fixas e receitas mensais" />
+      <PageHeader titulo="Recorrências" descricao={DESCRICOES.recorrencias} />
 
       <Card className="mb-4 py-0">
         <CardContent className="grid grid-cols-3 gap-2 px-4 py-4">
@@ -191,7 +192,7 @@ function SerieCard({ serie: s, onCancelar }: { serie: Serie; onCancelar: () => v
 function CancelarDialog({ serie, onClose }: { serie: Serie | null; onClose: () => void }) {
   return (
     <Dialog open={!!serie} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
         {serie && <CancelarForm key={serie.id} serie={serie} onClose={onClose} />}
       </DialogContent>
     </Dialog>

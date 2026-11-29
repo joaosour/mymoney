@@ -8,6 +8,7 @@ import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta
 import { useCartoes } from "@/lib/api"
 import { contasNoModo, useModo } from "@/lib/modo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
@@ -29,7 +30,7 @@ export function ProjecaoPage() {
   if (contas.isLoading) {
     return (
       <>
-        <PageHeader titulo="Projeção" />
+        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} />
         <Skeleton className="h-64 w-full rounded-xl" />
       </>
     )
@@ -37,7 +38,7 @@ export function ProjecaoPage() {
   if (!conta) {
     return (
       <>
-        <PageHeader titulo="Projeção" />
+        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} />
         <Card className="border-dashed">
           <CardContent className="py-8 text-sm text-muted-foreground">
             {contas.error ? contas.error.message : "Nenhuma conta cadastrada."}
@@ -119,7 +120,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
 
   return (
     <>
-      <PageHeader titulo="Projeção" descricao={`${contaId ? conta.nome : "Todas as contas"} · saldo dia a dia`}>
+      <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao}>
         <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
         <MesNavegador mes={mes} onChange={setMes} solto />
       </PageHeader>

@@ -56,3 +56,35 @@ export function SeloModo() {
     </button>
   )
 }
+
+/**
+ * Faixa fina no topo de todas as telas com o modo do app. Fica sempre no mesmo lugar
+ * (trocar de modo não empurra o conteúdo) e é tocável para mudar.
+ */
+export function FaixaModo() {
+  const { modo, setModo } = useModo()
+  return (
+    <div role="radiogroup" aria-label="Modo do app" className="grid h-8 grid-cols-3 gap-0.5 rounded-lg border bg-card/60 p-0.5">
+      {(["tudo", "pessoal", "empresa"] as Modo[]).map((m) => {
+        const Icon = ICONES[m]
+        const ativo = modo === m
+        return (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={ativo}
+            onClick={() => setModo(m)}
+            className={cn(
+              "flex items-center justify-center gap-1 rounded-md border border-transparent text-xs font-medium text-muted-foreground transition-colors",
+              ativo && (m === "tudo" ? "bg-accent text-foreground" : COR_MODO[m]),
+            )}
+          >
+            <Icon className="size-3.5" />
+            {m === "tudo" ? "Tudo" : `Só ${NOMES_MODO[m].toLowerCase()}`}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

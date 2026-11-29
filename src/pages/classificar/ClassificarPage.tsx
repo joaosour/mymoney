@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { BancoLogo } from "@/components/BancoLogo"
 import { CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { MesNavegador } from "@/components/MesNavegador"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
@@ -159,15 +160,12 @@ export function ClassificarPage() {
   return (
     <>
       <PageHeader
-        titulo="Classificar"
-        descricao="Uma despesa por vez: ajuste e siga"
+        titulo="Classificar" descricao={DESCRICOES.classificar}
         acoes={
-          <>
-            {total > 0 && <MenuSelecao selecao={selecao} />}
-            <Button variant="outline" size="icon" aria-label="Configurar classificação" onClick={() => setConfigAberta(true)}>
-              <Settings2Icon />
-            </Button>
-          </>
+          <MenuSelecao
+            selecao={selecao}
+            itens={[{ rotulo: "Configurar classificação", icone: <Settings2Icon />, onSelect: () => setConfigAberta(true) }]}
+          />
         }
       >
         <MesNavegador

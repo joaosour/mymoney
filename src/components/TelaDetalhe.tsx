@@ -69,12 +69,12 @@ export function TelaDetalhe({
           className={cn(
             "flex flex-col gap-0 overflow-hidden p-0",
             // celular: tela cheia
-            "top-0 left-0 h-svh max-w-none translate-x-0 translate-y-0 rounded-none",
+            "top-0 left-0 h-svh max-h-none max-w-none translate-x-0 translate-y-0 rounded-none",
             // desktop: painel central
-            "sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[90svh] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+            "sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
-          <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 sm:pt-2">
+          <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sm:pt-2">
             <Button variant="ghost" size="sm" onClick={pedirParaSair} className="gap-1">
               <ArrowLeftIcon /> Voltar
             </Button>

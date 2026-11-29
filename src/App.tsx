@@ -29,6 +29,8 @@ const ClassificarPage = lazy(() =>
 const CalendarioPage = lazy(() =>
   import("@/pages/calendario/CalendarioPage").then((m) => ({ default: m.CalendarioPage })),
 )
+const FuncionalidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.FuncionalidadesPage })))
+const NovidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.NovidadesPage })))
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
@@ -54,6 +56,8 @@ export default function App() {
               <Route path="empresa" element={<EmpresaPage />} />
               <Route path="classificar" element={<ClassificarPage />} />
               <Route path="calendario" element={<CalendarioPage />} />
+              <Route path="funcionalidades" element={<FuncionalidadesPage />} />
+              <Route path="novidades" element={<NovidadesPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>
           </Routes>

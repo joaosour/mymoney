@@ -76,7 +76,7 @@ export function LancamentoDialog(props: Props) {
   return (
     <>
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
-        <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-lg">
           {props.open && (
             <LancamentoForm
               {...props}

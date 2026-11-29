@@ -177,7 +177,7 @@ export function CartaoDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{cartao ? "Editar cartão" : "Novo cartão"}</DialogTitle>
           <DialogDescription>Dados usados para calcular em qual fatura cada compra cai.</DialogDescription>

@@ -2,11 +2,12 @@ import { BotMessageSquareIcon } from "lucide-react"
 
 import { EmBreve } from "@/components/layout/EmBreve"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 
 export function AssistentePage() {
   return (
     <>
-      <PageHeader titulo="Assistente" descricao="Pergunte sobre seus gastos" />
+      <PageHeader titulo="Assistente" descricao={DESCRICOES.assistente} />
       <EmBreve
         icon={BotMessageSquareIcon}
         titulo="Chat com IA"

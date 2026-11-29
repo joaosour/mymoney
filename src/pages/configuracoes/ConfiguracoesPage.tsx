@@ -26,6 +26,7 @@ import { BancoLogo, useBancos, type InfoBanco } from "@/components/BancoLogo"
 import { CampoBanco, CampoEntidade } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -76,7 +77,7 @@ export function ConfiguracoesPage() {
   const [secao, setSecao] = useState<Secao>("contas")
   return (
     <>
-      <PageHeader titulo="Configurações" descricao="Contas, cartões, categorias, bancos e perfil">
+      <PageHeader titulo="Configurações" descricao={DESCRICOES.configuracoes}>
       <div className="trilho -mx-4 px-4 pb-0.5 md:mx-0 md:px-0">
         <ToggleGroup type="single" variant="outline" value={secao} onValueChange={(v) => v && setSecao(v as Secao)}>
           {SECOES.map(({ id, rotulo, icon: Icon }) => (

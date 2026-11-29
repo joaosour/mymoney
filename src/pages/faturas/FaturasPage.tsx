@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -128,7 +129,7 @@ export function FaturasPage() {
   if (cartoes.isLoading) {
     return (
       <>
-        <PageHeader titulo="Faturas" />
+        <PageHeader titulo="Faturas" descricao={DESCRICOES.faturas} />
         <Skeleton className="h-40 w-full rounded-xl" />
       </>
     )
@@ -137,7 +138,7 @@ export function FaturasPage() {
   if (cartoes.error || !cartao) {
     return (
       <>
-        <PageHeader titulo="Faturas" acoes={acoes} />
+        <PageHeader titulo="Faturas" descricao={DESCRICOES.faturas} acoes={acoes} />
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
             {cartoes.error ? `Erro ao carregar cartões: ${cartoes.error.message}` : "Nenhum cartão cadastrado."}
@@ -155,7 +156,7 @@ export function FaturasPage() {
 
   return (
     <>
-      <PageHeader titulo="Faturas" acoes={acoes}>
+      <PageHeader titulo="Faturas" descricao={DESCRICOES.faturas} acoes={acoes}>
       {/* Cartões como abas */}
       <div className="trilho -mx-4 px-4 pb-0.5 md:mx-0 md:px-0">
         <div className="flex w-max gap-2">

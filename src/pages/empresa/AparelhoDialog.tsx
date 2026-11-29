@@ -45,7 +45,7 @@ export function AparelhoDialog({
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
         {aberto && (
           <Formulario
             key={aparelho?.id ?? compraInicial?.id ?? "novo"}

@@ -1,5 +1,5 @@
 // Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
-import { useCallback, useState } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -62,8 +62,16 @@ export function CaixaSelecao({ marcado }: { marcado: boolean }) {
   )
 }
 
-/** Botão ⋮ com "Selecionar vários". */
-export function MenuSelecao({ selecao, className }: { selecao: Selecao; className?: string }) {
+/** Botão ⋮ com "Selecionar vários" e outras opções da tela (para não apertar o título). */
+export function MenuSelecao({
+  selecao,
+  className,
+  itens = [],
+}: {
+  selecao: Selecao
+  className?: string
+  itens?: { rotulo: string; icone: ReactNode; onSelect: () => void }[]
+}) {
   if (selecao.ativo) {
     return (
       <Button variant="outline" size="sm" onClick={selecao.sair} className={className}>
@@ -79,6 +87,11 @@ export function MenuSelecao({ selecao, className }: { selecao: Selecao; classNam
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {itens.map((i) => (
+          <DropdownMenuItem key={i.rotulo} onSelect={i.onSelect}>
+            {i.icone} {i.rotulo}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem onSelect={selecao.iniciar}>
           <ListChecksIcon /> Selecionar vários
         </DropdownMenuItem>
@@ -213,7 +226,7 @@ export function BarraSelecao({
       </div>
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Categoria para {n} registro{n === 1 ? "" : "s"}</DialogTitle>
             <DialogDescription>Escolha a categoria (e a subcategoria, se quiser).</DialogDescription>

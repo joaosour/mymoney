@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { BotaoIrParaFatura, LinhaTransacao, linkFatura, PainelTransacoes, type ConteudoPainel } from "@/components/transacoes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -113,8 +114,7 @@ export function EmpresaPage() {
   return (
     <>
       <PageHeader
-        titulo="Empresa"
-        descricao="iPhones: compras, vendas e lucro"
+        titulo="Empresa" descricao={DESCRICOES.empresa}
         acoes={
           <Button onClick={() => setEditando({ aparelho: null, compra: null })} disabled={semTabela}>
             <PlusIcon /> Aparelho

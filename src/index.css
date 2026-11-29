@@ -232,3 +232,8 @@
     -moz-appearance: textfield;
   }
 }
+
+/* Altura máxima de um modal: a tela menos a área do relógio/notch e a barra de baixo do iPhone */
+@utility max-h-tela {
+  max-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem);
+}

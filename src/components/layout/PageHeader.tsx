@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
-import { SeloModo } from "@/components/Modo"
+import { ChevronDownIcon } from "lucide-react"
+
+import { FaixaModo } from "@/components/Modo"
+import { useOcultarDescricoes } from "@/lib/descricoes"
 import { cn } from "@/lib/utils"
 
 /**
@@ -20,6 +23,7 @@ export function PageHeader({
   children?: ReactNode
 }) {
   const sentinela = useRef<HTMLDivElement>(null)
+  const [ocultas, setOcultas] = useOcultarDescricoes()
   const [rolado, setRolado] = useState(false)
 
   useEffect(() => {
@@ -36,22 +40,38 @@ export function PageHeader({
       <header
         className={cn(
           // Fundo sólido (sem sombra desfocada por cima do conteúdo)
-          "sticky top-0 z-30 -mx-4 mb-4 border-b bg-background px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 transition-[border-color] md:-mx-8 md:px-8",
+          "sticky top-0 z-30 -mx-4 mb-4 border-b bg-background px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-3 transition-[border-color] md:-mx-8 md:px-8 md:pt-4",
           rolado ? "border-border" : "border-transparent",
         )}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <h1 className={cn("truncate font-semibold tracking-tight transition-[font-size]", rolado ? "text-lg" : "text-2xl")}>
-                {titulo}
-              </h1>
-              <SeloModo />
-            </div>
-            {descricao && !rolado && <p className="mt-0.5 truncate text-sm text-muted-foreground">{descricao}</p>}
-          </div>
+        {/* Modo do app: sempre aqui, no mesmo lugar */}
+        <FaixaModo />
+        <div className="mt-3 flex items-center justify-between gap-3">
+          {/* Título sempre inteiro (sem reticências): os botões extras ficam no menu ⋮.
+              Tocar no título mostra/oculta as descrições de todas as telas. */}
+          <h1 className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setOcultas(!ocultas)}
+              aria-expanded={!ocultas}
+              title={ocultas ? "Mostrar a descrição das telas" : "Ocultar a descrição das telas"}
+              className={cn(
+                "inline-flex max-w-full items-center gap-1.5 text-left font-semibold tracking-tight break-words transition-[font-size]",
+                rolado ? "text-lg" : "text-2xl leading-tight",
+              )}
+            >
+              {titulo}
+              {descricao && (
+                <ChevronDownIcon
+                  className={cn("size-4 shrink-0 text-muted-foreground/60 transition-transform", !ocultas && "rotate-180")}
+                />
+              )}
+            </button>
+          </h1>
           {acoes && <div className="flex shrink-0 items-center gap-2">{acoes}</div>}
         </div>
+        {/* Descrição embaixo da linha do título e dos botões, na largura toda */}
+        {descricao && !rolado && !ocultas && <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{descricao}</p>}
         {children && <div className="mt-3 grid min-w-0 grid-cols-1 gap-2">{children}</div>}
       </header>
     </>

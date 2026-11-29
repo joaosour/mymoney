@@ -1,0 +1,163 @@
+[
+  {
+    "hash": "",
+    "data": "2026-11-29",
+    "titulo": "Cabeçalho com faixa do modo, descrições das telas, Funcionalidades e Novidades",
+    "itens": [
+      "Faixa Tudo / Só pessoal / Só empresa fixa no topo de todas as telas",
+      "Título sempre inteiro; botões extras no menu ⋮; mais espaço no topo (iPhone)",
+      "Descrição curta de cada tela; tocar no título oculta/mostra as descrições (fica salvo)",
+      "Lançamentos do mais recente para o mais antigo",
+      "Modais centralizados respeitando o relógio e a barra de baixo do iPhone",
+      "Novas telas no menu Mais: Funcionalidades (por área) e Novidades (changelog dos commits)"
+    ]
+  },
+  {
+    "hash": "161d301",
+    "data": "2026-11-29",
+    "titulo": "Ajustar parcelas, troca de cartão na compra e subcategorias em destaque",
+    "itens": [
+      "Compra parcelada: ajustar quantidade de parcelas (novas vão para as faturas seguintes, as que sobram são excluídas) e o valor de cada parcela",
+      "\"+ Compra\": escolher/trocar o cartão no próprio formulário sem perder o preenchimento; cada compra da lista guarda o seu cartão",
+      "Subcategorias em painel próprio (roxo), contador por categoria e marcação diferente na lista de escolha"
+    ]
+  },
+  {
+    "hash": "408ca18",
+    "data": "2026-11-29",
+    "titulo": "Tira do repositório os roteiros do Supabase com dados pessoais",
+    "itens": [
+      "Os arquivos continuam no computador; docs/ passa a ser ignorado."
+    ]
+  },
+  {
+    "hash": "1a9561e",
+    "data": "2026-11-29",
+    "titulo": "Subcategorias, seleção em massa, pagamento de fatura e ajustes do PWA",
+    "itens": [
+      "Subcategorias (Alimentação › Feira): escolha em árvore, chips em dois níveis, gestão em Configurações e gráficos somando pela categoria mãe",
+      "Selecionar vários e mudar categoria / pessoal-empresa / iPhone em massa (Faturas, Lançamentos, Extrato, Classificar e listas do Início)",
+      "Fatura paga ou não, com Pagar (cria o lançamento) e Vincular pagamento",
+      "Detalhe sem botão Editar: toque na faixa ou dois toques; nome personalizado também nos lançamentos da conta, com explicação",
+      "Início: Empresa à esquerda e Gastos à direita (Receitas no modo Pessoal), alerta com o primeiro dia de saldo negativo, rótulos nos gráficos",
+      "Links para Faturas sempre abrem o cartão e o mês certos (página não monta duas vezes)",
+      "PWA: cabeçalho sólido sem sombra, barra inferior encostada na borda",
+      "Opção de abrir o formulário de lançamento ao abrir o app",
+      "Migração 20261130000200 (Alimentação e subcategorias)"
+    ]
+  },
+  {
+    "hash": "5630057",
+    "data": "2026-11-29",
+    "titulo": "novas alterações dashboard",
+    "itens": []
+  },
+  {
+    "hash": "13cf39a",
+    "data": "2026-11-29",
+    "titulo": "Modo Pessoal/Empresa, Empresa (iPhones), Classificar, Calendário e PWA",
+    "itens": [
+      "Projeção e Extrato: saldo informado vira âncora (calcula para trás), corrige Nubank sem histórico; previstos antes da âncora não contam",
+      "Modo geral Tudo/Pessoal/Empresa em todo o app (salvo nas configurações); faturas divididas por parte pessoal/empresa/iPhone",
+      "Início: KPIs clicáveis com explicação e transações, gráficos (categorias, meses, iPhone), cartões abrem a fatura, movimentações recentes paginadas",
+      "Projeção: ocultar iPhone das faturas / só iPhone; itens clicáveis",
+      "Empresa (iPhones): aparelhos, fornecedor/cliente, pix/cartão, custo, venda e lucro",
+      "Classificar despesas: fila rápida com campos configuráveis",
+      "Calendário: mês, dia a dia e lista",
+      "Vencimento editável por fatura (só o mês escolhido)",
+      "Cabeçalhos e filtros fixos, toque na aba rola ao topo, Editar no rodapé",
+      "PWA iPhone: ícones, manifest, safe areas, campos sem zoom, sem rolagem lateral",
+      "Cliente só do PostgREST (app mais leve) e vercel.json para o deploy",
+      "Migração 20261130000100 (aparelhos)"
+    ]
+  },
+  {
+    "hash": "d58915c",
+    "data": "2026-11-29",
+    "titulo": "Extrato, Recorrências, Configurações e compras em lote no cartão",
+    "itens": [
+      "Importação de extrato (Nubank CSV/PDF, Mercado Pago PDF) com conferência de saldo, conciliação de previstos e pagamento de faturas; nova aba Extrato",
+      "Multi-conta: seletor de conta em Lançamentos, Projeção e Início",
+      "Telas de Recorrências (cancelar tudo, daqui pra frente ou intervalo) e Configurações (contas, cartões, categorias, bancos, perfil)",
+      "Nome personalizado (apelido), etiquetas (iPhone) e cadastro de bancos",
+      "Nova compra: lote com salvar no final, apelido, valor negativo (crédito), parcelas por valor da parcela ou total com valores ajustáveis",
+      "Chave de crédito no detalhe do item da fatura",
+      "Datas inválidas não quebram mais a tela; proteção de erro por rota",
+      "Barras de rolagem estilizadas e trilhos de chips com bordas esmaecidas",
+      "Migrações 0400 (apelido) e 0500 (extrato, bancos, etiquetas)"
+    ]
+  },
+  {
+    "hash": "7ffa39f",
+    "data": "2026-11-29",
+    "titulo": "Importação de faturas em PDF, cartões por banco, tela com cadeado e Início",
+    "itens": [
+      "Importação de fatura em PDF (Santander e Bradesco) além do CSV do Nubank: leitores por banco sobre o texto do pdf.js, análise comum de parcelas/estornos e conferência com o total e as parcelas futuras informados pelo banco",
+      "Cartão reconhecido pelo banco (físico, virtual e adicional unificados); cadastro de cartão pré-preenchido pela fatura; logo de cada banco",
+      "Faturas com cartões em abas, edição do cartão e uso do limite",
+      "Tela de detalhe travada (cadeado) para lançamentos e itens de fatura, com confirmação ao sair com alterações e histórico de alterações",
+      "Início com saldo hoje/fim do mês, gastos e parte da empresa, alertas, resumo dos cartões, próximos vencimentos e gastos por categoria",
+      "Migração: coluna banco em cartões/contas e final_cartao em transações"
+    ]
+  },
+  {
+    "hash": "15ed77b",
+    "data": "2026-11-29",
+    "titulo": "Confirmar antes de descartar lançamentos não salvos",
+    "itens": [
+      "Fechar o formulário de novos lançamentos (Cancelar, Esc ou toque",
+      "fora) com itens na lista ou o formulário preenchido agora pergunta",
+      "antes de descartar."
+    ]
+  },
+  {
+    "hash": "5656c92",
+    "data": "2026-11-29",
+    "titulo": "Lançamentos, Projeção e importação de fatura CSV do Nubank",
+    "itens": [
+      "Lançamentos da conta: receita/despesa com cores, previsto x confirmado (toque no selo alterna), pessoal/empresa, observação",
+      "Vários lançamentos de uma vez: lista de rascunhos e \"Salvar todos\"",
+      "Recorrência mensal (12 meses, até dez do ano que vem ou até um mês); editar/excluir \"só este\" ou \"este e os próximos\"",
+      "Fatura do cartão aparece no vencimento como \"Despesa faturada\", com registro de pagamento pela conta",
+      "Projeção: saldo dia a dia, gráfico, menor saldo do mês e detalhes de cada dia",
+      "Importação de CSV do Nubank: análise da leitura, detecção de parcelas, antecipações, estornos e duplicatas, formulário por item e parcelas futuras; desfaz o que gravou se falhar no meio",
+      "Avisos no topo que somem ao tocar; abas carregadas sob demanda",
+      "Migração: coluna recorrencia_id em transacoes"
+    ]
+  },
+  {
+    "hash": "3b5b637",
+    "data": "2026-11-29",
+    "titulo": "Tela de Faturas: itens, parcelamentos, estornos e mover entre faturas",
+    "itens": [
+      "Navegação entre faturas do cartão com resumo (total, compras, estornos, parte da empresa) e itens agrupados por data",
+      "Nova compra com prévia da fatura, data de processamento e parcelamento (ex.: 7/12 lança as parcelas seguintes nas próximas faturas)",
+      "Ações por item: editar, pessoal/empresa, mover para fatura anterior/seguinte, voltar para a fatura pela data, estorno, excluir",
+      "Migração: total_empresa da vw_faturas_resumo desconta estornos"
+    ]
+  },
+  {
+    "hash": "ef8f1e4",
+    "data": "2026-11-29",
+    "titulo": "Banco no Supabase: migrações, categorias e roteiro de setup",
+    "itens": [
+      "Tabelas de contas, cartões, categorias, faturas, parcelamentos,",
+      "importações, transações e histórico de alterações. A fatura de cada",
+      "compra é definida automaticamente pela data (ou data de processamento)",
+      "e pode ser trocada manualmente; a view vw_faturas_resumo soma compras,",
+      "estornos, parte da empresa e pagamentos. RLS ligado com acesso liberado",
+      "para a chave pública, histórico somente leitura."
+    ]
+  },
+  {
+    "hash": "ad1c4b2",
+    "data": "2026-11-28",
+    "titulo": "Estrutura inicial do MyMoney",
+    "itens": [
+      "Vite + React + TypeScript com Tailwind v4, shadcn/ui, Motion,",
+      "TanStack Query, React Router e cliente do Supabase. Layout com",
+      "barra lateral (desktop) e barra inferior (celular), e as abas",
+      "Início, Lançamentos, Faturas, Projeção e Assistente."
+    ]
+  }
+]

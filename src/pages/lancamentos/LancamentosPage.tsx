@@ -20,6 +20,7 @@ import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -71,7 +72,7 @@ export function LancamentosPage() {
   if (contas.isLoading) {
     return (
       <>
-        <PageHeader titulo="Lançamentos" />
+        <PageHeader titulo="Lançamentos" descricao={DESCRICOES.lancamentos} />
         <Skeleton className="h-40 w-full rounded-xl" />
       </>
     )
@@ -79,7 +80,7 @@ export function LancamentosPage() {
   if (contas.error || !conta) {
     return (
       <>
-        <PageHeader titulo="Lançamentos" />
+        <PageHeader titulo="Lançamentos" descricao={DESCRICOES.lancamentos} />
         <Card className="border-dashed">
           <CardContent className="py-8 text-sm text-muted-foreground">
             {contas.error ? `Erro ao carregar contas: ${contas.error.message}` : "Nenhuma conta cadastrada."}
@@ -145,9 +146,10 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     const filtrados = movimentos.filter((m) =>
       filtro === "receitas" ? m.entrada : filtro === "despesas" ? !m.entrada : filtro === "previstos" ? m.previsto : true,
     )
+    // Do mais recente para o mais antigo (dias e, dentro do dia, o último lançado primeiro)
     const mapa = new Map<string, Movimento[]>()
-    for (const m of filtrados) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
-    return [...mapa.entries()]
+    for (const m of [...filtrados].reverse()) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
+    return [...mapa.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   }, [movimentos, filtro])
   const visiveisParaSelecao = grupos.flatMap(([, l]) => l.flatMap((m) => (m.tipo === "lancamento" ? [m.item] : [])))
 
@@ -174,8 +176,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   return (
     <>
       <PageHeader
-        titulo="Lançamentos"
-        descricao={contaId ? conta.nome : "Todas as contas"}
+        titulo="Lançamentos" descricao={DESCRICOES.lancamentos}
         acoes={
           <>
             <MenuSelecao selecao={selecao} />

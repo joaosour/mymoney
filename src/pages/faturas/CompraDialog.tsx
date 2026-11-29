@@ -77,7 +77,7 @@ export function CompraDialog(props: Props) {
   return (
     <>
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
-        <DialogContent className="max-h-[94svh] overflow-x-hidden overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
           {props.open && (
             <CompraForm {...props} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
           )}

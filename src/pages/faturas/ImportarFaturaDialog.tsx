@@ -66,7 +66,7 @@ export function ImportarFaturaDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[94svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      <DialogContent className="flex max-h-tela flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {open && <Importador cartoes={cartoes} onClose={() => onOpenChange(false)} onImportado={onImportado} />}
       </DialogContent>
     </Dialog>

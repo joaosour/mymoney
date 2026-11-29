@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon } from "lucide-react"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { MesNavegador } from "@/components/MesNavegador"
 import { BotaoIrParaFatura, DetalheTransacao, LinhaTransacao, linkFatura, valorComSinal } from "@/components/transacoes"
 import { Button } from "@/components/ui/button"
@@ -144,7 +145,7 @@ export function CalendarioPage() {
 
   return (
     <>
-      <PageHeader titulo="Calendário" descricao="Movimentos e vencimentos dia a dia">
+      <PageHeader titulo="Calendário" descricao={DESCRICOES.calendario}>
         <ToggleGroup type="single" variant="outline" size="sm" value={visao} onValueChange={(v) => v && setVisao(v as Visao)} className="w-full">
           <ToggleGroupItem value="mes" className="flex-1">
             Mês

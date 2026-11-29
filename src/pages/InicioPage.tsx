@@ -21,6 +21,7 @@ import {
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import { salvarConta } from "@/components/SeletorConta"
 import {
   BotaoIrParaFatura,
@@ -56,10 +57,9 @@ import {
   somarDias,
   somarMeses,
 } from "@/lib/datas"
-import { formatarMoeda, nomeDoMes } from "@/lib/format"
+import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
-import { SeletorModo } from "@/components/Modo"
 import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
 import { restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
@@ -74,9 +74,7 @@ export function InicioPage() {
 
   return (
     <>
-      <PageHeader titulo="Início" descricao={nomeDoMes()}>
-        <SeletorModo />
-      </PageHeader>
+      <PageHeader titulo="Início" descricao={DESCRICOES.inicio} />
       {contas.isLoading ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (

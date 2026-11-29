@@ -18,6 +18,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { DESCRICOES } from "@/navigation"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -68,7 +69,7 @@ export function ExtratoPage() {
   if (contas.isLoading) {
     return (
       <>
-        <PageHeader titulo="Extrato" />
+        <PageHeader titulo="Extrato" descricao={DESCRICOES.extrato} />
         <Skeleton className="h-40 rounded-xl" />
       </>
     )
@@ -174,7 +175,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
   if (contas.length === 0) {
     return (
       <>
-        <PageHeader titulo="Extrato" />
+        <PageHeader titulo="Extrato" descricao={DESCRICOES.extrato} />
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
             Nenhuma conta cadastrada. Importe um extrato para começar: a conta é criada a partir dele.
@@ -200,17 +201,16 @@ function Extrato({ contas }: { contas: Conta[] }) {
   return (
     <>
       <PageHeader
-        titulo="Extrato"
-        descricao="Movimentos realizados nas contas"
+        titulo="Extrato" descricao={DESCRICOES.extrato}
         acoes={
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setImportando(true)}>
-              <UploadIcon /> Importar
-            </Button>
             <Button onClick={() => setNova(true)}>
               <PlusIcon /> Nova
             </Button>
-            <MenuSelecao selecao={selecao} />
+            <MenuSelecao
+              selecao={selecao}
+              itens={[{ rotulo: "Importar extrato", icone: <UploadIcon />, onSelect: () => setImportando(true) }]}
+            />
           </div>
         }
       >

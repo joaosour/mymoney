@@ -47,6 +47,8 @@ export type Configuracoes = {
   classificacao: ConfigClassificacao
   /** Abrir o formulário de novo lançamento (despesa, hoje, Alimentação) ao abrir o app */
   abrirLancamento: boolean
+  /** Descrições embaixo dos títulos ocultas (o usuário tocou no título) */
+  ocultarDescricoes: boolean
 }
 
 export function useConfiguracoes() {
@@ -56,7 +58,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
@@ -64,6 +66,7 @@ export function useConfiguracoes() {
         modo: (mapa.get("modo") as Configuracoes["modo"]) ?? null,
         classificacao: { ...CLASSIFICACAO_PADRAO, ...((mapa.get("classificacao") as Partial<ConfigClassificacao>) ?? {}) },
         abrirLancamento: mapa.get("abrir_lancamento") === true,
+        ocultarDescricoes: mapa.get("ocultar_descricoes") === true,
       }
     },
   })

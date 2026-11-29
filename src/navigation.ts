@@ -1,5 +1,7 @@
 import {
   BotMessageSquareIcon,
+  ListChecksIcon,
+  SparklesIcon,
   BriefcaseIcon,
   CalendarDaysIcon,
   TagsIcon,
@@ -35,5 +37,24 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/empresa", label: "Empresa (iPhones)", icon: BriefcaseIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
+  { to: "/funcionalidades", label: "Funcionalidades", icon: ListChecksIcon },
+  { to: "/novidades", label: "Novidades (changelog)", icon: SparklesIcon },
   { to: "/assistente", label: "Assistente", icon: BotMessageSquareIcon },
 ]
+
+/** Descrição curta mostrada embaixo do título de cada tela. */
+export const DESCRICOES = {
+  inicio: "Resumo do mês: saldos, gastos, cartões, iPhone e últimos movimentos. Toque em qualquer número para ver de onde ele vem.",
+  lancamentos: "Receitas e despesas das contas, previstas e confirmadas: lance, repita todo mês e pague faturas.",
+  extrato: "O que já aconteceu nas contas: importe extratos, adicione entradas e saídas e veja o saldo dia a dia.",
+  faturas: "Faturas de cada cartão: compras, parcelas, estornos, vencimento e pagamento. Importe faturas em PDF ou CSV.",
+  projecao: "Saldo dia a dia daqui para frente, com lançamentos previstos e faturas a pagar.",
+  calendario: "Movimentos e vencimentos por dia: veja o mês inteiro, navegue dia a dia ou em lista.",
+  classificar: "Revise as despesas uma a uma ou várias de uma vez: nome, categoria e observação.",
+  empresa: "iPhones: compras no Pix ou no cartão, de fornecedor ou cliente, custo, venda e lucro.",
+  recorrencias: "Assinaturas, contas fixas e receitas mensais: veja, ajuste ou cancele.",
+  configuracoes: "Contas, cartões, categorias, bancos, modo do app e preferências.",
+  assistente: "Perguntas sobre seus gastos em linguagem natural (em breve).",
+  funcionalidades: "Tudo o que o app já faz, organizado por área.",
+  novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
+} as const

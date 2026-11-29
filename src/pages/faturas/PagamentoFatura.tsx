@@ -320,7 +320,7 @@ function VincularDialog({
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Vincular pagamento</DialogTitle>
           <DialogDescription>
