@@ -1,12 +1,12 @@
 import { useState } from "react"
-import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { BellOffIcon, CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
 import { ListaPendencias } from "@/components/pendencias"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { usePendencias } from "@/lib/api-pendencias"
+import { cancelarLembrete, descreverLembrete, useLembrete, usePendencias } from "@/lib/api-pendencias"
 import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
 
@@ -15,6 +15,7 @@ const POR_PAGINA = 15
 /** Tudo o que venceu (ou vence hoje) e ainda não foi resolvido, do mais vencido ao mais atual. */
 export function PendenciasPage() {
   const { lista, carregando, totalSaidas, totalEntradas } = usePendencias()
+  const lembrete = useLembrete()
   const [pagina, setPagina] = useState(0)
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
   const pag = Math.min(pagina, paginas - 1)
@@ -23,6 +24,17 @@ export function PendenciasPage() {
   return (
     <>
       <PageHeader titulo="Pendências" descricao={DESCRICOES.pendencias} />
+      {lembrete && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-sm">
+          <BellOffIcon className="size-4 shrink-0 text-sky-300" />
+          <span className="min-w-0 flex-1">
+            Aviso adiado: aparece de novo <strong>{descreverLembrete(lembrete)}</strong> ao abrir o app.
+          </span>
+          <Button size="sm" variant="outline" onClick={cancelarLembrete}>
+            Cancelar
+          </Button>
+        </div>
+      )}
       {carregando ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : lista.length === 0 ? (

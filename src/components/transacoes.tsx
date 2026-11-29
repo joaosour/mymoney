@@ -29,6 +29,7 @@ import { dataLonga, nomeMes } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { ehEntrada, ehTransferencia, nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { LogoTransacao } from "@/lib/logos"
 // As telas de detalhe só carregam quando alguém toca numa transação (o Início abre mais leve)
 const DetalheItemFatura = lazy(() => import("@/pages/faturas/DetalheItemFatura").then((m) => ({ default: m.DetalheItemFatura })))
 const DetalheLancamento = lazy(() => import("@/pages/lancamentos/DetalheLancamento").then((m) => ({ default: m.DetalheLancamento })))
@@ -97,7 +98,7 @@ export function LinhaTransacao({
         )}
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
-        <BancoLogo banco={cartao?.banco ?? conta?.banco} tamanho="sm" className="size-8 shrink-0" />
+        <LogoTransacao item={item} reserva={<BancoLogo banco={cartao?.banco ?? conta?.banco} tamanho="sm" className="size-8 shrink-0" />} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{nomeDe(item)}</span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">

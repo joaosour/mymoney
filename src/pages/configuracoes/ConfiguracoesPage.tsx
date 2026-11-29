@@ -24,6 +24,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { arrumarNome, chaveNome, useCriarCategoria, useUnificarCategorias } from "@/lib/categorias"
+import { IconeCategoria } from "@/lib/icones"
+import { GaleriaIcones } from "@/components/GaleriaIcones"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { arvoreDeCategorias } from "@/lib/tipos"
 
@@ -298,6 +300,7 @@ function SecaoCategorias() {
   const criar = useCriarCategoria()
   const unificar = useUnificarCategorias()
   const [unificando, setUnificando] = useState<CategoriaCompleta | null>(null)
+  const [iconeDe, setIconeDe] = useState<CategoriaCompleta | null>(null)
 
   // Árvore: categoria seguida das subcategorias
   const lista = arvoreDeCategorias((categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa)))
@@ -429,6 +432,7 @@ function SecaoCategorias() {
                 }
                 onRenomear={(nome) => void renomear(c, nome)}
                 onUnificar={() => setUnificando(c)}
+                onIcone={() => setIconeDe(c)}
                 onArquivar={() =>
                   void executar(salvar.mutateAsync({ ...c, ativa: !c.ativa }), c.ativa ? "Categoria arquivada" : "Categoria reativada")
                 }
@@ -436,6 +440,7 @@ function SecaoCategorias() {
             ))}
           </ul>
         )}
+        <GaleriaIcones categoria={iconeDe} onFechar={() => setIconeDe(null)} />
         <UnificarDialog
           origem={unificando}
           opcoes={(categorias.data ?? []).filter((c) => c.tipo === tipo && c.ativa && c.id !== unificando?.id)}
@@ -470,6 +475,7 @@ function LinhaCategoria({
   onRenomear,
   onArquivar,
   onUnificar,
+  onIcone,
 }: {
   categoria: CategoriaCompleta
   nivel: 0 | 1
@@ -479,6 +485,7 @@ function LinhaCategoria({
   onRenomear: (nome: string) => void
   onArquivar: () => void
   onUnificar: () => void
+  onIcone: () => void
 }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(c.nome)
@@ -512,6 +519,9 @@ function LinhaCategoria({
         </form>
       ) : (
         <>
+          <button type="button" onClick={onIcone} aria-label={`Trocar o ícone de ${c.nome}`} className="shrink-0 rounded-lg ring-primary hover:ring-1">
+            <IconeCategoria icone={c.icone} nome={c.nome} className="size-7" />
+          </button>
           <span className={cn("min-w-0 flex-1 truncate text-sm", nivel === 0 && "font-medium")}>
             {nivel === 1 && <span className="mr-1 text-muted-foreground">↳</span>}
             {c.nome}

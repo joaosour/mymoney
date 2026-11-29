@@ -14,7 +14,10 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Avisos no topo que somem ao tocar; confirmação antes de descartar o que não foi salvo",
       "Desfazer por alguns segundos depois de editar ou excluir; tela Atividade recente com adicionados, alterados e excluídos",
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
-      "Pendências: aviso ao abrir o app, faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional)",
+      "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
+      "Ícone por categoria (galeria) quando não há logo",
+      "Barra de navegação sempre presa na base; tela embaçada enquanto carrega",
+      "Pendências: aviso ao abrir o app, faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
     ],
   },
   {

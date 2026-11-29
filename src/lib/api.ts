@@ -58,7 +58,7 @@ export function useCategorias(tipo: "receita" | "despesa") {
     queryFn: async () =>
       arvoreDeCategorias(
         (checar(
-          await db().from("categorias").select("id, nome, tipo, categoria_pai_id").eq("tipo", tipo).eq("ativa", true).order("nome"),
+          await db().from("categorias").select("id, nome, tipo, categoria_pai_id, icone").eq("tipo", tipo).eq("ativa", true).order("nome"),
         ) ?? []) as Omit<Categoria, "rotulo" | "nivel">[],
       ) as Categoria[],
     staleTime: 30 * 60 * 1000,

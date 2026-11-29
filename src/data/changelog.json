@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Logos e ícones, barra de navegação fixa e lembrete com horário",
+    "itens": [
+      "Logos reais de lojas e bancos reconhecidos pela descrição; escolher logo de um registro vale para os próximos",
+      "Galeria de ícones por categoria (usado quando não há logo)",
+      "Barra de navegação presa na base (só o conteúdo rola); tela embaçada enquanto carrega",
+      "Lembrar mais tarde com horários (2h, 3h, 4h, 18:00, 20:00, amanhã), horário marcado e cancelar na tela Pendências"
+    ]
+  },
+  {
+    "hash": "0ffc81c",
+    "data": "2026-11-29",
     "titulo": "Pendências, desfazer, Início organizável, status das faturas e categorias",
     "itens": [
       "Pendências (previsto x real): aviso ao abrir o app, faixa no Início e tela própria para pagar, ajustar valor ou adiar",

@@ -42,6 +42,8 @@ export type Categoria = {
   tipo: "receita" | "despesa"
   /** Categoria mãe (ex.: Feira → Alimentação) */
   categoria_pai_id: string | null
+  /** Ícone escolhido na galeria (vazio = sugerido pelo nome) */
+  icone?: string | null
   /** Nome para listas: "Alimentação › Feira" */
   rotulo: string
   /** 0 = categoria, 1 = subcategoria */

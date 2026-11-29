@@ -24,6 +24,7 @@ import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { LogoTransacao } from "@/lib/logos"
 import { CaixaSelecao } from "@/components/selecao"
 
 export type AcaoItem =
@@ -61,18 +62,25 @@ export function ItemFatura({
         )}
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
-        <div
-          className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-            estorno ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground",
-          )}
-        >
-          {estorno ? (
-            <RotateCcwIcon className="size-4" />
-          ) : (
-            (item.categoria?.nome ?? nomeDe(item)).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
-          )}
-        </div>
+        {/* Logo da loja → ícone da categoria → inicial */}
+        <LogoTransacao
+          item={item}
+          className="size-9 rounded-full"
+          reserva={
+            <div
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+                estorno ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {estorno ? (
+                <RotateCcwIcon className="size-4" />
+              ) : (
+                (item.categoria?.nome ?? nomeDe(item)).match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"
+              )}
+            </div>
+          }
+        />
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{nomeDe(item)}</p>

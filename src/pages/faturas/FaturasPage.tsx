@@ -44,6 +44,7 @@ import {
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Transacao } from "@/lib/tipos"
 import { useModo } from "@/lib/modo"
+import { areaDeRolagem } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "./CartaoForm"
@@ -95,7 +96,7 @@ export function FaturasPage() {
   useEffect(() => {
     // Só guarda enquanto esta tela é a atual (ao sair, o app rola para o topo antes de desmontar)
     const aoRolar = () => {
-      if (window.location.pathname === "/faturas") memoria.scroll = window.scrollY
+      if (window.location.pathname === "/faturas") memoria.scroll = areaDeRolagem()?.scrollTop ?? 0
     }
     const aoRetocar = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== "/faturas") return
@@ -104,10 +105,11 @@ export function FaturasPage() {
       memoria.scroll = 0
       setIrPara((x) => ({ cartaoId: x?.cartaoId ?? cartaoId ?? "", competencia: null, vez: Date.now() }))
     }
-    window.addEventListener("scroll", aoRolar, { passive: true })
+    const area = areaDeRolagem()
+    area?.addEventListener("scroll", aoRolar, { passive: true })
     window.addEventListener("mymoney:aba-retocada", aoRetocar)
     return () => {
-      window.removeEventListener("scroll", aoRolar)
+      area?.removeEventListener("scroll", aoRolar)
       window.removeEventListener("mymoney:aba-retocada", aoRetocar)
     }
   }, [cartoes.data, cartaoId])
@@ -276,7 +278,7 @@ function FaturasDoCartao({
     if (restaurado.current || !itens.data) return
     restaurado.current = true
     const y = memoria.scroll
-    if (y > 0) setTimeout(() => window.scrollTo(0, y), 60)
+    if (y > 0) setTimeout(() => areaDeRolagem()?.scrollTo(0, y), 60)
   }, [itens.data])
   const atualizar = useAtualizarTransacao()
   const mover = useMoverParaFatura()

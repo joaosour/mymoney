@@ -1,7 +1,10 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
+import { DOMINIO_DO_BANCO } from "@/data/marcas"
+import { urlDoLogo } from "@/lib/logos"
 
 export type InfoBanco = { id: string; nome: string; cor: string; texto: string; sigla: string }
 
@@ -58,6 +61,20 @@ export function BancoLogo({
 }) {
   const bancos = useBancos()
   const info = infoBanco(banco, bancos.data)
+  const [erro, setErro] = useState(false)
+  const dominio = banco ? DOMINIO_DO_BANCO[banco] : undefined
+  // Logo real do banco (imagem); se não carregar, a sigla colorida
+  if (dominio && !erro) {
+    return (
+      <span
+        aria-label={info.nome}
+        title={info.nome}
+        className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden bg-white p-[3px] select-none", TAMANHOS[tamanho], className)}
+      >
+        <img src={urlDoLogo(dominio)} alt={info.nome} loading="lazy" decoding="async" className="size-full object-contain" onError={() => setErro(true)} />
+      </span>
+    )
+  }
   return (
     <span
       aria-label={info.nome}

@@ -7,11 +7,28 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { AberturaRapida } from "@/components/AberturaRapida"
 import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
+import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
-import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
+import { ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
+
+/** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
+function CarregandoTela() {
+  return (
+    <div aria-busy="true" className="grid animate-pulse gap-3 pt-[calc(env(safe-area-inset-top)+1.25rem)] blur-[2px]">
+      <div className="h-8 rounded-lg bg-muted/60" />
+      <div className="h-9 w-2/3 rounded-lg bg-muted/60" />
+      <div className="h-28 rounded-xl bg-muted/50" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-24 rounded-xl bg-muted/40" />
+        <div className="h-24 rounded-xl bg-muted/40" />
+      </div>
+      <div className="h-40 rounded-xl bg-muted/30" />
+    </div>
+  )
+}
 
 // Baixa as outras abas em segundo plano logo depois de abrir o app,
 // para que a primeira troca de aba já seja instantânea.
@@ -27,7 +44,7 @@ function aoTocarAba(to: string, atual: string) {
   return (e: MouseEvent<HTMLAnchorElement>) => {
     if (atual !== to) return
     e.preventDefault()
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    rolarParaTopo(true)
     // Avisa a tela (ex.: Faturas volta todos os cartões para o mês atual)
     window.dispatchEvent(new CustomEvent("mymoney:aba-retocada", { detail: to }))
   }
@@ -63,7 +80,7 @@ export function AppLayout() {
 
   // Tela nova sempre abre no topo
   useEffect(() => {
-    window.scrollTo(0, 0)
+    rolarParaTopo()
   }, [location.pathname])
 
   useEffect(() => {
@@ -72,9 +89,11 @@ export function AppLayout() {
   }, [])
 
   return (
-    <div className="min-h-svh bg-background text-foreground md:flex">
+    // A tela inteira tem altura fixa; só a área de conteúdo rola. A barra de baixo faz parte
+    // do layout (não fica "solta" por cima), então nunca sobe nem pula no iPhone.
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Barra lateral (desktop) */}
-      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
+      <aside className="hidden h-full w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
         <div className="mb-8 flex items-center gap-2 px-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <WalletIcon className="size-4" />
@@ -97,7 +116,10 @@ export function AppLayout() {
       </aside>
 
       {/* Conteúdo */}
-      <main className="min-w-0 flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+5rem)] md:px-8 md:pb-10">
+      <main
+        id={ID_ROLAGEM}
+        className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-6 md:px-8 md:pb-10"
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -109,7 +131,7 @@ export function AppLayout() {
           >
             {/* Trocar de tela limpa o erro (key) */}
             <ProtecaoErro key={location.pathname}>
-              <Suspense fallback={<Skeleton className="h-40 w-full rounded-xl" />}>{pagina}</Suspense>
+              <Suspense fallback={<CarregandoTela />}>{pagina}</Suspense>
             </ProtecaoErro>
           </motion.div>
         </AnimatePresence>
@@ -117,7 +139,7 @@ export function AppLayout() {
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
       {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t bg-card px-2 pt-1 pb-[max(calc(env(safe-area-inset-bottom)-14px),6px)] md:hidden">
+      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-1 pb-[max(calc(env(safe-area-inset-bottom)-14px),6px)] md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -150,6 +172,7 @@ export function AppLayout() {
 
       <AberturaRapida />
       <IndicadorCarregamento />
+      <EmbacadoAoCarregar />
       <AvisoPendencias />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>

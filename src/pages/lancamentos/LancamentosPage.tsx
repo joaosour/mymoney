@@ -59,6 +59,7 @@ import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { LogoTransacao } from "@/lib/logos"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 
 import { DetalheLancamento } from "./DetalheLancamento"
@@ -421,20 +422,26 @@ function LinhaLancamento({
       )}
     >
       {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
-      <div
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full",
-          receita ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
-        )}
-      >
-        {pagamentoFatura ? (
-          <CreditCardIcon className="size-4" />
-        ) : receita ? (
-          <ArrowUpIcon className="size-4" />
-        ) : (
-          <ArrowDownIcon className="size-4" />
-        )}
-      </div>
+      <LogoTransacao
+        item={item}
+        className="size-9 rounded-full"
+        reserva={
+          <div
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-full",
+              receita ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+            )}
+          >
+            {pagamentoFatura ? (
+              <CreditCardIcon className="size-4" />
+            ) : receita ? (
+              <ArrowUpIcon className="size-4" />
+            ) : (
+              <ArrowDownIcon className="size-4" />
+            )}
+          </div>
+        }
+      />
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{nomeDe(item)}</p>

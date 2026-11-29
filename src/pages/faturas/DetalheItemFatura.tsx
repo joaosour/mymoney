@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { CampoLogo } from "@/components/EscolherLogo"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
@@ -249,6 +250,10 @@ export function DetalheItemFatura({
         <div className="grid gap-2">
           <Label>Etiquetas</Label>
           <CampoEtiquetas valor={form.etiquetas} onChange={(v) => set("etiquetas", v)} />
+        </div>
+        <div className="grid gap-2">
+          <Label>Logo</Label>
+          <CampoLogo item={item} />
         </div>
 
         {parcelado && (

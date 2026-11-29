@@ -1,6 +1,6 @@
 // Pendências: o que estava previsto para até hoje e ainda não foi resolvido —
 // lançamentos previstos (pagar/receber) e faturas vencidas sem pagamento.
-import { useMemo } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { useConfiguracoes } from "@/lib/api-extrato"
@@ -69,6 +69,7 @@ export function usePendencias() {
 // ---------- "Lembrar mais tarde" (vale só neste aparelho) ----------
 
 const CHAVE_ADIADO = "mymoney:pendencias-lembrar-depois"
+const ouvintes = new Set<() => void>()
 
 export function lembrarDepoisAte(): number {
   try {
@@ -78,19 +79,70 @@ export function lembrarDepoisAte(): number {
   }
 }
 
-export function lembrarDepois(horas: number | "amanha") {
-  const ate =
-    horas === "amanha"
-      ? (() => {
-          const d = new Date()
-          d.setDate(d.getDate() + 1)
-          d.setHours(6, 0, 0, 0)
-          return d.getTime()
-        })()
-      : Date.now() + horas * 3600_000
+function gravar(ate: number | null) {
   try {
-    localStorage.setItem(CHAVE_ADIADO, String(ate))
+    if (ate) localStorage.setItem(CHAVE_ADIADO, String(ate))
+    else localStorage.removeItem(CHAVE_ADIADO)
   } catch {
     /* sem armazenamento local */
   }
+  ouvintes.forEach((f) => f())
+}
+
+export type OpcaoLembrete = { rotulo: string; ate: number }
+
+const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+
+/** Opções de "lembrar mais tarde", cada uma com o horário exato. */
+export function opcoesDeLembrete(agora = new Date()): OpcaoLembrete[] {
+  const em = (h: number) => agora.getTime() + h * 3600_000
+  const hoje = (h: number) => {
+    const d = new Date(agora)
+    d.setHours(h, 0, 0, 0)
+    return d.getTime()
+  }
+  const amanha = new Date(agora)
+  amanha.setDate(amanha.getDate() + 1)
+  amanha.setHours(8, 0, 0, 0)
+  const l: OpcaoLembrete[] = [2, 3, 4].map((h) => ({ rotulo: `Daqui a ${h} horas (às ${hhmm(em(h))})`, ate: em(h) }))
+  if (hoje(18) > agora.getTime() + 30 * 60_000) l.push({ rotulo: "No fim da tarde (às 18:00)", ate: hoje(18) })
+  if (hoje(20) > agora.getTime() + 30 * 60_000) l.push({ rotulo: "À noite (às 20:00)", ate: hoje(20) })
+  l.push({ rotulo: "Amanhã de manhã (às 08:00)", ate: amanha.getTime() })
+  return l
+}
+
+export function lembrarEm(ate: number) {
+  gravar(ate)
+}
+
+export function cancelarLembrete() {
+  gravar(null)
+}
+
+/** Texto do lembrete marcado: "hoje às 18:00", "amanhã às 08:00"... */
+export function descreverLembrete(ate: number) {
+  const d = new Date(ate)
+  const hoje = new Date()
+  const amanha = new Date()
+  amanha.setDate(hoje.getDate() + 1)
+  const dia =
+    d.toDateString() === hoje.toDateString()
+      ? "hoje"
+      : d.toDateString() === amanha.toDateString()
+        ? "amanhã"
+        : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+  return `${dia} às ${hhmm(ate)}`
+}
+
+/** Lembrete marcado (null se não houver ou se já passou). Atualiza sozinho. */
+export function useLembrete(): number | null {
+  const ate = useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f)
+      return () => ouvintes.delete(f)
+    },
+    lembrarDepoisAte,
+    () => 0,
+  )
+  return ate > Date.now() ? ate : null
 }

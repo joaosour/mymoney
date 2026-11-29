@@ -51,6 +51,8 @@ export type Configuracoes = {
   ocultarDescricoes: boolean
   /** Organização da tela de Início (ordem, tamanho, ocultos) */
   layoutInicio: unknown
+  /** Logos escolhidos: texto da descrição → site da marca */
+  regrasLogo: { padrao: string; dominio: string; nome: string }[]
 }
 
 export function useConfiguracoes() {
@@ -60,7 +62,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [] }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
@@ -70,6 +72,7 @@ export function useConfiguracoes() {
         abrirLancamento: mapa.get("abrir_lancamento") === true,
         ocultarDescricoes: mapa.get("ocultar_descricoes") === true,
         layoutInicio: mapa.get("layout_inicio") ?? null,
+        regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
       }
     },
   })

@@ -34,6 +34,7 @@ export type CategoriaCompleta = {
   ativa: boolean
   usos: number
   categoria_pai_id: string | null
+  icone?: string | null
 }
 
 /** Todas as categorias (inclusive arquivadas), com quantos lançamentos usam cada uma. */
@@ -41,7 +42,7 @@ export function useCategoriasTodas() {
   return useQuery({
     queryKey: ["categorias", "todas"],
     queryFn: async () => {
-      const cats = (checar(await db().from("categorias").select("id, nome, tipo, ativa, categoria_pai_id").order("nome")) ?? []) as Omit<
+      const cats = (checar(await db().from("categorias").select("id, nome, tipo, ativa, categoria_pai_id, icone").order("nome")) ?? []) as Omit<
         CategoriaCompleta,
         "usos"
       >[]

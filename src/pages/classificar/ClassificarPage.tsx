@@ -332,7 +332,7 @@ export function ClassificarPage() {
           </Card>
 
           {/* Navegação: as setas salvam o que mudou antes de trocar */}
-          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.25rem)] z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
+          <div className="sticky bottom-2 z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
             <Button type="button" variant="outline" size="lg" aria-label="Anterior" disabled={indice === 0 || salvando} onClick={() => void ir(-1)}>
               <ChevronLeftIcon />
             </Button>

@@ -45,6 +45,7 @@ import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
 import { contasNoModo, useModo } from "@/lib/modo"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { LogoTransacao } from "@/lib/logos"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
@@ -467,14 +468,20 @@ function LinhaExtrato({
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
         <div className="relative shrink-0">
-          <div
-            className={cn(
-              "flex size-9 items-center justify-center rounded-full",
-              transf ? "bg-sky-500/15 text-sky-400" : fatura ? "bg-orange-500/15 text-orange-400" : entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
-            )}
-          >
-            {transf ? <ArrowLeftRightIcon className="size-4" /> : fatura ? <CreditCardIcon className="size-4" /> : entrada ? <ArrowUpIcon className="size-4" /> : <ArrowDownIcon className="size-4" />}
-          </div>
+          <LogoTransacao
+            item={t}
+            className="size-9 rounded-full"
+            reserva={
+              <div
+                className={cn(
+                  "flex size-9 items-center justify-center rounded-full",
+                  transf ? "bg-sky-500/15 text-sky-400" : fatura ? "bg-orange-500/15 text-orange-400" : entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+                )}
+              >
+                {transf ? <ArrowLeftRightIcon className="size-4" /> : fatura ? <CreditCardIcon className="size-4" /> : entrada ? <ArrowUpIcon className="size-4" /> : <ArrowDownIcon className="size-4" />}
+              </div>
+            }
+          />
           {mostrarConta && <BancoLogo banco={conta.banco} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
         </div>
         <div className="min-w-0 flex-1">

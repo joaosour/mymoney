@@ -4,7 +4,10 @@ import { BellRingIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { lembrarDepois, lembrarDepoisAte, usePendencias } from "@/lib/api-pendencias"
+import { descreverLembrete, lembrarDepoisAte, lembrarEm, opcoesDeLembrete, usePendencias } from "@/lib/api-pendencias"
+import { toast } from "sonner"
+import { BellOffIcon, ChevronDownIcon } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 // A lista (com pagar/adiar) só é baixada quando o aviso abre
 const ListaPendencias = lazy(() => import("@/components/pendencias").then((m) => ({ default: m.ListaPendencias })))
@@ -24,13 +27,16 @@ export function AvisoPendencias() {
     if (lista.length > 0 && Date.now() > lembrarDepoisAte() && pathname !== "/pendencias") setAberto(true)
   }
 
-  const fechar = (horas: number | "amanha") => {
-    lembrarDepois(horas)
+  const lembrar = (ate: number) => {
+    lembrarEm(ate)
     setAberto(false)
+    toast(`Aviso de novo ${descreverLembrete(ate)}`, { description: "Dá para ver ou cancelar na tela Pendências." })
   }
+  // Fechar no X sem escolher: lembra de novo daqui a 2 horas
+  const fechar = () => lembrar(opcoesDeLembrete()[0].ate)
 
   return (
-    <Dialog open={aberto && lista.length > 0} onOpenChange={(o) => !o && fechar(3)}>
+    <Dialog open={aberto && lista.length > 0} onOpenChange={(o) => !o && fechar()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -51,14 +57,21 @@ export function AvisoPendencias() {
           >
             Ver todas e adiar
           </Button>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" onClick={() => fechar(3)}>
-              Lembrar mais tarde
-            </Button>
-            <Button variant="ghost" onClick={() => fechar("amanha")}>
-              Hoje não
-            </Button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <BellOffIcon /> Lembrar mais tarde <ChevronDownIcon className="opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="w-72">
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Avisar de novo…</DropdownMenuLabel>
+              {opcoesDeLembrete().map((o) => (
+                <DropdownMenuItem key={o.rotulo} onSelect={() => lembrar(o.ate)}>
+                  {o.rotulo}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </DialogContent>
     </Dialog>

@@ -88,3 +88,15 @@ export function useUnificarCategorias() {
       Promise.all(["categorias", "lancamentos", "itens", "fatura"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   })
 }
+
+/** Troca o ícone da categoria (galeria). `null` volta ao sugerido pelo nome. */
+export function useSalvarIconeCategoria() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, icone }: { id: string; icone: string | null }) => {
+      const r = await db().from("categorias").update({ icone }).eq("id", id)
+      if (r.error) throw new Error(r.error.message)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["categorias"] }),
+  })
+}
