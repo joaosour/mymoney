@@ -230,13 +230,13 @@ function Extrato({ contas }: { contas: Conta[] }) {
           </ToggleGroup>
           <div className="min-w-0 flex-1">
             {periodo === "mes" ? (
-              <MesNavegador mes={mes} onChange={setMes} solto />
+              <MesNavegador mes={mes} onChange={setMes} solto curto />
             ) : periodo === "ano" ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/60 px-1 py-0.5">
+              <div className="flex h-9 items-center justify-between gap-2 rounded-xl border bg-card/60 px-1">
                 <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" onClick={() => setMes(somarMeses(mes, -12))}>
                   <ChevronLeftIcon />
                 </Button>
-                <span className="font-semibold">{ano}</span>
+                <span className="text-sm font-semibold">{ano}</span>
                 <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" onClick={() => setMes(somarMeses(mes, 12))}>
                   <ChevronRightIcon />
                 </Button>

@@ -2,6 +2,8 @@ import { useMemo, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+
 import { CampoCategoria, CampoEntidade, CampoEtiquetas, CampoNatureza, CampoSituacao } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
@@ -76,6 +78,7 @@ export function DetalheLancamento({
   async function salvar() {
     if (!valido) return
     try {
+      const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,
         escopo,
@@ -100,7 +103,7 @@ export function DetalheLancamento({
           observacao: form.observacao.trim() || null,
         },
       })
-      toast.success(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas")
+      avisarComDesfazer(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas", marco)
       setBloqueado(true)
       onFechar()
     } catch (e) {

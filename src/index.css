@@ -237,3 +237,15 @@
 @utility max-h-tela {
   max-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem);
 }
+
+/* Faixa de aviso que rola para o lado (pendências no Início) */
+@keyframes letreiro {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@utility letreiro {
+  animation: letreiro 22s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

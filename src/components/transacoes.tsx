@@ -5,6 +5,8 @@ import { useNavigate } from "react-router"
 import { ArrowLeftIcon, CreditCardIcon, InfoIcon, RepeatIcon, TagIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+
 import { BancoLogo } from "@/components/BancoLogo"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import {
@@ -180,13 +182,13 @@ export function DetalheTransacao({ item, onFechar }: { item: Transacao; onFechar
               const alvo = excluindo
               setExcluindo(null)
               if (!alvo) return
-              const p = alvo.cartao_id
-                ? excluirCompra.mutateAsync(alvo.id)
-                : excluirLancamento.mutateAsync({ item: alvo, escopo: "este" })
-              p.then(() => {
-                toast.success("Excluído")
-                onFechar()
-              }).catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+              void marcoSeguro()
+                .then(async (marco) => {
+                  await (alvo.cartao_id ? excluirCompra.mutateAsync(alvo.id) : excluirLancamento.mutateAsync({ item: alvo, escopo: "este" }))
+                  avisarComDesfazer("Excluído", marco)
+                  onFechar()
+                })
+                .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
             }}
           >
             Excluir
@@ -268,8 +270,8 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
           showCloseButton={false}
           className={cn(
             "flex flex-col gap-0 overflow-hidden p-0",
-            "top-0 left-0 h-svh max-h-none max-w-none translate-x-0 translate-y-0 rounded-none",
-            "sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+            "inset-0 top-0 h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none pb-0",
+            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
           <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sm:pt-2">

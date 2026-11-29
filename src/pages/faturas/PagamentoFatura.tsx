@@ -2,7 +2,7 @@
 // na conta) ou vincular um lançamento que já existe (ex.: importado do extrato).
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { CheckCircle2Icon, CircleAlertIcon, Link2Icon, Undo2Icon, WalletIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronDownIcon, CircleAlertIcon, ClockIcon, Link2Icon, Undo2Icon, WalletIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -26,7 +26,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useContas } from "@/lib/api-lancamentos"
-import { dataCurta, ehDataValida, hojeISO, nomeMes, somarDias } from "@/lib/datas"
+import { dataCurta, dataDentroDaFatura, ehDataValida, hojeISO, nomeMes, somarDias, somarMeses } from "@/lib/datas"
+import { estadoDaFatura, TOLERANCIA_PAGAMENTO } from "@/lib/composicao"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import { nomeDe, type Cartao, type FaturaResumo, type Transacao } from "@/lib/tipos"
@@ -114,7 +115,7 @@ function useExtratoPerto(t: Transacao | null) {
 
 /** Marca a fatura como paga (ou não) conforme o total pago. */
 async function atualizarSituacao(fatura: FaturaResumo, pagoAgora: number) {
-  const paga = pagoAgora >= fatura.total_fatura - 0.005 && fatura.total_fatura > 0
+  const paga = fatura.total_fatura > 0 && pagoAgora > 0 && pagoAgora >= fatura.total_fatura - TOLERANCIA_PAGAMENTO
   const status = paga ? "paga" : hojeISO() >= fatura.data_fechamento ? "fechada" : "aberta"
   const r = await db().from("faturas").update({ status }).eq("id", fatura.id)
   if (r.error) throw new Error(r.error.message)
@@ -127,13 +128,15 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
   const [vinculando, setVinculando] = useState(false)
   const [desvinculando, setDesvinculando] = useState<Transacao | null>(null)
   const [vendoPagamento, setVendoPagamento] = useState<Transacao | null>(null)
+  // Ações (pagar, vincular, desvincular...) ficam recolhidas atrás de uma seta
+  const [acoesAbertas, setAcoesAbertas] = useState(false)
   const extratoDoPagamento = useExtratoPerto(vendoPagamento)
+  const hoje = hojeISO()
   const restante = r2(fatura.total_fatura - fatura.total_pago)
-  // Diferença de centavos (arredondamento, tarifa estornada...) não deixa a fatura "não paga"
-  const TOLERANCIA = 1
-  const quaseTudo = fatura.total_pago > 0 && restante > 0.005 && restante <= TOLERANCIA
-  const paga = fatura.status === "paga" || (fatura.total_fatura > 0 && restante <= 0.005) || quaseTudo
-  const vencida = !paga && hojeISO() > fatura.data_vencimento && restante > 0.005
+  const estado = estadoDaFatura(fatura, hoje)
+  // Pago com diferença pequena (ex.: R$ 0,05 que o banco credita na fatura seguinte)
+  const diferenca = estado === "paga" && fatura.total_pago > 0 && restante > 0.005 ? restante : 0
+  const parcial = estado !== "paga" && fatura.total_pago > 0
 
   const desfazer = useMutation({
     mutationFn: async (t: Transacao) => {
@@ -145,77 +148,146 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
     onSuccess: invalidar,
   })
 
+  // Lança a diferença como crédito na fatura seguinte (como o banco faz)
+  const creditar = useMutation({
+    mutationFn: async () => {
+      const r = await db()
+        .from("transacoes")
+        .insert({
+          natureza: "estorno",
+          descricao: `Diferença do pagamento da fatura de ${nomeMes(fatura.competencia)}`,
+          valor: diferenca,
+          data: fatura.data_vencimento,
+          data_processamento: dataDentroDaFatura(somarMeses(fatura.competencia, 1), cartao.dia_fechamento),
+          cartao_id: cartao.id,
+          entidade: "pessoal",
+          status: "pago",
+        })
+      if (r.error) throw new Error(r.error.message)
+      const r2_ = await db().from("faturas").update({ status: "paga" }).eq("id", fatura.id)
+      if (r2_.error) throw new Error(r2_.error.message)
+    },
+    onSuccess: invalidar,
+  })
+
   if (fatura.total_fatura <= 0 && (pagamentos.data?.length ?? 0) === 0) return null
 
-  return (
-    <div
-      className={cn(
-        "mx-3 mb-3 grid min-w-0 grid-cols-1 gap-2 rounded-xl border px-3 py-2.5",
-        paga ? "border-emerald-500/30 bg-emerald-500/5" : vencida ? "border-rose-500/40 bg-rose-500/5" : "border-amber-500/30 bg-amber-500/5",
-      )}
-    >
-      <div className="flex items-center gap-2">
-        {paga ? (
-          <CheckCircle2Icon className="size-5 shrink-0 text-emerald-400" />
-        ) : (
-          <CircleAlertIcon className={cn("size-5 shrink-0", vencida ? "text-rose-400" : "text-amber-400")} />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className={cn("text-sm font-medium", paga ? "text-emerald-300" : vencida ? "text-rose-300" : "text-amber-200")}>
-            {paga ? "Fatura paga" : vencida ? "Vencida e não paga" : fatura.total_pago > 0 ? "Paga em parte" : "Não paga"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {paga
-              ? `${formatarMoeda(fatura.total_pago)} pago${pagamentos.data?.[0] ? ` em ${dataCurta(pagamentos.data[pagamentos.data.length - 1].data)}` : ""}${
-                  quaseTudo ? ` · diferença de ${formatarMoeda(restante)} ignorada` : ""
-                }`
-              : `Falta ${formatarMoeda(restante)} · vence ${dataCurta(fatura.data_vencimento)}`}
-          </p>
-        </div>
-      </div>
-      {!paga && (
-        <div className="grid grid-cols-2 gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => setVinculando(true)}>
-            <Link2Icon /> Vincular pagamento
-          </Button>
-          <Button size="sm" onClick={() => setPagando(true)}>
-            <WalletIcon /> Pagar
-          </Button>
-        </div>
-      )}
+  const visual = {
+    paga: { icone: CheckCircle2Icon, cor: "text-emerald-400", caixa: "border-emerald-500/30 bg-emerald-500/5", titulo: "Paga" },
+    aberta: { icone: ClockIcon, cor: "text-sky-400", caixa: "border-sky-500/25 bg-sky-500/5", titulo: "Em aberto" },
+    fechada: { icone: CircleAlertIcon, cor: "text-amber-400", caixa: "border-amber-500/30 bg-amber-500/5", titulo: "Fechada" },
+    vencida: { icone: CircleAlertIcon, cor: "text-rose-400", caixa: "border-rose-500/40 bg-rose-500/5", titulo: "Vencida" },
+  }[estado]
+  const Icone = visual.icone
+  const ultimoPagamento = pagamentos.data?.[pagamentos.data.length - 1]
 
-      {pagamentos.isLoading ? (
-        <Skeleton className="h-8" />
-      ) : (
-        (pagamentos.data?.length ?? 0) > 0 && (
-          <ul className="grid min-w-0 grid-cols-1 gap-1 border-t pt-2">
-            {pagamentos.data!.map((t) => (
-              <li key={t.id} className="flex min-w-0 items-center gap-1">
-                {/* Tocar abre o extrato da conta já rolado até este pagamento */}
-                <button
-                  type="button"
-                  onClick={() => setVendoPagamento(t)}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-xs transition-colors hover:bg-muted/50"
-                >
-                  <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(t.data)}</span>
-                  <span className="min-w-0 flex-1 truncate">{nomeDe(t)}</span>
-                  <span className="shrink-0 tabular-nums">{formatarMoeda(t.valor)}</span>
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  aria-label="Desvincular este pagamento"
-                  title="Desvincular este pagamento"
-                  disabled={desfazer.isPending}
-                  onClick={() => setDesvinculando(t)}
-                >
-                  <Undo2Icon />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )
+  const subtitulo =
+    estado === "paga"
+      ? `${formatarMoeda(fatura.total_pago)} pago${ultimoPagamento ? ` em ${dataCurta(ultimoPagamento.data)}` : ""}${
+          diferenca ? ` · diferença de ${formatarMoeda(diferenca)} compensada na fatura seguinte` : ""
+        }`
+      : estado === "aberta"
+        ? `Fecha ${dataCurta(fatura.data_fechamento)} · vence ${dataCurta(fatura.data_vencimento)}`
+        : parcial
+          ? `Pago ${formatarMoeda(fatura.total_pago)} de ${formatarMoeda(fatura.total_fatura)} · ainda faltam ${formatarMoeda(restante)}`
+          : estado === "fechada"
+            ? `${formatarMoeda(fatura.total_fatura)} a pagar até ${dataCurta(fatura.data_vencimento)}`
+            : `Venceu em ${dataCurta(fatura.data_vencimento)} · ${formatarMoeda(restante)} não pago`
+
+  return (
+    <div className={cn("mx-3 mb-3 grid min-w-0 grid-cols-1 rounded-xl border", visual.caixa)}>
+      {/* Linha de situação; a seta mostra/esconde as ações */}
+      <button
+        type="button"
+        onClick={() => setAcoesAbertas((v) => !v)}
+        aria-expanded={acoesAbertas}
+        className="flex min-w-0 items-center gap-2 px-3 py-2.5 text-left"
+      >
+        <Icone className={cn("size-5 shrink-0", visual.cor)} />
+        <span className="min-w-0 flex-1">
+          <span className={cn("block text-sm font-medium", visual.cor)}>
+            {visual.titulo}
+            {parcial && " · paga em parte"}
+          </span>
+          <span className="block text-xs text-muted-foreground">{subtitulo}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground">
+          {acoesAbertas ? "Fechar" : "Ações"}
+          <ChevronDownIcon className={cn("size-4 transition-transform", acoesAbertas && "rotate-180")} />
+        </span>
+      </button>
+
+      {acoesAbertas && (
+        <div className="grid min-w-0 grid-cols-1 gap-2 border-t px-3 py-2.5">
+          {estado !== "paga" && (
+            <div className="flex min-w-0 gap-1.5">
+              {/* Vincular ocupa o espaço que sobrar; Pagar fica compacto */}
+              <Button size="sm" variant="outline" className="min-w-0 flex-1" onClick={() => setVinculando(true)}>
+                <Link2Icon /> <span className="truncate">Vincular pagamento</span>
+              </Button>
+              <Button size="sm" className="shrink-0" onClick={() => setPagando(true)}>
+                <WalletIcon /> Pagar
+              </Button>
+            </div>
+          )}
+
+          {diferenca > 0 && (
+            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/50 px-2.5 py-2 text-xs">
+              <span className="min-w-0 flex-1 text-muted-foreground">
+                Pagou {formatarMoeda(diferenca)} a menos? Os bancos costumam devolver como crédito na fatura seguinte.
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                disabled={creditar.isPending}
+                onClick={() =>
+                  creditar
+                    .mutateAsync()
+                    .then(() => toast.success("Crédito lançado na fatura seguinte"))
+                    .catch((e: Error) => toast.error("Não foi possível lançar", { description: e.message }))
+                }
+              >
+                Lançar crédito
+              </Button>
+            </div>
+          )}
+
+          {pagamentos.isLoading ? (
+            <Skeleton className="h-8" />
+          ) : (pagamentos.data?.length ?? 0) === 0 ? (
+            estado === "paga" && <p className="text-xs text-muted-foreground">Marcada como paga, sem pagamento vinculado.</p>
+          ) : (
+            <ul className="grid min-w-0 grid-cols-1 gap-1">
+              <li className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Pagamentos</li>
+              {pagamentos.data!.map((t) => (
+                <li key={t.id} className="flex min-w-0 items-center gap-1">
+                  {/* Tocar abre o extrato da conta já rolado até este pagamento */}
+                  <button
+                    type="button"
+                    onClick={() => setVendoPagamento(t)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-xs transition-colors hover:bg-muted/50"
+                  >
+                    <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(t.data)}</span>
+                    <span className="min-w-0 flex-1 truncate">{nomeDe(t)}</span>
+                    <span className="shrink-0 tabular-nums">{formatarMoeda(t.valor)}</span>
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0"
+                    aria-label="Desvincular este pagamento"
+                    title="Desvincular este pagamento"
+                    disabled={desfazer.isPending}
+                    onClick={() => setDesvinculando(t)}
+                  >
+                    <Undo2Icon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       <AlertDialog open={!!desvinculando} onOpenChange={(o) => !o && setDesvinculando(null)}>
@@ -272,7 +344,7 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
 
 // ---------------------------------------------------------------------------
 
-function PagarDialog({
+export function PagarDialog({
   aberto,
   fatura,
   cartao,
@@ -326,7 +398,7 @@ function PagarForm({ fatura, cartao, restante, onFechar }: { fatura: FaturaResum
       <DialogHeader>
         <DialogTitle>Pagar fatura</DialogTitle>
         <DialogDescription>
-          {fatura.cartao_nome} · {nomeMes(fatura.competencia)} · falta {formatarMoeda(restante)}
+          {fatura.cartao_nome} · {nomeMes(fatura.competencia)} · {fatura.total_pago > 0 ? "faltam" : "valor"} {formatarMoeda(restante)}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4">
@@ -415,7 +487,7 @@ function VincularDialog({
         <DialogHeader>
           <DialogTitle>Vincular pagamento</DialogTitle>
           <DialogDescription>
-            Escolha a saída da conta que pagou a fatura {fatura.cartao_nome} de {nomeMes(fatura.competencia)} (falta {formatarMoeda(restante)}).
+            Escolha a saída da conta que pagou a fatura {fatura.cartao_nome} de {nomeMes(fatura.competencia)} ({fatura.total_pago > 0 ? "faltam" : "valor"} {formatarMoeda(restante)}).
             Ela vira “pagamento de fatura” e deixa de contar como gasto.
           </DialogDescription>
         </DialogHeader>

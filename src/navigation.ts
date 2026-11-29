@@ -1,5 +1,7 @@
 import {
+  BellRingIcon,
   BotMessageSquareIcon,
+  HistoryIcon,
   ListChecksIcon,
   SparklesIcon,
   BriefcaseIcon,
@@ -37,6 +39,8 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/empresa", label: "Empresa (iPhones)", icon: BriefcaseIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
+  { to: "/pendencias", label: "Pendências", icon: BellRingIcon },
+  { to: "/atividade", label: "Atividade recente", icon: HistoryIcon },
   { to: "/funcionalidades", label: "Funcionalidades", icon: ListChecksIcon },
   { to: "/novidades", label: "Novidades (changelog)", icon: SparklesIcon },
   { to: "/assistente", label: "Assistente", icon: BotMessageSquareIcon },
@@ -57,4 +61,6 @@ export const DESCRICOES = {
   assistente: "Perguntas sobre seus gastos em linguagem natural (em breve).",
   funcionalidades: "Tudo o que o app já faz, organizado por área.",
   novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
+  atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
+  pendencias: "Contas e receitas previstas que já venceram ou vencem hoje: pague, ajuste o valor ou adie.",
 } as const

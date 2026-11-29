@@ -1,5 +1,6 @@
 import { lazy } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { queryClient } from "@/lib/queryClient"
 import { BrowserRouter, Route, Routes } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
@@ -31,12 +32,11 @@ const CalendarioPage = lazy(() =>
 )
 const FuncionalidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.FuncionalidadesPage })))
 const NovidadesPage = lazy(() => import("@/pages/sobre/SobrePages").then((m) => ({ default: m.NovidadesPage })))
+const AtividadePage = lazy(() => import("@/pages/atividade/AtividadePage").then((m) => ({ default: m.AtividadePage })))
+const PendenciasPage = lazy(() => import("@/pages/pendencias/PendenciasPage").then((m) => ({ default: m.PendenciasPage })))
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false } },
-})
 
 export default function App() {
   return (
@@ -58,6 +58,8 @@ export default function App() {
               <Route path="calendario" element={<CalendarioPage />} />
               <Route path="funcionalidades" element={<FuncionalidadesPage />} />
               <Route path="novidades" element={<NovidadesPage />} />
+              <Route path="atividade" element={<AtividadePage />} />
+              <Route path="pendencias" element={<PendenciasPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>
           </Routes>

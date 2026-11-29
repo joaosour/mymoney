@@ -4,6 +4,7 @@ import { contaSalva } from "@/components/SeletorConta"
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
+import { lembrarDepoisAte, usePendencias } from "@/lib/api-pendencias"
 
 // O formulário só é baixado quando a opção está ligada
 const LancamentoDialog = lazy(() => import("@/pages/lancamentos/LancamentoDialog").then((m) => ({ default: m.LancamentoDialog })))
@@ -21,10 +22,13 @@ export function AberturaRapida() {
   const categorias = useCategorias("despesa")
   const [aberto, setAberto] = useState(false)
 
-  const pronto = !!config.data && !!contas.data?.length && !!categorias.data
+  const pendencias = usePendencias()
+  const pronto = !!config.data && !!contas.data?.length && !!categorias.data && !pendencias.carregando
   if (pronto && !jaAbriu) {
     jaAbriu = true
-    if (config.data!.abrirLancamento) setAberto(true)
+    // Se o aviso de pendências for aparecer, ele tem prioridade
+    const avisoPendencias = pendencias.lista.length > 0 && Date.now() > lembrarDepoisAte()
+    if (config.data!.abrirLancamento && !avisoPendencias) setAberto(true)
   }
 
   const alimentacao = useMemo(

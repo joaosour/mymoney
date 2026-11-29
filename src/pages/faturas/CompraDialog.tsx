@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { CampoRecorrencia, fimDaRecorrencia, RECORRENCIA_INICIAL, type EstadoRecorrencia } from "@/components/CampoRecorrencia"
 import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { CampoCategoria } from "@/components/campos"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,16 +27,9 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCartoes, useCategorias, useCriarCompra, type NovaCompra } from "@/lib/api"
+import { useCartoes, useCriarCompra, type NovaCompra } from "@/lib/api"
 import { BancoLogo } from "@/components/BancoLogo"
 import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import {
@@ -141,7 +135,6 @@ function CompraForm({
   const cartoes = useCartoes()
   const [cartaoId, setCartaoId] = useState(cartaoDaTela.id)
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartaoDaTela
-  const categorias = useCategorias("despesa")
   const criar = useCriarCompra()
   const descricaoRef = useRef<HTMLInputElement>(null)
 
@@ -459,19 +452,11 @@ function CompraForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label>Categoria</Label>
-            <Select value={categoriaId} onValueChange={setCategoriaId}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Sem categoria" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
-                {categorias.data?.map((c) => (
-                  <SelectItem key={c.id} value={c.id} className={c.nivel ? "pl-6" : undefined}>
-                    {c.rotulo}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <CampoCategoria
+              tipo={"despesa"}
+              valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
+              onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
+            />
           </div>
           <div className="grid gap-2">
             <Label>De quem</Label>

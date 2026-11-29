@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -168,8 +170,9 @@ export function BarraSelecao({
 
   async function aplicar(args: Parameters<typeof lote.mutateAsync>[0], ok: string) {
     try {
+      const marco = await marcoSeguro()
       const q = await lote.mutateAsync(args)
-      toast.success(`${ok} (${q} registro${q > 1 ? "s" : ""})`)
+      avisarComDesfazer(`${ok} (${q} registro${q > 1 ? "s" : ""})`, marco)
       selecao.sair()
     } catch (e) {
       toast.error("Não foi possível alterar", { description: (e as Error).message })

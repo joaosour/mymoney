@@ -1,7 +1,7 @@
 // Campos de formulário reaproveitados nas telas de detalhe.
 
 import { useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, TagIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, TagIcon } from "lucide-react"
 
 import { BANCOS, BancoLogo, useBancos } from "@/components/BancoLogo"
 import {
@@ -12,11 +12,18 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { cn } from "@/lib/utils"
 import { useCategorias } from "@/lib/api"
 import type { Entidade } from "@/lib/tipos"
 
-const SEM_CATEGORIA = "__nenhuma__"
 
+/**
+ * Campo de categoria: mostra a escolhida e abre a escolha com busca, subcategorias e
+ * criação de categoria nova (sem duplicar nomes).
+ */
 export function CampoCategoria({
   tipo,
   valor,
@@ -27,20 +34,46 @@ export function CampoCategoria({
   onChange: (id: string | null) => void
 }) {
   const categorias = useCategorias(tipo)
+  const [aberto, setAberto] = useState(false)
+  const atual = categorias.data?.find((c) => c.id === valor)
   return (
-    <Select value={valor ?? SEM_CATEGORIA} onValueChange={(v) => onChange(v === SEM_CATEGORIA ? null : v)}>
-      <SelectTrigger className="w-full">
-        <SelectValue placeholder="Sem categoria" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
-        {categorias.data?.map((c) => (
-          <SelectItem key={c.id} value={c.id} className={c.nivel ? "pl-7 text-violet-200" : "font-medium"}>
-            {c.nivel ? `↳ ${c.rotulo}` : c.rotulo}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <>
+      <button
+        type="button"
+        onClick={() => setAberto(true)}
+        className="flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs transition-colors hover:bg-muted/30 disabled:cursor-default disabled:opacity-90 dark:bg-input/30"
+      >
+        <span className={cn("truncate", !atual && "text-muted-foreground", atual?.nivel && "text-violet-200")}>
+          {atual ? atual.rotulo : "Sem categoria"}
+        </span>
+        <ChevronDownIcon className="size-4 shrink-0 opacity-50" />
+      </button>
+      <Dialog open={aberto} onOpenChange={setAberto}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Categoria</DialogTitle>
+            <DialogDescription>Busque, abra as subcategorias na setinha ou crie uma nova.</DialogDescription>
+          </DialogHeader>
+          <ChipsCategoria tipo={tipo} valor={valor} onChange={onChange} />
+          <DialogFooter className="flex-row">
+            <Button
+              type="button"
+              variant="ghost"
+              className="mr-auto"
+              onClick={() => {
+                onChange(null)
+                setAberto(false)
+              }}
+            >
+              Sem categoria
+            </Button>
+            <Button type="button" onClick={() => setAberto(false)}>
+              Pronto
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 

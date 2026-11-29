@@ -12,6 +12,9 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Nome personalizado em qualquer registro, guardando o nome original",
       "Selecionar vários registros e mudar categoria, pessoal/empresa ou etiqueta iPhone de uma vez",
       "Avisos no topo que somem ao tocar; confirmação antes de descartar o que não foi salvo",
+      "Desfazer por alguns segundos depois de editar ou excluir; tela Atividade recente com adicionados, alterados e excluídos",
+      "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
+      "Pendências: aviso ao abrir o app, faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional)",
     ],
   },
   {
@@ -27,6 +30,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Seção iPhone: compras no cartão e no Pix, por cartão, faturas a pagar com vencimento e gráfico por mês",
       "Próximos 10 dias e movimentações recentes com paginação",
       "Opção de abrir o formulário de lançamento junto com o app",
+      "Tela organizável: ordem, tamanho (inteira/metade) e blocos ocultos, salvos nas configurações",
     ],
   },
   {
@@ -63,6 +67,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Importação de faturas Nubank (CSV), Santander e Bradesco (PDF) com análise de acerto",
       "Vencimento editável só no mês escolhido (ex.: próximo dia útil)",
       "Fatura paga ou não, com Pagar (cria o lançamento) ou Vincular um pagamento do extrato",
+      "Situação com cores (em aberto, fechada, vencida, paga); diferença de centavos conta como quitada, com opção de lançar o crédito na fatura seguinte",
+      "Lembra o cartão, o mês e a posição; ao abrir um cartão mostra a fatura que precisa de atenção",
     ],
   },
   {
@@ -109,6 +115,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     itens: [
       "Contas (saldo informado e uso pessoal/empresa), cartões e bancos",
       "Categorias e subcategorias (ex.: Alimentação › Feira), arquivar e reorganizar",
+      "Busca e criação de categoria na hora; nomes sem duplicar (ignora maiúsculas e acentos); unificar categorias",
       "Preferências: modo do app, abrir lançamento ao abrir o app e modo de classificação",
       "Perfil: titular e data de início do app",
     ],

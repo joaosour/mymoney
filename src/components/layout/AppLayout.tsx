@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { AberturaRapida } from "@/components/AberturaRapida"
 import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
+import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { supabaseConfigurado } from "@/lib/supabase"
@@ -27,6 +28,8 @@ function aoTocarAba(to: string, atual: string) {
     if (atual !== to) return
     e.preventDefault()
     window.scrollTo({ top: 0, behavior: "smooth" })
+    // Avisa a tela (ex.: Faturas volta todos os cartões para o mês atual)
+    window.dispatchEvent(new CustomEvent("mymoney:aba-retocada", { detail: to }))
   }
 }
 
@@ -147,6 +150,7 @@ export function AppLayout() {
 
       <AberturaRapida />
       <IndicadorCarregamento />
+      <AvisoPendencias />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">

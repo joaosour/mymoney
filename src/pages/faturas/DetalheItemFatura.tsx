@@ -2,6 +2,8 @@ import { useMemo, useState } from "react"
 import { ListOrderedIcon, MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+
 import { BancoLogo } from "@/components/BancoLogo"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
@@ -102,6 +104,7 @@ export function DetalheItemFatura({
   async function salvar(aplicarNoGrupo: boolean) {
     setPerguntarGrupo(false)
     try {
+      const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,
         aplicarNoGrupo,
@@ -119,7 +122,7 @@ export function DetalheItemFatura({
           ...(form.credito !== inicial.credito ? { natureza: form.credito ? ("estorno" as const) : ("despesa" as const) } : {}),
         },
       })
-      toast.success(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas")
+      avisarComDesfazer(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas", marco)
       setBloqueado(true)
       onFechar()
     } catch (e) {

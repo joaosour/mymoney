@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { hojeISO, nomeMes, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
-import { composicaoDasFaturas, restanteNoModo } from "@/lib/composicao"
+import { composicaoDasFaturas, faturaQuitada, restanteNoModo } from "@/lib/composicao"
 import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
@@ -107,7 +107,7 @@ export function useFaturasAPagar(inicio: string, fim: string) {
           } as FaturaAPagar
         })
         // Pago com diferença de centavos (até R$ 1) conta como pago, igual à tela de Faturas
-        .filter((f) => f.restante > 0.005 && !(f.total_pago > 0 && f.restante <= 1))
+        .filter((f) => f.restante > 0.005 && !faturaQuitada(f))
     },
   })
 }

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
+
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -48,6 +50,9 @@ import { CartaoDialog } from "./CartaoForm"
 import { CompraDialog } from "./CompraDialog"
 import { VencimentoDialog } from "./VencimentoDialog"
 import { PagamentoFatura } from "./PagamentoFatura"
+import { estadoDaFatura, faturaQuitada } from "@/lib/composicao"
+import { supabase } from "@/lib/supabase"
+import { useQuery } from "@tanstack/react-query"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
@@ -64,6 +69,12 @@ function cartaoSalvo() {
   }
 }
 
+/**
+ * Memória da tela enquanto o app está aberto: o mês visto em cada cartão e a posição da
+ * página. Trocar de aba e voltar mantém tudo; tocar de novo na aba Faturas zera.
+ */
+const memoria = { competencias: new Map<string, string>(), scroll: 0 }
+
 export function FaturasPage() {
   const cartoes = useCartoes()
   // Links de outras telas: /faturas?cartao=<id>&competencia=<aaaa-mm-01> — lidos já no 1º render
@@ -79,6 +90,27 @@ export function FaturasPage() {
   })
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartoes.data?.[0]
   const [slotNavegacao, setSlotNavegacao] = useState<HTMLDivElement | null>(null)
+
+  // Guarda a posição da página ao sair; tocar de novo na aba volta todos os cartões ao mês atual
+  useEffect(() => {
+    // Só guarda enquanto esta tela é a atual (ao sair, o app rola para o topo antes de desmontar)
+    const aoRolar = () => {
+      if (window.location.pathname === "/faturas") memoria.scroll = window.scrollY
+    }
+    const aoRetocar = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "/faturas") return
+      const hoje = hojeISO()
+      for (const c of cartoes.data ?? []) memoria.competencias.set(c.id, competenciaDaData(hoje, c.dia_fechamento))
+      memoria.scroll = 0
+      setIrPara((x) => ({ cartaoId: x?.cartaoId ?? cartaoId ?? "", competencia: null, vez: Date.now() }))
+    }
+    window.addEventListener("scroll", aoRolar, { passive: true })
+    window.addEventListener("mymoney:aba-retocada", aoRetocar)
+    return () => {
+      window.removeEventListener("scroll", aoRolar)
+      window.removeEventListener("mymoney:aba-retocada", aoRetocar)
+    }
+  }, [cartoes.data, cartaoId])
 
   useEffect(() => {
     const id = params.get("cartao")
@@ -212,10 +244,40 @@ function FaturasDoCartao({
 }) {
   const hoje = hojeISO()
   const competenciaAberta = competenciaDaData(hoje, cartao.dia_fechamento)
-  const [competencia, setCompetencia] = useState(competenciaInicial ?? competenciaAberta)
+  const lembrada = memoria.competencias.get(cartao.id)
+  const [competencia, setCompetenciaEstado] = useState(competenciaInicial ?? lembrada ?? competenciaAberta)
+  const escolhida = useRef(!!competenciaInicial || !!lembrada)
+  const setCompetencia = (c: string) => {
+    escolhida.current = true
+    memoria.competencias.set(cartao.id, c)
+    setCompetenciaEstado(c)
+  }
+  useEffect(() => {
+    if (competenciaInicial) memoria.competencias.set(cartao.id, competenciaInicial)
+  }, [competenciaInicial, cartao.id])
+
+  // Primeira vez no cartão (desde que o app abriu): mostra a fatura que precisa de atenção —
+  // fechada ou vencida e não paga; se não houver, a que está em aberto.
+  const aPagar = useFaturaAPagarDoCartao(cartao.id, competenciaAberta, !escolhida.current)
+  useEffect(() => {
+    if (escolhida.current || aPagar.data === undefined) return
+    escolhida.current = true
+    const c = aPagar.data ?? competenciaAberta
+    memoria.competencias.set(cartao.id, c)
+    setCompetenciaEstado(c)
+  }, [aPagar.data, cartao.id, competenciaAberta])
 
   const fatura = useFatura(cartao.id, competencia)
   const itens = useItensFatura(fatura.data?.id)
+
+  // Volta para a posição em que a página estava (depois que a lista carrega)
+  const restaurado = useRef(false)
+  useEffect(() => {
+    if (restaurado.current || !itens.data) return
+    restaurado.current = true
+    const y = memoria.scroll
+    if (y > 0) setTimeout(() => window.scrollTo(0, y), 60)
+  }, [itens.data])
   const atualizar = useAtualizarTransacao()
   const mover = useMoverParaFatura()
   const excluir = useExcluirTransacao()
@@ -227,14 +289,22 @@ function FaturasDoCartao({
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
 
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
+  // Situação: paga (com tolerância de centavos), em aberto, fechada (a pagar) ou vencida
+  const estado = fatura.data
+    ? estadoDaFatura(fatura.data, hoje)
+    : hoje < fechamento
+      ? "aberta"
+      : "fechada"
   const situacao =
-    fatura.data?.status === "paga"
-      ? { texto: "Paga", classe: "border-emerald-500/40 text-emerald-400" }
-      : hoje >= fechamento
-        ? { texto: "Fechada", classe: "border-amber-500/40 text-amber-400" }
-        : competencia === competenciaAberta
-          ? { texto: "Aberta", classe: "border-sky-500/40 text-sky-400" }
-          : { texto: "Futura", classe: "text-muted-foreground" }
+    estado === "paga"
+      ? { texto: "Paga", classe: "border-emerald-500/40 text-emerald-400", card: "border-emerald-500/40 bg-emerald-500/[0.04]" }
+      : estado === "vencida"
+        ? { texto: "Vencida", classe: "border-rose-500/50 text-rose-400", card: "border-rose-500/50 bg-rose-500/[0.05]" }
+        : estado === "fechada"
+          ? { texto: "Fechada", classe: "border-amber-500/40 text-amber-400", card: "border-amber-500/40 bg-amber-500/[0.04]" }
+          : competencia === competenciaAberta
+            ? { texto: "Aberta", classe: "border-sky-500/40 text-sky-400", card: "border-sky-500/30 bg-sky-500/[0.03]" }
+            : { texto: "Futura", classe: "text-muted-foreground", card: "" }
 
   const grupos = useMemo(() => {
     const mapa = new Map<string, Transacao[]>()
@@ -242,14 +312,21 @@ function FaturasDoCartao({
     return [...mapa.entries()]
   }, [itens.data])
 
-  async function executar(promessa: Promise<unknown>, sucesso: string) {
+  // As ações da lista avisam com "Desfazer" (o marco é guardado antes de a ação começar)
+  async function executar(promessa: Promise<unknown>, sucesso: string, marco: number | null = marcoAtual.current) {
     try {
       await promessa
-      toast.success(sucesso)
+      avisarComDesfazer(sucesso, marco)
     } catch (e) {
       toast.error("Não foi possível concluir", { description: (e as Error).message })
     }
   }
+
+  // Marco atualizado sempre que a lista muda (fica pronto antes de qualquer ação)
+  const marcoAtual = useRef<number | null>(null)
+  useEffect(() => {
+    void marcoSeguro().then((m) => (marcoAtual.current = m))
+  }, [itens.data])
 
   function aoAcionar(acao: AcaoItem, item: Transacao) {
     // No modo seleção, tocar marca/desmarca
@@ -343,7 +420,7 @@ function FaturasDoCartao({
   return (
     <>
       {slotNavegacao ? createPortal(navegacao, slotNavegacao) : navegacao}
-      <Card className="mb-4 gap-0 overflow-hidden py-0">
+      <Card className={cn("mb-4 gap-0 overflow-hidden py-0 transition-colors", situacao.card)}>
 
         <CardContent className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
@@ -388,13 +465,13 @@ function FaturasDoCartao({
         {/* Paga ou não + pagar / vincular pagamento */}
         {fatura.data && <PagamentoFatura fatura={fatura.data} cartao={cartao} />}
 
-        <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
+        <div className="flex min-w-0 items-center justify-between gap-1 border-t px-2 py-1.5">
           <Button variant="ghost" size="sm" onClick={() => setEditandoCartao(true)} className="text-muted-foreground">
             <PencilIcon /> Cartão
           </Button>
           {competencia !== competenciaAberta ? (
-            <Button variant="link" size="sm" onClick={() => setCompetencia(competenciaAberta)}>
-              Ir para a fatura aberta ({nomeMes(competenciaAberta)})
+            <Button variant="link" size="sm" className="min-w-0 px-1" onClick={() => setCompetencia(competenciaAberta)}>
+              <span className="truncate">Ir para {nomeMes(competenciaAberta)}</span>
             </Button>
           ) : (
             <span />
@@ -505,4 +582,27 @@ function FaturasDoCartao({
       </AlertDialog>
     </>
   )
+}
+
+/** Fatura mais antiga já fechada e ainda não paga do cartão (null se não houver). */
+function useFaturaAPagarDoCartao(cartaoId: string, competenciaAberta: string, ativo: boolean) {
+  return useQuery({
+    queryKey: ["fatura", "a-pagar-do-cartao", cartaoId, competenciaAberta],
+    enabled: ativo,
+    queryFn: async () => {
+      if (!supabase) return null
+      const { data, error } = await supabase
+        .from("vw_faturas_resumo")
+        .select("competencia, status, total_fatura, total_pago")
+        .eq("cartao_id", cartaoId)
+        .lt("competencia", competenciaAberta)
+        .neq("status", "paga")
+        .order("competencia")
+      if (error) throw new Error(error.message)
+      const f = ((data ?? []) as { competencia: string; status: "aberta" | "fechada" | "paga"; total_fatura: number; total_pago: number }[])
+        .map((x) => ({ ...x, total_fatura: Number(x.total_fatura), total_pago: Number(x.total_pago) }))
+        .find((x) => x.total_fatura > 0.005 && !faturaQuitada(x))
+      return f?.competencia ?? null
+    },
+  })
 }

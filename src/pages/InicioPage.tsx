@@ -11,6 +11,7 @@ import {
   ChevronRightIcon as SetaIcon,
   CreditCardIcon,
   HistoryIcon,
+  LayoutDashboardIcon,
   PieChartIcon,
   SmartphoneIcon,
   TrendingDownIcon,
@@ -61,8 +62,11 @@ import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
-import { restanteNoModo, totalNoModo } from "@/lib/composicao"
+import { faturaQuitada, restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
+import { FaixaPendencias } from "@/components/FaixaPendencias"
+import { usePendencias } from "@/lib/api-pendencias"
+import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
 const DonutCategorias = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.DonutCategorias })))
 const BarrasMeses = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasMeses })))
@@ -71,10 +75,21 @@ const BarrasIphone = lazy(() => import("./inicio/Graficos").then((m) => ({ defau
 export function InicioPage() {
   const contas = useContas()
   const conta = contas.data?.[0]
+  const [organizando, setOrganizando] = useState(false)
 
   return (
     <>
-      <PageHeader titulo="Início" descricao={DESCRICOES.inicio} />
+      <PageHeader
+        titulo="Início"
+        descricao={DESCRICOES.inicio}
+        acoes={
+          !organizando && (
+            <Button variant="outline" size="sm" onClick={() => setOrganizando(true)} aria-label="Organizar a tela">
+              <LayoutDashboardIcon /> Organizar
+            </Button>
+          )
+        }
+      />
       {contas.isLoading ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
@@ -88,7 +103,7 @@ export function InicioPage() {
           </CardContent>
         </Card>
       ) : (
-        <Painel contas={contas.data!} />
+        <Painel contas={contas.data!} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} />
       )}
     </>
   )
@@ -108,7 +123,16 @@ function entradaDe(t: Transacao) {
 }
 const soma = (l: Transacao[], f: (t: Transacao) => number) => l.reduce((a, t) => a + f(t), 0)
 
-function Painel({ contas: todasContas }: { contas: Conta[] }) {
+function Painel({
+  contas: todasContas,
+  organizando,
+  onConcluirOrganizar,
+}: {
+  contas: Conta[]
+  organizando: boolean
+  onConcluirOrganizar: () => void
+}) {
+  const pendencias = usePendencias()
   const navigate = useNavigate()
   const { modo } = useModo()
   const contas = useMemo(() => contasNoModo(todasContas, modo), [todasContas, modo])
@@ -499,8 +523,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
 
   const carregando = !indicadores
 
-  return (
-    <div className="grid grid-cols-1 gap-4">
+  // Cada bloco da tela; a ordem, o tamanho e quais aparecem vêm da organização salva
+  const blocos: Record<IdBloco, ReactNode> = {
+    indicadores: (
+      <>
       {/* Indicadores principais: tocar explica o número */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Indicador
@@ -550,7 +576,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           onClick={() => setPainelId("gastos")}
         />
       </div>
-
+      </>
+    ),
+    contas: (
+      <>
       {indicadores && contas.length > 1 && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {indicadores.porConta.map(({ conta: c, saldo }) => (
@@ -575,7 +604,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           ))}
         </div>
       )}
-
+      </>
+    ),
+    alertas: (
+      <>
       {/* Alertas */}
       {indicadores && (indicadores.atrasados.length > 0 || !!indicadores.primeiroNegativo) && (
         <div className="grid gap-2">
@@ -605,7 +637,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           )}
         </div>
       )}
-
+      </>
+    ),
+    meses: (
+      <>
       {/* Entradas x saídas */}
       <Secao titulo="Entradas e saídas por mês" icon={TrendingUpIcon} acao={<span className="text-xs text-muted-foreground">toque num mês</span>}>
         {!meses ? (
@@ -616,8 +651,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           </Suspense>
         )}
       </Secao>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      </>
+    ),
+    cartoes: (
+      <>
         {/* Cartões: tocar abre a fatura do cartão */}
         <Secao titulo="Cartões" icon={CreditCardIcon} acao={<Link to="/faturas" className="text-xs text-muted-foreground hover:text-foreground">Ver faturas</Link>}>
           {cartoes.isLoading || faturas.isLoading ? (
@@ -632,7 +669,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
             </div>
           )}
         </Secao>
-
+      </>
+    ),
+    proximos: (
+      <>
         {/* Próximos vencimentos */}
         <Secao titulo="Próximos 10 dias" icon={CalendarClockIcon}>
           {!indicadores ? (
@@ -640,7 +680,7 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           ) : indicadores.vencendo.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nada previsto para os próximos dias.</p>
           ) : (
-            <ul className="grid gap-1.5">
+            <ul className="grid min-w-0 grid-cols-1 gap-1.5">
               {indicadores.vencendo.slice(0, 8).map((m) => (
                 <ItemProximo
                   key={m.tipo === "fatura" ? m.fatura.id : m.item.id}
@@ -653,8 +693,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
             </ul>
           )}
         </Secao>
-      </div>
-
+      </>
+    ),
+    categorias: (
+      <>
       {/* Gastos por categoria */}
       <Secao titulo={`Gastos de ${nomeMes(hoje)} por categoria`} icon={PieChartIcon}>
         {!gastos ? (
@@ -667,7 +709,10 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           </Suspense>
         )}
       </Secao>
-
+      </>
+    ),
+    iphone: (
+      <>
       {/* iPhone (é da empresa: some no modo Pessoal) */}
       {modo !== "pessoal" && <Secao
         titulo="iPhone"
@@ -787,9 +832,20 @@ function Painel({ contas: todasContas }: { contas: Conta[] }) {
           </div>
         )}
       </Secao>}
-
+      </>
+    ),
+    recentes: (
+      <>
       <MovimentosRecentes hoje={hoje} onAbrir={setAberto} />
+      </>
+    ),
+  }
 
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {/* Pendências: sempre no topo (não entra na organização) */}
+      <FaixaPendencias itens={pendencias.lista} />
+      <LayoutInicio blocos={blocos} organizando={organizando} onConcluir={onConcluirOrganizar} />
       <PainelTransacoes conteudo={painel} onFechar={() => setPainelId(null)} />
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
     </div>
@@ -966,19 +1022,23 @@ function Alerta({
 
 function ItemProximo({ m, onClick }: { m: Movimento; onClick: () => void }) {
   return (
-    <li>
+    <li className="min-w-0">
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
+        className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
       >
-        <span className="w-11 shrink-0 text-xs text-muted-foreground tabular-nums">{dataCurta(m.data)}</span>
-        {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
-        <span className="min-w-0 flex-1 truncate">
-          {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}
-          {m.tipo === "lancamento" && ehIphone(m.item) && <span className="ml-1 text-xs text-fuchsia-400">iPhone</span>}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
+            <span className="truncate">{m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}</span>
+          </span>
+          <span className="block truncate text-xs text-muted-foreground tabular-nums">
+            {dataCurta(m.data)}
+            {m.tipo === "lancamento" && ehIphone(m.item) && <span className="text-fuchsia-400"> · iPhone</span>}
+          </span>
         </span>
-        <span className={cn("shrink-0 tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
+        <span className={cn("text-right whitespace-nowrap tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
           {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
         </span>
       </button>
@@ -1002,10 +1062,10 @@ function ResumoCartao({
   const aberta = doCartao.find((f) => f.competencia === competenciaAberta)
   // Fatura fechada ainda não paga (vence antes da aberta)
   const aPagar = doCartao.find(
-    (f) => f.competencia < competenciaAberta && f.status !== "paga" && restanteNoModo(f, modo) > 0.005,
+    (f) => f.competencia < competenciaAberta && !faturaQuitada(f) && restanteNoModo(f, modo) > 0.005,
   )
   const { vencimento } = datasDaFatura(competenciaAberta, cartao.dia_fechamento, cartao.dia_vencimento)
-  const emAberto = doCartao.filter((f) => f.status !== "paga").reduce((a, f) => a + restanteNoModo(f, modo), 0)
+  const emAberto = doCartao.filter((f) => !faturaQuitada(f)).reduce((a, f) => a + restanteNoModo(f, modo), 0)
   const uso = cartao.limite ? Math.min(100, (emAberto / cartao.limite) * 100) : null
 
   return (

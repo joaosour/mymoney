@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { BancoLogo } from "@/components/BancoLogo"
 import { CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { CampoCategoria } from "@/components/campos"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,16 +28,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useCategorias } from "@/lib/api"
 import {
   datasDaRecorrencia,
   useCriarLancamentos,
@@ -137,7 +130,6 @@ function LancamentoForm({
   const descricaoRef = useRef<HTMLInputElement>(null)
 
   const [natureza, setNatureza] = useState<"receita" | "despesa">("despesa")
-  const categorias = useCategorias(natureza)
   const [descricao, setDescricao] = useState("")
   const [valor, setValor] = useState<number | null>(null)
   const [data, setData] = useState(hojeISO())
@@ -357,19 +349,11 @@ function LancamentoForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label>Categoria</Label>
-            <Select value={categoriaId} onValueChange={setCategoriaId}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Sem categoria" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
-                {categorias.data?.map((c) => (
-                  <SelectItem key={c.id} value={c.id} className={c.nivel ? "pl-6" : undefined}>
-                    {c.rotulo}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <CampoCategoria
+              tipo={natureza}
+              valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
+              onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
+            />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="lanc-obs">Observação</Label>

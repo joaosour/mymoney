@@ -16,6 +16,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+
 import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
@@ -346,9 +348,14 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
               onClick={() => {
                 if (excluindo) {
                   if (detalhe?.item.id === excluindo.id) setDetalhe(null)
-                  excluir
-                    .mutateAsync({ item: excluindo, escopo: escopoExclusao })
-                    .then((n) => toast.success(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído"))
+                  const alvo = excluindo
+                  const escopoAlvo = escopoExclusao
+                  void marcoSeguro()
+                    .then((marco) =>
+                      excluir
+                        .mutateAsync({ item: alvo, escopo: escopoAlvo })
+                        .then((n) => avisarComDesfazer(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído", marco)),
+                    )
                     .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
                 }
                 setExcluindo(null)

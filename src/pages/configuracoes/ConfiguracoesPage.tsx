@@ -14,7 +14,16 @@ import {
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
-import { FolderTreeIcon, SlidersHorizontalIcon } from "lucide-react"
+import { CornerDownRightIcon, EllipsisVerticalIcon, FolderTreeIcon, MergeIcon, SlidersHorizontalIcon } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { arrumarNome, chaveNome, useCriarCategoria, useUnificarCategorias } from "@/lib/categorias"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { arvoreDeCategorias } from "@/lib/tipos"
 
@@ -286,6 +295,9 @@ function SecaoCategorias() {
   const [nova, setNova] = useState("")
   const [paiNova, setPaiNova] = useState<string>(SEM_PAI)
   const [mostrarArquivadas, setMostrarArquivadas] = useState(false)
+  const criar = useCriarCategoria()
+  const unificar = useUnificarCategorias()
+  const [unificando, setUnificando] = useState<CategoriaCompleta | null>(null)
 
   // Árvore: categoria seguida das subcategorias
   const lista = arvoreDeCategorias((categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa)))
@@ -304,13 +316,49 @@ function SecaoCategorias() {
   }
 
   async function adicionar() {
-    const nome = nova.trim()
-    if (!nome) return
-    await executar(
-      salvar.mutateAsync({ nome, tipo, ativa: true, categoria_pai_id: paiNova === SEM_PAI ? null : paiNova }),
-      paiNova === SEM_PAI ? "Categoria criada" : "Subcategoria criada",
-    )
-    setNova("")
+    if (!arrumarNome(nova)) return
+    try {
+      const r = await criar.mutateAsync({ nome: nova, tipo, pai: paiNova === SEM_PAI ? null : paiNova })
+      toast.success(r.jaExistia ? `“${r.nome}” já existe (igual ignorando maiúsculas e acentos)` : paiNova === SEM_PAI ? `Categoria “${r.nome}” criada` : `Subcategoria “${r.nome}” criada`)
+      setNova("")
+    } catch (e) {
+      toast.error("Não foi possível criar", { description: (e as Error).message })
+    }
+  }
+
+  // Renomear: nome arrumado e sem repetir outro já existente
+  async function renomear(c: CategoriaCompleta, nome: string) {
+    const arrumado = arrumarNome(nome)
+    if (!arrumado || arrumado === c.nome) return
+    const outra = (categorias.data ?? []).find((x) => x.tipo === c.tipo && x.id !== c.id && chaveNome(x.nome) === chaveNome(arrumado))
+    if (outra) {
+      toast.error(`Já existe “${outra.nome}”`, { description: "Use Unificar para juntar as duas." })
+      return
+    }
+    await executar(salvar.mutateAsync({ ...c, nome: arrumado }), "Categoria renomeada")
+  }
+
+  // Possíveis duplicadas: mesmo nome ignorando maiúsculas e acentos
+  const duplicadas = Object.values(
+    (categorias.data ?? [])
+      .filter((c) => c.tipo === tipo)
+      .reduce<Record<string, CategoriaCompleta[]>>((g, c) => {
+        const k = chaveNome(c.nome)
+        ;(g[k] ??= []).push(c)
+        return g
+      }, {}),
+  ).filter((g) => g.length > 1)
+
+  async function unificarGrupo(grupo: CategoriaCompleta[]) {
+    // Fica a mais usada; as outras vão para ela
+    const [destino, ...resto] = [...grupo].sort((a, b) => b.usos - a.usos)
+    try {
+      let n = 0
+      for (const o of resto) n += await unificar.mutateAsync({ origem: o.id, destino: destino.id })
+      toast.success(`Unificadas em “${destino.nome}”`, { description: `${n} lançamento(s) movido(s)` })
+    } catch (e) {
+      toast.error("Não foi possível unificar", { description: (e as Error).message })
+    }
   }
 
   return (
@@ -352,6 +400,19 @@ function SecaoCategorias() {
             <PlusIcon /> Criar
           </Button>
         </form>
+        {duplicadas.length > 0 && (
+          <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="font-medium text-amber-200">Possíveis categorias repetidas</p>
+            {duplicadas.map((g) => (
+              <div key={g[0].id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 text-muted-foreground">{g.map((c) => `“${c.nome}” (${c.usos})`).join(" · ")}</span>
+                <Button size="sm" variant="outline" disabled={unificar.isPending} onClick={() => void unificarGrupo(g)}>
+                  <MergeIcon /> Unificar
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         {categorias.isLoading ? (
           <Skeleton className="h-40" />
         ) : (
@@ -366,7 +427,8 @@ function SecaoCategorias() {
                 onMover={(pai) =>
                   void executar(salvar.mutateAsync({ ...c, categoria_pai_id: pai }), pai ? "Virou subcategoria" : "Virou categoria principal")
                 }
-                onRenomear={(nome) => void executar(salvar.mutateAsync({ ...c, nome }), "Categoria renomeada")}
+                onRenomear={(nome) => void renomear(c, nome)}
+                onUnificar={() => setUnificando(c)}
                 onArquivar={() =>
                   void executar(salvar.mutateAsync({ ...c, ativa: !c.ativa }), c.ativa ? "Categoria arquivada" : "Categoria reativada")
                 }
@@ -374,6 +436,22 @@ function SecaoCategorias() {
             ))}
           </ul>
         )}
+        <UnificarDialog
+          origem={unificando}
+          opcoes={(categorias.data ?? []).filter((c) => c.tipo === tipo && c.ativa && c.id !== unificando?.id)}
+          ocupado={unificar.isPending}
+          onFechar={() => setUnificando(null)}
+          onConfirmar={async (destino) => {
+            const origem = unificando!
+            try {
+              const n = await unificar.mutateAsync({ origem: origem.id, destino: destino.id })
+              toast.success(`“${origem.nome}” unificada em “${destino.nome}”`, { description: `${n} lançamento(s) movido(s)` })
+              setUnificando(null)
+            } catch (e) {
+              toast.error("Não foi possível unificar", { description: (e as Error).message })
+            }
+          }}
+        />
         <p className="text-xs text-muted-foreground">
           Subcategorias (ex.: Alimentação › Feira) somam junto da categoria nos gráficos. O botão de pasta transforma uma categoria em
           subcategoria de outra. Categorias arquivadas somem das listas de escolha, mas continuam nos lançamentos antigos.
@@ -391,6 +469,7 @@ function LinhaCategoria({
   onMover,
   onRenomear,
   onArquivar,
+  onUnificar,
 }: {
   categoria: CategoriaCompleta
   nivel: 0 | 1
@@ -399,6 +478,7 @@ function LinhaCategoria({
   onMover: (pai: string | null) => void
   onRenomear: (nome: string) => void
   onArquivar: () => void
+  onUnificar: () => void
 }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(c.nome)
@@ -437,30 +517,45 @@ function LinhaCategoria({
             {c.nome}
           </span>
           {!c.ativa && <Badge variant="outline">arquivada</Badge>}
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {c.usos} uso{c.usos === 1 ? "" : "s"}
           </span>
-          {!temFilhas && (
-            <Select value={c.categoria_pai_id ?? SEM_PAI} onValueChange={(v) => onMover(v === SEM_PAI ? null : v)}>
-              <SelectTrigger size="sm" className="h-7 w-auto gap-1 border-none px-1.5 text-muted-foreground shadow-none" aria-label="Mover para">
-                <FolderTreeIcon className="size-3.5" />
-              </SelectTrigger>
-              <SelectContent align="end">
-                <SelectItem value={SEM_PAI}>Categoria principal</SelectItem>
-                {maes.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    Subcategoria de {m.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <Button variant="ghost" size="icon-sm" aria-label="Renomear" onClick={() => setEditando(true)}>
-            <PencilIcon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={c.ativa ? "Arquivar" : "Reativar"} onClick={onArquivar}>
-            {c.ativa ? <ArchiveIcon /> : <ArchiveRestoreIcon />}
-          </Button>
+          {/* Ações num menu só, para caber no celular */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`Ações de ${c.nome}`} className="shrink-0">
+                <EllipsisVerticalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onSelect={() => setEditando(true)}>
+                <PencilIcon /> Renomear
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onUnificar}>
+                <MergeIcon /> Unificar com outra…
+              </DropdownMenuItem>
+              {!temFilhas && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Mover para</DropdownMenuLabel>
+                  <DropdownMenuItem disabled={!c.categoria_pai_id} onSelect={() => onMover(null)}>
+                    <FolderTreeIcon /> Categoria principal
+                  </DropdownMenuItem>
+                  {maes
+                    .filter((m) => m.id !== c.categoria_pai_id)
+                    .map((m) => (
+                      <DropdownMenuItem key={m.id} onSelect={() => onMover(m.id)}>
+                        <CornerDownRightIcon /> Dentro de {m.nome}
+                      </DropdownMenuItem>
+                    ))}
+                </>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={onArquivar}>
+                {c.ativa ? <ArchiveIcon /> : <ArchiveRestoreIcon />} {c.ativa ? "Arquivar" : "Reativar"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       )}
     </li>
@@ -719,5 +814,74 @@ function SecaoPreferencias() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** Escolhe a categoria que vai receber os lançamentos da outra (unificar). */
+function UnificarDialog({
+  origem,
+  opcoes,
+  ocupado,
+  onFechar,
+  onConfirmar,
+}: {
+  origem: CategoriaCompleta | null
+  opcoes: CategoriaCompleta[]
+  ocupado: boolean
+  onFechar: () => void
+  onConfirmar: (destino: CategoriaCompleta) => void
+}) {
+  const [busca, setBusca] = useState("")
+  const [destino, setDestino] = useState<CategoriaCompleta | null>(null)
+  const q = chaveNome(busca)
+  const lista = arvoreDeCategorias(opcoes).filter((c) => !q || chaveNome(c.rotulo).includes(q))
+  return (
+    <Dialog
+      open={!!origem}
+      onOpenChange={(o) => {
+        if (!o) {
+          setBusca("")
+          setDestino(null)
+          onFechar()
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Unificar “{origem?.nome}”</DialogTitle>
+          <DialogDescription>
+            Os {origem?.usos ?? 0} lançamento(s) de “{origem?.nome}” passam para a categoria escolhida, e “{origem?.nome}” é apagada.
+            Subcategorias dela vão junto.
+          </DialogDescription>
+        </DialogHeader>
+        <Input placeholder="Buscar categoria" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <ul className="grid max-h-72 min-w-0 grid-cols-1 gap-1 overflow-y-auto">
+          {lista.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => setDestino(c)}
+                className={cn(
+                  "flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm",
+                  destino?.id === c.id ? "border-primary bg-primary/10" : "hover:bg-muted/50",
+                  c.nivel === 1 && "pl-6 text-violet-200",
+                )}
+              >
+                <span className="truncate">{c.nivel ? `↳ ${c.rotulo}` : c.nome}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{c.usos}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <DialogFooter>
+          <Button variant="outline" onClick={onFechar}>
+            Cancelar
+          </Button>
+          <Button disabled={!destino || ocupado} onClick={() => destino && onConfirmar(destino)}>
+            {destino ? `Unificar em “${destino.nome}”` : "Escolha a categoria"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
