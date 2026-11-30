@@ -2,7 +2,8 @@
 // Comportamento em Configurações → Preferências ("perguntar", "sempre hoje" ou "manter a data").
 import { perguntar } from "@/components/Pergunta"
 import { lerCache } from "@/lib/cacheLocal"
-import { dataLonga, hojeISO } from "@/lib/datas"
+import { dataCurta, dataLonga, hojeISO } from "@/lib/datas"
+import { guardarDataPrevista, lerDataPrevista } from "@/lib/lancados"
 
 export type ModoDataConfirmar = "perguntar" | "hoje" | "manter"
 
@@ -21,7 +22,9 @@ export async function dataAoConfirmar(dataAtual: string, qtd = 1): Promise<strin
   const modo = modoAtual()
   if (modo === "hoje") return hoje
   if (modo === "manter") return dataAtual
+  const destaque = lerCache<{ destaqueDataConfirmar?: "hoje" | "manter" }>("configuracoes")?.destaqueDataConfirmar ?? "hoje"
   const mudar = await perguntar({
+    destaque: destaque === "hoje" ? "sim" : "nao",
     titulo: qtd > 1 ? `Mudar a data dos ${qtd} registros para hoje?` : "Mudar a data para hoje?",
     descricao:
       qtd > 1
@@ -31,4 +34,21 @@ export async function dataAoConfirmar(dataAtual: string, qtd = 1): Promise<strin
     nao: "Manter a data",
   })
   return mudar ? hoje : dataAtual
+}
+
+/**
+ * Ao voltar um registro de confirmado para previsto: se ele tinha outra data prevista antes de
+ * ser confirmado, pergunta se volta para ela ou mantém a atual. Devolve a data a usar.
+ */
+export async function dataAoDesconfirmar(transacaoId: string, dataAtual: string): Promise<string> {
+  const prevista = lerDataPrevista(transacaoId)
+  if (!prevista || prevista === dataAtual) return dataAtual
+  const voltar = await perguntar({
+    titulo: "Voltar para a data prevista?",
+    descricao: `Agora está em ${dataLonga(dataAtual)}. Antes de confirmar, estava previsto para ${dataLonga(prevista)}.`,
+    sim: `Voltar para ${dataCurta(prevista)}`,
+    nao: `Manter ${dataCurta(dataAtual)}`,
+  })
+  guardarDataPrevista(transacaoId, null)
+  return voltar ? prevista : dataAtual
 }

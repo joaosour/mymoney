@@ -1,4 +1,4 @@
-import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos } from "@/components/ConfigConfirmacoes"
+import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
@@ -1000,6 +1000,15 @@ function SecaoPreferencias() {
         </CardHeader>
         <CardContent>
           <ConfigTemposAvisos />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Faixa de alertas do Início</CardTitle>
+          <p className="text-xs text-muted-foreground">Velocidade do texto que passa na faixa de pendências / diferenças com o banco.</p>
+        </CardHeader>
+        <CardContent>
+          <ConfigVelocidadeLetreiro />
         </CardContent>
       </Card>
       <Card className="gap-3">

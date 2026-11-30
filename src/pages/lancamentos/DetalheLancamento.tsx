@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
 import { CampoHora } from "@/components/CampoHora"
-import { dataAoConfirmar } from "@/lib/confirmarData"
+import { dataAoConfirmar, dataAoDesconfirmar } from "@/lib/confirmarData"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -91,7 +91,12 @@ export function DetalheLancamento({
     if (!valido) return
     try {
       // Previsto → confirmado: pergunta se a data vira a de hoje (se for diferente)
-      const dataFinal = item.status === "pendente" && form.status === "pago" ? await dataAoConfirmar(form.data) : form.data
+      const dataFinal =
+        item.status === "pendente" && form.status === "pago"
+          ? await dataAoConfirmar(form.data)
+          : item.status === "pago" && form.status === "pendente"
+            ? await dataAoDesconfirmar(item.id, form.data)
+            : form.data
       const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,

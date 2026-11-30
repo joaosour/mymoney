@@ -5,7 +5,15 @@ import { useSyncExternalStore } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-type Pedido = { titulo: string; descricao?: string; sim?: string; nao?: string; responder: (v: boolean) => void }
+type Pedido = {
+  titulo: string
+  descricao?: string
+  sim?: string
+  nao?: string
+  /** Qual botão fica em destaque (o principal). Padrão: "sim" */
+  destaque?: "sim" | "nao"
+  responder: (v: boolean) => void
+}
 
 let atual: Pedido | null = null
 const ouvintes = new Set<() => void>()
@@ -44,10 +52,12 @@ export function Perguntas() {
           {p?.descricao && <DialogDescription className="break-words">{p.descricao}</DialogDescription>}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => p?.responder(false)}>
+          <Button variant={p?.destaque === "nao" ? "default" : "outline"} onClick={() => p?.responder(false)}>
             {p?.nao ?? "Não"}
           </Button>
-          <Button onClick={() => p?.responder(true)}>{p?.sim ?? "Sim"}</Button>
+          <Button variant={p?.destaque === "nao" ? "outline" : "default"} onClick={() => p?.responder(true)}>
+            {p?.sim ?? "Sim"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

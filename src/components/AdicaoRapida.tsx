@@ -362,7 +362,8 @@ export function AdicaoRapida({
         descricao: nomeDe(t),
         tipo: ehEntrada(t.natureza) ? "receita" : "despesa",
         valor: t.valor,
-        data: modoData === "hoje" ? hojeISO() : t.data,
+        // Já vem escolhida a opção destacada nas configurações (padrão: usar hoje)
+        data: modoData === "hoje" || (modoData === "perguntar" && (config.data?.destaqueDataConfirmar ?? "hoje") === "hoje") ? hojeISO() : t.data,
         conta_id: t.conta_id,
         categoria_id: t.categoria_id,
         entidade: t.entidade,

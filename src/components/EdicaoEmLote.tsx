@@ -16,7 +16,7 @@ import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
-import { dataAoConfirmar } from "@/lib/confirmarData"
+import { dataAoConfirmar, dataAoDesconfirmar } from "@/lib/confirmarData"
 import { avisarMudancaDeSituacao } from "@/lib/lancados"
 import { ehEntrada, nomeDe, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -165,6 +165,15 @@ export function EdicaoEmLoteDialog({
         const r = await supabase.from("transacoes").update({ data: hojeISO() }).in("id", comOutraData.map((t) => t.id))
         if (r.error) throw new Error(r.error.message)
       }
+      // Confirmados que voltam para previsto: se tinham outra data prevista, pergunta se volta a ela
+      if (!emTodos.includes("data") && !emCada.includes("data"))
+        for (const t of itens.filter((x) => x.status === "pago" && novoStatus(x) === "pendente")) {
+          const d = await dataAoDesconfirmar(t.id, t.data)
+          if (d !== t.data) {
+            const r = await supabase.from("transacoes").update({ data: d }).eq("id", t.id)
+            if (r.error) throw new Error(r.error.message)
+          }
+        }
       // Avisa a conferência com o banco (somar ao confirmar / subtrair ao voltar para previsto)
       for (const t of itens) avisarMudancaDeSituacao(t, novoStatus(t), paraHoje ? hojeISO() : undefined)
       await Promise.all(

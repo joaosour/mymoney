@@ -44,6 +44,8 @@ export function avisarMudancaDeSituacao(antes: Antes, novoStatus: string | undef
   const hoje = new Date()
   const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`
   if (antes.status === "pendente" && novoStatus === "pago") {
+    // Guarda a data que estava prevista (se mudou), para poder voltar a ela depois
+    if (novaData && novaData !== antes.data) guardarDataPrevista(antes.id, antes.data)
     if ((novaData ?? antes.data) > hojeISO) return
     const valor = novoValor ?? antes.valor
     avisarLancado({ tipo: "conta", contaId: antes.conta_id, delta: entra(antes.natureza) ? valor : -valor, descricao, transacaoId: antes.id })
@@ -70,4 +72,28 @@ export function guardarSomado(transacaoId: string, s: Somado | null) {
   if (s) todos[transacaoId] = s
   else delete todos[transacaoId]
   gravarPreferencia(CHAVE_SOMADOS, Object.keys(todos).length ? JSON.stringify(todos) : null)
+}
+
+// ---------- Data que estava prevista antes de confirmar (para voltar a ela) ----------
+
+const CHAVE_DATAS = "mymoney:datas-previstas"
+
+export function lerDataPrevista(transacaoId: string): string | null {
+  try {
+    return (JSON.parse(localStorage.getItem(CHAVE_DATAS) ?? "{}") as Record<string, string>)[transacaoId] ?? null
+  } catch {
+    return null
+  }
+}
+
+export function guardarDataPrevista(transacaoId: string, data: string | null) {
+  let todas: Record<string, string> = {}
+  try {
+    todas = JSON.parse(localStorage.getItem(CHAVE_DATAS) ?? "{}") as Record<string, string>
+  } catch {
+    /* começa do zero */
+  }
+  if (data) todas[transacaoId] = data
+  else delete todas[transacaoId]
+  gravarPreferencia(CHAVE_DATAS, Object.keys(todas).length ? JSON.stringify(todas) : null)
 }

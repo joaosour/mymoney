@@ -135,6 +135,10 @@ export type Configuracoes = {
   tempoDesfazer: number
   /** Segundos do aviso "Somar no saldo do banco?" (e "Subtrair") */
   tempoSomar: number
+  /** Na pergunta da data ao confirmar: qual opção já vem destacada */
+  destaqueDataConfirmar: "hoje" | "manter"
+  /** Velocidade do texto que passa na faixa de alertas do Início (px por segundo) */
+  velocidadeLetreiro: number
   /** Ao confirmar um previsto com data diferente de hoje: perguntar, sempre hoje ou manter */
   dataAoConfirmar: "perguntar" | "hoje" | "manter"
   /** Adição rápida: sugerir previstos parecidos e o que pedir ao confirmar um deles */
@@ -164,7 +168,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60 }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -182,6 +186,8 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
         tempoDesfazer: Number(mapa.get("tempo_desfazer") ?? 5) || 5,
         tempoSomar: Number(mapa.get("tempo_somar") ?? 12) || 12,
+        destaqueDataConfirmar: mapa.get("destaque_data_confirmar") === "manter" ? "manter" : "hoje",
+        velocidadeLetreiro: Number(mapa.get("velocidade_letreiro") ?? 60) || 60,
         dataAoConfirmar: (mapa.get("data_ao_confirmar") as Configuracoes["dataAoConfirmar"] | undefined) ?? "perguntar",
         confirmarPrevisto: { ...CONFIRMAR_PREVISTO_PADRAO, ...((mapa.get("confirmar_previsto") as Partial<ConfigConfirmarPrevisto> | undefined) ?? {}) },
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,

@@ -3,6 +3,8 @@ import { AlertTriangleIcon, BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 
 import { diasDeAtraso, type Pendencia } from "@/lib/api-pendencias"
 import { formatarMoeda } from "@/lib/format"
+import { useConfiguracoes } from "@/lib/api-extrato"
+import { useState } from "react"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { nomeDe } from "@/lib/tipos"
 
@@ -74,11 +76,19 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
   )
 }
 
-/** Texto passando da direita para a esquerda */
+/** Texto passando da direita para a esquerda (velocidade em Configurações → Preferências) */
 function Letreiro({ texto }: { texto: string }) {
+  const pxPorSegundo = useConfiguracoes().data?.velocidadeLetreiro ?? 60
+  const [duracao, setDuracao] = useState<number | null>(null)
+  const medir = (el: HTMLSpanElement | null) => {
+    if (!el) return
+    // O texto aparece duas vezes: anda metade da largura por volta
+    const d = Math.max(4, el.scrollWidth / 2 / pxPorSegundo)
+    if (duracao === null || Math.abs(d - duracao) > 0.5) setDuracao(d)
+  }
   return (
     <span className="relative min-w-0 flex-1 overflow-hidden rounded-r-xl text-rose-200 [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
-      <span className="letreiro inline-block whitespace-nowrap">
+      <span ref={medir} className="letreiro inline-block whitespace-nowrap" style={duracao ? { animationDuration: `${duracao}s` } : undefined}>
         {texto}  •  {texto}
       </span>
     </span>

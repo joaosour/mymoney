@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-11-30",
+    "titulo": "Voltar para previsto pergunta a data original, destaque em \"Usar hoje\" e velocidade do letreiro",
+    "itens": [
+      "Confirmado que volta para previsto: pergunta se volta para a data que estava prevista ou mantém a atual",
+      "Pergunta da data ao confirmar: \"Usar hoje\" em destaque (configurável), também na adição rápida",
+      "Faixa de alertas do Início: velocidade do texto configurável (padrão mais rápido)"
+    ]
+  },
+  {
+    "hash": "f9536fb",
+    "data": "2026-11-30",
     "titulo": "Confirmar previstos pela adição rápida, data ao confirmar e atalhos de hora",
     "itens": [
       "Início: chave \"Abrir com o app\" ao lado do Rápido",

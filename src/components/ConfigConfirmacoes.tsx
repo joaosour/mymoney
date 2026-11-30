@@ -70,14 +70,46 @@ export function ConfigDataAoConfirmar() {
   const config = useConfiguracoes()
   const gravar = useGravar()
   return (
+    <div className="grid gap-3">
+      <Opcoes
+        valor={config.data?.dataAoConfirmar ?? "perguntar"}
+        opcoes={[
+          ["perguntar", "Perguntar"],
+          ["hoje", "Sempre usar hoje"],
+          ["manter", "Manter a data"],
+        ]}
+        onChange={(v) => void gravar("data_ao_confirmar", v)}
+      />
+      <div className="grid gap-1.5">
+        <p className="text-sm">Na pergunta, a opção em destaque</p>
+        <Opcoes
+          valor={config.data?.destaqueDataConfirmar ?? "hoje"}
+          opcoes={[
+            ["hoje", "Usar hoje"],
+            ["manter", "Manter a data"],
+          ]}
+          onChange={(v) => void gravar("destaque_data_confirmar", v)}
+        />
+        <p className="text-xs text-muted-foreground">É a que já vem escolhida (com o efeito) e fica como botão principal.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Velocidade do texto que passa na faixa de alertas do Início */
+export function ConfigVelocidadeLetreiro() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  return (
     <Opcoes
-      valor={config.data?.dataAoConfirmar ?? "perguntar"}
+      valor={config.data?.velocidadeLetreiro ?? 60}
       opcoes={[
-        ["perguntar", "Perguntar"],
-        ["hoje", "Sempre usar hoje"],
-        ["manter", "Manter a data"],
+        [30, "Devagar"],
+        [60, "Normal"],
+        [100, "Rápido"],
+        [150, "Muito rápido"],
       ]}
-      onChange={(v) => void gravar("data_ao_confirmar", v)}
+      onChange={(v) => void gravar("velocidade_letreiro", v)}
     />
   )
 }
