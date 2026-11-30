@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react"
+
 // O app rola dentro da área de conteúdo (e não na página inteira): assim a barra de
 // navegação fica sempre presa na base da tela, sem "pular" no iPhone.
 export const ID_ROLAGEM = "rolagem"
@@ -38,6 +40,19 @@ export function tecladoAberto() {
   if (!vv) return false
   const cheia = Math.max(window.innerHeight, document.documentElement.clientHeight)
   return cheia - vv.height > 150
+}
+
+/** Hook: o teclado está aberto agora? (atualiza quando ele abre/fecha) */
+export function useTecladoAberto() {
+  const [aberto, setAberto] = useState(() => (typeof window !== "undefined" ? tecladoAberto() : false))
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const medir = () => setAberto(tecladoAberto())
+    vv.addEventListener("resize", medir)
+    return () => vv.removeEventListener("resize", medir)
+  }, [])
+  return aberto
 }
 
 /** É um aparelho de toque (iPhone/Android)? */

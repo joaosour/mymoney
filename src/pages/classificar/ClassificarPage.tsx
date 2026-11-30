@@ -21,7 +21,7 @@ import { dataLonga, dataMedia, ehDataValida, hojeISO, primeiroDiaDoMes, somarDia
 import { formatarMoeda } from "@/lib/format"
 import type { Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import { rolarParaTopo } from "@/lib/rolagem"
+import { rolarParaTopo, useTecladoAberto } from "@/lib/rolagem"
 import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
@@ -105,6 +105,7 @@ export function ClassificarPage() {
   const mostra = (c: (typeof cfg.campos)[number]) => cfg.campos.includes(c)
   const valido = !!form && ehDataValida(form.data) && !!form.valor && form.valor > 0
   const nomeRef = useRef<HTMLInputElement>(null)
+  const tecladoAberto = useTecladoAberto()
 
   async function salvar(): Promise<boolean> {
     if (!atual || !form || !sujo) return true
@@ -346,7 +347,13 @@ export function ClassificarPage() {
           </Card>
 
           {/* Navegação: as setas salvam o que mudou antes de trocar */}
-          <div className="sticky bottom-2 z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4">
+          <div
+            className={cn(
+              "sticky bottom-2 z-20 grid grid-cols-[auto_1fr_auto] gap-2 rounded-2xl border bg-card/90 p-2 shadow-lg backdrop-blur md:bottom-4",
+              // Teclado aberto: some para sobrar tela (volta quando o teclado fecha)
+              tecladoAberto && "hidden",
+            )}
+          >
             <Button type="button" variant="outline" size="lg" aria-label="Anterior" disabled={indice === 0 || salvando} onClick={() => void ir(-1)}>
               <ChevronLeftIcon />
             </Button>

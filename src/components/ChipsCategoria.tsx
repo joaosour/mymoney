@@ -151,7 +151,8 @@ export function ChipsCategoria({
     try {
       const r = await criar.mutateAsync({ nome: busca, tipo, pai })
       escolher(r.id, { nome: r.nome, paiNome: pai ? (todasCats.find((c) => c.id === pai)?.nome ?? null) : null, tipo })
-      if (pai) setAberta(pai)
+      // Abre as subcategorias (e o Criar) logo abaixo: da mãe, ou da própria categoria nova
+      setAberta(pai ?? r.id)
       setBusca("")
       setComoSub(false)
       depoisDaBusca()

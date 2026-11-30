@@ -1,3 +1,5 @@
+import { supabase } from "@/lib/supabase"
+import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
 import { DESLIZAR_PADRAO, FILTROS_EXTRATO, ordemFiltros, type AcaoDeslizar } from "@/lib/api-extrato"
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
@@ -23,7 +25,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -312,6 +313,7 @@ function SecaoCategorias() {
   const unificar = useUnificarCategorias()
   const [unificando, setUnificando] = useState<CategoriaCompleta | null>(null)
   const [iconeDe, setIconeDe] = useState<CategoriaCompleta | null>(null)
+  const qc = useQueryClient()
 
   // Árvore: categoria seguida das subcategorias
   const lista = arvoreDeCategorias((categorias.data ?? []).filter((c) => c.tipo === tipo && (mostrarArquivadas || c.ativa)))
@@ -335,6 +337,37 @@ function SecaoCategorias() {
       const r = await criar.mutateAsync({ nome: nova, tipo, pai: paiNova === SEM_PAI ? null : paiNova })
       toast.success(r.jaExistia ? `“${r.nome}” já existe (igual ignorando maiúsculas e acentos)` : paiNova === SEM_PAI ? `Categoria “${r.nome}” criada` : `Subcategoria “${r.nome}” criada`)
       setNova("")
+    } catch (e) {
+      toast.error("Não foi possível criar", { description: (e as Error).message })
+    }
+  }
+
+  // Vira subcategoria de `pai` (ou categoria principal). As subcategorias dela vão junto para `pai`.
+  async function mover(c: CategoriaCompleta, pai: string | null) {
+    const filhas = (categorias.data ?? []).filter((f) => f.categoria_pai_id === c.id)
+    try {
+      if (pai && filhas.length) {
+        if (!supabase) throw new Error("Supabase não configurado")
+        const { error } = await supabase.from("categorias").update({ categoria_pai_id: pai }).eq("categoria_pai_id", c.id)
+        if (error) throw new Error(error.message)
+      }
+      await salvar.mutateAsync({ ...c, categoria_pai_id: pai })
+      const destino = (categorias.data ?? []).find((m) => m.id === pai)
+      toast.success(pai ? `“${c.nome}” agora é subcategoria de ${destino?.nome ?? "outra"}` : `“${c.nome}” agora é categoria principal`, {
+        description: pai && filhas.length ? `${filhas.length} subcategoria(s) foram junto.` : undefined,
+      })
+      await qc.invalidateQueries({ queryKey: ["categorias"] })
+    } catch (e) {
+      toast.error("Não foi possível mover", { description: (e as Error).message })
+    }
+  }
+
+  // Cria a categoria principal digitada (ou usa a que já existe com o nome) e move para ela
+  async function criarEMover(c: CategoriaCompleta, nome: string) {
+    try {
+      const r = await criar.mutateAsync({ nome, tipo: c.tipo, pai: null })
+      if (r.id === c.id) throw new Error("Escolha um nome diferente da própria categoria")
+      await mover(c, r.id)
     } catch (e) {
       toast.error("Não foi possível criar", { description: (e as Error).message })
     }
@@ -438,9 +471,8 @@ function SecaoCategorias() {
                 nivel={c.nivel}
                 maes={maes.filter((m) => m.id !== c.id)}
                 temFilhas={(categorias.data ?? []).some((f) => f.categoria_pai_id === c.id)}
-                onMover={(pai) =>
-                  void executar(salvar.mutateAsync({ ...c, categoria_pai_id: pai }), pai ? "Virou subcategoria" : "Virou categoria principal")
-                }
+                onMover={(pai) => void mover(c, pai)}
+                onCriarEMover={(nome) => void criarEMover(c, nome)}
                 onRenomear={(nome) => void renomear(c, nome)}
                 onUnificar={() => setUnificando(c)}
                 onIcone={() => setIconeDe(c)}
@@ -487,6 +519,7 @@ function LinhaCategoria({
   onArquivar,
   onUnificar,
   onIcone,
+  onCriarEMover,
 }: {
   categoria: CategoriaCompleta
   nivel: 0 | 1
@@ -497,7 +530,9 @@ function LinhaCategoria({
   onArquivar: () => void
   onUnificar: () => void
   onIcone: () => void
+  onCriarEMover: (nome: string) => void
 }) {
+  const [movendo, setMovendo] = useState(false)
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(c.nome)
   return (
@@ -555,21 +590,20 @@ function LinhaCategoria({
               <DropdownMenuItem onSelect={onUnificar}>
                 <MergeIcon /> Unificar com outra…
               </DropdownMenuItem>
-              {!temFilhas && (
+              <DropdownMenuSeparator />
+              {c.categoria_pai_id ? (
                 <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Mover para</DropdownMenuLabel>
-                  <DropdownMenuItem disabled={!c.categoria_pai_id} onSelect={() => onMover(null)}>
-                    <FolderTreeIcon /> Categoria principal
+                  <DropdownMenuItem onSelect={() => onMover(null)}>
+                    <FolderTreeIcon /> Transformar em categoria
                   </DropdownMenuItem>
-                  {maes
-                    .filter((m) => m.id !== c.categoria_pai_id)
-                    .map((m) => (
-                      <DropdownMenuItem key={m.id} onSelect={() => onMover(m.id)}>
-                        <CornerDownRightIcon /> Dentro de {m.nome}
-                      </DropdownMenuItem>
-                    ))}
+                  <DropdownMenuItem onSelect={() => setMovendo(true)}>
+                    <CornerDownRightIcon /> Mover para outra categoria…
+                  </DropdownMenuItem>
                 </>
+              ) : (
+                <DropdownMenuItem onSelect={() => setMovendo(true)}>
+                  <CornerDownRightIcon /> Transformar em subcategoria…
+                </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onArquivar}>
@@ -579,7 +613,95 @@ function LinhaCategoria({
           </DropdownMenu>
         </>
       )}
+      {movendo && (
+        <MoverCategoriaDialog
+          categoria={c}
+          maes={maes.filter((m) => m.id !== c.categoria_pai_id)}
+          temFilhas={temFilhas}
+          onFechar={() => setMovendo(false)}
+          onMover={(pai) => {
+            setMovendo(false)
+            onMover(pai)
+          }}
+          onCriarEMover={(nome) => {
+            setMovendo(false)
+            onCriarEMover(nome)
+          }}
+        />
+      )}
     </li>
+  )
+}
+
+/** Escolher a categoria "mãe": vira subcategoria dela (as subcategorias desta vão junto). */
+function MoverCategoriaDialog({
+  categoria: c,
+  maes,
+  temFilhas,
+  onFechar,
+  onMover,
+  onCriarEMover,
+}: {
+  categoria: CategoriaCompleta
+  maes: CategoriaCompleta[]
+  temFilhas: boolean
+  onFechar: () => void
+  onMover: (pai: string) => void
+  onCriarEMover: (nome: string) => void
+}) {
+  const [busca, setBusca] = useState("")
+  const [escolhida, setEscolhida] = useState<string | null>(null)
+  const q = chaveNome(busca)
+  const nomeNovo = arrumarNome(busca)
+  const lista = maes.filter((m) => !q || chaveNome(m.nome).includes(q)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+  const destino = maes.find((m) => m.id === escolhida)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{c.categoria_pai_id ? `Mover “${c.nome}”` : `“${c.nome}” como subcategoria`}</DialogTitle>
+          <DialogDescription>
+            Escolha a categoria em que “{c.nome}” vai ficar.
+            {temFilhas && " As subcategorias dela vão junto para a categoria escolhida."} Os registros continuam com ela.
+          </DialogDescription>
+        </DialogHeader>
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar ou criar categoria" autoCapitalize="sentences" />
+        <div className="flex max-h-72 flex-wrap gap-1.5 overflow-y-auto">
+          {lista.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setEscolhida(m.id)}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-sm text-muted-foreground",
+                escolhida === m.id && "border-violet-400 bg-violet-500 text-white",
+              )}
+            >
+              {m.nome}
+            </button>
+          ))}
+          {lista.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma categoria com esse nome.</p>}
+        </div>
+        {/* Não achou: cria a categoria digitada e já move para ela */}
+        {nomeNovo && !maes.some((m) => chaveNome(m.nome) === chaveNome(nomeNovo)) && chaveNome(nomeNovo) !== chaveNome(c.nome) && (
+          <button
+            type="button"
+            onClick={() => onCriarEMover(nomeNovo)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 hover:bg-emerald-500/15"
+          >
+            <PlusIcon className="size-4" /> Criar categoria “{nomeNovo}” e mover “{c.nome}” para ela
+          </button>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onFechar}>
+            Cancelar
+          </Button>
+          <Button disabled={!escolhida} onClick={() => escolhida && onMover(escolhida)}>
+            {destino ? `Mover para ${destino.nome}` : "Escolha a categoria"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
