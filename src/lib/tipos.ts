@@ -95,6 +95,10 @@ export type Transacao = {
   observacao: string | null
   /** Horário (HH:MM:SS), quando conhecido */
   hora?: string | null
+  /** Troca/empréstimo: fora das análises (receitas, despesas, gráficos), mas no saldo */
+  troca?: boolean
+  /** Liga a saída à volta da troca (mesmo id nos dois) */
+  vinculo_id?: string | null
   /** Local (nome e coordenadas), quando definido */
   local_nome?: string | null
   local_lat?: number | null

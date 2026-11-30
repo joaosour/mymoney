@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { SaveIcon } from "lucide-react"
+import { useTrocasEmAberto } from "@/lib/trocas"
+import { ArrowLeftRightIcon, SaveIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
@@ -173,6 +174,9 @@ function Painel({
   // Até 24 meses à frente: as parcelas futuras também ocupam o limite do cartão
   const faturas = useFaturasPeriodo(somarMeses(inicioMes, -2), somarMeses(inicioMes, 24))
   const seisMeses = useTransacoesPeriodo(inicio6, fimMes)
+  const trocas = useTrocasEmAberto()
+  // Análises (gastos, receitas, categorias, meses) sem as trocas/empréstimos
+  const semTrocas = useMemo(() => seisMeses.data?.filter((t) => !t.troca), [seisMeses.data])
   const iphone = useTransacoesIphone()
 
   const [painelId, setPainelId] = useState<string | null>(null)
@@ -183,8 +187,8 @@ function Painel({
   const nomeRaiz = useCallback((t: Transacao) => raizDe(t.categoria_id)?.nome ?? t.categoria?.nome ?? "Sem categoria", [raizDe])
 
   const doMes = useMemo(
-    () => (seisMeses.data ?? []).filter((t) => dataEfetiva(t) >= inicioMes && dataEfetiva(t) <= fimMes),
-    [seisMeses.data, inicioMes, fimMes],
+    () => (semTrocas ?? []).filter((t) => dataEfetiva(t) >= inicioMes && dataEfetiva(t) <= fimMes),
+    [semTrocas, inicioMes, fimMes],
   )
 
   // ---------- Saldo e projeção ----------
@@ -227,7 +231,7 @@ function Painel({
 
   // ---------- Gastos do mês ----------
   const gastos = useMemo(() => {
-    if (!seisMeses.data) return null
+    if (!semTrocas) return null
     const doGasto = doMes.filter((t) => gastoDe(t) !== 0)
     const total = soma(doGasto, gastoDe)
     const empresa = doGasto.filter((t) => ehEmpresa(t))
@@ -254,15 +258,15 @@ function Painel({
       receitas: doMes.filter((t) => entradaDe(t) !== 0),
       totalReceitas: soma(doMes, entradaDe),
     }
-  }, [seisMeses.data, doMes, nomeRaiz])
+  }, [semTrocas, doMes, nomeRaiz])
 
   // ---------- Últimos 6 meses ----------
   const meses = useMemo(() => {
-    if (!seisMeses.data) return null
+    if (!semTrocas) return null
     const lista = Array.from({ length: 6 }, (_, i) => {
       const mes = somarMeses(inicio6, i)
       const fim = somarDias(somarMeses(mes, 1), -1)
-      const itens = seisMeses.data.filter((t) => dataEfetiva(t) >= mes && dataEfetiva(t) <= fim)
+      const itens = semTrocas.filter((t) => dataEfetiva(t) >= mes && dataEfetiva(t) <= fim)
       return {
         mes,
         rotulo: nomeMes(mes).slice(0, 3),
@@ -274,7 +278,7 @@ function Painel({
     // Meses antes do primeiro movimento (antes do app começar) não aparecem
     const primeiro = lista.findIndex((m) => m.itens.length > 0)
     return primeiro <= 0 ? lista : lista.slice(Math.min(primeiro, lista.length - 2))
-  }, [seisMeses.data, inicio6])
+  }, [semTrocas, inicio6])
 
   // ---------- iPhone ----------
   const resumoIphone = useMemo(() => {
@@ -635,6 +639,33 @@ function Painel({
     ),
     alertas: (
       <>
+      {/* Trocas/empréstimos que ainda não voltaram (ou não foram devolvidos) */}
+      {trocas.data && trocas.data.abertas > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate("/extrato?filtro=trocas")}
+          className="flex w-full items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left text-sm text-sky-100"
+        >
+          <ArrowLeftRightIcon className="size-4 shrink-0 text-sky-300" />
+          <span className="min-w-0 flex-1">
+            Trocas em aberto ({trocas.data.abertas}):
+            {trocas.data.aReceber > 0.005 && (
+              <>
+                {" "}
+                a receber <strong className="tabular-nums">{formatarMoeda(trocas.data.aReceber)}</strong>
+              </>
+            )}
+            {trocas.data.aReceber > 0.005 && trocas.data.aDevolver > 0.005 && " ·"}
+            {trocas.data.aDevolver > 0.005 && (
+              <>
+                {" "}
+                a devolver <strong className="tabular-nums">{formatarMoeda(trocas.data.aDevolver)}</strong>
+              </>
+            )}
+          </span>
+          <SetaIcon className="size-4 shrink-0 text-sky-300" />
+        </button>
+      )}
       {/* Alertas */}
       {indicadores && (indicadores.atrasados.length > 0 || !!indicadores.primeiroNegativo) && (
         <div className="grid gap-2">

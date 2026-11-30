@@ -11,6 +11,7 @@ import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
+import { TrocaRegistro } from "@/components/TrocaRegistro"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -140,7 +141,12 @@ export function DetalheItemFatura({
   return (
     <>
       <TelaDetalhe
-        depois={<CartaoLocal item={item} />}
+        depois={
+          <>
+            <TrocaRegistro item={item} />
+            <CartaoLocal item={item} />
+          </>
+        }
         aberto
         titulo={nomeDe(item)}
         subtitulo={`${estorno ? "Estorno" : "Compra"} · ${cartao.nome}`}

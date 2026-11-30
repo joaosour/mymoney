@@ -138,6 +138,8 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     for (const m of movimentos) {
       // Transferências entre contas próprias não são receita nem despesa
       if (m.tipo === "lancamento" && ehTransferencia(m.item.natureza)) continue
+      // Trocas/empréstimos não entram nos totais (só no saldo)
+      if (m.tipo === "lancamento" && m.item.troca) continue
       if (m.entrada) receitas += m.valor
       else despesas += m.valor
       if (m.previsto) previstos++

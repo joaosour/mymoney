@@ -64,7 +64,7 @@ export type ConfigAdicaoRapida = {
 export type OrigemRecentes = "conta" | "cartao" | "tudo"
 
 /** Filtros do Extrato (a ordem é personalizável) */
-export type FiltroExtrato = "todos" | "entradas" | "saidas" | "transferencias" | "faturas" | "iphone" | "semClassificacao" | "semHora" | "categoria"
+export type FiltroExtrato = "todos" | "entradas" | "saidas" | "transferencias" | "faturas" | "iphone" | "semClassificacao" | "semHora" | "trocas" | "categoria"
 export const FILTROS_EXTRATO: { id: FiltroExtrato; nome: string }[] = [
   { id: "todos", nome: "Todos" },
   { id: "entradas", nome: "Entradas" },
@@ -74,6 +74,7 @@ export const FILTROS_EXTRATO: { id: FiltroExtrato; nome: string }[] = [
   { id: "iphone", nome: "iPhone" },
   { id: "semClassificacao", nome: "Sem classificação" },
   { id: "semHora", nome: "Sem hora" },
+  { id: "trocas", nome: "Trocas" },
   { id: "categoria", nome: "Categoria" },
 ]
 /** Junta a ordem salva com os filtros que existem (novos entram no fim) */

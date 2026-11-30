@@ -4,20 +4,25 @@ import { supabase } from "@/lib/supabase"
 
 let colunaHora = false
 let colunaLocal = false
+let colunaTroca = false
 
 /** Confere uma vez se as colunas opcionais (hora, local) existem (chamado ao abrir o app). */
 export async function verificarColunaHora() {
   if (!supabase) return
-  const [h, l] = await Promise.all([
+  const [h, l, t] = await Promise.all([
     supabase.from("transacoes").select("hora").limit(1),
     supabase.from("transacoes").select("local_lat").limit(1),
+    supabase.from("transacoes").select("troca").limit(1),
   ])
   colunaHora = !h.error
   colunaLocal = !l.error
+  colunaTroca = !t.error
 }
 
 export const temColunaHora = () => colunaHora
 export const temColunaLocal = () => colunaLocal
+/** Trocas/empréstimos (migração 20261201000300_trocas.sql) */
+export const temColunaTroca = () => colunaTroca
 
 /** Hora atual "HH:MM" */
 export function horaAgora() {

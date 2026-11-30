@@ -55,7 +55,7 @@ import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
 import { ordemFiltros, type FiltroExtrato } from "@/lib/api-extrato"
 import { Fragment } from "react"
 import { useRaizesDeCategoria } from "@/lib/api"
-import { temColunaHora } from "@/lib/hora"
+import { temColunaHora, temColunaTroca } from "@/lib/hora"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ChevronDownIcon } from "lucide-react"
 import { Deslizavel, type LadoDeslize } from "@/components/Deslizavel"
@@ -123,6 +123,8 @@ function Extrato({ contas }: { contas: Conta[] }) {
   // Filtros de classificação: sem categoria, sem hora, ou uma categoria (a mãe inclui as subcategorias)
   const [semCategoria, setSemCategoria] = useState(false)
   const [semHora, setSemHora] = useState(false)
+  // Trocas/empréstimos (link do Início: ?filtro=trocas)
+  const [soTrocas, setSoTrocas] = useState(() => new URLSearchParams(location.search).get("filtro") === "trocas")
   const [categoriaFiltro, setCategoriaFiltro] = useState<string | null>(null)
   const raizDe = useRaizesDeCategoria()
   const configFiltros = useConfiguracoes()
@@ -233,6 +235,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const filtrados = base.filter((t) => {
     if (semCategoria && !semClassificacao(t)) return false
     if (semHora && t.hora) return false
+    if (soTrocas && !t.troca) return false
     if (categoriaFiltro && !daCategoria(t, categoriaFiltro)) return false
     return true
   })
@@ -307,6 +310,19 @@ function Extrato({ contas }: { contas: Conta[] }) {
                 Sem classificação <span className="tabular-nums opacity-70">{base.filter(semClassificacao).length}</span>
               </button>
     ),
+    trocas: temColunaTroca() ? (
+      <button
+        type="button"
+        onClick={() => setSoTrocas(!soTrocas)}
+        aria-pressed={soTrocas}
+        className={cn(
+          "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+          soTrocas ? "border-sky-500/50 bg-sky-500/15 text-sky-300" : "text-muted-foreground",
+        )}
+      >
+        <ArrowLeftRightIcon className="size-3.5" /> Trocas <span className="tabular-nums opacity-70">{base.filter((t) => t.troca).length}</span>
+      </button>
+    ) : null,
     semHora: (
       <>
               {temColunaHora() && (
@@ -366,7 +382,8 @@ function Extrato({ contas }: { contas: Conta[] }) {
   }
 
   const totais = useMemo(() => {
-    const soma = (f: (t: Transacao) => boolean) => filtrados.filter(f).reduce((a, t) => a + t.valor, 0)
+    // Trocas/empréstimos ficam fora de Entradas/Saídas (o saldo continua com elas)
+    const soma = (f: (t: Transacao) => boolean) => filtrados.filter((t) => !t.troca && f(t)).reduce((a, t) => a + t.valor, 0)
     return {
       entradas: soma((t) => t.natureza === "receita"),
       saidas: soma((t) => t.natureza === "despesa" || t.natureza === "pagamento_fatura"),

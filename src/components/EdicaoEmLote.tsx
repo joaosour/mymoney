@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { CampoHora, horaValida } from "@/components/CampoHora"
-import { compararRecentes, formatarHora, temColunaHora } from "@/lib/hora"
+import { compararRecentes, formatarHora, temColunaHora, temColunaTroca } from "@/lib/hora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -29,6 +29,7 @@ type Vals = {
   categoria_id: string | null
   entidade: Entidade
   observacao: string
+  troca: boolean
 }
 type Campo = keyof Vals
 type Modo = "nao" | "todos" | "cada"
@@ -42,6 +43,7 @@ const CAMPOS: { id: Campo; nome: string }[] = [
   { id: "categoria_id", nome: "Categoria" },
   { id: "entidade", nome: "Pessoal/Empresa" },
   { id: "observacao", nome: "Observação" },
+  { id: "troca", nome: "Troca" },
 ]
 
 function valsDe(t: Transacao): Vals {
@@ -54,6 +56,7 @@ function valsDe(t: Transacao): Vals {
     categoria_id: t.categoria_id,
     entidade: t.entidade,
     observacao: t.observacao ?? "",
+    troca: !!t.troca,
   }
 }
 
@@ -94,13 +97,14 @@ export function EdicaoEmLoteDialog({
     categoria_id: "nao",
     entidade: "nao",
     observacao: "nao",
+    troca: "nao",
   })
   const [todos, setTodos] = useState<Vals>({ ...valsDe(itens[0]), apelido: "", observacao: "", valor: null, data: hojeISO() })
   const [cada, setCada] = useState<Record<string, Vals>>(() => Object.fromEntries(itens.map((t) => [t.id, valsDe(t)])))
   const [salvando, setSalvando] = useState(false)
   // Situação (previsto/confirmado) só existe nos lançamentos da conta
   const soConta = itens.every((t) => t.conta_id)
-  const campos = CAMPOS.filter((c) => (c.id !== "status" || soConta) && (c.id !== "hora" || temColunaHora()))
+  const campos = CAMPOS.filter((c) => (c.id !== "status" || soConta) && (c.id !== "hora" || temColunaHora()) && (c.id !== "troca" || temColunaTroca()))
   const refsHora = useRef(new Map<string, HTMLInputElement>())
 
   // Lista na ordem "mais recente no topo", já com a data/hora editadas (hora só conta quando completa)
@@ -314,6 +318,21 @@ function CampoVal({
       return <Input type="date" value={vals.data} onChange={(e) => onChange({ data: e.target.value })} className="h-9 text-sm" />
     case "hora":
       return <CampoHora value={vals.hora} onChange={(v) => onChange({ hora: v })} className="h-9" />
+    case "troca":
+      return (
+        <div className="grid h-9 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+          {([true, false] as const).map((v) => (
+            <button
+              key={String(v)}
+              type="button"
+              onClick={() => onChange({ troca: v })}
+              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals.troca === v && "bg-accent text-foreground")}
+            >
+              {v ? "É troca" : "Não é troca"}
+            </button>
+          ))}
+        </div>
+      )
     case "status":
     case "entidade": {
       const ops = campo === "status" ? ([["pago", "Confirmado"], ["pendente", "Previsto"]] as const) : ([["pessoal", "Pessoal"], ["empresa", "Empresa"]] as const)

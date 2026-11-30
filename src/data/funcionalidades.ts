@@ -21,6 +21,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Pendências: aviso ao abrir o app (depois da adição rápida, se ela abrir junto), faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
       "Conferir saldos: informe o saldo que aparece no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, e pergunta se soma cada novo lançamento no valor do banco; no Extrato, uma linha fina mostra o saldo do banco e a diferença; somar a diferença, somar/tirar valor e lançar o que falta em lote",
       "Edição em lote (Extrato e Lançamentos): toque no ícone para selecionar; cada campo pode ficar como está, igual para todos ou ser editado um a um",
+      "Trocas/empréstimos: marcar o registro (fica fora das análises, mas no saldo), vincular a saída à volta e ver o que está em aberto no Início; carteira para dinheiro em espécie",
       "Local da transação: buscar o lugar, tocar no mapa ou usar a localização; mini mapa nos detalhes com tipo, data e hora",
       "Extrato: deslizar o registro para definir a hora (←) ou a categoria (→), ações configuráveis; registros ordenados por data e hora",
       "Extrato: filtros Sem classificação, Sem hora e por categoria (com quantidade); categorias usadas por último em destaque e aplicar automático em 1,3 s",
