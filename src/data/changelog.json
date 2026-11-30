@@ -2,6 +2,14 @@
   {
     "hash": "",
     "data": "2026-11-30",
+    "titulo": "Adição rápida: Salvar e fechar ou Salvar e próximo",
+    "itens": [
+      "Na última etapa, dois botões: salvar só este e fechar, ou salvar e já começar o próximo"
+    ]
+  },
+  {
+    "hash": "d921524",
+    "data": "2026-11-30",
     "titulo": "Voltar para previsto pergunta a data original, destaque em \"Usar hoje\" e velocidade do letreiro",
     "itens": [
       "Confirmado que volta para previsto: pergunta se volta para a data que estava prevista ou mantém a atual",

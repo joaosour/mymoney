@@ -353,6 +353,19 @@ export function AdicaoRapida({
     irPara(0)
   }
 
+  /** Salva só este e fecha a adição rápida (o salvamento termina em segundo plano) */
+  function salvarEFechar() {
+    if (!prontoParaSalvar) return
+    if (modo === "cartao" && form.cartao_id) gravarPreferencia(ULTIMO_CARTAO, form.cartao_id)
+    const dados = form
+    const previsto = confirmando ?? undefined
+    gravar(modo, dados, previsto)
+      .then(() => toast.success(previsto ? "Previsto confirmado" : "Lançamento salvo", { description: `${dados.descricao.trim()} · ${formatarMoeda(dados.valor)}` }))
+      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    onFechar()
+  }
+
   /** Escolheu um previsto nas sugestões: preenche tudo e vai para as etapas de conferir */
   function escolherPrevisto(t: Transacao) {
     flushSync(() => {
@@ -837,9 +850,15 @@ export function AdicaoRapida({
             <ChevronLeftIcon />
           </Button>
           {passo === "revisao" || i === passos.length - 1 ? (
-            <Button type="button" size="lg" className="h-12 text-base" disabled={!prontoParaSalvar} onClick={salvar}>
-              <CheckIcon /> Salvar
-            </Button>
+            // Salvar este e fechar, ou salvar e já começar o próximo (formulário continua aberto)
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
+                <CheckIcon /> Salvar e fechar
+              </Button>
+              <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
+                Salvar e próximo <ChevronRightIcon />
+              </Button>
+            </div>
           ) : (
             <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
               Próximo <ChevronRightIcon />
