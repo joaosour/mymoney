@@ -870,6 +870,18 @@ function SecaoPreferencias() {
       </Card>
       <Card className="gap-3">
         <CardHeader>
+          <CardTitle className="text-sm font-medium">Aplicar categoria sozinho</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Ao escolher a categoria (deslizando no extrato ou em vários registros), o botão Aplicar enche e salva sozinho depois deste
+            tempo. “Esperar” para a contagem.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <TempoAplicarConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
           <CardTitle className="text-sm font-medium">Busca de lugares (local das transações)</CardTitle>
           <p className="text-xs text-muted-foreground">Raio em volta da sua localização atual: só aparecem lugares dentro dele. Dá para mudar na própria tela do mapa.</p>
         </CardHeader>
@@ -1106,6 +1118,31 @@ function RaioBuscaConfig() {
           className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground", atual === km && "border-primary bg-primary/15 text-foreground")}
         >
           {km ? `${km} km` : "Sem limite"}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function TempoAplicarConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const atual = config.data?.tempoAplicar ?? 2.5
+  const gravar = (v: number) =>
+    salvar
+      .mutateAsync({ chave: "tempo_aplicar", valor: v })
+      .then(() => toast.success(v ? `Aplica sozinho em ${String(v).replace(".", ",")} s` : "Não aplica sozinho (só no botão)"))
+      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+  return (
+    <div className="flex flex-wrap gap-1">
+      {[1, 1.5, 2, 2.5, 3, 4, 5, 0].map((v) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => gravar(v)}
+          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground tabular-nums", atual === v && "border-primary bg-primary/15 text-foreground")}
+        >
+          {v ? `${String(v).replace(".", ",")} s` : "Desligado"}
         </button>
       ))}
     </div>

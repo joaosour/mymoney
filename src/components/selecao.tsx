@@ -8,7 +8,7 @@ import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
-import { registrarCategoriaRecente } from "@/components/AcoesRapidasRegistro"
+import { BotaoAplicarAuto, registrarCategoriaRecente, useContagemAplicar } from "@/components/AcoesRapidasRegistro"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -165,6 +165,7 @@ export function BarraSelecao({
 }) {
   const lote = useAtualizarEmLote()
   const [escolhendo, setEscolhendo] = useState(false)
+  const contagem = useContagemAplicar()
   const [editando, setEditando] = useState(false)
   const [confirmarExcluir, setConfirmarExcluir] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
@@ -217,7 +218,10 @@ export function BarraSelecao({
           <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEditando(true)}>
             <PencilIcon /> Editar
           </Button>
-          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
+          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => {
+              contagem.reiniciar()
+              setEscolhendo(true)
+            }}>
             <TagsIcon /> Categoria
           </Button>
           <Button
@@ -316,21 +320,37 @@ export function BarraSelecao({
             <DialogTitle>Categoria para {n} registro{n === 1 ? "" : "s"}</DialogTitle>
             <DialogDescription>Escolha a categoria (e a subcategoria, se quiser).</DialogDescription>
           </DialogHeader>
-          <ChipsCategoria tipo={tipoCategoria} valor={categoria} onChange={setCategoria} />
+          <div
+            className="grid min-w-0"
+            onMouseDown={(e) => {
+              if (!(e.target as HTMLElement).closest("input, textarea")) e.preventDefault()
+            }}
+          >
+            <ChipsCategoria
+              tipo={tipoCategoria}
+              valor={categoria}
+              onChange={(v) => {
+                setCategoria(v)
+                contagem.escolheu(v !== null)
+              }}
+            />
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEscolhendo(false)}>
-              Cancelar
+            <Button variant="outline" onClick={() => (contagem.contando ? contagem.esperar() : setEscolhendo(false))}>
+              {contagem.contando ? "Esperar" : "Cancelar"}
             </Button>
-            <Button
+            <BotaoAplicarAuto
+              segundos={contagem.segundos}
+              contando={contagem.contando}
+              chave={contagem.chave}
               disabled={lote.isPending}
-              onClick={() => {
+              onAplicar={() => {
+                if (!escolhendo) return
                 setEscolhendo(false)
                 registrarCategoriaRecente(categoria)
                 void aplicar({ itens: selecionados, campos: { categoria_id: categoria } }, categoria ? "Categoria alterada" : "Categoria removida")
               }}
-            >
-              {categoria ? "Aplicar" : "Deixar sem categoria"}
-            </Button>
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>
