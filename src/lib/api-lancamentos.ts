@@ -5,7 +5,7 @@ import { composicaoDasFaturas, faturaQuitada, restanteNoModo } from "@/lib/compo
 import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
-import { avisarLancado } from "@/lib/lancados"
+import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
@@ -212,11 +212,13 @@ export function useAtualizarLancamento() {
     mutationFn: async ({ item, campos, escopo }: { item: Transacao; campos: CamposLancamento; escopo: Escopo }) => {
       if (escopo === "este" || !item.recorrencia_id) {
         checar(await db().from("transacoes").update(campos).eq("id", item.id))
+        avisarMudancaDeSituacao(item, campos.status, campos.data, campos.valor)
         return 1
       }
       // Na série: data e status mudam só neste; os demais campos valem para este e os próximos
       const { data: _data, status: _status, ...restante } = campos
       checar(await db().from("transacoes").update(campos).eq("id", item.id))
+      avisarMudancaDeSituacao(item, campos.status, campos.data, campos.valor)
       const rows = checar(
         await db()
           .from("transacoes")

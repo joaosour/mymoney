@@ -10,6 +10,7 @@ import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
 import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { OfertaSaldoReal } from "@/components/OfertaSaldoReal"
+import { Perguntas } from "@/components/Pergunta"
 import { cn } from "@/lib/utils"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
@@ -193,6 +194,7 @@ export function AppLayout() {
       <EmbacadoAoCarregar />
       <AvisoPendencias />
       <OfertaSaldoReal />
+      <Perguntas />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">

@@ -63,6 +63,18 @@ export type ConfigAdicaoRapida = {
 
 export type OrigemRecentes = "conta" | "cartao" | "tudo"
 
+/** Confirmar um previsto pela adição rápida: o que sugerir e o que pedir (na ordem) */
+export type PassoConfirmar = "valor" | "hora" | "data"
+export type ConfigConfirmarPrevisto = {
+  /** Mostrar os previstos parecidos enquanto digita a descrição */
+  sugerir: boolean
+  /** Quantos dias para frente (e para trás, os atrasados) procurar */
+  dias: number
+  /** Etapas mostradas ao escolher um previsto, na ordem */
+  passos: PassoConfirmar[]
+}
+export const CONFIRMAR_PREVISTO_PADRAO: ConfigConfirmarPrevisto = { sugerir: true, dias: 15, passos: ["valor", "hora", "data"] }
+
 /** Filtros do Extrato (a ordem é personalizável) */
 export type FiltroExtrato = "todos" | "entradas" | "saidas" | "transferencias" | "faturas" | "iphone" | "semClassificacao" | "semHora" | "trocas" | "categoria"
 export const FILTROS_EXTRATO: { id: FiltroExtrato; nome: string }[] = [
@@ -119,6 +131,14 @@ export type Configuracoes = {
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
   /** Como digitar valores em todos os campos de valor do app */
   modoValor: ModoValor
+  /** Segundos do aviso com "Desfazer" */
+  tempoDesfazer: number
+  /** Segundos do aviso "Somar no saldo do banco?" (e "Subtrair") */
+  tempoSomar: number
+  /** Ao confirmar um previsto com data diferente de hoje: perguntar, sempre hoje ou manter */
+  dataAoConfirmar: "perguntar" | "hoje" | "manter"
+  /** Adição rápida: sugerir previstos parecidos e o que pedir ao confirmar um deles */
+  confirmarPrevisto: ConfigConfirmarPrevisto
   /** Ao escolher ou criar categoria pela busca: fecha o teclado e rola até o fim (botões) */
   fecharTecladoCategoria: boolean
   /** Segundos até aplicar sozinho a categoria escolhida (0 = nunca aplica sozinho) */
@@ -144,7 +164,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null) }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -160,6 +180,10 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
         ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
+        tempoDesfazer: Number(mapa.get("tempo_desfazer") ?? 5) || 5,
+        tempoSomar: Number(mapa.get("tempo_somar") ?? 12) || 12,
+        dataAoConfirmar: (mapa.get("data_ao_confirmar") as Configuracoes["dataAoConfirmar"] | undefined) ?? "perguntar",
+        confirmarPrevisto: { ...CONFIRMAR_PREVISTO_PADRAO, ...((mapa.get("confirmar_previsto") as Partial<ConfigConfirmarPrevisto> | undefined) ?? {}) },
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,
         ordemFiltrosExtrato: ordemFiltros(mapa.get("ordem_filtros_extrato")),
         raioBusca: mapa.has("raio_busca_km") ? Number(mapa.get("raio_busca_km")) || 0 : 10,

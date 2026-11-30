@@ -16,6 +16,8 @@ import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
+import { dataAoConfirmar } from "@/lib/confirmarData"
+import { avisarMudancaDeSituacao } from "@/lib/lancados"
 import { ehEntrada, nomeDe, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -132,6 +134,12 @@ export function EdicaoEmLoteDialog({
     if (!supabase || qtd === 0) return
     setSalvando(true)
     try {
+      // Previstos que viram confirmados: pergunta uma vez se a data vira a de hoje
+      const novoStatus = (t: Transacao) =>
+        emCada.includes("status") ? cada[t.id].status : emTodos.includes("status") ? todos.status : t.status
+      const viramConfirmados = itens.filter((t) => t.status === "pendente" && novoStatus(t) === "pago" && !emTodos.includes("data") && !emCada.includes("data"))
+      const comOutraData = viramConfirmados.filter((t) => t.data !== hojeISO())
+      const paraHoje = comOutraData.length > 0 && (await dataAoConfirmar(comOutraData[0].data, comOutraData.length)) === hojeISO()
       const marco = await marcoSeguro()
       const ids = itens.map((t) => t.id)
       const comuns = colunas(todos, emTodos)
@@ -153,6 +161,12 @@ export function EdicaoEmLoteDialog({
           const r = await supabase.from("transacoes").update(c).eq("id", t.id)
           if (r.error) throw new Error(r.error.message)
         }
+      if (paraHoje) {
+        const r = await supabase.from("transacoes").update({ data: hojeISO() }).in("id", comOutraData.map((t) => t.id))
+        if (r.error) throw new Error(r.error.message)
+      }
+      // Avisa a conferência com o banco (somar ao confirmar / subtrair ao voltar para previsto)
+      for (const t of itens) avisarMudancaDeSituacao(t, novoStatus(t), paraHoje ? hojeISO() : undefined)
       await Promise.all(
         ["lancamentos", "itens", "fatura", "faturas-a-pagar", "historico", "categorias"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       )

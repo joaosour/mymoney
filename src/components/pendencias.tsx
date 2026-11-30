@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, PencilIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
+import { dataAoConfirmar } from "@/lib/confirmarData"
 
 import { MoneyInput } from "@/components/MoneyInput"
 import { CaixaSelecao } from "@/components/selecao"
@@ -58,9 +59,10 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
 
   async function confirmar(p: Pendencia) {
     if (p.tipo === "fatura") return setPagandoFatura(p)
+    const data = await dataAoConfirmar(p.item.data)
     const marco = await marcoSeguro()
     try {
-      await atualizar.mutateAsync({ item: p.item, escopo: "este", campos: { status: "pago", data: hojeISO() } })
+      await atualizar.mutateAsync({ item: p.item, escopo: "este", campos: { status: "pago", data } })
       avisarComDesfazer(p.entrada ? "Recebimento confirmado" : "Pagamento confirmado", marco, nomeDe(p.item))
     } catch (e) {
       toast.error("Não foi possível confirmar", { description: (e as Error).message })

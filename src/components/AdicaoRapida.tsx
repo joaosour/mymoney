@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { toast } from "sonner"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -32,14 +32,16 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useCartoes, useCriarCompra } from "@/lib/api"
-import { ADICAO_RAPIDA_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ModoValor, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
+import { ADICAO_RAPIDA_PADRAO, CONFIRMAR_PREVISTO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ModoValor, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
+import { normalizar } from "@/lib/api-movimentos"
+import { chaveNome } from "@/lib/categorias"
 import { useContas } from "@/lib/api-lancamentos"
-import { competenciaDaData, dataCurta, ehDataValida, hojeISO, nomeCompetencia } from "@/lib/datas"
+import { competenciaDaData, dataCurta, ehDataValida, hojeISO, nomeCompetencia, somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
-import type { Cartao, Conta, Entidade } from "@/lib/tipos"
+import { ehEntrada, nomeDe, type Cartao, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import { avisarLancado } from "@/lib/lancados"
+import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { comHora, horaAgora } from "@/lib/hora"
 import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
@@ -47,7 +49,7 @@ import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
 
 export type ModoRapido = "conta" | "cartao"
-type Passo = PassoConta | PassoCartao
+type Passo = PassoConta | PassoCartao | "confirmarData"
 
 type Form = {
   descricao: string
@@ -64,7 +66,15 @@ type Form = {
   parcelas: number
 }
 
-type NaFila = { id: string; modo: ModoRapido; dados: Form; estado: "salvando" | "erro" | "rascunho"; erro?: string }
+type NaFila = {
+  id: string
+  modo: ModoRapido
+  dados: Form
+  estado: "salvando" | "erro" | "rascunho"
+  erro?: string
+  /** Confirmando um previsto (em vez de criar um novo) */
+  previsto?: Transacao
+}
 
 const NOMES_PASSO: Record<Passo, string> = {
   descricao: "Descrição",
@@ -79,6 +89,7 @@ const NOMES_PASSO: Record<Passo, string> = {
   observacao: "Observação",
   parcelas: "Parcelas",
   revisao: "Revisão",
+  confirmarData: "Data",
 }
 
 /** "mercado extra" → "Mercado extra" */
@@ -105,11 +116,41 @@ export function AdicaoRapida({
   const criarCompra = useCriarCompra()
 
   const [modo, setModo] = useState<ModoRapido>(modoInicial)
+  // Confirmando um previsto (escolhido nas sugestões da descrição)
+  const [confirmando, setConfirmando] = useState<Transacao | null>(null)
+  const cfgConfirmar = config.data?.confirmarPrevisto ?? CONFIRMAR_PREVISTO_PADRAO
+  const modoData = config.data?.dataAoConfirmar ?? "perguntar"
   const passos: Passo[] = useMemo(() => {
+    if (confirmando) {
+      const l = cfgConfirmar.passos
+        // A pergunta da data só aparece se o previsto não é de hoje e a preferência é perguntar
+        .filter((p) => p !== "data" || (modoData === "perguntar" && confirmando.data !== hojeISO()))
+        .map((p): Passo => (p === "data" ? "confirmarData" : p))
+      return [...l, "revisao"]
+    }
     const cfg = config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO
     const l = (modo === "conta" ? cfg.conta : cfg.cartao) as Passo[]
     return l.length ? l : ["descricao", "valor"]
-  }, [config.data, modo])
+  }, [config.data, modo, confirmando, cfgConfirmar.passos, modoData])
+
+  // Previstos (para sugerir enquanto digita): da conta, de alguns dias atrás até alguns dias à frente
+  const previstos = useQuery({
+    queryKey: ["lancamentos", "previstos-rapida", cfgConfirmar.dias],
+    enabled: aberto && cfgConfirmar.sugerir && !!supabase,
+    queryFn: async () => {
+      const { data, error } = await supabase!
+        .from("transacoes")
+        .select("*, categoria:categorias(id, nome)")
+        .eq("status", "pendente")
+        .not("conta_id", "is", null)
+        .gte("data", somarDias(hojeISO(), -cfgConfirmar.dias))
+        .lte("data", somarDias(hojeISO(), cfgConfirmar.dias))
+        .order("data")
+        .limit(300)
+      if (error) throw new Error(error.message)
+      return (data ?? []).map(normalizar)
+    },
+  })
 
   const contaPadrao = useMemo(() => {
     const salva = contaSalva()
@@ -220,8 +261,19 @@ export function AdicaoRapida({
   }
 
   // ---------- Salvar em segundo plano ----------
-  async function gravar(m: ModoRapido, d: Form) {
+  async function gravar(m: ModoRapido, d: Form, previsto?: Transacao) {
     if (!supabase) throw new Error("Supabase não configurado")
+    if (previsto) {
+      // Confirma o previsto: vira pago com o valor/data/hora conferidos
+      const r = await supabase
+        .from("transacoes")
+        .update(comHora({ status: "pago", valor: d.valor, data: d.data }, horaValida(d.hora) ?? (d.data === hojeISO() ? horaAgora() : null)))
+        .eq("id", previsto.id)
+      if (r.error) throw new Error(r.error.message)
+      await qc.invalidateQueries({ queryKey: ["lancamentos"] })
+      avisarMudancaDeSituacao(previsto, "pago", d.data, d.valor ?? undefined)
+      return
+    }
     if (m === "conta") {
       const c = contas.data?.find((x) => x.id === d.conta_id)
       const r = await supabase.from("transacoes").insert(comHora({
@@ -263,7 +315,7 @@ export function AdicaoRapida({
 
   function enviar(item: NaFila) {
     setFila((l) => [...l.filter((x) => x.id !== item.id), { ...item, estado: "salvando", erro: undefined }])
-    gravar(item.modo, item.dados)
+    gravar(item.modo, item.dados, item.previsto)
       .then(() => {
         setFila((l) => l.filter((x) => x.id !== item.id))
         setOk((n) => n + 1)
@@ -289,14 +341,44 @@ export function AdicaoRapida({
         /* sem armazenamento local */
       }
     }
-    enviar({ id: crypto.randomUUID(), modo, dados: form, estado: "salvando" })
+    enviar({ id: crypto.randomUUID(), modo, dados: form, estado: "salvando", previsto: confirmando ?? undefined })
     // Já volta para a descrição do próximo (mesma conta/cartão/data), com o teclado aberto
     flushSync(() => {
-      setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo }))
+      setForm((f) =>
+        confirmando ? { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id } : { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo },
+      )
+      setConfirmando(null)
       setMaisCampos(false)
     })
     irPara(0)
   }
+
+  /** Escolheu um previsto nas sugestões: preenche tudo e vai para as etapas de conferir */
+  function escolherPrevisto(t: Transacao) {
+    flushSync(() => {
+      setConfirmando(t)
+      setForm({
+        ...vazio(),
+        descricao: nomeDe(t),
+        tipo: ehEntrada(t.natureza) ? "receita" : "despesa",
+        valor: t.valor,
+        data: modoData === "hoje" ? hojeISO() : t.data,
+        conta_id: t.conta_id,
+        categoria_id: t.categoria_id,
+        entidade: t.entidade,
+        observacao: t.observacao ?? "",
+      })
+    })
+    irPara(0)
+  }
+  const q = chaveNome(form.descricao)
+  const parecidos =
+    !confirmando && modo === "conta" && cfgConfirmar.sugerir && q.length >= 2
+      ? (previstos.data ?? [])
+          .filter((t) => chaveNome(`${nomeDe(t)} ${t.descricao}`).includes(q))
+          .sort((a, b) => Math.abs(Date.parse(a.data) - Date.now()) - Math.abs(Date.parse(b.data) - Date.now()))
+          .slice(0, 3)
+      : []
 
   /** Abre um item da fila no formulário (o que estava sendo digitado vai para a fila como rascunho). */
   function editarDaFila(item: NaFila) {
@@ -459,11 +541,25 @@ export function AdicaoRapida({
             )}
           </div>
         )
+      case "confirmarData":
+        return (
+          <Escolha
+            opcoes={[
+              { id: hojeISO(), rotulo: `Usar hoje (${dataCurta(hojeISO())})`, classe: "border-primary bg-primary/15 text-foreground" },
+              { id: confirmando?.data ?? form.data, rotulo: `Manter ${dataCurta(confirmando?.data ?? form.data)}` },
+            ]}
+            valor={form.data}
+            onChange={(v) => escolherEAvancar("data", v)}
+          />
+        )
       case "revisao":
         return (
           <div className="grid gap-2">
             <div className="rounded-2xl border bg-card p-4">
-              <p className="text-xs text-muted-foreground">{modo === "conta" ? (form.tipo === "receita" ? "Receita" : "Despesa") : "Compra no cartão"}</p>
+              <p className="text-xs text-muted-foreground">
+                {confirmando ? "Confirmando previsto · " : ""}
+                {modo === "conta" ? (form.tipo === "receita" ? "Receita" : "Despesa") : "Compra no cartão"}
+              </p>
               <p className="truncate text-lg font-medium">{form.descricao || "—"}</p>
               <p className={cn("text-3xl font-semibold tabular-nums", modo === "conta" && form.tipo === "receita" ? "text-emerald-400" : "text-rose-400")}>
                 {formatarMoeda(form.valor)}
@@ -578,6 +674,28 @@ export function AdicaoRapida({
           ))}
         </div>
 
+        {confirmando && (
+          <div className="flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-100">
+            <CheckIcon className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 break-words">
+              Confirmando previsto: <strong>{nomeDe(confirmando)}</strong> · {dataCurta(confirmando.data)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                flushSync(() => {
+                  setConfirmando(null)
+                  setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id }))
+                })
+                irPara(0)
+              }}
+              className="shrink-0 rounded-md border px-2 py-0.5 text-[11px]"
+            >
+              Lançar novo
+            </button>
+          </div>
+        )}
+
         {/* Passo atual */}
         <div className="relative grid min-h-36 content-end gap-2">
           <p className="text-sm font-medium text-muted-foreground">
@@ -587,6 +705,31 @@ export function AdicaoRapida({
             </span>
           </p>
           {campo(passo)}
+          {passo === "descricao" && parecidos.length > 0 && (
+            // Previsto parecido (ex.: "sal" → Salário do dia 5): tocar confirma ele em vez de criar outro
+            <ul className="grid gap-1">
+              {parecidos.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => escolherPrevisto(t)}
+                    className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-left text-xs"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium break-words">{nomeDe(t)}</span>
+                      <span className="text-[11px] text-sky-200/80">
+                        Previsto · {dataCurta(t.data)}
+                        {t.data < hojeISO() ? " (atrasado)" : t.data === hojeISO() ? " (hoje)" : ""} · toque para confirmar
+                      </span>
+                    </span>
+                    <span className={cn("shrink-0 text-sm font-semibold tabular-nums", ehEntrada(t.natureza) ? "text-emerald-400" : "text-rose-400")}>
+                      {formatarMoeda(t.valor)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {passo === "descricao" && (
             <SugestoesDescricao
               texto={form.descricao}

@@ -1,0 +1,152 @@
+// Configurações: tempos dos avisos, data ao confirmar e o "confirmar previsto" da adição rápida.
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
+import {
+  CONFIRMAR_PREVISTO_PADRAO,
+  useConfiguracoes,
+  useSalvarConfiguracao,
+  type ConfigConfirmarPrevisto,
+  type PassoConfirmar,
+} from "@/lib/api-extrato"
+import { cn } from "@/lib/utils"
+
+const NOMES: Record<PassoConfirmar, string> = {
+  valor: "Conferir o valor",
+  hora: "Hora",
+  data: "Perguntar se a data vira a de hoje",
+}
+const TODOS: PassoConfirmar[] = ["valor", "hora", "data"]
+
+function useGravar() {
+  const salvar = useSalvarConfiguracao()
+  return (chave: string, valor: unknown, msg = "Preferência salva") =>
+    salvar
+      .mutateAsync({ chave, valor })
+      .then(() => toast.success(msg))
+      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+}
+
+function Opcoes<T extends string | number>({ valor, opcoes, onChange }: { valor: T; opcoes: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {opcoes.map(([v, r]) => (
+        <button
+          key={String(v)}
+          type="button"
+          onClick={() => onChange(v)}
+          className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", valor === v && "border-primary bg-primary/15 text-foreground")}
+        >
+          {r}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Quanto tempo os avisos de "Desfazer" e "Somar no banco" ficam na tela */
+export function ConfigTemposAvisos() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  const tempos: [number, string][] = [3, 5, 8, 12, 20, 30].map((s) => [s, `${s} s`])
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <p className="text-sm">Aviso com “Desfazer”</p>
+        <Opcoes valor={config.data?.tempoDesfazer ?? 5} opcoes={tempos} onChange={(v) => void gravar("tempo_desfazer", v)} />
+      </div>
+      <div className="grid gap-1.5">
+        <p className="text-sm">Aviso “Somar / Subtrair no saldo do banco”</p>
+        <Opcoes valor={config.data?.tempoSomar ?? 12} opcoes={tempos} onChange={(v) => void gravar("tempo_somar", v)} />
+      </div>
+    </div>
+  )
+}
+
+/** Ao confirmar um previsto (em qualquer tela): o que fazer com a data */
+export function ConfigDataAoConfirmar() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  return (
+    <Opcoes
+      valor={config.data?.dataAoConfirmar ?? "perguntar"}
+      opcoes={[
+        ["perguntar", "Perguntar"],
+        ["hoje", "Sempre usar hoje"],
+        ["manter", "Manter a data"],
+      ]}
+      onChange={(v) => void gravar("data_ao_confirmar", v)}
+    />
+  )
+}
+
+/** Adição rápida: sugerir previstos e o que pedir ao confirmar um deles (ordem e ligados) */
+export function ConfigConfirmarPrevisto() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  const c: ConfigConfirmarPrevisto = config.data?.confirmarPrevisto ?? CONFIRMAR_PREVISTO_PADRAO
+  const salvarC = (novo: ConfigConfirmarPrevisto) => void gravar("confirmar_previsto", novo)
+  const lista = [...c.passos, ...TODOS.filter((p) => !c.passos.includes(p))]
+  const mover = (p: PassoConfirmar, d: number) => {
+    const l = [...c.passos]
+    const k = l.indexOf(p)
+    const j = k + d
+    if (k < 0 || j < 0 || j >= l.length) return
+    ;[l[k], l[j]] = [l[j], l[k]]
+    salvarC({ ...c, passos: l })
+  }
+  return (
+    <div className="grid gap-3">
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Sugerir previstos enquanto digito
+          <span className="block text-xs text-muted-foreground">Ex.: “sal” mostra o Salário previsto; tocar confirma ele em vez de criar outro.</span>
+        </span>
+        <Switch checked={c.sugerir} onCheckedChange={(v) => salvarC({ ...c, sugerir: v })} />
+      </label>
+      <div className="grid gap-1.5">
+        <p className="text-sm">Procurar previstos até</p>
+        <Opcoes
+          valor={c.dias}
+          opcoes={[7, 15, 30, 60].map((d) => [d, `${d} dias`] as [number, string])}
+          onChange={(v) => salvarC({ ...c, dias: v })}
+        />
+        <p className="text-xs text-muted-foreground">Para frente e para trás (os atrasados também aparecem).</p>
+      </div>
+      <div className="grid gap-1.5">
+        <p className="text-sm">Etapas ao confirmar um previsto</p>
+        <ul className="divide-y rounded-lg border">
+          {lista.map((p) => {
+            const ligado = c.passos.includes(p)
+            const k = c.passos.indexOf(p)
+            return (
+              <li key={p} className={cn("flex items-center gap-2 px-3 py-1.5 text-sm", !ligado && "text-muted-foreground")}>
+                <span className="w-5 text-xs text-muted-foreground tabular-nums">{ligado ? k + 1 : ""}</span>
+                <span className="min-w-0 flex-1 break-words">{NOMES[p]}</span>
+                {ligado && (
+                  <>
+                    <Button variant="ghost" size="icon-sm" aria-label="Subir" disabled={k === 0} onClick={() => mover(p, -1)}>
+                      <ArrowUpIcon />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label="Descer" disabled={k === c.passos.length - 1} onClick={() => mover(p, 1)}>
+                      <ArrowDownIcon />
+                    </Button>
+                  </>
+                )}
+                <Switch
+                  checked={ligado}
+                  onCheckedChange={(v) => salvarC({ ...c, passos: v ? [...c.passos, p] : c.passos.filter((x) => x !== p) })}
+                />
+              </li>
+            )
+          })}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          Descrição, tipo, conta, categoria e pessoal/empresa já vêm do previsto. No fim sempre aparece a revisão antes de salvar.
+        </p>
+      </div>
+    </div>
+  )
+}

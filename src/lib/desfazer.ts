@@ -2,6 +2,7 @@
 // alterações). Para desfazer, aplica ao contrário tudo o que o banco registrou depois dele:
 // alteração → volta os campos antigos; exclusão → recria o registro.
 import { toast } from "sonner"
+import { lerCache } from "@/lib/cacheLocal"
 
 import { queryClient } from "@/lib/queryClient"
 import { supabase } from "@/lib/supabase"
@@ -74,8 +75,8 @@ export async function comDesfazer<T>(acao: () => Promise<T>, mensagem: string, d
   const resultado = await acao()
   toast.success(mensagem, {
     description: descricao,
-    // Tempo para tocar em Desfazer (o X fecha antes, se quiser)
-    duration: 5000,
+    // Tempo para tocar em Desfazer (Configurações → Preferências)
+    duration: (lerCache<{ tempoDesfazer?: number }>("configuracoes")?.tempoDesfazer ?? 5) * 1000,
     action:
       marco === null
         ? undefined

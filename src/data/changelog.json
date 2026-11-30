@@ -2,6 +2,19 @@
   {
     "hash": "",
     "data": "2026-11-30",
+    "titulo": "Confirmar previstos pela adição rápida, data ao confirmar e atalhos de hora",
+    "itens": [
+      "Início: chave \"Abrir com o app\" ao lado do Rápido",
+      "Adição rápida: previstos parecidos aparecem enquanto digita; tocar confirma o previsto (valor, hora e data, etapas e ordem configuráveis) em vez de criar outro",
+      "Campos de hora com atalhos: Agora, −30min, −1h, −2h, −3h",
+      "Confirmar um previsto (detalhe, Pendências, edição em lote) pergunta se a data vira a de hoje (ou sempre hoje / manter, nas configurações)",
+      "Somado no banco ao confirmar fica guardado: se o registro voltar para previsto, oferece subtrair",
+      "Configurações: tempo dos avisos de Desfazer e de Somar/Subtrair"
+    ]
+  },
+  {
+    "hash": "cdaca7b",
+    "data": "2026-11-30",
     "titulo": "Pendências silenciadas, carteira no Início, subcategorias no gráfico, real x previsto e avisos mais práticos",
     "itens": [
       "Pendências: botão Silenciar (não avisa mais) e seção recolhível \"Silenciadas\" com Reativar",

@@ -26,6 +26,7 @@ export function CampoHora({
   onChange,
   onCompleto,
   className,
+  atalhos = true,
   ...props
 }: Omit<ComponentProps<typeof Input>, "value" | "onChange"> & {
   /** "HH:MM" ou "" */
@@ -33,8 +34,10 @@ export function CampoHora({
   onChange: (texto: string) => void
   /** Chamado quando a hora fica completa (4 dígitos válidos), ex.: para ir ao próximo */
   onCompleto?: (hora: string) => void
+  /** Botões embaixo: Agora, −30min, −1h, −2h, −3h (padrão: ligados) */
+  atalhos?: boolean
 }) {
-  return (
+  const campo = (
     <Input
       {...props}
       value={value}
@@ -57,4 +60,39 @@ export function CampoHora({
       }}
     />
   )
+  if (!atalhos) return campo
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      {campo}
+      <div className="flex flex-wrap gap-1">
+        {ATALHOS.map(([rotulo, min]) => (
+          <button
+            key={rotulo}
+            type="button"
+            // não tira o foco do campo (o teclado continua aberto)
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onChange(horaMenos(min))}
+            className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground tabular-nums hover:bg-muted/50 active:bg-muted"
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const ATALHOS: [string, number][] = [
+  ["Agora", 0],
+  ["−30min", 30],
+  ["−1h", 60],
+  ["−2h", 120],
+  ["−3h", 180],
+]
+
+/** Hora de agora menos `min` minutos ("HH:MM"); não volta para o dia anterior */
+function horaMenos(min: number) {
+  const d = new Date(Date.now() - min * 60_000)
+  if (d.toDateString() !== new Date().toDateString()) return "00:00"
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 }

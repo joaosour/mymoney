@@ -17,6 +17,8 @@ import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
+import { CampoHora } from "@/components/CampoHora"
+import { dataAoConfirmar } from "@/lib/confirmarData"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -88,6 +90,8 @@ export function DetalheLancamento({
   async function salvar() {
     if (!valido) return
     try {
+      // Previsto → confirmado: pergunta se a data vira a de hoje (se for diferente)
+      const dataFinal = item.status === "pendente" && form.status === "pago" ? await dataAoConfirmar(form.data) : form.data
       const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,
@@ -107,7 +111,7 @@ export function DetalheLancamento({
           descricao: form.descricao.trim(),
           apelido: form.apelido.trim() || null,
           valor: form.valor!,
-          data: form.data,
+          data: dataFinal,
           ...(temColunaHora() ? { hora: form.hora || null } : {}),
           status: form.status,
           entidade: form.entidade,
@@ -215,7 +219,7 @@ export function DetalheLancamento({
           <MoneyInput id="detl-valor" value={form.valor} onValueChange={(v) => set("valor", v)} />
         </div>
         {/* Data e hora lado a lado, cada um com espaço próprio (não passa da largura da tela) */}
-        <div className={cn("grid min-w-0 gap-3", temColunaHora() ? "grid-cols-[minmax(0,1fr)_7rem]" : "grid-cols-1")}>
+        <div className="grid min-w-0 grid-cols-1 gap-3">
           <div className="grid min-w-0 gap-2">
             <Label htmlFor="detl-data">Data</Label>
             <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="w-full min-w-0" />
@@ -223,7 +227,7 @@ export function DetalheLancamento({
           {temColunaHora() && (
             <div className="grid min-w-0 gap-2">
               <Label htmlFor="detl-hora">Hora</Label>
-              <Input id="detl-hora" type="time" value={form.hora} onChange={(e) => set("hora", e.target.value)} className="w-full min-w-0" />
+              <CampoHora id="detl-hora" value={form.hora} onChange={(v) => set("hora", v)} className="w-full min-w-0" />
             </div>
           )}
         </div>

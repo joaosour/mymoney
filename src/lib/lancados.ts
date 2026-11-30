@@ -1,11 +1,13 @@
-// Aviso de que algo foi lançado (conta ou cartão), para a conferência com o banco oferecer
-// somar o valor no saldo informado.
+// Aviso de que algo foi lançado (conta ou cartão) ou confirmado/desconfirmado, para a conferência
+// com o banco oferecer somar (ou subtrair) o valor no saldo informado.
+import { gravarPreferencia } from "@/lib/preferencias"
 
 export type Lancado =
-  | { tipo: "conta"; contaId: string; delta: number; descricao: string }
-  | { tipo: "fatura"; cartaoId: string; competencia: string; delta: number; descricao: string }
+  | { tipo: "conta"; contaId: string; delta: number; descricao: string; transacaoId?: string }
+  | { tipo: "fatura"; cartaoId: string; competencia: string; delta: number; descricao: string; transacaoId?: string }
 
 const EVENTO = "mymoney:lancado"
+const EVENTO_DESCONFIRMADO = "mymoney:desconfirmado"
 
 export function avisarLancado(l: Lancado) {
   if (Math.abs(l.delta) < 0.005) return
@@ -18,3 +20,54 @@ export function ouvirLancados(f: (l: Lancado) => void) {
   return () => window.removeEventListener(EVENTO, h)
 }
 
+/** Um registro voltou de confirmado para previsto */
+export type Desconfirmado = { transacaoId: string; descricao: string }
+
+export function ouvirDesconfirmados(f: (d: Desconfirmado) => void) {
+  const h = (e: Event) => f((e as CustomEvent<Desconfirmado>).detail)
+  window.addEventListener(EVENTO_DESCONFIRMADO, h)
+  return () => window.removeEventListener(EVENTO_DESCONFIRMADO, h)
+}
+
+type Antes = { id: string; status: string; natureza: string; valor: number; data: string; conta_id: string | null; descricao: string; apelido?: string | null }
+
+const entra = (n: string) => n === "receita" || n === "transferencia_entrada"
+
+/**
+ * Chamar depois de salvar uma mudança de situação de um lançamento da conta:
+ * previsto → confirmado (até hoje) oferece somar no banco; confirmado → previsto oferece subtrair
+ * (se antes foi somado).
+ */
+export function avisarMudancaDeSituacao(antes: Antes, novoStatus: string | undefined, novaData?: string, novoValor?: number) {
+  if (!novoStatus || novoStatus === antes.status || !antes.conta_id) return
+  const descricao = antes.apelido?.trim() || antes.descricao
+  const hoje = new Date()
+  const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`
+  if (antes.status === "pendente" && novoStatus === "pago") {
+    if ((novaData ?? antes.data) > hojeISO) return
+    const valor = novoValor ?? antes.valor
+    avisarLancado({ tipo: "conta", contaId: antes.conta_id, delta: entra(antes.natureza) ? valor : -valor, descricao, transacaoId: antes.id })
+  } else if (antes.status === "pago" && novoStatus === "pendente") {
+    window.dispatchEvent(new CustomEvent<Desconfirmado>(EVENTO_DESCONFIRMADO, { detail: { transacaoId: antes.id, descricao } }))
+  }
+}
+
+// ---------- O que foi somado no banco por registro (para poder subtrair depois) ----------
+
+export type Somado = { grupo: "contas" | "faturas"; id: string; delta: number }
+const CHAVE_SOMADOS = "mymoney:somados-banco"
+
+export function lerSomados(): Record<string, Somado> {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_SOMADOS) ?? "{}") as Record<string, Somado>
+  } catch {
+    return {}
+  }
+}
+
+export function guardarSomado(transacaoId: string, s: Somado | null) {
+  const todos = lerSomados()
+  if (s) todos[transacaoId] = s
+  else delete todos[transacaoId]
+  gravarPreferencia(CHAVE_SOMADOS, Object.keys(todos).length ? JSON.stringify(todos) : null)
+}

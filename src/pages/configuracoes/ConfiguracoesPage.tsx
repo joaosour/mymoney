@@ -1,3 +1,4 @@
+import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
@@ -972,6 +973,33 @@ function SecaoPreferencias() {
         </CardHeader>
         <CardContent>
           <ConfigAdicaoRapida />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Confirmar previstos pela adição rápida</CardTitle>
+          <p className="text-xs text-muted-foreground">Enquanto digita a descrição, o app mostra os previstos parecidos para confirmar.</p>
+        </CardHeader>
+        <CardContent>
+          <ConfigConfirmarPrevisto />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Ao confirmar um previsto (qualquer tela)</CardTitle>
+          <p className="text-xs text-muted-foreground">Quando a data dele não é a de hoje: perguntar se muda para hoje, sempre usar hoje ou manter a data.</p>
+        </CardHeader>
+        <CardContent>
+          <ConfigDataAoConfirmar />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Tempo dos avisos</CardTitle>
+          <p className="text-xs text-muted-foreground">Quanto tempo os avisos com botão ficam na tela antes de sumir (dá para fechar antes tocando neles).</p>
+        </CardHeader>
+        <CardContent>
+          <ConfigTemposAvisos />
         </CardContent>
       </Card>
       <Card className="gap-3">

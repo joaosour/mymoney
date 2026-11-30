@@ -40,6 +40,7 @@ import {
   type ConteudoPainel,
 } from "@/components/transacoes"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCartoes, useRaizesDeCategoria } from "@/lib/api"
@@ -108,6 +109,7 @@ export function InicioPage() {
               >
                 <ZapIcon /> Rápido
               </Button>
+              <ChaveAbrirRapida />
             </>
           )
         }
@@ -1346,5 +1348,40 @@ function SeloBanco({ contaId }: { contaId: string }) {
     >
       {bate ? "✓ bate com o banco" : `banco ${dif > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}`}
     </span>
+  )
+}
+
+/** Liga/desliga a adição rápida abrindo junto com o app (lembra se era conta ou cartão). */
+function ChaveAbrirRapida() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const cfg = config.data?.adicaoRapida
+  const ligado = !!cfg && cfg.abrir !== "nao"
+  const mudar = (v: boolean) => {
+    if (!cfg) return
+    let anterior: "conta" | "cartao" = "conta"
+    try {
+      anterior = (localStorage.getItem("mymoney:abrir-rapida-modo") as "conta" | "cartao" | null) ?? "conta"
+      if (cfg.abrir !== "nao") localStorage.setItem("mymoney:abrir-rapida-modo", cfg.abrir)
+    } catch {
+      /* sem armazenamento local */
+    }
+    salvar
+      .mutateAsync({ chave: "adicao_rapida", valor: { ...cfg, abrir: v ? anterior : "nao" } })
+      .then(() => toast.success(v ? "A adição rápida vai abrir junto com o app" : "O app abre direto no Início"))
+      .catch((e: Error) => toast.error("Não foi possível salvar", { description: (e as Error).message }))
+  }
+  return (
+    <label
+      className="flex h-8 items-center gap-1.5 rounded-lg border px-2 text-[11px] leading-tight text-muted-foreground"
+      title="Abrir a adição rápida junto com o app"
+    >
+      <span className="text-right">
+        Abrir
+        <br />
+        com o app
+      </span>
+      <Switch checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
+    </label>
   )
 }
