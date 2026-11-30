@@ -33,6 +33,8 @@ export type ConfigClassificacao = {
   origem: "tudo" | "cartao" | "conta"
   /** Avança sozinho para a próxima ao salvar */
   avancarAoSalvar: boolean
+  /** Ao salvar e ir para a próxima, volta a tela para o topo */
+  rolarAoTopo: boolean
 }
 
 export const CLASSIFICACAO_PADRAO: ConfigClassificacao = {
@@ -40,6 +42,7 @@ export const CLASSIFICACAO_PADRAO: ConfigClassificacao = {
   fila: "sem_categoria",
   origem: "tudo",
   avancarAoSalvar: true,
+  rolarAoTopo: true,
 }
 
 /** Passos da adição rápida (o resto fica em "Mais campos", recolhido) */

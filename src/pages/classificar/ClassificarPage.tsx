@@ -13,7 +13,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useAtualizarItemEGrupo, useCartoes, useCategorias } from "@/lib/api"
+import { useAtualizarItemEGrupo, useCartoes } from "@/lib/api"
 import { CLASSIFICACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
 import { useAtualizarLancamento, useContas } from "@/lib/api-lancamentos"
 import { dataEfetiva, useTransacoesPeriodo } from "@/lib/api-movimentos"
@@ -21,13 +21,13 @@ import { dataLonga, dataMedia, ehDataValida, hojeISO, primeiroDiaDoMes, somarDia
 import { formatarMoeda } from "@/lib/format"
 import type { Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { rolarParaTopo } from "@/lib/rolagem"
 import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { LinhaTransacao } from "@/components/transacoes"
-import type { Categoria } from "@/lib/tipos"
 
 type Form = {
   apelido: string
@@ -56,7 +56,6 @@ export function ClassificarPage() {
   const [mes, setMes] = useState(primeiroDiaDoMes(hojeISO()))
   const fim = somarDias(somarMeses(mes, 1), -1)
   const transacoes = useTransacoesPeriodo(mes, fim)
-  const categorias = useCategorias("despesa")
   const cartoes = useCartoes()
   const contas = useContas()
   const atualizarItem = useAtualizarItemEGrupo()
@@ -85,17 +84,6 @@ export function ClassificarPage() {
   const atual = fila && indice < fila.length ? porId.get(fila[indice]) : undefined
   const fimDaFila = !!fila && indice >= fila.length
 
-  // Categorias mais usadas no mês primeiro (subcategorias contam para a mãe)
-  const ordemPorUso = useMemo(() => {
-    const porId = new Map((categorias.data ?? []).map((c) => [c.id, c]))
-    const uso = new Map<string, number>()
-    for (const t of transacoes.data ?? []) {
-      if (!t.categoria_id) continue
-      const raiz = porId.get(t.categoria_id)?.categoria_pai_id ?? t.categoria_id
-      uso.set(raiz, (uso.get(raiz) ?? 0) + 1)
-    }
-    return (a: Categoria, b: Categoria) => (uso.get(b.id) ?? 0) - (uso.get(a.id) ?? 0) || a.nome.localeCompare(b.nome)
-  }, [categorias.data, transacoes.data])
 
   // Modo lista: marcar várias e mudar a categoria de uma vez
   const selecao = useSelecao()
@@ -151,6 +139,8 @@ export function ClassificarPage() {
   async function ir(delta: number) {
     if (!(await salvar())) return
     setIndice((i) => Math.max(0, Math.min((fila?.length ?? 0), i + delta)))
+    // Próximo registro começa do topo (opção em Configurar classificação)
+    if (cfg.rolarAoTopo ?? true) rolarParaTopo(true)
     requestAnimationFrame(() => nomeRef.current?.focus({ preventScroll: true }))
   }
 
@@ -243,6 +233,19 @@ export function ClassificarPage() {
             e.preventDefault()
             void ir(cfg.avancarAoSalvar ? 1 : 0)
           }}
+          // Enter num campo vai para o próximo campo; no último, salva (como antes)
+          onKeyDown={(e) => {
+            const alvo = e.target as HTMLElement
+            if (e.key !== "Enter" || !(alvo instanceof HTMLInputElement) || alvo.type === "checkbox") return
+            const campos = [...e.currentTarget.querySelectorAll<HTMLInputElement>("input:not([type=hidden]):not([type=checkbox]):not([disabled])")].filter(
+              (i) => i.offsetParent !== null,
+            )
+            const k = campos.indexOf(alvo)
+            if (k >= 0 && k < campos.length - 1) {
+              e.preventDefault()
+              campos[k + 1].focus()
+            }
+          }}
           className="grid gap-4"
         >
           <Card className="gap-0 py-0">
@@ -292,7 +295,7 @@ export function ClassificarPage() {
               {mostra("categoria") && (
                 <div className="grid gap-2">
                   <Label>Categoria</Label>
-                  <ChipsCategoria valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} ordem={ordemPorUso} />
+                  <ChipsCategoria key={atual.id} valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} />
                 </div>
               )}
 

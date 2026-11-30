@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, CornerDownRightIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Input } from "@/components/ui/input"
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
+import { useCategoriasTodas } from "@/lib/api-config"
 import { arrumarNome, chaveNome, useCriarCategoria } from "@/lib/categorias"
 import type { Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -20,11 +21,11 @@ export function ChipsCategoria({
   tipo = "despesa",
   valor,
   onChange,
-  ordem,
 }: {
   tipo?: "despesa" | "receita"
   valor: string | null
   onChange: (id: string | null) => void
+  /** (não usado: as categorias ficam em ordem alfabética, com as mais usadas num atalho) */
   ordem?: (a: Categoria, b: Categoria) => number
 }) {
   const categorias = useCategorias(tipo)
@@ -55,15 +56,39 @@ export function ChipsCategoria({
     setTimeout(rolarAteOFim, 250)
   }
 
-  const maes = useMemo(() => {
-    const m = lista.filter((c) => c.nivel === 0)
-    return ordem ? [...m].sort(ordem) : m
-  }, [lista, ordem])
-  const filhasDe = (id: string) => lista.filter((c) => c.categoria_pai_id === id)
+  // Ordem alfabética (categorias e subcategorias)
+  const alfa = (a: Categoria, b: Categoria) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })
+  const maes = useMemo(() => lista.filter((c) => c.nivel === 0).sort(alfa), [lista])
+  const filhasDe = (id: string) => lista.filter((c) => c.categoria_pai_id === id).sort(alfa)
+  // Mais usadas (todas as transações): um atalho no topo
+  const todas = useCategoriasTodas()
+  const maisUsadas = useMemo(() => {
+    const usos = new Map((todas.data ?? []).map((c) => [c.id, c.usos]))
+    return lista
+      .filter((c) => (usos.get(c.id) ?? 0) > 0)
+      .sort((a, b) => (usos.get(b.id) ?? 0) - (usos.get(a.id) ?? 0))
+      .slice(0, 6)
+  }, [lista, todas.data])
+  // Criar subcategoria dentro do painel
+  const [criandoEm, setCriandoEm] = useState<string | null>(null)
+  const [nomeSub, setNomeSub] = useState("")
+  async function criarSub(pai: string) {
+    if (!arrumarNome(nomeSub)) return
+    try {
+      const r = await criar.mutateAsync({ nome: nomeSub, tipo, pai })
+      onChange(r.id)
+      setCriandoEm(null)
+      setNomeSub("")
+      depoisDaBusca()
+      toast.success(r.jaExistia ? `“${r.nome}” já existia: selecionada` : `Subcategoria “${r.nome}” criada`)
+    } catch (e) {
+      toast.error("Não foi possível criar", { description: (e as Error).message })
+    }
+  }
 
   // Busca: categorias e subcategorias que contêm o texto
   const q = chaveNome(busca)
-  const achadas = q ? lista.filter((c) => chaveNome(c.rotulo).includes(q)) : []
+  const achadas = q ? lista.filter((c) => chaveNome(c.rotulo).includes(q)).sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR")) : []
   const exata = q ? lista.find((c) => chaveNome(c.nome) === q) : undefined
   const nomeNovo = arrumarNome(busca)
   const maeAberta = lista.find((c) => c.id === aberta && c.nivel === 0)
@@ -202,65 +227,129 @@ export function ChipsCategoria({
         </div>
       ) : (
         <>
+          {/* Mais usadas (atalho), depois todas em ordem alfabética */}
+          {maisUsadas.length > 0 && (
+            <div className="grid gap-1.5">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Mais usadas</p>
+              <div className="flex flex-wrap gap-1.5">
+                {maisUsadas.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      onChange(valor === c.id ? null : c.id)
+                      setAberta(c.categoria_pai_id ?? c.id)
+                    }}
+                    className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
+                  >
+                    {c.rotulo}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {maisUsadas.length > 0 && <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Todas (A–Z)</p>}
           <div className="flex flex-wrap gap-1.5">
             {maes.map((c) => {
               const qtdFilhas = filhasDe(c.id).length
               const ativa = maeAtual === c.id
               const expandida = aberta === c.id
               return (
-                <span key={c.id} className={chip(ativa)}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChange(ativa && valor === c.id ? null : c.id)
-                      if (qtdFilhas) setAberta(c.id)
-                    }}
-                    className={cn("py-1.5 pl-3", qtdFilhas ? "pr-1" : "pr-3")}
-                  >
-                    {c.nome}
-                  </button>
-                  {qtdFilhas > 0 && (
-                    // A seta abre/fecha as subcategorias sem mudar a escolha
+                <Fragment key={c.id}>
+                  <span className={chip(ativa)}>
                     <button
                       type="button"
-                      aria-label={expandida ? `Fechar subcategorias de ${c.nome}` : `Ver ${qtdFilhas} subcategorias de ${c.nome}`}
-                      aria-expanded={expandida}
-                      onClick={() => setAberta(expandida ? null : c.id)}
-                      className={cn(
-                        "flex items-center gap-0.5 rounded-full py-1.5 pr-2 pl-1 text-[10px] font-semibold tabular-nums",
-                        ativa ? "text-primary-foreground/80" : "text-violet-300",
-                      )}
+                      onClick={() => {
+                        const desmarcar = ativa && valor === c.id
+                        onChange(desmarcar ? null : c.id)
+                        // Escolheu a categoria: as subcategorias (ou criar uma) aparecem logo abaixo
+                        setAberta(desmarcar ? null : c.id)
+                      }}
+                      className={cn("py-1.5 pl-3", qtdFilhas ? "pr-1" : "pr-3")}
                     >
-                      {qtdFilhas}
-                      <ChevronDownIcon className={cn("size-3.5 transition-transform duration-150", expandida && "rotate-180")} />
+                      {c.nome}
                     </button>
+                    {qtdFilhas > 0 && (
+                      // A seta abre/fecha as subcategorias sem mudar a escolha
+                      <button
+                        type="button"
+                        aria-label={expandida ? `Fechar subcategorias de ${c.nome}` : `Ver ${qtdFilhas} subcategorias de ${c.nome}`}
+                        aria-expanded={expandida}
+                        onClick={() => setAberta(expandida ? null : c.id)}
+                        className={cn(
+                          "flex items-center gap-0.5 rounded-full py-1.5 pr-2 pl-1 text-[10px] font-semibold tabular-nums",
+                          ativa ? "text-primary-foreground/80" : "text-violet-300",
+                        )}
+                      >
+                        {qtdFilhas}
+                        <ChevronDownIcon className={cn("size-3.5 transition-transform duration-150", expandida && "rotate-180")} />
+                      </button>
+                    )}
+                  </span>
+
+                  {expandida && (
+                    // Subcategorias logo abaixo da categoria (ocupa a linha inteira): escolha em sequência
+                    <div
+                      ref={painelSub}
+                      className="grid basis-full gap-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-2.5 animate-in fade-in-0 slide-in-from-top-1"
+                    >
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-violet-300">
+                        <CornerDownRightIcon className="size-3.5" /> Subcategoria de {c.nome}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" onClick={() => onChange(c.id)} className={chipSub(valor === c.id)}>
+                          Sem subcategoria
+                        </button>
+                        {filhasDe(c.id).map((f) => (
+                          <button key={f.id} type="button" onClick={() => onChange(valor === f.id ? c.id : f.id)} className={chipSub(valor === f.id)}>
+                            {f.nome}
+                          </button>
+                        ))}
+                        {criandoEm === c.id ? (
+                          <span className="flex basis-full gap-1.5">
+                            <Input
+                              autoFocus
+                              value={nomeSub}
+                              onChange={(e) => setNomeSub(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault()
+                                  void criarSub(c.id)
+                                }
+                                if (e.key === "Escape") setCriandoEm(null)
+                              }}
+                              placeholder={`Nova subcategoria de ${c.nome}`}
+                              autoCapitalize="sentences"
+                              className="h-8 min-w-0 flex-1 text-sm"
+                            />
+                            <button
+                              type="button"
+                              disabled={!arrumarNome(nomeSub) || criar.isPending}
+                              onClick={() => void criarSub(c.id)}
+                              className="rounded-md bg-violet-600 px-3 text-xs font-medium text-white disabled:opacity-50"
+                            >
+                              Criar
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCriandoEm(c.id)
+                              setNomeSub("")
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-dashed border-violet-500/50 px-2.5 py-1 text-[13px] text-violet-200 hover:bg-violet-500/10"
+                          >
+                            <PlusIcon className="size-3.5" /> Criar
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   )}
-                </span>
+                </Fragment>
               )
             })}
           </div>
-
-          {maeAberta && filhasDe(maeAberta.id).length > 0 && (
-            // Subcategorias num painel próprio (fundo roxo) para não confundir com as categorias
-            <div ref={painelSub} className="grid gap-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-2.5 animate-in fade-in-0 slide-in-from-top-1">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-violet-300">
-                <CornerDownRightIcon className="size-3.5" /> Subcategorias de {maeAberta.nome}
-                <span className="font-normal text-muted-foreground">· opcional</span>
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {filhasDe(maeAberta.id).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => onChange(valor === c.id ? maeAberta.id : c.id)}
-                    className={chipSub(valor === c.id)}
-                  >
-                    {c.nome}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </>
       )}
     </div>

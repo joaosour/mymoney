@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Subcategorias logo abaixo da categoria, criar ali e classificar mais fluido",
+    "itens": [
+      "Escolha de categoria: subcategorias aparecem logo abaixo da categoria escolhida, com \"Sem subcategoria\" e \"+ Criar\" (cria ali mesmo)",
+      "Categorias e subcategorias em ordem alfabética, com as mais usadas num atalho no topo",
+      "Classificar: cada registro começa sem a categoria do anterior; ao salvar, a tela volta ao topo (opção em Configurar classificação); Enter vai para o próximo campo"
+    ]
+  },
+  {
+    "hash": "71c6f33",
+    "data": "2026-11-29",
     "titulo": "Categoria: tempo do aplicar, criar sub ou categoria e janelas acima do teclado",
     "itens": [
       "Aplicar categoria sozinho: botão verde com progresso visível; tempo ajustável em Configurações (padrão 2,5 s, ou desligado); também na categoria de vários registros",

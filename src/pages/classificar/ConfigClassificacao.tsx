@@ -79,6 +79,12 @@ export function FormConfigClassificacao({ onSalvo }: { onSalvo?: () => void }) {
         </Label>
         <Switch id="cl-avancar" checked={c.avancarAoSalvar} onCheckedChange={(v) => setC({ ...c, avancarAoSalvar: v })} />
       </div>
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="cl-topo" className="font-normal">
+          Voltar ao topo da tela ao salvar
+        </Label>
+        <Switch id="cl-topo" checked={c.rolarAoTopo ?? true} onCheckedChange={(v) => setC({ ...c, rolarAoTopo: v })} />
+      </div>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={() => setC(CLASSIFICACAO_PADRAO)}>
           Restaurar padrão
