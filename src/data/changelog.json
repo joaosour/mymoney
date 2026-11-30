@@ -2,6 +2,25 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Categoria: tempo do aplicar, criar sub ou categoria e janelas acima do teclado",
+    "itens": [
+      "Aplicar categoria sozinho: botão verde com progresso visível; tempo ajustável em Configurações (padrão 2,5 s, ou desligado); também na categoria de vários registros",
+      "Criar pela busca: escolher se é categoria ou subcategoria e em qual categoria fica",
+      "Ao escolher ou criar pela busca, o teclado fecha e a janela rola até os botões (opção em Configurações)",
+      "Abrir subcategorias rola a janela até elas",
+      "Janelas: cabem na área acima do teclado, rolam de cima a baixo e os botões ficam presos embaixo",
+      "Classificar: Pessoal/Empresa no topo do card, descrição original inteira abaixo do nome e hora no cabeçalho (com mês abreviado)"
+    ]
+  },
+  {
+    "hash": "2551fcb",
+    "data": "2026-11-29",
+    "titulo": "incluido nas configurações a definição do tempo pra autocompleta aplicar de categoria",
+    "itens": []
+  },
+  {
+    "hash": "df3021f",
+    "data": "2026-11-29",
     "titulo": "Busca de lugares com os seus lugares e criação de lugar próprio",
     "itens": [
       "Seus lugares (já usados em transações) aparecem primeiro na busca, com quantas vezes foram usados e a distância",

@@ -104,6 +104,14 @@ export function dataCurta(iso: string) {
   return `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}`
 }
 
+/** "sáb, 29 nov." — data com o mês abreviado (sobra espaço para a hora) */
+export function dataMedia(iso: string) {
+  if (!ehDataValida(iso)) return "—"
+  const { ano, mes, dia } = partesISO(iso)
+  const semana = new Date(ano, mes - 1, dia).toLocaleDateString("pt-BR", { weekday: "short" })
+  return `${semana.replace(".", "")}, ${dia} ${MESES[mes - 1].slice(0, 3)}.`
+}
+
 export function dataLonga(iso: string) {
   if (!ehDataValida(iso)) return "—"
   const { ano, mes, dia } = partesISO(iso)

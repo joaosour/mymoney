@@ -63,7 +63,7 @@ function DialogContent({
         className={cn(
           // Celular: folha que sai de baixo, encostada na borda (sem sobrar fundo embaixo).
           // Telas maiores: centralizado, respeitando as áreas do relógio e da barra do iPhone.
-          "fixed inset-x-0 bottom-[var(--teclado,0px)] z-50 grid max-h-[calc(100svh-var(--teclado,0px)-env(safe-area-inset-top)-0.75rem)] transition-[bottom] duration-150 w-full gap-4 overflow-y-auto rounded-t-2xl bg-popover p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-sm text-popover-foreground ring-1 ring-foreground/10 duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-8 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-8 sm:inset-x-auto sm:bottom-auto sm:top-[calc(50%+(env(safe-area-inset-top)-env(safe-area-inset-bottom))/2)] sm:left-1/2 sm:max-h-tela sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:pb-4 sm:data-open:slide-in-from-bottom-0 sm:data-open:zoom-in-95",
+          "fixed inset-x-0 bottom-[var(--teclado,0px)] z-50 grid max-h-[calc(min(100svh-var(--teclado,0px),var(--vv-altura,100svh))-env(safe-area-inset-top)-0.75rem)] overscroll-contain transition-[bottom] duration-150 w-full gap-4 overflow-y-auto rounded-t-2xl bg-popover p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-sm text-popover-foreground ring-1 ring-foreground/10 duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-8 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-8 sm:inset-x-auto sm:bottom-auto sm:top-[calc(50%+(env(safe-area-inset-top)-env(safe-area-inset-bottom))/2)] sm:left-1/2 sm:max-h-tela sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:pb-4 sm:data-open:slide-in-from-bottom-0 sm:data-open:zoom-in-95",
           className
         )}
         {...props}
@@ -109,7 +109,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-row flex-wrap items-center justify-end gap-2 rounded-b-xl border-t bg-muted/50 p-4 max-sm:[&>*]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>a]:flex-1",
+        "-mx-4 -mb-4 flex flex-row flex-wrap items-center justify-end gap-2 rounded-b-xl border-t bg-muted/50 p-4 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:bg-popover max-sm:[&>*]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>a]:flex-1",
         className
       )}
       {...props}

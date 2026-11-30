@@ -94,6 +94,8 @@ export type Configuracoes = {
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
   /** Como digitar valores em todos os campos de valor do app */
   modoValor: ModoValor
+  /** Ao escolher ou criar categoria pela busca: fecha o teclado e rola até o fim (botões) */
+  fecharTecladoCategoria: boolean
   /** Segundos até aplicar sozinho a categoria escolhida (0 = nunca aplica sozinho) */
   tempoAplicar: number
   /** Busca de lugares: raio em km em volta da sua localização (0 = sem limite) */
@@ -118,7 +120,7 @@ export function useConfiguracoes() {
     queryFn: async (): Promise<Configuracoes> => {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5 }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -133,6 +135,7 @@ export function useConfiguracoes() {
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
         ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
+        fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,
         raioBusca: mapa.has("raio_busca_km") ? Number(mapa.get("raio_busca_km")) || 0 : 10,
         deslizar: { ...DESLIZAR_PADRAO, ...((mapa.get("deslizar_extrato") as Partial<ConfigDeslizar> | undefined) ?? {}) },

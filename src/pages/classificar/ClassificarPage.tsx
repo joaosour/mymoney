@@ -17,10 +17,11 @@ import { useAtualizarItemEGrupo, useCartoes, useCategorias } from "@/lib/api"
 import { CLASSIFICACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
 import { useAtualizarLancamento, useContas } from "@/lib/api-lancamentos"
 import { dataEfetiva, useTransacoesPeriodo } from "@/lib/api-movimentos"
-import { dataLonga, ehDataValida, hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { dataLonga, dataMedia, ehDataValida, hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
@@ -253,7 +254,8 @@ export function ClassificarPage() {
                 </p>
                 <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                   {cartao && <CreditCardIcon className="size-3" />}
-                  {cartao?.nome ?? conta?.nome} · {dataLonga(dataEfetiva(atual))}
+                  {cartao?.nome ?? conta?.nome} · {atual.hora ? dataMedia(dataEfetiva(atual)) : dataLonga(dataEfetiva(atual))}
+                  {atual.hora && <span className="tabular-nums"> · {formatarHora(atual.hora)}</span>}
                   {atual.parcela_numero ? ` · ${atual.parcela_numero}/${atual.parcela_total}` : ""}
                 </p>
               </div>
@@ -264,6 +266,13 @@ export function ClassificarPage() {
             </div>
 
             <CardContent className="grid gap-4 px-4 py-4">
+              {mostra("entidade") && (
+                <div className="grid gap-2">
+                  <Label>De quem</Label>
+                  <CampoEntidade valor={form.entidade} onChange={(v) => setForm({ ...form, entidade: v })} />
+                </div>
+              )}
+
               {mostra("nome") && (
                 <div className="grid gap-2">
                   <Label htmlFor="cl-nome">Nome</Label>
@@ -275,6 +284,8 @@ export function ClassificarPage() {
                     value={form.apelido}
                     onChange={(e) => setForm({ ...form, apelido: e.target.value })}
                   />
+                  {/* Nome original inteiro (o do campo corta quando é grande) */}
+                  <p className="text-[11px] leading-snug break-words text-muted-foreground">{atual.descricao}</p>
                 </div>
               )}
 
@@ -295,13 +306,6 @@ export function ClassificarPage() {
                     value={form.observacao}
                     onChange={(e) => setForm({ ...form, observacao: e.target.value })}
                   />
-                </div>
-              )}
-
-              {mostra("entidade") && (
-                <div className="grid gap-2">
-                  <Label>De quem</Label>
-                  <CampoEntidade valor={form.entidade} onChange={(v) => setForm({ ...form, entidade: v })} />
                 </div>
               )}
 

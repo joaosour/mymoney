@@ -20,6 +20,8 @@ export function acompanharTeclado() {
   const medir = () => {
     const altura = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
     document.documentElement.style.setProperty("--teclado", `${altura}px`)
+    // Altura da área visível: com o teclado aberto, os modais cabem inteiros acima dele
+    document.documentElement.style.setProperty("--vv-altura", `${Math.round(vv.height)}px`)
   }
   medir()
   vv.addEventListener("resize", medir)

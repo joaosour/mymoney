@@ -1,3 +1,4 @@
+import { Switch } from "@/components/ui/switch"
 import { DESLIZAR_PADRAO, type AcaoDeslizar } from "@/lib/api-extrato"
 import { RAIOS } from "@/components/mapa/LocalTransacao"
 import { useState } from "react"
@@ -876,8 +877,9 @@ function SecaoPreferencias() {
             tempo. “Esperar” para a contagem.
           </p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-3">
           <TempoAplicarConfig />
+          <FecharTecladoConfig />
         </CardContent>
       </Card>
       <Card className="gap-3">
@@ -1146,5 +1148,28 @@ function TempoAplicarConfig() {
         </button>
       ))}
     </div>
+  )
+}
+
+function FecharTecladoConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const ligado = config.data?.fecharTecladoCategoria ?? true
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>
+        Ao escolher ou criar pela busca, fechar o teclado e rolar até os botões
+        <span className="block text-xs text-muted-foreground">Assim você vê o Aplicar enchendo e pode tocar em Esperar/Cancelar.</span>
+      </span>
+      <Switch
+        checked={ligado}
+        onCheckedChange={(v) =>
+          salvar
+            .mutateAsync({ chave: "fechar_teclado_categoria", valor: v })
+            .then(() => toast.success("Preferência salva"))
+            .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+        }
+      />
+    </label>
   )
 }
