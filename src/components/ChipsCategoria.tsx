@@ -36,6 +36,39 @@ export function ChipsCategoria({
   const tipo = tipoEscolhido ?? (doOutro ? (tipoInicial === "despesa" ? "receita" : "despesa") : tipoInicial)
   const categorias = tipo === "despesa" ? despesas : receitas
   const criar = useCriarCategoria()
+  const todasCats = useMemo(() => [...(despesas.data ?? []), ...(receitas.data ?? [])], [despesas.data, receitas.data])
+  const nomeDoTipo = tipoInicial === "receita" ? "receitas" : "despesas"
+
+  /**
+   * Escolhe a categoria. Se ela for do outro tipo (ex.: categoria de despesa num registro de
+   * receita), cria a mesma (mãe e sub, com os mesmos nomes) no tipo do registro e usa essa.
+   */
+  function escolher(id: string | null, info?: { nome: string; paiNome: string | null; tipo: "despesa" | "receita" }) {
+    if (!id) return onChange(null)
+    const c =
+      info ??
+      (() => {
+        const x = todasCats.find((y) => y.id === id)
+        if (!x) return undefined
+        const pai = x.categoria_pai_id ? todasCats.find((y) => y.id === x.categoria_pai_id) : undefined
+        return { nome: x.nome, paiNome: pai?.nome ?? null, tipo: x.tipo }
+      })()
+    if (!c || c.tipo === tipoInicial) return onChange(id)
+    onChange(id)
+    void (async () => {
+      try {
+        const pai = c.paiNome ? await criar.mutateAsync({ nome: c.paiNome, tipo: tipoInicial, pai: null }) : null
+        const r = await criar.mutateAsync({ nome: c.nome, tipo: tipoInicial, pai: pai?.id ?? null })
+        onChange(r.id)
+        setTipo(tipoInicial)
+        setAberta(pai?.id ?? r.id)
+        const rotulo = c.paiNome ? `${c.paiNome} › ${c.nome}` : c.nome
+        toast.success(r.jaExistia ? `Usando “${rotulo}” de ${nomeDoTipo}` : `“${rotulo}” criada também em ${nomeDoTipo}`)
+      } catch (e) {
+        toast.error("Não foi possível criar a categoria no outro tipo", { description: (e as Error).message })
+      }
+    })()
+  }
   const lista = useMemo(() => categorias.data ?? [], [categorias.data])
   const atual = lista.find((c) => c.id === valor)
   const maeAtual = atual?.categoria_pai_id ?? atual?.id ?? null
@@ -88,7 +121,7 @@ export function ChipsCategoria({
     if (!arrumarNome(nomeSub)) return
     try {
       const r = await criar.mutateAsync({ nome: nomeSub, tipo, pai })
-      onChange(r.id)
+      escolher(r.id, { nome: r.nome, paiNome: todasCats.find((c) => c.id === pai)?.nome ?? null, tipo })
       setCriandoEm(null)
       setNomeSub("")
       depoisDaBusca()
@@ -117,7 +150,7 @@ export function ChipsCategoria({
   async function criarNova(pai: string | null) {
     try {
       const r = await criar.mutateAsync({ nome: busca, tipo, pai })
-      onChange(r.id)
+      escolher(r.id, { nome: r.nome, paiNome: pai ? (todasCats.find((c) => c.id === pai)?.nome ?? null) : null, tipo })
       if (pai) setAberta(pai)
       setBusca("")
       setComoSub(false)
@@ -190,7 +223,7 @@ export function ChipsCategoria({
               key={c.id}
               type="button"
               onClick={() => {
-                onChange(c.id)
+                escolher(c.id)
                 setAberta(c.categoria_pai_id ?? c.id)
                 setBusca("")
                 depoisDaBusca()
@@ -269,7 +302,7 @@ export function ChipsCategoria({
                     key={c.id}
                     type="button"
                     onClick={() => {
-                      onChange(valor === c.id ? null : c.id)
+                      escolher(valor === c.id ? null : c.id)
                       setAberta(c.categoria_pai_id ?? c.id)
                     }}
                     className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
@@ -293,7 +326,7 @@ export function ChipsCategoria({
                       type="button"
                       onClick={() => {
                         const desmarcar = ativa && valor === c.id
-                        onChange(desmarcar ? null : c.id)
+                        escolher(desmarcar ? null : c.id)
                         // Escolheu a categoria: as subcategorias (ou criar uma) aparecem logo abaixo
                         setAberta(desmarcar ? null : c.id)
                       }}
@@ -329,11 +362,11 @@ export function ChipsCategoria({
                         <CornerDownRightIcon className="size-3.5" /> Subcategoria de {c.nome}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        <button type="button" onClick={() => onChange(c.id)} className={chipSub(valor === c.id)}>
+                        <button type="button" onClick={() => escolher(c.id)} className={chipSub(valor === c.id)}>
                           Sem subcategoria
                         </button>
                         {filhasDe(c.id).map((f) => (
-                          <button key={f.id} type="button" onClick={() => onChange(valor === f.id ? c.id : f.id)} className={chipSub(valor === f.id)}>
+                          <button key={f.id} type="button" onClick={() => escolher(valor === f.id ? c.id : f.id)} className={chipSub(valor === f.id)}>
                             {f.nome}
                           </button>
                         ))}

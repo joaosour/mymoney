@@ -250,7 +250,13 @@ export function ClassificarPage() {
           className="grid gap-4"
         >
           <Card className="gap-0 py-0">
-            <div className="flex items-center gap-3 border-b px-4 py-3">
+            {/* Cabeçalho na cor do tipo: verde = entrada (receita/estorno), vermelho = despesa */}
+            <div
+              className={cn(
+                "flex items-center gap-3 rounded-t-xl border-b px-4 py-3",
+                atual.natureza === "despesa" ? "border-rose-500/30 bg-rose-500/12" : "border-emerald-500/30 bg-emerald-500/12",
+              )}
+            >
               <BancoLogo banco={cartao?.banco ?? conta?.banco} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={atual.descricao}>
