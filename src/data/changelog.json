@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-30",
+    "titulo": "Voltar para previsto: data prevista de antes e hora limpa, também na lista de Lançamentos",
+    "itens": [
+      "O botão previsto/confirmado e o menu da lista de Lançamentos agora perguntam a data (ao confirmar e ao voltar)",
+      "Ao voltar para previsto: a data que estava prevista vem da memória do app ou do histórico de alterações",
+      "Hora limpa ao voltar para previsto",
+      "Configurações: ao voltar para previsto, data (perguntar / voltar / manter) e hora (limpar / perguntar / manter)"
+    ]
+  },
+  {
+    "hash": "13b3d51",
+    "data": "2026-11-30",
     "titulo": "Adição rápida: Salvar e fechar ou Salvar e próximo",
     "itens": [
       "Na última etapa, dois botões: salvar só este e fechar, ou salvar e já começar o próximo"

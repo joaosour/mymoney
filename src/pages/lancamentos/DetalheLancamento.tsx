@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
 import { CampoHora } from "@/components/CampoHora"
-import { dataAoConfirmar, dataAoDesconfirmar } from "@/lib/confirmarData"
+import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -91,12 +91,10 @@ export function DetalheLancamento({
     if (!valido) return
     try {
       // Previsto → confirmado: pergunta se a data vira a de hoje (se for diferente)
-      const dataFinal =
-        item.status === "pendente" && form.status === "pago"
-          ? await dataAoConfirmar(form.data)
-          : item.status === "pago" && form.status === "pendente"
-            ? await dataAoDesconfirmar(item.id, form.data)
-            : form.data
+      // Voltar para previsto: data prevista de antes e hora (conforme Configurações / pergunta)
+      const volta = item.status === "pago" && form.status === "pendente" ? await aoVoltarParaPrevisto({ id: item.id, data: form.data, hora: form.hora || null }) : null
+      const dataFinal = item.status === "pendente" && form.status === "pago" ? await dataAoConfirmar(form.data) : (volta?.data ?? form.data)
+      const horaFinal = volta && "hora" in volta ? "" : form.hora
       const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,
@@ -117,7 +115,7 @@ export function DetalheLancamento({
           apelido: form.apelido.trim() || null,
           valor: form.valor!,
           data: dataFinal,
-          ...(temColunaHora() ? { hora: form.hora || null } : {}),
+          ...(temColunaHora() ? { hora: horaFinal || null } : {}),
           status: form.status,
           entidade: form.entidade,
           observacao: form.observacao.trim() || null,

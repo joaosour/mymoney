@@ -1,4 +1,4 @@
-import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro } from "@/components/ConfigConfirmacoes"
+import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
@@ -991,6 +991,15 @@ function SecaoPreferencias() {
         </CardHeader>
         <CardContent>
           <ConfigDataAoConfirmar />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Ao voltar um confirmado para previsto</CardTitle>
+          <p className="text-xs text-muted-foreground">O que fazer com a data (a que estava prevista antes de confirmar) e com a hora.</p>
+        </CardHeader>
+        <CardContent>
+          <ConfigVoltarPrevisto />
         </CardContent>
       </Card>
       <Card className="gap-3">

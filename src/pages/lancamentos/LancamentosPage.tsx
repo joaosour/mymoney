@@ -15,6 +15,7 @@ import {
   WalletIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
@@ -167,10 +168,15 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     }
   }
 
-  function alternarStatus(item: Transacao) {
+  async function alternarStatus(item: Transacao) {
     const novo = item.status === "pago" ? "pendente" : "pago"
+    // Confirmar: pergunta se a data vira hoje. Voltar: data prevista de antes e hora (Configurações)
+    const extra =
+      novo === "pago"
+        ? { data: await dataAoConfirmar(item.data) }
+        : await aoVoltarParaPrevisto({ id: item.id, data: item.data, hora: item.hora })
     void executar(
-      atualizar.mutateAsync({ item, escopo: "este", campos: { status: novo } }),
+      atualizar.mutateAsync({ item, escopo: "este", campos: { status: novo, ...extra } }),
       novo === "pago" ? "Marcado como confirmado" : "Voltou para previsto",
     )
   }

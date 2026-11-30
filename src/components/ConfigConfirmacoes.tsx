@@ -182,3 +182,38 @@ export function ConfigConfirmarPrevisto() {
     </div>
   )
 }
+
+/** Ao voltar um confirmado para previsto: data e hora */
+export function ConfigVoltarPrevisto() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  const c = config.data?.voltarPrevisto ?? { data: "perguntar", hora: "limpar" }
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <p className="text-sm">Data</p>
+        <Opcoes
+          valor={c.data}
+          opcoes={[
+            ["perguntar", "Perguntar"],
+            ["voltar", "Voltar para a prevista"],
+            ["manter", "Manter a atual"],
+          ]}
+          onChange={(v) => void gravar("voltar_previsto", { ...c, data: v })}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <p className="text-sm">Hora</p>
+        <Opcoes
+          valor={c.hora}
+          opcoes={[
+            ["limpar", "Limpar"],
+            ["perguntar", "Perguntar"],
+            ["manter", "Manter"],
+          ]}
+          onChange={(v) => void gravar("voltar_previsto", { ...c, hora: v })}
+        />
+      </div>
+    </div>
+  )
+}

@@ -4,6 +4,7 @@ import { perguntar } from "@/components/Pergunta"
 import { lerCache } from "@/lib/cacheLocal"
 import { dataCurta, dataLonga, hojeISO } from "@/lib/datas"
 import { guardarDataPrevista, lerDataPrevista } from "@/lib/lancados"
+import { supabase } from "@/lib/supabase"
 
 export type ModoDataConfirmar = "perguntar" | "hoje" | "manter"
 
@@ -36,19 +37,67 @@ export async function dataAoConfirmar(dataAtual: string, qtd = 1): Promise<strin
   return mudar ? hoje : dataAtual
 }
 
+/** Data que estava prevista antes de confirmar: guardada no app ou, se não, no histórico de alterações */
+async function dataPrevistaAntes(transacaoId: string): Promise<string | null> {
+  const guardada = lerDataPrevista(transacaoId)
+  if (guardada) return guardada
+  if (!supabase) return null
+  // Última vez que passou de previsto para confirmado: a data de antes dessa mudança
+  const { data } = await supabase
+    .from("historico_alteracoes")
+    .select("antes, campos_alterados, criado_em")
+    .eq("registro_id", transacaoId)
+    .order("criado_em", { ascending: false })
+    .limit(30)
+  for (const h of (data ?? []) as { antes: { status?: string; data?: string } | null; campos_alterados: string[] | null }[]) {
+    if (h.campos_alterados?.includes("status") && h.antes?.status === "pendente" && h.antes.data) return h.antes.data
+  }
+  return null
+}
+
+type Voltar = { data: "perguntar" | "voltar" | "manter"; hora: "perguntar" | "limpar" | "manter" }
+
 /**
- * Ao voltar um registro de confirmado para previsto: se ele tinha outra data prevista antes de
- * ser confirmado, pergunta se volta para ela ou mantém a atual. Devolve a data a usar.
+ * Ao voltar um registro de confirmado para previsto: data (voltar para a prevista ou manter a
+ * atual) e hora (limpar ou manter), conforme Configurações — perguntando quando for o caso.
+ * Devolve os campos a gravar junto com o status.
  */
+export async function aoVoltarParaPrevisto(item: { id: string; data: string; hora?: string | null }): Promise<{ data?: string; hora?: null }> {
+  const cfg = lerCache<{ voltarPrevisto?: Partial<Voltar> }>("configuracoes")?.voltarPrevisto
+  const modoData = cfg?.data ?? "perguntar"
+  const modoHora = cfg?.hora ?? "limpar"
+  const campos: { data?: string; hora?: null } = {}
+
+  const prevista = modoData === "manter" ? null : await dataPrevistaAntes(item.id)
+  if (prevista && prevista !== item.data) {
+    const voltar =
+      modoData === "voltar" ||
+      (await perguntar({
+        titulo: "Voltar para a data prevista?",
+        descricao: `Agora está em ${dataLonga(item.data)}. Antes de confirmar, estava previsto para ${dataLonga(prevista)}.`,
+        sim: `Voltar para ${dataCurta(prevista)}`,
+        nao: `Manter ${dataCurta(item.data)}`,
+      }))
+    if (voltar) campos.data = prevista
+  }
+  guardarDataPrevista(item.id, null)
+
+  if (item.hora && modoHora !== "manter") {
+    const limpar =
+      modoHora === "limpar" ||
+      (await perguntar({
+        titulo: "Limpar a hora?",
+        descricao: `Está com ${item.hora.slice(0, 5)}, a hora em que foi confirmado. Um previsto normalmente fica sem hora.`,
+        sim: "Limpar a hora",
+        nao: "Manter",
+      }))
+    if (limpar) campos.hora = null
+  }
+  return campos
+}
+
+/** Compatível: só a data (usado onde a hora é tratada à parte) */
 export async function dataAoDesconfirmar(transacaoId: string, dataAtual: string): Promise<string> {
-  const prevista = lerDataPrevista(transacaoId)
-  if (!prevista || prevista === dataAtual) return dataAtual
-  const voltar = await perguntar({
-    titulo: "Voltar para a data prevista?",
-    descricao: `Agora está em ${dataLonga(dataAtual)}. Antes de confirmar, estava previsto para ${dataLonga(prevista)}.`,
-    sim: `Voltar para ${dataCurta(prevista)}`,
-    nao: `Manter ${dataCurta(dataAtual)}`,
-  })
-  guardarDataPrevista(transacaoId, null)
-  return voltar ? prevista : dataAtual
+  const r = await aoVoltarParaPrevisto({ id: transacaoId, data: dataAtual })
+  return r.data ?? dataAtual
 }
