@@ -323,3 +323,25 @@
 .encher-botao {
   animation: encher-botao 2.5s linear forwards;
 }
+
+/* Avisos: o "Desfazer" ocupa a altura toda do aviso, à direita (fácil de acertar e longe
+   do resto do aviso, que fecha ao tocar) */
+[data-sonner-toaster] [data-sonner-toast] {
+  align-items: stretch !important;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  align-self: center;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-content] {
+  align-self: center;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-button] {
+  height: auto !important;
+  min-height: 44px;
+  align-self: stretch !important;
+  margin: -12px -12px -12px 8px !important;
+  padding: 0 16px !important;
+  border-radius: calc(var(--radius) - 2px) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}

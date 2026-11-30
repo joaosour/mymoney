@@ -74,7 +74,8 @@ export async function comDesfazer<T>(acao: () => Promise<T>, mensagem: string, d
   const resultado = await acao()
   toast.success(mensagem, {
     description: descricao,
-    duration: 7000,
+    // Tempo para tocar em Desfazer (o X fecha antes, se quiser)
+    duration: 5000,
     action:
       marco === null
         ? undefined

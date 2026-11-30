@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils"
 
 /** Paleta categórica (validada para o fundo escuro do app): ordem fixa, nunca reciclada. */
 export const PALETA = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c"]
+/** Para a rosca com muitas categorias: as 6 da paleta + 8 tons distintos */
+const PALETA_ROSCA = [...PALETA, "#8b5cf6", "#0891b2", "#e11d48", "#65a30d", "#ea580c", "#4f46e5", "#a16207", "#db2777"]
 const CINZA_OUTRAS = "#71717a"
 
 const moedaCurta = (v: number) =>
@@ -30,7 +32,8 @@ export function DonutCategorias({
   total: number
   onSelecionar: (nome: string) => void
 }) {
-  const cor = (i: number, nome: string) => (nome === "Outras" ? CINZA_OUTRAS : PALETA[i % PALETA.length])
+  const cor = (i: number, nome: string) =>
+    nome === "Outras" || nome === "Sem subcategoria" ? CINZA_OUTRAS : PALETA_ROSCA[i % PALETA_ROSCA.length]
   const config = Object.fromEntries(dados.map((d, i) => [d.nome, { label: d.nome, color: cor(i, d.nome) }])) satisfies ChartConfig
 
   return (
@@ -89,9 +92,12 @@ export function DonutCategorias({
                 className="grid w-full grid-cols-[10px_1fr_auto] items-center gap-x-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted/50 active:bg-muted"
               >
                 <span className="size-2.5 rounded-[3px]" style={{ background: cor(i, d.nome) }} />
-                <span className="truncate">{d.nome}</span>
+                <span className="min-w-0 break-words">{d.nome}</span>
                 <span className="text-right tabular-nums">
-                  {formatarMoeda(d.valor)} <span className="text-xs text-muted-foreground">{Math.round(pct)}%</span>
+                  {formatarMoeda(d.valor)}{" "}
+                  <span className="text-xs text-muted-foreground">
+                    {pct > 0 && pct < 1 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)}%
+                  </span>
                 </span>
               </button>
             </li>

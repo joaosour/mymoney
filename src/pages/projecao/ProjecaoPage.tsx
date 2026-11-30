@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
@@ -85,8 +85,8 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const lancamentos = useLancamentos(desde, ate, contaId)
   const faturas = useFaturasAPagar(desde, ate)
 
-  const dias = useMemo(() => {
-    if (!lancamentos.data || !faturas.data) return []
+  const [dias, saldoReal] = useMemo((): [DiaProjecao[], Map<string, number>] => {
+    if (!lancamentos.data || !faturas.data) return [[], new Map()]
     const r2 = (v: number) => Math.round(v * 100) / 100
     const lanc = iphone === "so" ? lancamentos.data.filter(ehIphone) : lancamentos.data
     const fats =
@@ -101,7 +101,10 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
     const movs = movimentosDe(lanc, fats, contaPagadora(cartoes.data ?? [], contas))
     // "Só iPhone" mostra o fluxo do iPhone acumulado (parte de zero)
     const base = contasNoModo(selecionadas, modo).map((c) => (iphone === "so" ? { ...c, saldo_inicial: 0 } : c))
-    return projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
+    const previsto = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
+    // Real: só o que já foi confirmado (sem os previstos/pendentes)
+    const real = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados: true })
+    return [previsto, new Map(real.map((d) => [d.data, d.saldo]))]
   }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, modo, iphone])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
@@ -135,6 +138,18 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destaque, visiveis.length > 0])
+  const rolouAoEntrar = useRef(false)
+  useEffect(() => {
+    if (rolouAoEntrar.current || diaAlvo || visiveis.length === 0) return
+    rolouAoEntrar.current = true
+    const divergente = visiveis.find((d) => {
+      const r = saldoReal.get(d.data)
+      return d.data <= hoje && r != null && !Number.isNaN(r) && Math.abs(r - d.saldo) >= 0.005
+    })
+    const alvo = divergente?.data ?? (visiveis.some((d) => d.data === hoje) ? hoje : null)
+    if (!alvo) return
+    setTimeout(() => document.getElementById(`dia-${alvo}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 200)
+  }, [visiveis, saldoReal, diaAlvo, hoje])
   const carregando = lancamentos.isLoading || faturas.isLoading
   const erro = lancamentos.error ?? faturas.error
 
@@ -158,11 +173,15 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           </CardContent>
         ) : (
           <>
-            <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 px-5 pt-4 pb-2 sm:grid-cols-4">
-              <Valor titulo="Saldo no início" valor={resumo.inicial} />
+            <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 px-5 pt-4 pb-2">
+              <Valor titulo="Saldo no início" valor={resumo.inicial} destaque />
+              <div className="text-right">
+                <Valor titulo="Saldo no fim" valor={resumo.final} destaque />
+              </div>
               <Valor titulo="Entradas" valor={resumo.entradas} classe="text-emerald-400" />
-              <Valor titulo="Saídas" valor={-resumo.saidas} classe="text-rose-400" />
-              <Valor titulo="Saldo no fim" valor={resumo.final} destaque />
+              <div className="text-right">
+                <Valor titulo="Saídas" valor={-resumo.saidas} classe="text-rose-400" />
+              </div>
             </CardContent>
             <div
               className={cn(
@@ -284,7 +303,10 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
             <span className="hidden text-right sm:block">Entradas</span>
             <span className="hidden text-right sm:block">Saídas</span>
             <span className="text-right">Do dia</span>
-            <span className="w-24 text-right">Saldo</span>
+            <span className="w-28 text-right leading-tight">
+              Previsto
+              <span className="block text-[10px] font-normal tracking-normal normal-case">real (confirmados)</span>
+            </span>
           </div>
           <ul className="divide-y">
             {visiveis.map((d) => {
@@ -318,16 +340,24 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                     </span>
                     <span
                       className={cn(
-                        "text-right tabular-nums",
+                        "text-right whitespace-nowrap tabular-nums",
                         d.saldoDia > 0 ? "text-emerald-400" : d.saldoDia < 0 ? "text-rose-400" : "text-muted-foreground",
                       )}
                     >
                       {d.saldoDia ? `${d.saldoDia > 0 ? "+" : "−"} ${formatarMoeda(Math.abs(d.saldoDia))}` : "—"}
                     </span>
-                    <span
-                      className={cn("w-24 text-right font-semibold tabular-nums", d.saldo < 0 && "text-rose-400")}
-                    >
-                      {formatarMoeda(d.saldo)}
+                    <span className="w-28 text-right leading-tight">
+                      <span className={cn("block font-semibold tabular-nums", d.saldo < 0 && "text-rose-400")}>{formatarMoeda(d.saldo)}</span>
+                      {/* Real: sem os previstos ainda não confirmados (aparece quando é diferente) */}
+                      {(() => {
+                        const real = saldoReal.get(d.data)
+                        if (real == null || Number.isNaN(real) || Math.abs(real - d.saldo) < 0.005) return null
+                        return (
+                          <span className={cn("block text-[11px] tabular-nums", real < 0 ? "text-rose-300" : "text-amber-300")}>
+                            real {formatarMoeda(real)}
+                          </span>
+                        )
+                      })()}
                     </span>
                   </button>
                   {expandido && (

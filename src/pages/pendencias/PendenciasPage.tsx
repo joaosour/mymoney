@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { BellOffIcon, CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { BellOffIcon, CheckCircle2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
 import { ListaPendencias } from "@/components/pendencias"
@@ -9,12 +9,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { cancelarLembrete, descreverLembrete, useLembrete, usePendencias } from "@/lib/api-pendencias"
 import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
+import { cn } from "@/lib/utils"
 
 const POR_PAGINA = 15
 
 /** Tudo o que venceu (ou vence hoje) e ainda não foi resolvido, do mais vencido ao mais atual. */
 export function PendenciasPage() {
-  const { lista, carregando, totalSaidas, totalEntradas } = usePendencias()
+  const { lista, silenciadas, carregando, totalSaidas, totalEntradas } = usePendencias()
+  const [verSilenciadas, setVerSilenciadas] = useState(false)
   const lembrete = useLembrete()
   const [pagina, setPagina] = useState(0)
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
@@ -70,6 +72,21 @@ export function PendenciasPage() {
               </Button>
             </div>
           )}
+        </div>
+      )}
+      {/* Silenciadas: não avisam; ficam aqui, recolhidas */}
+      {silenciadas.length > 0 && (
+        <div className="mt-4 grid gap-2">
+          <button
+            type="button"
+            onClick={() => setVerSilenciadas(!verSilenciadas)}
+            className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground"
+          >
+            <BellOffIcon className="size-4" />
+            <span className="flex-1 text-left">Silenciadas ({silenciadas.length})</span>
+            <ChevronDownIcon className={cn("size-4 transition-transform", verSilenciadas && "rotate-180")} />
+          </button>
+          {verSilenciadas && <ListaPendencias itens={silenciadas} silenciadas />}
         </div>
       )}
     </>

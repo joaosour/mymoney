@@ -2,7 +2,7 @@
 // Pendências, no aviso ao abrir o app e na faixa do Início.
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { CalendarClockIcon, CheckIcon, CreditCardIcon, PencilIcon, XIcon } from "lucide-react"
+import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, PencilIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { useAlterarVencimento, useCartoes } from "@/lib/api"
 import { useAtualizarLancamento } from "@/lib/api-lancamentos"
-import { diasDeAtraso, type Pendencia } from "@/lib/api-pendencias"
+import { diasDeAtraso, type Pendencia, reativarPendencia, silenciarPendencia } from "@/lib/api-pendencias"
 import { dataCurta, dataLonga, ehDataValida, hojeISO, partesISO, somarDias } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
@@ -35,7 +35,7 @@ function proximaSemana(hoje = hojeISO()) {
   return somarDias(hoje, ((8 - semana) % 7) || 7)
 }
 
-export function ListaPendencias({ itens, compacta }: { itens: Pendencia[]; compacta?: boolean }) {
+export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pendencia[]; compacta?: boolean; silenciadas?: boolean }) {
   const navigate = useNavigate()
   const cartoes = useCartoes()
   const atualizar = useAtualizarLancamento()
@@ -181,6 +181,34 @@ export function ListaPendencias({ itens, compacta }: { itens: Pendencia[]; compa
                   >
                     <CalendarClockIcon /> Adiar
                   </Button>
+                  {silenciadas ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7"
+                      onClick={() => {
+                        reativarPendencia(p.chave)
+                        toast.success("Avisos de volta para esta pendência")
+                      }}
+                    >
+                      <BellRingIcon /> Reativar
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-muted-foreground"
+                      onClick={() => {
+                        silenciarPendencia(p.chave)
+                        toast("Pendência silenciada", {
+                          description: "Não gera mais aviso no Início. Fica em “Silenciadas”, na tela Pendências.",
+                          action: { label: "Desfazer", onClick: () => reativarPendencia(p.chave) },
+                        })
+                      }}
+                    >
+                      <BellOffIcon /> Silenciar
+                    </Button>
+                  )}
                 </div>
               )}
             </li>

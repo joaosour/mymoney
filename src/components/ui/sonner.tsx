@@ -3,16 +3,33 @@ import { Toaster as Sonner, toast, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /**
- * Avisos no topo da tela. Tocar/clicar em um aviso faz ele sumir na hora.
+ * Avisos no topo da tela. Para fechar: tocar no aviso ou deslizar para cima/os lados.
+ * O "Desfazer" é um botão alto, na altura toda do aviso, à direita.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   useEffect(() => {
-    function aoTocar(e: PointerEvent) {
-      const alvo = e.target as HTMLElement | null
-      if (alvo?.closest("[data-sonner-toast]") && !alvo.closest("button")) toast.dismiss()
+    // Toque rápido (sem arrastar) no aviso fecha só aquele aviso
+    let inicio: { x: number; y: number; id: string | null } | null = null
+    function aoApertar(e: PointerEvent) {
+      const alvo = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-sonner-toast]")
+      inicio = alvo && !(e.target as HTMLElement).closest("button") ? { x: e.clientX, y: e.clientY, id: alvo.dataset.id ?? null } : null
     }
-    document.addEventListener("pointerdown", aoTocar)
-    return () => document.removeEventListener("pointerdown", aoTocar)
+    function aoSoltar(e: PointerEvent) {
+      if (!inicio) return
+      const moveu = Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 8
+      const id = inicio.id
+      inicio = null
+      if (moveu) return
+      // O id do sonner é numérico ou texto; sem id, fecha todos
+      if (id) toast.dismiss(Number.isNaN(Number(id)) ? id : Number(id))
+      else toast.dismiss()
+    }
+    document.addEventListener("pointerdown", aoApertar, true)
+    document.addEventListener("pointerup", aoSoltar, true)
+    return () => {
+      document.removeEventListener("pointerdown", aoApertar, true)
+      document.removeEventListener("pointerup", aoSoltar, true)
+    }
   }, [])
 
   return (
@@ -24,6 +41,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }}
       duration={3000}
       visibleToasts={3}
+      // Fecha tocando no aviso ou deslizando para cima/os lados (sem X)
+      swipeDirections={["top", "left", "right"]}
       richColors
       className="toaster group"
       icons={{

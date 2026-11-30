@@ -46,7 +46,7 @@ export function usePendencias() {
   })
   const faturas = useFaturasAPagar(inicio, hoje)
 
-  const lista = useMemo<Pendencia[]>(() => {
+  const todas = useMemo<Pendencia[]>(() => {
     const l: Pendencia[] = [
       ...(lancamentos.data ?? []).map(
         (item): Pendencia => ({ tipo: "lancamento", chave: item.id, data: item.data, valor: item.valor, entrada: ehEntrada(item.natureza), item }),
@@ -59,12 +59,58 @@ export function usePendencias() {
     return l.sort((a, b) => a.data.localeCompare(b.data))
   }, [lancamentos.data, faturas.data])
 
+  // Silenciadas: ficam fora dos avisos (Início, ao abrir o app) e numa seção à parte
+  const chavesSilenciadas = useSilenciadas()
+  const ativas = useMemo(() => todas.filter((p) => !chavesSilenciadas.includes(p.chave)), [todas, chavesSilenciadas])
+  const silenciadas = useMemo(() => todas.filter((p) => chavesSilenciadas.includes(p.chave)), [todas, chavesSilenciadas])
+
   return {
-    lista,
+    lista: ativas,
+    silenciadas,
     carregando: lancamentos.isLoading || faturas.isLoading,
-    totalSaidas: lista.filter((p) => !p.entrada).reduce((a, p) => a + p.valor, 0),
-    totalEntradas: lista.filter((p) => p.entrada).reduce((a, p) => a + p.valor, 0),
+    totalSaidas: ativas.filter((p) => !p.entrada).reduce((a, p) => a + p.valor, 0),
+    totalEntradas: ativas.filter((p) => p.entrada).reduce((a, p) => a + p.valor, 0),
   }
+}
+
+// ---------- Silenciar uma pendência (não avisa mais; aparece em "Silenciadas") ----------
+
+const CHAVE_SILENCIADAS = "mymoney:pendencias-silenciadas"
+const ouvintesSilencio = new Set<() => void>()
+let cacheSilenciadas: { bruto: string | null; lista: string[] } = { bruto: null, lista: [] }
+
+function lerSilenciadas(): string[] {
+  try {
+    const bruto = localStorage.getItem(CHAVE_SILENCIADAS)
+    if (bruto !== cacheSilenciadas.bruto) cacheSilenciadas = { bruto, lista: bruto ? (JSON.parse(bruto) as string[]) : [] }
+    return cacheSilenciadas.lista
+  } catch {
+    return []
+  }
+}
+
+function gravarSilenciadas(lista: string[]) {
+  gravarPreferencia(CHAVE_SILENCIADAS, lista.length ? JSON.stringify(lista) : null)
+  ouvintesSilencio.forEach((f) => f())
+}
+
+export function silenciarPendencia(chave: string) {
+  gravarSilenciadas([...new Set([...lerSilenciadas(), chave])])
+}
+
+export function reativarPendencia(chave: string) {
+  gravarSilenciadas(lerSilenciadas().filter((c) => c !== chave))
+}
+
+export function useSilenciadas(): string[] {
+  return useSyncExternalStore(
+    (f) => {
+      ouvintesSilencio.add(f)
+      return () => ouvintesSilencio.delete(f)
+    },
+    lerSilenciadas,
+    () => [],
+  )
 }
 
 // ---------- "Lembrar mais tarde" (vale só neste aparelho) ----------

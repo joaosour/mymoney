@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useTrocasEmAberto } from "@/lib/trocas"
-import { ArrowLeftRightIcon, SaveIcon } from "lucide-react"
+import { acharCarteira } from "@/components/TrocaRegistro"
+import { ArrowLeftRightIcon, BanknoteIcon, SaveIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
@@ -76,6 +77,7 @@ import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
 const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
+const SEM_SUB = "Sem subcategoria"
 const DonutCategorias = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.DonutCategorias })))
 const BarrasMeses = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasMeses })))
 const BarrasIphone = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasIphone })))
@@ -185,6 +187,14 @@ function Painel({
   // Categoria mãe (Alimentação › Feira conta em Alimentação)
   const raizDe = useRaizesDeCategoria()
   const nomeRaiz = useCallback((t: Transacao) => raizDe(t.categoria_id)?.nome ?? t.categoria?.nome ?? "Sem categoria", [raizDe])
+  // Subcategoria do registro (ou "Sem subcategoria" quando está direto na categoria)
+  const nomeSub = useCallback(
+    (t: Transacao) => {
+      const raiz = raizDe(t.categoria_id)
+      return raiz && t.categoria?.nome && raiz.nome !== t.categoria.nome ? t.categoria.nome : SEM_SUB
+    },
+    [raizDe],
+  )
 
   const doMes = useMemo(
     () => (semTrocas ?? []).filter((t) => dataEfetiva(t) >= inicioMes && dataEfetiva(t) <= fimMes),
@@ -240,11 +250,10 @@ function Painel({
       const nome = nomeRaiz(t)
       porCategoria.set(nome, (porCategoria.get(nome) ?? 0) + gastoDe(t))
     }
+    // Todas as categorias com registro no mês (sem juntar em "Outras"), da maior para a menor
     const ordenadas = [...porCategoria.entries()].filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1])
-    const topo = ordenadas.slice(0, 6).map(([nome, valor]) => ({ nome, valor }))
-    const outras = ordenadas.slice(6)
-    const resto = outras.reduce((a, [, v]) => a + v, 0)
-    if (resto > 0.005) topo.push({ nome: "Outras", valor: resto })
+    const topo = ordenadas.map(([nome, valor]) => ({ nome, valor }))
+    const outras: [string, number][] = []
     return {
       itens: doGasto,
       total,
@@ -438,12 +447,37 @@ function Painel({
         vazio: "Nada marcado como empresa neste mês.",
       }
     }
+    if (tipo === "sub" && gastos) {
+      // Uma subcategoria (ou "Sem subcategoria") dentro da categoria `chave`
+      const sub = painelId.split("|")[2]
+      const itens = gastos.itens.filter((t) => nomeRaiz(t) === chave && nomeSub(t) === sub)
+      const total = soma(itens, gastoDe)
+      return {
+        titulo: sub === SEM_SUB ? `${chave} (sem subcategoria)` : `${chave} › ${sub}`,
+        subtitulo: `Subcategoria · ${nomeMes(hoje)}`,
+        linhas: [{ rotulo: "Total", valor: total, destaque: true }],
+        itens,
+      }
+    }
     if (tipo === "cat" && gastos) {
       const itens = gastos.itens.filter((t) =>
         chave === "Outras" ? gastos.nomesOutras.has(nomeRaiz(t)) : nomeRaiz(t) === chave,
       )
       const total = soma(itens, gastoDe)
+      // Subcategorias da categoria (todas com registro no mês), com %
+      const porSub = new Map<string, number>()
+      for (const t of itens) porSub.set(nomeSub(t), (porSub.get(nomeSub(t)) ?? 0) + gastoDe(t))
+      const subs = [...porSub.entries()].filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1]).map(([nome, valor]) => ({ nome, valor }))
       return {
+        extra:
+          subs.length > 1 || (subs.length === 1 && subs[0].nome !== SEM_SUB) ? (
+            <div className="mb-4 rounded-xl border p-3">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">Subcategorias de {chave}</p>
+              <Suspense fallback={<Skeleton className="h-48" />}>
+                <DonutCategorias dados={subs} total={total} onSelecionar={(n) => setPainelId(`sub|${chave}|${n}`)} />
+              </Suspense>
+            </div>
+          ) : undefined,
         titulo: chave,
         subtitulo: `Categoria · ${nomeMes(hoje)}`,
         explicacao: (
@@ -547,7 +581,7 @@ function Painel({
       }
     }
     return null
-  }, [painelId, indicadores, gastos, meses, resumoIphone, lancamentos.data, inicioMes, hoje, fimMes, cartoes.data])
+  }, [painelId, indicadores, gastos, meses, resumoIphone, lancamentos.data, inicioMes, hoje, fimMes, cartoes.data, nomeSub])
 
   const carregando = !indicadores
 
@@ -634,6 +668,23 @@ function Painel({
             </Link>
           ))}
         </div>
+      )}
+      {/* Carteira (dinheiro em espécie): sempre aparece, mesmo zerada ou antes de existir */}
+      {indicadores && !acharCarteira(todasContas) && (
+        <button
+          type="button"
+          onClick={() => toast("Carteira (dinheiro)", { description: "Abra um Pix enviado e toque em “Virou dinheiro na carteira”: a conta é criada e o valor entra aqui." })}
+          className="mt-2 flex w-full items-center gap-3 rounded-xl border border-dashed bg-card px-4 py-3 text-left"
+        >
+          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300">
+            <BanknoteIcon className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">Carteira (dinheiro)</span>
+            <span className="block text-xs text-muted-foreground">dinheiro em espécie · saldo hoje</span>
+          </span>
+          <span className="font-semibold tabular-nums">{formatarMoeda(0)}</span>
+        </button>
       )}
       </>
     ),
