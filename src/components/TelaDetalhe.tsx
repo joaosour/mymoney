@@ -87,8 +87,8 @@ export function TelaDetalhe({
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {icone}
               <div className="min-w-0">
-                <DialogTitle className="truncate text-sm font-semibold">{titulo}</DialogTitle>
-                <DialogDescription className="truncate text-xs">{subtitulo ?? "Detalhes"}</DialogDescription>
+                <DialogTitle className="text-sm leading-snug font-semibold break-words">{titulo}</DialogTitle>
+                <DialogDescription className="text-xs break-words">{subtitulo ?? "Detalhes"}</DialogDescription>
               </div>
             </div>
             {acoesTopo}

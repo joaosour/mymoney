@@ -165,7 +165,7 @@ export function CartaoLocal({ item }: { item: Transacao }) {
           <div className="flex items-start gap-2 p-3">
             <MapPinIcon className="mt-0.5 size-4 shrink-0 text-rose-400" />
             <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate font-medium">{local.nome || "Ponto no mapa"}</p>
+              <p className="font-medium break-words">{local.nome || "Ponto no mapa"}</p>
               <p className="text-xs text-muted-foreground">
                 {tipoDaTransacao(item)} · {dataLonga(item.data)}
                 {hora && ` · ${hora}`}
@@ -362,8 +362,8 @@ function EscolherLocalDialog({
                 >
                   <HistoryIcon className="mt-0.5 size-3.5 shrink-0 text-violet-300" />
                   <span className="min-w-0">
-                    <span className="block truncate">{r.nome}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block break-words">{r.nome}</span>
+                    <span className="block text-xs break-words text-muted-foreground">
                       Seu lugar · usado {r.vezes}x
                       {r.km != null && ` · ${r.km < 1 ? `${Math.round(r.km * 1000)} m` : `${r.km.toFixed(1).replace(".", ",")} km`}`}
                     </span>
@@ -389,8 +389,8 @@ function EscolherLocalDialog({
                 >
                   <MapPinIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0">
-                    <span className="block truncate">{r.nome}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block break-words">{r.nome}</span>
+                    <span className="block text-xs break-words text-muted-foreground">
                       {r.km != null && <span className="font-medium text-sky-300">{r.km < 1 ? `${Math.round(r.km * 1000)} m` : `${r.km.toFixed(1).replace(".", ",")} km`}</span>}
                       {r.km != null && r.detalhe && " · "}
                       {r.detalhe}
@@ -417,7 +417,7 @@ function EscolherLocalDialog({
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-sky-300 hover:bg-muted/40"
                 >
                   <PlusIcon className="size-3.5 shrink-0" />
-                  <span className="truncate">Criar “{busca.trim()}” e marcar no mapa</span>
+                  <span className="min-w-0 break-words">Criar “{busca.trim()}” e marcar no mapa</span>
                 </button>
               </li>
             )}

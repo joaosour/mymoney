@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-11-30",
+    "titulo": "Detalhes do registro sem passar da largura e com textos inteiros",
+    "itens": [
+      "Data e hora lado a lado em linha própria (não empurram mais a tela para a direita)",
+      "Troca/empréstimo: botões e textos longos quebram a linha",
+      "Título, vínculos, local e resultados da busca de lugares mostram o texto inteiro",
+      "Nome personalizado e descrição original crescem com o texto (várias linhas)"
+    ]
+  },
+  {
+    "hash": "4b187bd",
+    "data": "2026-11-30",
     "titulo": "Trocas e empréstimos com vínculo e carteira para dinheiro em espécie",
     "itens": [
       "Troca/empréstimo no registro (e em lote): fica fora de gastos, receitas, gráficos e totais, mas continua no saldo e nas listas (migração 20261201000300_trocas.sql)",

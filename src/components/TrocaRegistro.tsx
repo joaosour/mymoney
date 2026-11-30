@@ -158,14 +158,14 @@ export function TrocaRegistro({ item }: { item: Transacao }) {
 
   const contaDoItem = contas.data?.find((c) => c.id === item.conta_id)
   return (
-    <section className="grid gap-2 rounded-xl border p-3">
-      <label className="flex items-center justify-between gap-3 text-sm">
-        <span>
+    <section className="grid min-w-0 gap-2 overflow-hidden rounded-xl border p-3">
+      <label className="flex min-w-0 items-center justify-between gap-3 text-sm">
+        <span className="min-w-0 flex-1">
           <ArrowLeftRightIcon className="mr-1.5 inline size-4 text-sky-300" />
           Troca / empréstimo
-          <span className="block text-xs text-muted-foreground">Não entra em gastos, receitas e gráficos. Continua no saldo e nas listas.</span>
+          <span className="block text-xs break-words text-muted-foreground">Não entra em gastos, receitas e gráficos. Continua no saldo e nas listas.</span>
         </span>
-        <Switch checked={troca} disabled={ocupado} onCheckedChange={marcarTroca} />
+        <Switch className="shrink-0" checked={troca} disabled={ocupado} onCheckedChange={marcarTroca} />
       </label>
 
       {(troca || vinculoId) && (
@@ -175,9 +175,9 @@ export function TrocaRegistro({ item }: { item: Transacao }) {
             <>
               <ul className="grid gap-1">
                 {outros.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
+                  <li key={t.id} className="flex items-start gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
                     <Link2Icon className="size-3.5 shrink-0 text-sky-300" />
-                    <span className="min-w-0 flex-1 truncate">{nomeDe(t)}</span>
+                    <span className="min-w-0 flex-1 leading-snug break-words">{nomeDe(t)}</span>
                     <span className="shrink-0 text-muted-foreground">{dataCurta(t.data)}</span>
                     <span className={cn("shrink-0 font-medium tabular-nums", entra(t) ? "text-emerald-400" : "text-rose-400")}>
                       {entra(t) ? "+" : "−"}
@@ -203,7 +203,7 @@ export function TrocaRegistro({ item }: { item: Transacao }) {
               </div>
             </>
           ) : (
-            <Button size="sm" variant="outline" className="justify-self-start" disabled={ocupado} onClick={() => setVinculando(true)}>
+            <Button size="sm" variant="outline" className="h-auto max-w-full justify-self-start py-1.5 text-left whitespace-normal" disabled={ocupado} onClick={() => setVinculando(true)}>
               <Link2Icon /> {entra(item) ? "Vincular ao que saiu…" : "Vincular à volta…"}
             </Button>
           )}
@@ -217,15 +217,15 @@ export function TrocaRegistro({ item }: { item: Transacao }) {
             <BanknoteIcon className="mr-1 inline size-3.5" /> Dinheiro em espécie
           </p>
           {!entra(item) ? (
-            <Button size="sm" variant="outline" className="justify-self-start" disabled={ocupado} onClick={() => void carteiraMovimento("para-carteira")}>
+            <Button size="sm" variant="outline" className="h-auto max-w-full justify-self-start py-1.5 text-left whitespace-normal" disabled={ocupado} onClick={() => void carteiraMovimento("para-carteira")}>
               Virou dinheiro na carteira
             </Button>
           ) : (
-            <Button size="sm" variant="outline" className="justify-self-start" disabled={ocupado} onClick={() => void carteiraMovimento("da-carteira")}>
+            <Button size="sm" variant="outline" className="h-auto max-w-full justify-self-start py-1.5 text-left whitespace-normal" disabled={ocupado} onClick={() => void carteiraMovimento("da-carteira")}>
               Veio da carteira (depósito em {contaDoItem?.nome ?? "conta"})
             </Button>
           )}
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[11px] break-words text-muted-foreground">
             Vira transferência com a conta “Carteira (dinheiro)”{carteira ? "" : ", criada na primeira vez"}. Lance nela o que gastar em dinheiro.
           </p>
         </div>

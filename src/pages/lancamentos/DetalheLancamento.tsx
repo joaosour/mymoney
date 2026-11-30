@@ -16,6 +16,7 @@ import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CampoTextoLongo } from "@/components/CampoTextoLongo"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -187,7 +188,7 @@ export function DetalheLancamento({
       )}
       <div className="grid gap-2">
         <Label htmlFor="detl-apelido">Nome personalizado</Label>
-        <Input
+        <CampoTextoLongo
           id="detl-apelido"
           placeholder="Opcional: como você quer ver este lançamento"
           value={form.apelido}
@@ -196,7 +197,7 @@ export function DetalheLancamento({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="detl-descricao">{item.importacao_id ? "Nome no extrato (original)" : "Descrição (original)"}</Label>
-        <Input
+        <CampoTextoLongo
           id="detl-descricao"
           value={form.descricao}
           // O nome que veio do banco fica guardado como está; para mudar o que aparece, use o nome personalizado
@@ -208,19 +209,23 @@ export function DetalheLancamento({
           O nome personalizado é o que aparece nas listas. O nome original ({item.importacao_id ? "do extrato" : "a descrição"}) fica guardado e aparece pequeno embaixo.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-3">
+        <div className="grid min-w-0 gap-2">
           <Label htmlFor="detl-valor">Valor</Label>
           <MoneyInput id="detl-valor" value={form.valor} onValueChange={(v) => set("valor", v)} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="detl-data">Data</Label>
-          <div className="flex gap-1.5">
-            <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="min-w-0 flex-1" />
-            {temColunaHora() && (
-              <Input aria-label="Horário" type="time" value={form.hora} onChange={(e) => set("hora", e.target.value)} className="w-[6.5rem] shrink-0" />
-            )}
+        {/* Data e hora lado a lado, cada um com espaço próprio (não passa da largura da tela) */}
+        <div className={cn("grid min-w-0 gap-3", temColunaHora() ? "grid-cols-[minmax(0,1fr)_7rem]" : "grid-cols-1")}>
+          <div className="grid min-w-0 gap-2">
+            <Label htmlFor="detl-data">Data</Label>
+            <Input id="detl-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="w-full min-w-0" />
           </div>
+          {temColunaHora() && (
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="detl-hora">Hora</Label>
+              <Input id="detl-hora" type="time" value={form.hora} onChange={(e) => set("hora", e.target.value)} className="w-full min-w-0" />
+            </div>
+          )}
         </div>
       </div>
       <div className="grid gap-2">

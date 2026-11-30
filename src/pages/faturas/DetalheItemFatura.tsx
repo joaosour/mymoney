@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CampoTextoLongo } from "@/components/CampoTextoLongo"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -177,7 +178,7 @@ export function DetalheItemFatura({
       >
         <div className="grid gap-2">
           <Label htmlFor="det-apelido">Nome personalizado</Label>
-          <Input
+          <CampoTextoLongo
             id="det-apelido"
             placeholder="Opcional: como você quer ver esta compra"
             value={form.apelido}
@@ -186,7 +187,7 @@ export function DetalheItemFatura({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="det-descricao">{importado ? "Nome na fatura (original)" : "Descrição (original)"}</Label>
-          <Input
+          <CampoTextoLongo
             id="det-descricao"
             value={form.descricao}
             // O nome que veio do banco fica guardado como está; para mudar o que aparece, use o nome personalizado
