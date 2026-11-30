@@ -40,6 +40,9 @@ function preCarregarAbas() {
   void import("@/pages/faturas/FaturasPage")
   void import("@/pages/extrato/ExtratoPage")
   void import("@/pages/projecao/ProjecaoPage")
+  void import("@/pages/classificar/ClassificarPage")
+  void import("@/pages/conferencia/ConferenciaPage")
+  void import("@/pages/configuracoes/ConfiguracoesPage")
 }
 
 /** Já está na aba? Tocar de novo rola para o topo em vez de navegar. */
@@ -99,7 +102,7 @@ export function AppLayout() {
   useEffect(() => void verificarColunaHora(), [])
 
   useEffect(() => {
-    const id = setTimeout(preCarregarAbas, 1500)
+    const id = setTimeout(preCarregarAbas, 600)
     return () => clearTimeout(id)
   }, [])
 

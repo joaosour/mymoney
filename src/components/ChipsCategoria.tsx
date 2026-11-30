@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
  * `ordem` permite trazer as mais usadas para a frente.
  */
 export function ChipsCategoria({
-  tipo = "despesa",
+  tipo: tipoInicial = "despesa",
   valor,
   onChange,
 }: {
@@ -28,7 +28,13 @@ export function ChipsCategoria({
   /** (não usado: as categorias ficam em ordem alfabética, com as mais usadas num atalho) */
   ordem?: (a: Categoria, b: Categoria) => number
 }) {
-  const categorias = useCategorias(tipo)
+  // Categorias de despesa e de receita: começa no tipo do registro, mas dá para trocar
+  const despesas = useCategorias("despesa")
+  const receitas = useCategorias("receita")
+  const [tipoEscolhido, setTipo] = useState<"despesa" | "receita" | null>(null)
+  const doOutro = (tipoInicial === "despesa" ? receitas.data : despesas.data)?.some((c) => c.id === valor)
+  const tipo = tipoEscolhido ?? (doOutro ? (tipoInicial === "despesa" ? "receita" : "despesa") : tipoInicial)
+  const categorias = tipo === "despesa" ? despesas : receitas
   const criar = useCriarCategoria()
   const lista = useMemo(() => categorias.data ?? [], [categorias.data])
   const atual = lista.find((c) => c.id === valor)
@@ -135,6 +141,26 @@ export function ChipsCategoria({
 
   return (
     <div ref={raiz} className="grid min-w-0 gap-2">
+      <div className="grid grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+        {(
+          [
+            ["despesa", "Categorias de despesa"],
+            ["receita", "Categorias de receita"],
+          ] as const
+        ).map(([t, r]) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => {
+              setTipo(t)
+              setAberta(null)
+            }}
+            className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", tipo === t && "bg-accent text-foreground")}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input

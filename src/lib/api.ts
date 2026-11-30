@@ -6,6 +6,7 @@ import { competenciaDaData, dataDentroDaFatura, somarMeses, hojeISO } from "@/li
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado } from "@/lib/lancados"
+import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
@@ -57,15 +58,20 @@ export function useSalvarCartao() {
 export function useCategorias(tipo: "receita" | "despesa") {
   return useQuery({
     queryKey: ["categorias", tipo],
-    queryFn: async () =>
+    placeholderData: () => lerCache<Categoria[]>(`categorias-${tipo}`),
+    queryFn: async () => gravarCache(`categorias-${tipo}`, await buscarCategorias(tipo)),
+    // Recarrega ao abrir uma escolha de categoria: as criadas em outra tela/aparelho aparecem na hora
+    staleTime: 15 * 1000,
+  })
+}
+
+async function buscarCategorias(tipo: "receita" | "despesa"): Promise<Categoria[]> {
+  return (
       arvoreDeCategorias(
         (checar(
           await db().from("categorias").select("id, nome, tipo, categoria_pai_id, icone").eq("tipo", tipo).eq("ativa", true).order("nome"),
         ) ?? []) as Omit<Categoria, "rotulo" | "nivel">[],
-      ) as Categoria[],
-    // Recarrega ao abrir uma escolha de categoria: as criadas em outra tela/aparelho aparecem na hora
-    staleTime: 15 * 1000,
-  })
+      ) as Categoria[])
 }
 
 export function useFatura(cartaoId: string | undefined, competencia: string) {

@@ -60,7 +60,8 @@ export function ModoProvider({ children }: { children: ReactNode }) {
   const salvo = config.data?.modo
   const sincronizado = useRef(false)
   useEffect(() => {
-    if (config.data === undefined || sincronizado.current) return
+    // Espera a versão do servidor (não a cópia guardada no aparelho)
+    if (config.data === undefined || config.isPlaceholderData || sincronizado.current) return
     sincronizado.current = true
     if (salvo && salvo !== lerLocal()) {
       setEstado(salvo)

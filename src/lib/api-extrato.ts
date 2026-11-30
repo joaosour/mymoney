@@ -5,6 +5,7 @@ import type { Existente } from "@/lib/extrato/analise"
 import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
 import { supabase } from "@/lib/supabase"
 import { aplicarPreferencias } from "@/lib/preferencias"
+import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora } from "@/lib/hora"
 import type { Cartao, Conta } from "@/lib/tipos"
 
@@ -62,6 +63,26 @@ export type ConfigAdicaoRapida = {
 
 export type OrigemRecentes = "conta" | "cartao" | "tudo"
 
+/** Filtros do Extrato (a ordem é personalizável) */
+export type FiltroExtrato = "todos" | "entradas" | "saidas" | "transferencias" | "faturas" | "iphone" | "semClassificacao" | "semHora" | "categoria"
+export const FILTROS_EXTRATO: { id: FiltroExtrato; nome: string }[] = [
+  { id: "todos", nome: "Todos" },
+  { id: "entradas", nome: "Entradas" },
+  { id: "saidas", nome: "Saídas" },
+  { id: "transferencias", nome: "Transferências" },
+  { id: "faturas", nome: "Faturas" },
+  { id: "iphone", nome: "iPhone" },
+  { id: "semClassificacao", nome: "Sem classificação" },
+  { id: "semHora", nome: "Sem hora" },
+  { id: "categoria", nome: "Categoria" },
+]
+/** Junta a ordem salva com os filtros que existem (novos entram no fim) */
+export function ordemFiltros(salva: unknown): FiltroExtrato[] {
+  const todos = FILTROS_EXTRATO.map((f) => f.id)
+  const lista = Array.isArray(salva) ? (salva as string[]).filter((x): x is FiltroExtrato => todos.includes(x as FiltroExtrato)) : []
+  return [...new Set([...lista, ...todos])]
+}
+
 export type AcaoDeslizar = "hora" | "categoria" | "entidade" | "excluir" | "nada"
 export type ConfigDeslizar = { esquerda: AcaoDeslizar; direita: AcaoDeslizar }
 /** esquerda = deslizar da direita para a esquerda */
@@ -101,6 +122,8 @@ export type Configuracoes = {
   fecharTecladoCategoria: boolean
   /** Segundos até aplicar sozinho a categoria escolhida (0 = nunca aplica sozinho) */
   tempoAplicar: number
+  /** Ordem dos filtros do Extrato */
+  ordemFiltrosExtrato: FiltroExtrato[]
   /** Busca de lugares: raio em km em volta da sua localização (0 = sem limite) */
   raioBusca: number
   /** iPhone instalado: quantos px a barra de navegação desce além da borda */
@@ -116,14 +139,11 @@ export type Configuracoes = {
 export type SaldoReal = { valor: number; em: string }
 export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<string, SaldoReal> }
 
-export function useConfiguracoes() {
-  return useQuery({
-    queryKey: ["configuracoes"],
-    staleTime: 30 * 60 * 1000,
-    queryFn: async (): Promise<Configuracoes> => {
+
+async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null) }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -140,6 +160,7 @@ export function useConfiguracoes() {
         ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,
+        ordemFiltrosExtrato: ordemFiltros(mapa.get("ordem_filtros_extrato")),
         raioBusca: mapa.has("raio_busca_km") ? Number(mapa.get("raio_busca_km")) || 0 : 10,
         deslizar: { ...DESLIZAR_PADRAO, ...((mapa.get("deslizar_extrato") as Partial<ConfigDeslizar> | undefined) ?? {}) },
         modoValor:
@@ -153,7 +174,14 @@ export function useConfiguracoes() {
           ...((mapa.get("adicao_rapida") as Partial<ConfigAdicaoRapida> | undefined) ?? {}),
         },
       }
-    },
+}
+
+export function useConfiguracoes() {
+  return useQuery({
+    queryKey: ["configuracoes"],
+    staleTime: 30 * 60 * 1000,
+    placeholderData: () => lerCache<Configuracoes>("configuracoes"),
+    queryFn: async () => gravarCache("configuracoes", await buscarConfiguracoes()),
   })
 }
 

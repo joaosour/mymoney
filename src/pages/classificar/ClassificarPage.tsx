@@ -71,7 +71,8 @@ export function ClassificarPage() {
     if (!transacoes.data || ultimaChave.current === chaveFila) return
     ultimaChave.current = chaveFila
     const ids = transacoes.data
-      .filter((t) => t.natureza === "despesa" || t.natureza === "estorno")
+      // Despesas, receitas e estornos já acontecidos (o previsto ainda não entra), como no Extrato
+      .filter((t) => (t.natureza === "despesa" || t.natureza === "receita" || t.natureza === "estorno") && t.status !== "pendente")
       .filter((t) => cfg.origem === "tudo" || (cfg.origem === "cartao" ? !!t.cartao_id : !!t.conta_id))
       .filter((t) => cfg.fila === "todas" || !t.categoria_id)
       .sort((a, b) => dataEfetiva(a).localeCompare(dataEfetiva(b)))
@@ -262,8 +263,8 @@ export function ClassificarPage() {
                   {atual.parcela_numero ? ` · ${atual.parcela_numero}/${atual.parcela_total}` : ""}
                 </p>
               </div>
-              <span className={cn("text-lg font-semibold tabular-nums", atual.natureza === "estorno" ? "text-emerald-400" : "text-rose-400")}>
-                {atual.natureza === "estorno" ? "+ " : "− "}
+              <span className={cn("text-lg font-semibold tabular-nums", atual.natureza !== "despesa" ? "text-emerald-400" : "text-rose-400")}>
+                {atual.natureza !== "despesa" ? "+ " : "− "}
                 {formatarMoeda(atual.valor)}
               </span>
             </div>
@@ -295,7 +296,7 @@ export function ClassificarPage() {
               {mostra("categoria") && (
                 <div className="grid gap-2">
                   <Label>Categoria</Label>
-                  <ChipsCategoria key={atual.id} valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} />
+                  <ChipsCategoria key={atual.id} tipo={atual.natureza === "receita" ? "receita" : "despesa"} valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} />
                 </div>
               )}
 

@@ -4,9 +4,13 @@ import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { definirAbertura } from "@/lib/abertura"
+import { lerCache } from "@/lib/cacheLocal"
 
-// O formulário só é baixado quando a opção está ligada
-const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
+// O formulário só é baixado quando a opção está ligada — e já no início, se a última
+// configuração conhecida (guardada no aparelho) diz que ele abre com o app
+const carregarFormulario = () => import("@/components/AdicaoRapida")
+if (lerCache<{ adicaoRapida?: { abrir?: string } }>("configuracoes")?.adicaoRapida?.abrir !== "nao") void carregarFormulario()
+const AdicaoRapida = lazy(() => carregarFormulario().then((m) => ({ default: m.AdicaoRapida })))
 
 // Só uma vez por abertura do app (trocar de tela não reabre)
 let jaAbriu = false
@@ -21,7 +25,8 @@ export function AberturaRapida() {
   const categorias = useCategorias("despesa")
   const [aberto, setAberto] = useState(false)
 
-  const pronto = !!config.data && !!contas.data?.length && !!categorias.data
+  // Não espera as categorias (a padrão entra quando chegarem): abre assim que há config e contas
+  const pronto = !!config.data && !!contas.data?.length
   if (!jaAbriu) {
     // A adição rápida tem prioridade: o aviso de pendências espera ela fechar
     if (config.data?.adicaoRapida.abrir === "nao" || (contas.data && contas.data.length === 0) || config.isError) {

@@ -1,5 +1,6 @@
 import { Switch } from "@/components/ui/switch"
-import { DESLIZAR_PADRAO, type AcaoDeslizar } from "@/lib/api-extrato"
+import { DESLIZAR_PADRAO, FILTROS_EXTRATO, ordemFiltros, type AcaoDeslizar } from "@/lib/api-extrato"
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { RAIOS } from "@/components/mapa/LocalTransacao"
 import { useState } from "react"
 import {
@@ -862,6 +863,15 @@ function SecaoPreferencias() {
       </Card>
       <Card className="gap-3">
         <CardHeader>
+          <CardTitle className="text-sm font-medium">Filtros do Extrato</CardTitle>
+          <p className="text-xs text-muted-foreground">A ordem em que os filtros aparecem no topo do Extrato.</p>
+        </CardHeader>
+        <CardContent>
+          <OrdemFiltrosConfig />
+        </CardContent>
+      </Card>
+      <Card className="gap-3">
+        <CardHeader>
           <CardTitle className="text-sm font-medium">Deslizar registros (Extrato)</CardTitle>
           <p className="text-xs text-muted-foreground">O que acontece ao deslizar um registro do extrato para cada lado.</p>
         </CardHeader>
@@ -1171,5 +1181,39 @@ function FecharTecladoConfig() {
         }
       />
     </label>
+  )
+}
+
+function OrdemFiltrosConfig() {
+  const config = useConfiguracoes()
+  const salvar = useSalvarConfiguracao()
+  const ordem = config.data?.ordemFiltrosExtrato ?? ordemFiltros(null)
+  const mover = (k: number, d: number) => {
+    const l = [...ordem]
+    const j = k + d
+    if (j < 0 || j >= l.length) return
+    ;[l[k], l[j]] = [l[j], l[k]]
+    salvar.mutate({ chave: "ordem_filtros_extrato", valor: l })
+  }
+  return (
+    <div className="grid gap-2">
+      <ul className="divide-y rounded-lg border">
+        {ordem.map((id, k) => (
+          <li key={id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+            <span className="w-5 text-xs text-muted-foreground tabular-nums">{k + 1}</span>
+            <span className="min-w-0 flex-1 truncate">{FILTROS_EXTRATO.find((f) => f.id === id)?.nome}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Subir" disabled={k === 0} onClick={() => mover(k, -1)}>
+              <ArrowUpIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Descer" disabled={k === ordem.length - 1} onClick={() => mover(k, 1)}>
+              <ArrowDownIcon />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => salvar.mutate({ chave: "ordem_filtros_extrato", valor: null })}>
+        Restaurar ordem padrão
+      </Button>
+    </div>
   )
 }

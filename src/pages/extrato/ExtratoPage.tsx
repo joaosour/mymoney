@@ -52,6 +52,8 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "../lancamentos/DetalheLancamento"
 import { LancamentoDialog } from "../lancamentos/LancamentoDialog"
 import { ImportarExtratoDialog } from "./ImportarExtratoDialog"
+import { ordemFiltros, type FiltroExtrato } from "@/lib/api-extrato"
+import { Fragment } from "react"
 import { useRaizesDeCategoria } from "@/lib/api"
 import { temColunaHora } from "@/lib/hora"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -123,6 +125,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const [semHora, setSemHora] = useState(false)
   const [categoriaFiltro, setCategoriaFiltro] = useState<string | null>(null)
   const raizDe = useRaizesDeCategoria()
+  const configFiltros = useConfiguracoes()
   const [busca, setBusca] = useState("")
   const [importando, setImportando] = useState(false)
   const [nova, setNova] = useState(false)
@@ -257,6 +260,111 @@ function Extrato({ contas }: { contas: Conta[] }) {
       "Categoria")
     : null
 
+  // Filtros do Extrato, na ordem escolhida em Configurações
+  const ordemFiltrosExtrato = configFiltros.data?.ordemFiltrosExtrato ?? ordemFiltros(null)
+  const chipTipo = (v: Tipo, rotulo: string) => (
+    <button
+      type="button"
+      onClick={() => setTipo(v)}
+      aria-pressed={tipo === v}
+      className={cn(
+        "inline-flex h-7 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+        tipo === v ? "border-primary/60 bg-accent text-foreground" : "text-muted-foreground",
+      )}
+    >
+      {rotulo}
+    </button>
+  )
+  const blocoFiltro: Record<FiltroExtrato, ReactNode> = {
+    todos: chipTipo("todos", "Todos"),
+    entradas: chipTipo("entradas", "Entradas"),
+    saidas: chipTipo("saidas", "Saídas"),
+    transferencias: chipTipo("transferencias", "Transf."),
+    faturas: chipTipo("faturas", "Faturas"),
+    iphone: (
+              <button
+                type="button"
+                onClick={() => setSoIphone(!soIphone)}
+                aria-pressed={soIphone}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium",
+                  soIphone ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground",
+                )}
+              >
+                <TagIcon className="size-3.5" /> iPhone
+              </button>
+    ),
+    semClassificacao: (
+              <button
+                type="button"
+                onClick={() => setSemCategoria(!semCategoria)}
+                aria-pressed={semCategoria}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                  semCategoria ? "border-amber-500/50 bg-amber-500/15 text-amber-300" : "text-muted-foreground",
+                )}
+              >
+                Sem classificação <span className="tabular-nums opacity-70">{base.filter(semClassificacao).length}</span>
+              </button>
+    ),
+    semHora: (
+      <>
+              {temColunaHora() && (
+                <button
+                  type="button"
+                  onClick={() => setSemHora(!semHora)}
+                  aria-pressed={semHora}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                    semHora ? "border-sky-500/50 bg-sky-500/15 text-sky-300" : "text-muted-foreground",
+                  )}
+                >
+                  <ClockIcon className="size-3.5" /> Sem hora <span className="tabular-nums opacity-70">{base.filter((t) => !t.hora).length}</span>
+                </button>
+              )}
+      </>
+    ),
+    categoria: (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
+                      categoriaFiltro ? "border-violet-500/50 bg-violet-500/15 text-violet-300" : "text-muted-foreground",
+                    )}
+                  >
+                    <TagsIcon className="size-3.5" /> {nomeCategoriaFiltro ?? "Categoria"}
+                    {categoriaFiltro && <span className="tabular-nums opacity-70">{filtrados.length}</span>}
+                    <ChevronDownIcon className="size-3 opacity-60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-[60svh] w-64 overflow-y-auto">
+                  <DropdownMenuItem onSelect={() => setCategoriaFiltro(null)}>
+                    Todas as categorias <span className="ml-auto text-xs text-muted-foreground tabular-nums">{base.length}</span>
+                  </DropdownMenuItem>
+                  {contagemCategorias.map((g) => (
+                    <div key={g.id}>
+                      <DropdownMenuItem onSelect={() => setCategoriaFiltro(g.id)} className={cn(categoriaFiltro === g.id && "bg-accent")}>
+                        <span className="truncate font-medium">{g.nome}</span>
+                        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{g.qtd}</span>
+                      </DropdownMenuItem>
+                      {[...g.sub.values()]
+                        .sort((a, b) => b.qtd - a.qtd)
+                        .map((x) => (
+                          <DropdownMenuItem key={x.id} onSelect={() => setCategoriaFiltro(x.id)} className={cn("pl-6 text-muted-foreground", categoriaFiltro === x.id && "bg-accent")}>
+                            <span className="truncate">› {x.nome}</span>
+                            <span className="ml-auto text-xs tabular-nums">{x.qtd}</span>
+                          </DropdownMenuItem>
+                        ))}
+                    </div>
+                  ))}
+                  {contagemCategorias.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">Nenhum registro com categoria aqui.</p>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+    ),
+  }
+
   const totais = useMemo(() => {
     const soma = (f: (t: Transacao) => boolean) => filtrados.filter(f).reduce((a, t) => a + t.valor, 0)
     return {
@@ -360,85 +468,9 @@ function Extrato({ contas }: { contas: Conta[] }) {
           </div>
           <div className="trilho -mx-4 px-4 pb-1 md:mx-0 md:px-0">
             <div className="flex w-max items-center gap-2">
-              <ToggleGroup type="single" variant="outline" size="sm" value={tipo} onValueChange={(v) => v && setTipo(v as Tipo)}>
-                <ToggleGroupItem value="todos">Todos</ToggleGroupItem>
-                <ToggleGroupItem value="entradas">Entradas</ToggleGroupItem>
-                <ToggleGroupItem value="saidas">Saídas</ToggleGroupItem>
-                <ToggleGroupItem value="transferencias">Transf.</ToggleGroupItem>
-                <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
-              </ToggleGroup>
-              <button
-                type="button"
-                onClick={() => setSoIphone(!soIphone)}
-                aria-pressed={soIphone}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium",
-                  soIphone ? "border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-300" : "text-muted-foreground",
-                )}
-              >
-                <TagIcon className="size-3.5" /> iPhone
-              </button>
-              <button
-                type="button"
-                onClick={() => setSemCategoria(!semCategoria)}
-                aria-pressed={semCategoria}
-                className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
-                  semCategoria ? "border-amber-500/50 bg-amber-500/15 text-amber-300" : "text-muted-foreground",
-                )}
-              >
-                Sem classificação <span className="tabular-nums opacity-70">{base.filter(semClassificacao).length}</span>
-              </button>
-              {temColunaHora() && (
-                <button
-                  type="button"
-                  onClick={() => setSemHora(!semHora)}
-                  aria-pressed={semHora}
-                  className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
-                    semHora ? "border-sky-500/50 bg-sky-500/15 text-sky-300" : "text-muted-foreground",
-                  )}
-                >
-                  <ClockIcon className="size-3.5" /> Sem hora <span className="tabular-nums opacity-70">{base.filter((t) => !t.hora).length}</span>
-                </button>
-              )}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className={cn(
-                      "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
-                      categoriaFiltro ? "border-violet-500/50 bg-violet-500/15 text-violet-300" : "text-muted-foreground",
-                    )}
-                  >
-                    <TagsIcon className="size-3.5" /> {nomeCategoriaFiltro ?? "Categoria"}
-                    {categoriaFiltro && <span className="tabular-nums opacity-70">{filtrados.length}</span>}
-                    <ChevronDownIcon className="size-3 opacity-60" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-[60svh] w-64 overflow-y-auto">
-                  <DropdownMenuItem onSelect={() => setCategoriaFiltro(null)}>
-                    Todas as categorias <span className="ml-auto text-xs text-muted-foreground tabular-nums">{base.length}</span>
-                  </DropdownMenuItem>
-                  {contagemCategorias.map((g) => (
-                    <div key={g.id}>
-                      <DropdownMenuItem onSelect={() => setCategoriaFiltro(g.id)} className={cn(categoriaFiltro === g.id && "bg-accent")}>
-                        <span className="truncate font-medium">{g.nome}</span>
-                        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{g.qtd}</span>
-                      </DropdownMenuItem>
-                      {[...g.sub.values()]
-                        .sort((a, b) => b.qtd - a.qtd)
-                        .map((x) => (
-                          <DropdownMenuItem key={x.id} onSelect={() => setCategoriaFiltro(x.id)} className={cn("pl-6 text-muted-foreground", categoriaFiltro === x.id && "bg-accent")}>
-                            <span className="truncate">› {x.nome}</span>
-                            <span className="ml-auto text-xs tabular-nums">{x.qtd}</span>
-                          </DropdownMenuItem>
-                        ))}
-                    </div>
-                  ))}
-                  {contagemCategorias.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">Nenhum registro com categoria aqui.</p>}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {ordemFiltrosExtrato.map((f) => (
+                <Fragment key={f}>{blocoFiltro[f]}</Fragment>
+              ))}
             </div>
           </div>
         </div>

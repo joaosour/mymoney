@@ -36,7 +36,7 @@ export const navegacao: ItemNavegacao[] = [
 export const navegacaoMais: ItemNavegacao[] = [
   { to: "/projecao", label: "Projeção", icon: TrendingUpIcon },
   { to: "/calendario", label: "Calendário", icon: CalendarDaysIcon },
-  { to: "/classificar", label: "Classificar despesas", icon: TagsIcon },
+  { to: "/classificar", label: "Classificar registros", icon: TagsIcon },
   { to: "/empresa", label: "Empresa (iPhones)", icon: BriefcaseIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
@@ -56,7 +56,7 @@ export const DESCRICOES = {
   faturas: "Faturas de cada cartão: compras, parcelas, estornos, vencimento e pagamento. Importe faturas em PDF ou CSV.",
   projecao: "Saldo dia a dia daqui para frente, com lançamentos previstos e faturas a pagar.",
   calendario: "Movimentos e vencimentos por dia: veja o mês inteiro, navegue dia a dia ou em lista.",
-  classificar: "Revise as despesas uma a uma ou várias de uma vez: nome, categoria e observação.",
+  classificar: "Revise despesas e receitas uma a uma ou várias de uma vez: nome, categoria e observação.",
   empresa: "iPhones: compras no Pix ou no cartão, de fornecedor ou cliente, custo, venda e lucro.",
   recorrencias: "Assinaturas, contas fixas e receitas mensais: veja, ajuste ou cancele.",
   configuracoes: "Contas, cartões, categorias, bancos, modo do app e preferências.",

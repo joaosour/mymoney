@@ -41,7 +41,7 @@ export function useOcultarDescricoes(): [boolean, (v: boolean) => void] {
 
   // Ao abrir o app, o que está nas configurações vale (uma vez só)
   useEffect(() => {
-    if (sincronizado || !config.data) return
+    if (sincronizado || !config.data || config.isPlaceholderData) return
     sincronizado = true
     if (config.data.ocultarDescricoes !== ler()) gravar(config.data.ocultarDescricoes)
   }, [config.data])

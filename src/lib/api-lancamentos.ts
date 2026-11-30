@@ -6,6 +6,7 @@ import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado } from "@/lib/lancados"
+import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
 import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
@@ -28,10 +29,8 @@ function normalizarTransacao(t: Record<string, unknown>) {
 
 // ---------- Consultas ----------
 
-export function useContas() {
-  return useQuery({
-    queryKey: ["contas"],
-    queryFn: async () => {
+
+async function buscarContas(): Promise<Conta[]> {
       const rows = checar(await db().from("contas").select("*").eq("ativa", true).order("criado_em"))
       return (rows ?? []).map((c) => ({
         ...c,
@@ -39,7 +38,13 @@ export function useContas() {
         entidade_padrao: c.entidade_padrao ?? "pessoal",
         saldo_inicial: Number(c.saldo_inicial),
       })) as Conta[]
-    },
+}
+
+export function useContas() {
+  return useQuery({
+    queryKey: ["contas"],
+    placeholderData: () => lerCache<Conta[]>("contas"),
+    queryFn: async () => gravarCache("contas", await buscarContas()),
   })
 }
 
