@@ -41,6 +41,8 @@ export type CategoriaCompleta = {
 export function useCategoriasTodas() {
   return useQuery({
     queryKey: ["categorias", "todas"],
+    // Conta o uso de cada categoria em todas as transações: não precisa refazer a todo momento
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const cats = (checar(await db().from("categorias").select("id, nome, tipo, ativa, categoria_pai_id, icone").order("nome")) ?? []) as Omit<
         CategoriaCompleta,

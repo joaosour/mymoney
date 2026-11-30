@@ -63,11 +63,17 @@ export function ChipsCategoria({
   // Mais usadas (todas as transações): um atalho no topo
   const todas = useCategoriasTodas()
   const maisUsadas = useMemo(() => {
+    // As escolhidas por último vêm primeiro; completa com as mais usadas de todos os tempos
+    let recentes: string[] = []
+    try {
+      recentes = JSON.parse(localStorage.getItem("mymoney:categorias-recentes") ?? "[]") as string[]
+    } catch {
+      /* sem armazenamento local */
+    }
     const usos = new Map((todas.data ?? []).map((c) => [c.id, c.usos]))
-    return lista
-      .filter((c) => (usos.get(c.id) ?? 0) > 0)
-      .sort((a, b) => (usos.get(b.id) ?? 0) - (usos.get(a.id) ?? 0))
-      .slice(0, 6)
+    const porUso = lista.filter((c) => (usos.get(c.id) ?? 0) > 0).sort((a, b) => (usos.get(b.id) ?? 0) - (usos.get(a.id) ?? 0))
+    const doRecente = recentes.map((id) => lista.find((c) => c.id === id)).filter((c): c is Categoria => !!c)
+    return [...doRecente, ...porUso.filter((c) => !doRecente.includes(c))].slice(0, 6)
   }, [lista, todas.data])
   // Criar subcategoria dentro do painel
   const [criandoEm, setCriandoEm] = useState<string | null>(null)

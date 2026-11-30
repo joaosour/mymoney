@@ -10,7 +10,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarHora, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
-import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { cn } from "@/lib/utils"
@@ -169,12 +168,8 @@ export function registrarCategoriaRecente(id: string | null) {
 export function CategoriaDialog({ item, onFechar, onReabrir }: { item: Transacao; onFechar: () => void; onReabrir?: () => void }) {
   const atualizar = useAtualizarUm()
   const tipo = ehEntrada(item.natureza) ? "receita" : "despesa"
-  const categorias = useCategorias(tipo)
   const [categoria, setCategoria] = useState<string | null>(item.categoria_id)
   const contagem = useContagemAplicar()
-  const recentes = lerRecentes()
-    .map((id) => categorias.data?.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => !!c)
 
   const escolher = (v: string | null) => {
     setCategoria(v)
@@ -209,26 +204,6 @@ export function CategoriaDialog({ item, onFechar, onReabrir }: { item: Transacao
             if (!(e.target as HTMLElement).closest("input, textarea")) e.preventDefault()
           }}
         >
-          {recentes.length > 0 && (
-            <div className="grid gap-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Usadas por último</p>
-              <div className="flex flex-wrap gap-1.5">
-                {recentes.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => escolher(c.id)}
-                    className={cn(
-                      "rounded-xl border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-sm font-medium text-violet-200 transition-colors",
-                      categoria === c.id && "border-violet-400 bg-violet-500/40 text-white ring-2 ring-violet-400/60",
-                    )}
-                  >
-                    {c.rotulo}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <ChipsCategoria tipo={tipo} valor={categoria} onChange={escolher} />
         </div>
         <DialogFooter>

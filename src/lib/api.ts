@@ -63,7 +63,8 @@ export function useCategorias(tipo: "receita" | "despesa") {
           await db().from("categorias").select("id, nome, tipo, categoria_pai_id, icone").eq("tipo", tipo).eq("ativa", true).order("nome"),
         ) ?? []) as Omit<Categoria, "rotulo" | "nivel">[],
       ) as Categoria[],
-    staleTime: 30 * 60 * 1000,
+    // Recarrega ao abrir uma escolha de categoria: as criadas em outra tela/aparelho aparecem na hora
+    staleTime: 15 * 1000,
   })
 }
 

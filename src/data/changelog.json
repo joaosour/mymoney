@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-11-29",
+    "titulo": "Mesma escolha de categoria em todo o app e categorias novas aparecendo na hora",
+    "itens": [
+      "Deslizar no extrato: mesma escolha de categoria do Classificar (sem o bloco antigo \"Usadas por último\")",
+      "\"Mais usadas\" junta as escolhidas por último com as mais usadas de todos os tempos",
+      "A lista de categorias recarrega ao abrir a escolha: as criadas em outra tela ou aparelho aparecem na hora"
+    ]
+  },
+  {
+    "hash": "8505055",
+    "data": "2026-11-29",
     "titulo": "Subcategorias logo abaixo da categoria, criar ali e classificar mais fluido",
     "itens": [
       "Escolha de categoria: subcategorias aparecem logo abaixo da categoria escolhida, com \"Sem subcategoria\" e \"+ Criar\" (cria ali mesmo)",
