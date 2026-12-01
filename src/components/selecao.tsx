@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { supabase } from "@/lib/supabase"
 import { recalcularFaturasDe } from "@/lib/situacaoFatura"
+import { atualizarQuitacaoDe } from "@/lib/emprestimos"
 import { ehEntrada, type Entidade, type Transacao } from "@/lib/tipos"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -285,7 +286,10 @@ export function BarraSelecao({
                   if (!supabase) throw new Error("Supabase não configurado")
                   const marco = await marcoSeguro()
                   const r = await supabase.from("transacoes").delete().in("id", selecionados.map((t) => t.id))
-                  if (!r.error) await recalcularFaturasDe(selecionados)
+                  if (!r.error) {
+                    await recalcularFaturasDe(selecionados)
+                    await atualizarQuitacaoDe(selecionados)
+                  }
                   if (r.error) throw new Error(r.error.message)
                   await recarregarTudo()
                   avisarComDesfazer(`${n} registro${n === 1 ? "" : "s"} excluído${n === 1 ? "" : "s"}`, marco)

@@ -47,6 +47,7 @@ import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
+import { atualizarQuitacaoDe } from "@/lib/emprestimos"
 
 export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao | "confirmarData"
@@ -270,7 +271,10 @@ export function AdicaoRapida({
         .update(comHora({ status: "pago", valor: d.valor, data: d.data }, horaValida(d.hora) ?? (d.data === hojeISO() ? horaAgora() : null)))
         .eq("id", previsto.id)
       if (r.error) throw new Error(r.error.message)
+      // Era a volta prevista de um empréstimo: quita (ou atualiza quanto falta)
+      await atualizarQuitacaoDe([previsto])
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
+      await qc.invalidateQueries({ queryKey: ["emprestimos"] })
       avisarMudancaDeSituacao(previsto, "pago", d.data, d.valor ?? undefined)
       return
     }

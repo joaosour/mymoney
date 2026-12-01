@@ -145,8 +145,8 @@ export function DetalheItemFatura({
       <TelaDetalhe
         depois={
           <>
-            <TrocaRegistro item={item} />
             <EmprestimoRegistro item={item} />
+            <TrocaRegistro item={item} />
             <CartaoLocal item={item} />
           </>
         }

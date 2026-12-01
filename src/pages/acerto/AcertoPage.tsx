@@ -1,10 +1,10 @@
 // Acerto de contas: empréstimos entre as próprias contas (empresa x pessoal, conta x conta) ou
 // com outras pessoas. Pendentes, quitados e ignorados, com o rastro dos registros ligados.
 import { useMemo, useState } from "react"
-import { ArrowRightIcon, CheckCircle2Icon, EllipsisVerticalIcon, HandCoinsIcon, Link2Icon, PlusIcon, UnlinkIcon, Undo2Icon } from "lucide-react"
+import { ArrowRightIcon, CalendarClockIcon, CheckCircle2Icon, PencilIcon, EllipsisVerticalIcon, HandCoinsIcon, Link2Icon, PlusIcon, UnlinkIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
-import { DevolucaoDialog, NovoEmprestimoDialog, ObservacaoEmprestimo, SituacaoBadge, VincularAoEmprestimoDialog } from "@/components/acerto"
+import { DevolucaoDialog, NovoEmprestimoDialog, ObservacaoEmprestimo, PrevisaoDialog, SituacaoBadge, VincularAoEmprestimoDialog } from "@/components/acerto"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -18,8 +18,10 @@ import {
   atualizarQuitacao,
   desvincularRegistro,
   excluirEmprestimo,
+  trazerTrocasParaOAcerto,
   useEmprestimos,
   useInvalidarAcerto,
+  useTrocasForaDoAcerto,
   type EmprestimoCompleto,
   type SituacaoEmprestimo,
 } from "@/lib/emprestimos"
@@ -44,6 +46,33 @@ export function AcertoPage() {
   const [novo, setNovo] = useState(false)
   const [devolvendo, setDevolvendo] = useState<EmprestimoCompleto | null>(null)
   const [vinculando, setVinculando] = useState<EmprestimoCompleto | null>(null)
+  const [prevendo, setPrevendo] = useState<EmprestimoCompleto | null>(null)
+  const [editando, setEditando] = useState<EmprestimoCompleto | null>(null)
+  const contas = useContas()
+  const invalidar = useInvalidarAcerto()
+  // Trocas marcadas antes do Acerto de contas, ainda em aberto
+  const trocas = useTrocasForaDoAcerto()
+  const [trazendo, setTrazendo] = useState(false)
+  async function trazerTrocas() {
+    if (!trocas.data?.length) return
+    setTrazendo(true)
+    try {
+      const ids = await trazerTrocasParaOAcerto(trocas.data, contas.data ?? [])
+      await invalidar()
+      avisarFeito({
+        mensagem: `${ids.length} troca(s) trazida(s) para o Acerto de contas`,
+        linhas: ["Quem deve (ou a quem você deve) ficou “A definir”: toque em ⋮ → Editar para pôr o nome"],
+        descricaoSaldo: "Trocas antigas",
+        desfazer: async () => {
+          for (const id of ids) await excluirEmprestimo(id)
+        },
+      })
+    } catch (e) {
+      toast.error("Não foi possível trazer", { description: (e as Error).message })
+    } finally {
+      setTrazendo(false)
+    }
+  }
 
   const todos = emprestimos.data ?? []
   const lista = todos.filter((e) => e.status === aba)
@@ -104,6 +133,17 @@ export function AcertoPage() {
             </Card>
           )}
 
+          {(trocas.data?.length ?? 0) > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/5 px-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1">
+                {trocas.data!.length} troca(s) em aberto marcada(s) antes do Acerto de contas. Trazer para cá?
+              </span>
+              <Button size="sm" disabled={trazendo} onClick={() => void trazerTrocas()}>
+                {trazendo ? "Trazendo..." : "Trazer"}
+              </Button>
+            </div>
+          )}
+
           <div className="flex gap-1">
             {ABAS.map(([v, r]) => {
               const n = todos.filter((e) => e.status === v).length
@@ -129,7 +169,16 @@ export function AcertoPage() {
                   : "Nenhum ignorado. Use para valores que você usou e sabe que não vai devolver."}
             </p>
           ) : (
-            lista.map((e) => <CartaoEmprestimo key={e.id} emp={e} onDevolver={() => setDevolvendo(e)} onVincular={() => setVinculando(e)} />)
+            lista.map((e) => (
+              <CartaoEmprestimo
+                key={e.id}
+                emp={e}
+                onDevolver={() => setDevolvendo(e)}
+                onVincular={() => setVinculando(e)}
+                onPrever={() => setPrevendo(e)}
+                onEditar={() => setEditando(e)}
+              />
+            ))
           )}
         </div>
       )}
@@ -137,11 +186,26 @@ export function AcertoPage() {
       <NovoEmprestimoDialog aberto={novo} onFechar={() => setNovo(false)} titulo="Novo empréstimo" inicial={{}} />
       <DevolucaoDialog emp={devolvendo} falta={devolvendo?.falta ?? 0} onFechar={() => setDevolvendo(null)} />
       <VincularAoEmprestimoDialog emp={vinculando} onFechar={() => setVinculando(null)} />
+      <PrevisaoDialog emp={prevendo} onFechar={() => setPrevendo(null)} />
+      <NovoEmprestimoDialog aberto={!!editando} editar={editando ?? undefined} inicial={{}} onFechar={() => setEditando(null)} />
     </>
   )
 }
 
-function CartaoEmprestimo({ emp, onDevolver, onVincular }: { emp: EmprestimoCompleto; onDevolver: () => void; onVincular: () => void }) {
+function CartaoEmprestimo({
+  emp,
+  onDevolver,
+  onVincular,
+  onPrever,
+  onEditar,
+}: {
+  emp: EmprestimoCompleto
+  onDevolver: () => void
+  onVincular: () => void
+  onPrever: () => void
+  onEditar: () => void
+}) {
+  const previstas = emp.movimentos.filter((m) => m.emprestimo_papel === "devolucao" && m.status === "pendente")
   const contas = useContas()
   const invalidar = useInvalidarAcerto()
   const conta = (id: string | null) => contas.data?.find((c) => c.id === id)?.nome ?? "cartão"
@@ -178,7 +242,7 @@ function CartaoEmprestimo({ emp, onDevolver, onVincular }: { emp: EmprestimoComp
           <div className="min-w-0 flex-1">
             <p className="text-sm leading-snug font-medium break-words">{emp.descricao}</p>
             <p className="text-xs text-muted-foreground">
-              {emp.devedor} deve a {emp.credor} · {dataCurta(emp.data)}
+              {emp.devedor} deve para {emp.credor} · {dataCurta(emp.data)}
               {emp.fatura_id && " · de uma fatura"}
             </p>
           </div>
@@ -190,6 +254,9 @@ function CartaoEmprestimo({ emp, onDevolver, onVincular }: { emp: EmprestimoComp
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEditar}>
+                <PencilIcon /> Editar
+              </DropdownMenuItem>
               {emp.status !== "quitado" && (
                 <DropdownMenuItem onSelect={() => void mudarSituacao("quitado", "Marcado como quitado")}>Marcar como quitado</DropdownMenuItem>
               )}
@@ -257,6 +324,12 @@ function CartaoEmprestimo({ emp, onDevolver, onVincular }: { emp: EmprestimoComp
           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
         </div>
 
+        {previstas.map((m) => (
+          <p key={m.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <CalendarClockIcon className="size-3.5 text-sky-300" />
+            {ehEntrada(m.natureza) ? "Recebimento" : "Pagamento"} previsto: {formatarMoeda(m.valor)} em {dataCurta(m.data)}
+          </p>
+        ))}
         <ObservacaoEmprestimo emp={emp} />
 
         {/* Rastro: registros ligados */}
@@ -308,6 +381,11 @@ function CartaoEmprestimo({ emp, onDevolver, onVincular }: { emp: EmprestimoComp
             <Button size="sm" variant="outline" onClick={onVincular}>
               <Link2Icon /> Vincular registro
             </Button>
+            {previstas.length === 0 && (
+              <Button size="sm" variant="outline" onClick={onPrever}>
+                <CalendarClockIcon /> Lançar quando {emp.credor_conta_id ? "vai voltar" : "vou pagar"}
+              </Button>
+            )}
           </div>
         )}
       </CardContent>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useContas } from "@/lib/api-lancamentos"
 import { chaveNome } from "@/lib/categorias"
@@ -20,18 +21,21 @@ import {
   atualizarEmprestimo,
   atualizarQuitacao,
   excluirEmprestimo,
+  marcarForaDosGastos,
+  preverDevolucao,
   criarEmprestimo,
   registrarDevolucao,
   saldoDaConta,
   useInvalidarAcerto,
   vincularRegistros,
   type Emprestimo,
+  type EmprestimoCompleto,
   type NovoEmprestimo,
   type SituacaoEmprestimo,
 } from "@/lib/emprestimos"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
-import { ehEntrada, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { ehEntrada, nomeDe, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 export const CLASSE_TEXTAREA =
@@ -40,7 +44,8 @@ export const CLASSE_TEXTAREA =
 /** Mesma caixa, com a letra do tamanho do texto ao redor (resumos e cartões) */
 export const CLASSE_TEXTAREA_PEQUENA = CLASSE_TEXTAREA.replace("text-base", "text-xs").replace("md:text-sm", "md:text-xs").replace("min-h-16", "min-h-12")
 
-const FORA = "fora"
+/** "Outra pessoa / fora do app" (nome livre) */
+export const FORA = "fora"
 
 export function SituacaoBadge({ status }: { status: SituacaoEmprestimo }) {
   const v = {
@@ -133,7 +138,7 @@ function CampoParte({
           <SelectItem value={FORA}>Outra pessoa / fora do app</SelectItem>
         </SelectContent>
       </Select>
-      {contaId === FORA && <Input placeholder="Nome (ex.: João)" value={nome} onChange={(e) => onMudar(FORA, e.target.value)} />}
+      {contaId === FORA && <Input placeholder="Nome (ex.: fornecedor João)" value={nome} onChange={(e) => onMudar(FORA, e.target.value)} />}
     </div>
   )
 }
@@ -147,6 +152,8 @@ export function NovoEmprestimoDialog({
   explicacao,
   onFechar,
   onCriado,
+  editar,
+  registro,
 }: {
   aberto: boolean
   inicial: Partial<NovoEmprestimo>
@@ -156,11 +163,26 @@ export function NovoEmprestimoDialog({
   explicacao?: string
   onFechar: () => void
   onCriado?: (e: Emprestimo) => void
+  /** Editar um empréstimo que já existe */
+  editar?: Emprestimo
+  /** Registro que originou (para "conta nos gastos?" e a entidade da volta prevista) */
+  registro?: { entidade: Entidade; contaNosGastos: boolean }
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
-        {aberto && <FormEmprestimo inicial={inicial} ligar={ligar} titulo={titulo} explicacao={explicacao} onFechar={onFechar} onCriado={onCriado} />}
+        {aberto && (
+          <FormEmprestimo
+            inicial={editar ?? inicial}
+            ligar={ligar}
+            titulo={editar ? "Editar empréstimo" : titulo}
+            explicacao={explicacao}
+            onFechar={onFechar}
+            onCriado={onCriado}
+            editar={editar}
+            registro={registro}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -173,6 +195,8 @@ function FormEmprestimo({
   explicacao,
   onFechar,
   onCriado,
+  editar,
+  registro,
 }: {
   inicial: Partial<NovoEmprestimo>
   ligar?: string[]
@@ -180,6 +204,8 @@ function FormEmprestimo({
   explicacao?: string
   onFechar: () => void
   onCriado?: (e: Emprestimo) => void
+  editar?: Emprestimo
+  registro?: { entidade: Entidade; contaNosGastos: boolean }
 }) {
   const contas = useContas()
   const invalidar = useInvalidarAcerto()
@@ -190,32 +216,84 @@ function FormEmprestimo({
   const [devedor, setDevedor] = useState({ conta: inicial.devedor_conta_id ?? (inicial.devedor ? FORA : ""), nome: inicial.devedor ?? "" })
   const [observacao, setObservacao] = useState(inicial.observacao ?? "")
   const [salvando, setSalvando] = useState(false)
+  // Conta nos gastos? (empréstimo a alguém normalmente não é gasto; compra da empresa paga com conta pessoal é)
+  const [contaNosGastos, setContaNosGastos] = useState(registro?.contaNosGastos ?? false)
+  // Lançar a volta prevista (quando a pessoa vai pagar)
+  const [prever, setPrever] = useState(false)
+  const [dataPrevista, setDataPrevista] = useState(somarDias(hojeISO(), 30))
+  const contaVoltaPadrao = credor.conta && credor.conta !== FORA ? credor.conta : devedor.conta && devedor.conta !== FORA ? devedor.conta : ""
+  const [contaVolta, setContaVolta] = useState("")
+  const contaPrevista = contaVolta || contaVoltaPadrao
+  const euDevo = (!credor.conta || credor.conta === FORA) && !!devedor.conta && devedor.conta !== FORA
   const valido =
-    descricao.trim() !== "" && !!valor && valor > 0 && ehDataValida(data) && credor.nome.trim() !== "" && devedor.nome.trim() !== "" && (credor.conta !== devedor.conta || credor.conta === FORA)
+    descricao.trim() !== "" &&
+    !!valor &&
+    valor > 0 &&
+    ehDataValida(data) &&
+    credor.nome.trim() !== "" &&
+    devedor.nome.trim() !== "" &&
+    (credor.conta !== devedor.conta || credor.conta === FORA) &&
+    (!prever || (ehDataValida(dataPrevista) && !!contaPrevista))
 
   async function salvar() {
     setSalvando(true)
     try {
+      const campos = {
+        descricao: descricao.trim(),
+        valor: valor!,
+        data,
+        credor: credor.nome.trim(),
+        devedor: devedor.nome.trim(),
+        credor_conta_id: credor.conta && credor.conta !== FORA ? credor.conta : null,
+        devedor_conta_id: devedor.conta && devedor.conta !== FORA ? devedor.conta : null,
+        observacao: observacao.trim() || null,
+      }
+      if (editar) {
+        await atualizarEmprestimo(editar.id, campos)
+        await atualizarQuitacao(editar.id)
+        await invalidar()
+        avisarFeito({
+          mensagem: "Empréstimo atualizado",
+          linhas: [`${campos.devedor} deve ${formatarMoeda(campos.valor)} ao ${campos.credor}`],
+          descricaoSaldo: campos.descricao,
+          desfazer: () =>
+            atualizarEmprestimo(editar.id, {
+              descricao: editar.descricao,
+              valor: editar.valor,
+              data: editar.data,
+              credor: editar.credor,
+              devedor: editar.devedor,
+              credor_conta_id: editar.credor_conta_id,
+              devedor_conta_id: editar.devedor_conta_id,
+              observacao: editar.observacao,
+            }).then(() => atualizarQuitacao(editar.id)),
+        })
+        onFechar()
+        return
+      }
       const emp = await criarEmprestimo(
-        {
-          descricao: descricao.trim(),
-          valor: valor!,
-          data,
-          credor: credor.nome.trim(),
-          devedor: devedor.nome.trim(),
-          credor_conta_id: credor.conta && credor.conta !== FORA ? credor.conta : null,
-          devedor_conta_id: devedor.conta && devedor.conta !== FORA ? devedor.conta : null,
-          observacao: observacao.trim() || null,
-          fatura_id: inicial.fatura_id ?? null,
-        },
+        { ...campos, fatura_id: inicial.fatura_id ?? null },
         ligar?.length ? { ids: ligar, papel: "origem" } : null,
       )
+      // Fora dos gastos (troca) ou não
+      if (ligar?.length) await marcarForaDosGastos(ligar, !contaNosGastos)
+      const previstos = prever ? await preverDevolucao(emp, { valor: valor!, data: dataPrevista, contaId: contaPrevista, entidade: registro?.entidade }) : []
       await invalidar()
       avisarFeito({
         mensagem: "Registrado no Acerto de contas",
-        linhas: [`${emp.devedor} deve ${formatarMoeda(emp.valor)} ao ${emp.credor}`, ...(ligar?.length ? ["Registro ligado ao empréstimo"] : [])],
+        linhas: [
+          `${emp.devedor} deve ${formatarMoeda(emp.valor)} ao ${emp.credor}`,
+          ...(ligar?.length ? [contaNosGastos ? "O registro continua nos gastos" : "O registro saiu dos gastos (é empréstimo)"] : []),
+          ...(previstos.length
+            ? [`${euDevo ? "Pagamento" : "Recebimento"} previsto em ${dataCurta(dataPrevista)} no ${contas.data?.find((c) => c.id === contaPrevista)?.nome ?? "conta"}`]
+            : []),
+        ],
         descricaoSaldo: emp.descricao,
-        desfazer: () => excluirEmprestimo(emp.id),
+        desfazer: async () => {
+          if (previstos.length) await supabase!.from("transacoes").delete().in("id", previstos)
+          if (ligar?.length) await marcarForaDosGastos(ligar, !(registro?.contaNosGastos ?? true))
+          await excluirEmprestimo(emp.id)
+        },
       })
       onCriado?.(emp)
       onFechar()
@@ -253,13 +331,150 @@ function FormEmprestimo({
           <Label htmlFor="emp-obs">Observação: como pretendo pagar</Label>
           <textarea id="emp-obs" className={CLASSE_TEXTAREA} value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: Pix do Mercado Pago quando vender o próximo iPhone" />
         </div>
+        {!editar && ligar?.length ? (
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0">
+              Conta nos gastos?
+              <span className="block text-xs text-muted-foreground">
+                Desligado: não é gasto de verdade (ex.: paguei algo por alguém que vai me devolver). Ligado: é gasto (ex.: compra da empresa paga com conta pessoal).
+              </span>
+            </span>
+            <Switch checked={contaNosGastos} onCheckedChange={setContaNosGastos} />
+          </label>
+        ) : null}
+        {!editar && (
+          <div className="grid gap-2 rounded-lg border p-3">
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0">
+                Lançar quando vai {euDevo ? "pagar" : "voltar"}
+                <span className="block text-xs text-muted-foreground">
+                  Cria {euDevo ? "a despesa prevista" : "a receita prevista"} ligada a este empréstimo. Ao confirmar, o empréstimo é quitado.
+                </span>
+              </span>
+              <Switch checked={prever} onCheckedChange={setPrever} />
+            </label>
+            {prever && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="emp-prev-data">Data prevista</Label>
+                  <Input id="emp-prev-data" type="date" value={dataPrevista} onChange={(e) => setDataPrevista(e.target.value)} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>{euDevo ? "Sai da conta" : "Entra na conta"}</Label>
+                  <Select value={contaPrevista} onValueChange={setContaVolta}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Conta" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {contas.data?.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button disabled={!valido || salvando} onClick={() => void salvar()}>
-          {salvando ? "Salvando..." : "Registrar"}
+          {salvando ? "Salvando..." : editar ? "Salvar" : "Registrar"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+/** Lançar a volta prevista de um empréstimo (receita prevista; ou despesa, se eu é que devo) */
+export function PrevisaoDialog({ emp, entidade, onFechar }: { emp: EmprestimoCompleto | null; entidade?: Entidade; onFechar: () => void }) {
+  return (
+    <Dialog open={!!emp} onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">{emp && <FormPrevisao emp={emp} entidade={entidade} onFechar={onFechar} />}</DialogContent>
+    </Dialog>
+  )
+}
+
+function FormPrevisao({ emp, entidade, onFechar }: { emp: EmprestimoCompleto; entidade?: Entidade; onFechar: () => void }) {
+  const contas = useContas()
+  const invalidar = useInvalidarAcerto()
+  const euDevo = !emp.credor_conta_id && !!emp.devedor_conta_id
+  const [valor, setValor] = useState<number | null>(emp.falta || emp.valor)
+  const [data, setData] = useState(somarDias(hojeISO(), 30))
+  const [contaId, setContaId] = useState(emp.credor_conta_id ?? emp.devedor_conta_id ?? contas.data?.[0]?.id ?? "")
+  const [salvando, setSalvando] = useState(false)
+  const valido = !!valor && valor > 0 && ehDataValida(data) && !!contaId
+
+  async function salvar() {
+    setSalvando(true)
+    try {
+      const ids = await preverDevolucao(emp, { valor: valor!, data, contaId, entidade })
+      await invalidar()
+      avisarFeito({
+        mensagem: euDevo ? "Pagamento previsto lançado" : "Recebimento previsto lançado",
+        linhas: [`${formatarMoeda(valor!)} em ${dataCurta(data)} no ${contas.data?.find((c) => c.id === contaId)?.nome ?? "conta"}`, "Ao confirmar, o empréstimo é quitado"],
+        descricaoSaldo: emp.descricao,
+        desfazer: async () => {
+          await supabase!.from("transacoes").delete().in("id", ids)
+        },
+      })
+      onFechar()
+    } catch (e) {
+      toast.error("Não foi possível lançar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{euDevo ? "Quando vou pagar" : "Quando vai voltar"}</DialogTitle>
+        <DialogDescription>
+          {emp.devedor} deve ao {emp.credor} · falta {formatarMoeda(emp.falta)}. Cria {euDevo ? "uma despesa prevista" : "uma receita prevista"} ligada ao empréstimo; ao
+          confirmar, ele é quitado.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid min-w-0 gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="prev-valor">Valor</Label>
+            <MoneyInput id="prev-valor" value={valor} onValueChange={setValor} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="prev-data">Data prevista</Label>
+            <Input id="prev-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
+        </div>
+        {!(emp.credor_conta_id && emp.devedor_conta_id) && (
+          <div className="grid gap-1.5">
+            <Label>{euDevo ? "Sai da conta" : "Entra na conta"}</Label>
+            <Select value={contaId} onValueChange={setContaId}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Conta" />
+              </SelectTrigger>
+              <SelectContent>
+                {contas.data?.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onFechar}>
+          Cancelar
+        </Button>
+        <Button disabled={!valido || salvando} onClick={() => void salvar()}>
+          {salvando ? "Salvando..." : "Lançar previsto"}
         </Button>
       </DialogFooter>
     </>

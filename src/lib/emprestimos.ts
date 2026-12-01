@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { hojeISO } from "@/lib/datas"
-import { comHora, horaAgora, temEmprestimos } from "@/lib/hora"
+import { comHora, horaAgora, temColunaTroca, temEmprestimos } from "@/lib/hora"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, type Conta, type Entidade } from "@/lib/tipos"
@@ -217,6 +217,62 @@ export async function vincularRegistros(emprestimoId: string, ids: string[], pap
 
 export async function desvincularRegistro(id: string) {
   checar(await db().from("transacoes").update({ emprestimo_id: null, emprestimo_papel: null }).eq("id", id))
+}
+
+/**
+ * Marca os registros como "não conta nos gastos" (troca) ou volta a contar.
+ * Empréstimo a uma pessoa normalmente não é gasto; a compra da empresa paga com conta pessoal é.
+ */
+export async function marcarForaDosGastos(ids: string[], fora: boolean) {
+  if (!ids.length || !temColunaTroca()) return
+  checar(await db().from("transacoes").update({ troca: fora }).in("id", ids))
+}
+
+/**
+ * Lança a volta prevista do empréstimo (ligada a ele como devolução, ainda prevista):
+ * - eu emprestei (credor é conta minha): receita prevista na conta escolhida;
+ * - eu devo a alguém de fora: despesa prevista na minha conta;
+ * - entre duas contas minhas: transferência prevista.
+ * Quando for confirmada, o empréstimo é quitado sozinho (se cobrir o que falta).
+ */
+export async function preverDevolucao(
+  emp: Pick<Emprestimo, "id" | "credor" | "devedor" | "credor_conta_id" | "devedor_conta_id">,
+  { valor, data, contaId, entidade = "pessoal" }: { valor: number; data: string; contaId: string; entidade?: Entidade },
+): Promise<string[]> {
+  const doisLados = !!emp.credor_conta_id && !!emp.devedor_conta_id
+  const euDevo = !emp.credor_conta_id && !!emp.devedor_conta_id
+  const base = {
+    valor,
+    data,
+    status: "pendente",
+    entidade,
+    etiquetas: [],
+    emprestimo_id: emp.id,
+    emprestimo_papel: "devolucao",
+    ...(temColunaTroca() ? { troca: true } : {}),
+  }
+  let linhas: Record<string, unknown>[]
+  if (doisLados) {
+    const vinculo = crypto.randomUUID()
+    const descricao = `Devolução prevista: ${emp.devedor} → ${emp.credor}`
+    linhas = [
+      { ...base, descricao, natureza: "transferencia_saida", conta_id: emp.devedor_conta_id, vinculo_id: vinculo },
+      { ...base, descricao, natureza: "transferencia_entrada", conta_id: emp.credor_conta_id, vinculo_id: vinculo },
+    ]
+  } else if (euDevo) {
+    linhas = [{ ...base, descricao: `Pagar ${emp.credor} (empréstimo)`, natureza: "despesa", conta_id: contaId }]
+  } else {
+    linhas = [{ ...base, descricao: `${emp.devedor} vai pagar (empréstimo)`, natureza: "receita", conta_id: contaId }]
+  }
+  const { data: criados } = checar(await db().from("transacoes").insert(linhas).select("id"))
+  return (criados ?? []).map((c) => c.id as string)
+}
+
+/** Registros que mudaram (confirmados, voltaram para previsto, excluídos): atualiza os empréstimos deles */
+export async function atualizarQuitacaoDe(itens: { emprestimo_id?: string | null }[]) {
+  if (!temEmprestimos()) return
+  const ids = [...new Set(itens.map((t) => t.emprestimo_id).filter(Boolean))] as string[]
+  for (const id of ids) await atualizarQuitacao(id)
 }
 
 /** Depois de uma devolução: quitado quando já voltou tudo (e volta a pendente se não) */
@@ -658,4 +714,66 @@ export function resumoDoPagamento(
     }
   }
   return { linhas, colocado, parte, empresaDeve: r2(parte.empresa - colocado.empresa), pagoTotal }
+}
+
+// ---------------------------------------------------------------------------
+// Trocas antigas (marcadas antes de existir o Acerto de contas)
+
+type LinhaTroca = { id: string; descricao: string; apelido: string | null; valor: number; natureza: string; vinculo_id: string | null; conta_id: string | null; data: string }
+
+/** Trocas em aberto que ainda não estão no Acerto (o que saiu e não voltou, ou o contrário) */
+export function useTrocasForaDoAcerto() {
+  return useQuery({
+    queryKey: ["emprestimos", "trocas-antigas"],
+    enabled: !!supabase && temEmprestimos() && temColunaTroca(),
+    queryFn: async () => {
+      const { data, error } = await db()
+        .from("transacoes")
+        .select("id, descricao, apelido, valor, natureza, vinculo_id, conta_id, data")
+        .eq("troca", true)
+        .is("emprestimo_id", null)
+        .limit(3000)
+      if (error) throw new Error(error.message)
+      const grupos = new Map<string, LinhaTroca[]>()
+      for (const t of (data ?? []).map((x) => ({ ...x, valor: Number(x.valor) })) as LinhaTroca[]) {
+        const k = t.vinculo_id ?? t.id
+        grupos.set(k, [...(grupos.get(k) ?? []), t])
+      }
+      return [...grupos.values()].filter((g) => {
+        const saiu = g.filter((t) => !entra(t.natureza)).reduce((a, t) => a + t.valor, 0)
+        const voltou = g.filter((t) => entra(t.natureza)).reduce((a, t) => a + t.valor, 0)
+        return Math.abs(saiu - voltou) > TOLERANCIA
+      })
+    },
+  })
+}
+
+/** Cria um empréstimo para cada troca em aberto (quem deve fica "A definir" para você editar) */
+export async function trazerTrocasParaOAcerto(grupos: LinhaTroca[][], contas: Conta[]): Promise<string[]> {
+  const nome = (id: string | null) => contas.find((c) => c.id === id)?.nome ?? "Conta"
+  const criados: string[] = []
+  for (const g of grupos) {
+    const saidas = g.filter((t) => !entra(t.natureza))
+    const entradas = g.filter((t) => entra(t.natureza))
+    const saiu = r2(saidas.reduce((a, t) => a + t.valor, 0))
+    const voltou = r2(entradas.reduce((a, t) => a + t.valor, 0))
+    const euEmprestei = saiu > voltou
+    const origem = euEmprestei ? saidas : entradas
+    const volta = euEmprestei ? entradas : saidas
+    const primeiro = [...origem].sort((a, b) => (a.data < b.data ? -1 : 1))[0]
+    const emp = await criarEmprestimo({
+      descricao: primeiro.apelido || primeiro.descricao,
+      credor: euEmprestei ? nome(primeiro.conta_id) : "A definir",
+      devedor: euEmprestei ? "A definir" : nome(primeiro.conta_id),
+      credor_conta_id: euEmprestei ? primeiro.conta_id : null,
+      devedor_conta_id: euEmprestei ? null : primeiro.conta_id,
+      valor: euEmprestei ? saiu : voltou,
+      data: primeiro.data,
+    })
+    criados.push(emp.id)
+    await vincularRegistros(emp.id, origem.map((t) => t.id), "origem")
+    if (volta.length) await vincularRegistros(emp.id, volta.map((t) => t.id), "devolucao")
+    await atualizarQuitacao(emp.id)
+  }
+  return criados
 }

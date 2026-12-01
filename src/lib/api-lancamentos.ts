@@ -7,7 +7,7 @@ import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
-import { criarEmprestimo, relacionadosDoPagamento, tirarPagamento } from "@/lib/emprestimos"
+import { atualizarQuitacaoDe, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, tirarPagamento } from "@/lib/emprestimos"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
@@ -154,8 +154,12 @@ export type Rascunho = {
   conta_id?: string
   /** Último mês (1º dia) da recorrência; null = não recorrente */
   recorrenteAte: string | null
-  /** Valor emprestado: com quem (vai para o Acerto de contas); null = não é empréstimo */
+  /** Empréstimo / troca: com quem (vai para o Acerto de contas); null = não é empréstimo */
   emprestimoCom?: string | null
+  /** Data prevista da volta (lança a receita prevista; ou a despesa, se eu devo) */
+  emprestimoPrevisao?: string | null
+  /** Conta nos gastos? (padrão: não — empréstimo não é gasto) */
+  emprestimoNosGastos?: boolean
 }
 
 /** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
@@ -179,7 +183,7 @@ async function criarEmprestimoDoRascunho(r: Rascunho, transacaoId: string, conta
   const com = { nome: outro?.nome ?? r.emprestimoCom!, id: outro?.id ?? null }
   // Saiu dinheiro: a conta emprestou e "com quem" deve. Entrou: o contrário.
   const [credor, devedor] = r.natureza === "despesa" ? [daConta, com] : [com, daConta]
-  await criarEmprestimo(
+  const emp = await criarEmprestimo(
     {
       descricao: r.descricao,
       valor: r.valor,
@@ -191,6 +195,9 @@ async function criarEmprestimoDoRascunho(r: Rascunho, transacaoId: string, conta
     },
     { ids: [transacaoId], papel: "origem" },
   )
+  await marcarForaDosGastos([transacaoId], !r.emprestimoNosGastos)
+  if (r.emprestimoPrevisao && r.conta_id)
+    await preverDevolucao(emp, { valor: r.valor, data: r.emprestimoPrevisao, contaId: r.conta_id, entidade: r.entidade })
 }
 
 export function useCriarLancamentos() {
@@ -253,6 +260,8 @@ export function useAtualizarLancamento() {
         checar(await db().from("transacoes").update(campos).eq("id", item.id))
         avisarMudancaDeSituacao(item, campos.status, campos.data, campos.valor)
         await recalcularSituacaoFatura(item.fatura_paga_id)
+        // Volta de empréstimo confirmada (ou desconfirmada): quita ou reabre
+        await atualizarQuitacaoDe([item])
         return 1
       }
       // Na série: data e status mudam só neste; os demais campos valem para este e os próximos
@@ -302,6 +311,8 @@ export function useExcluirLancamento() {
         checar(await db().from("transacoes").delete().eq("id", item.id))
         // Era pagamento de fatura: a fatura deixa de estar paga (se não houver outro pagamento)
         await recalcularSituacaoFatura(item.fatura_paga_id)
+        // Era parte de um empréstimo (ex.: a volta prevista): atualiza quanto falta
+        await atualizarQuitacaoDe([item])
         return 1
       }
       const rows = checar(

@@ -145,6 +145,8 @@ function LancamentoForm({
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
   const [emprestado, setEmprestado] = useState(false)
   const [emprestimoCom, setEmprestimoCom] = useState("")
+  const [emprestimoPrevisao, setEmprestimoPrevisao] = useState("")
+  const [emprestimoNosGastos, setEmprestimoNosGastos] = useState(false)
   const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem")
   const [mesFinal, setMesFinal] = useState(somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7))
   const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
@@ -181,6 +183,8 @@ function LancamentoForm({
       conta_id: contaId,
       recorrenteAte,
       emprestimoCom: emprestado ? emprestimoCom.trim() || null : null,
+      emprestimoPrevisao: emprestado && emprestimoPrevisao ? emprestimoPrevisao : null,
+      emprestimoNosGastos: emprestado ? emprestimoNosGastos : undefined,
     }
   }
 
@@ -191,6 +195,8 @@ function LancamentoForm({
     setRecorrente(false)
     setEmprestado(false)
     setEmprestimoCom("")
+    setEmprestimoPrevisao("")
+    setEmprestimoNosGastos(false)
     descricaoRef.current?.focus()
   }
 
@@ -215,6 +221,8 @@ function LancamentoForm({
     setRecorrente(!!r.recorrenteAte)
     setEmprestado(!!r.emprestimoCom)
     setEmprestimoCom(r.emprestimoCom ?? "")
+    setEmprestimoPrevisao(r.emprestimoPrevisao ?? "")
+    setEmprestimoNosGastos(!!r.emprestimoNosGastos)
     if (r.recorrenteAte) {
       setModoRec("mes")
       setMesFinal(r.recorrenteAte.slice(0, 7))
@@ -396,21 +404,21 @@ function LancamentoForm({
           <div className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="lanc-emp" className="flex items-center gap-2 font-normal">
-                <HandCoinsIcon className="size-4 text-sky-300" /> Valor emprestado
+                <HandCoinsIcon className="size-4 text-sky-300" /> Empréstimo / troca
               </Label>
               <Switch id="lanc-emp" checked={emprestado} onCheckedChange={setEmprestado} />
             </div>
             {emprestado && (
               <div className="grid gap-1.5">
                 <Label htmlFor="lanc-emp-com" className="text-xs font-normal text-muted-foreground">
-                  {receita ? "Quem emprestou (você vai devolver)" : "Quem vai devolver"}
+                  {receita ? "Quem emprestou (você vai devolver)" : "Quem vai devolver (pessoa, fornecedor ou outra conta sua)"}
                 </Label>
                 <Input
                   id="lanc-emp-com"
                   list="lanc-emp-opcoes"
                   value={emprestimoCom}
                   onChange={(e) => setEmprestimoCom(e.target.value)}
-                  placeholder="Ex.: Mercado Pago, Empresa, João"
+                  placeholder="Ex.: fornecedor João, Mercado Pago"
                 />
                 <datalist id="lanc-emp-opcoes">
                   {(contas ?? [])
@@ -421,7 +429,22 @@ function LancamentoForm({
                   <option value="Empresa" />
                   <option value="Pessoal" />
                 </datalist>
-                <p className="text-[11px] text-muted-foreground">Vai para o Acerto de contas, onde dá para registrar a devolução.</p>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="lanc-emp-prev" className="text-xs font-normal text-muted-foreground">
+                    {receita ? "Quando você vai pagar (opcional)" : "Quando vai voltar (opcional)"}
+                  </Label>
+                  <Input id="lanc-emp-prev" type="date" value={emprestimoPrevisao} onChange={(e) => setEmprestimoPrevisao(e.target.value)} />
+                </div>
+                <label className="flex items-center justify-between gap-3 text-xs">
+                  <span className="min-w-0">
+                    Conta nos gastos?
+                    <span className="block text-[11px] text-muted-foreground">Desligado: não é gasto de verdade. Ligado: é (ex.: compra da empresa paga com conta pessoal).</span>
+                  </span>
+                  <Switch checked={emprestimoNosGastos} onCheckedChange={setEmprestimoNosGastos} />
+                </label>
+                <p className="text-[11px] text-muted-foreground">
+                  Vai para o Acerto de contas{emprestimoPrevisao ? `, com ${receita ? "a despesa prevista" : "a receita prevista"} na data` : ""}.
+                </p>
               </div>
             )}
           </div>

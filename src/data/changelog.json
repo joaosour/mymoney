@@ -2,6 +2,20 @@
   {
     "hash": "",
     "data": "2026-12-01",
+    "titulo": "Empréstimo / troca num botão só, pessoa que deve e volta prevista",
+    "itens": [
+      "\"Troca / empréstimo\" e \"Valor emprestado\" viraram um botão só, que sempre vai para o Acerto de contas",
+      "Quem deve pode ser uma pessoa (ex.: fornecedor), não só uma conta sua",
+      "\"Conta nos gastos?\" no empréstimo (padrão: não)",
+      "Lançar quando vai voltar: receita prevista (ou despesa, se você deve) ligada ao empréstimo",
+      "Confirmar, voltar para previsto ou excluir a volta prevista quita ou reabre o empréstimo em qualquer tela",
+      "Acerto de contas: editar empréstimo, lançar a volta prevista e trazer as trocas antigas em aberto",
+      "Início: o aviso de trocas em aberto deu lugar ao do Acerto de contas"
+    ]
+  },
+  {
+    "hash": "46e6634",
+    "data": "2026-12-01",
     "titulo": "Acerto de contas, pagamento de fatura com origem do dinheiro e agrupar Empresa/Pessoal",
     "itens": [
       "Faturas: agrupar a lista em Empresa e Pessoal, com subtotal de cada seção",

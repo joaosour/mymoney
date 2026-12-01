@@ -134,8 +134,8 @@ export function DetalheLancamento({
     <TelaDetalhe
         depois={
           <>
-            <TrocaRegistro item={item} />
             <EmprestimoRegistro item={item} />
+            <TrocaRegistro item={item} />
             <CartaoLocal item={item} />
           </>
         }

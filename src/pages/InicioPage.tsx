@@ -1,9 +1,8 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { useTrocasEmAberto } from "@/lib/trocas"
 import { useEmprestimos } from "@/lib/emprestimos"
 import { acharCarteira } from "@/components/TrocaRegistro"
-import { ArrowLeftRightIcon, BanknoteIcon, SaveIcon, HandCoinsIcon } from "lucide-react"
+import { BanknoteIcon, SaveIcon, HandCoinsIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
@@ -179,7 +178,6 @@ function Painel({
   // Até 24 meses à frente: as parcelas futuras também ocupam o limite do cartão
   const faturas = useFaturasPeriodo(somarMeses(inicioMes, -2), somarMeses(inicioMes, 24))
   const seisMeses = useTransacoesPeriodo(inicio6, fimMes)
-  const trocas = useTrocasEmAberto()
   const emprestimos = useEmprestimos()
   const acertoPendente = useMemo(() => {
     const p = (emprestimos.data ?? []).filter((e) => e.status === "pendente" && e.falta > 0.005)
@@ -698,33 +696,6 @@ function Painel({
     ),
     alertas: (
       <>
-      {/* Trocas/empréstimos que ainda não voltaram (ou não foram devolvidos) */}
-      {trocas.data && trocas.data.abertas > 0 && (
-        <button
-          type="button"
-          onClick={() => navigate("/extrato?filtro=trocas")}
-          className="flex w-full items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left text-sm text-sky-100"
-        >
-          <ArrowLeftRightIcon className="size-4 shrink-0 text-sky-300" />
-          <span className="min-w-0 flex-1">
-            Trocas em aberto ({trocas.data.abertas}):
-            {trocas.data.aReceber > 0.005 && (
-              <>
-                {" "}
-                a receber <strong className="tabular-nums">{formatarMoeda(trocas.data.aReceber)}</strong>
-              </>
-            )}
-            {trocas.data.aReceber > 0.005 && trocas.data.aDevolver > 0.005 && " ·"}
-            {trocas.data.aDevolver > 0.005 && (
-              <>
-                {" "}
-                a devolver <strong className="tabular-nums">{formatarMoeda(trocas.data.aDevolver)}</strong>
-              </>
-            )}
-          </span>
-          <SetaIcon className="size-4 shrink-0 text-sky-300" />
-        </button>
-      )}
       {/* Acerto de contas: empréstimos pendentes (quem deve a quem) */}
       {acertoPendente.n > 0 && (
         <button
