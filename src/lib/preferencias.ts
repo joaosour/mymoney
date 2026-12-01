@@ -26,11 +26,9 @@ async function enviar() {
   pendentes = {}
   try {
     const { data } = await supabase.from("configuracoes").select("valor").eq("chave", CHAVE_DB).maybeSingle()
-    const atual = { ...((data?.valor as Record<string, string> | null) ?? {}) }
-    for (const [k, v] of Object.entries(lote)) {
-      if (v === null) delete atual[k]
-      else atual[k] = v
-    }
+    // Desligado/limpo fica gravado como null (e não apagado): assim os outros aparelhos também
+    // ficam sabendo e removem a cópia deles
+    const atual = { ...((data?.valor as Record<string, string | null> | null) ?? {}), ...lote }
     await supabase.from("configuracoes").upsert({ chave: CHAVE_DB, valor: atual, atualizado_em: new Date().toISOString() })
   } catch {
     // sem conexão: tenta de novo na próxima gravação
@@ -41,10 +39,11 @@ async function enviar() {
 /** Ao carregar as configurações: o que está no banco vale (menos o que ainda vai ser enviado). */
 export function aplicarPreferencias(salvas: unknown) {
   if (!salvas || typeof salvas !== "object") return
-  for (const [k, v] of Object.entries(salvas as Record<string, string>)) {
-    if (k in pendentes || typeof v !== "string") continue
+  for (const [k, v] of Object.entries(salvas as Record<string, string | null>)) {
+    if (k in pendentes) continue
     try {
-      localStorage.setItem(k, v)
+      if (v === null) localStorage.removeItem(k)
+      else if (typeof v === "string") localStorage.setItem(k, v)
     } catch {
       /* sem armazenamento local */
     }

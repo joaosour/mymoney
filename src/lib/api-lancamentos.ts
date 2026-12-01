@@ -6,6 +6,12 @@ import { useFiltroDoModo, useModo } from "@/lib/modo"
 import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
+import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
+import { criarEmprestimo, relacionadosDoPagamento, tirarPagamento } from "@/lib/emprestimos"
+import { avisarFeito } from "@/lib/avisoAcao"
+import { formatarMoeda } from "@/lib/format"
+import { perguntar } from "@/components/Pergunta"
+import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
@@ -127,7 +133,7 @@ function useInvalidar() {
   const qc = useQueryClient()
   return () =>
     Promise.all(
-      ["lancamentos", "faturas-a-pagar", "fatura", "itens", "historico"].map((k) =>
+      ["lancamentos", "faturas-a-pagar", "fatura", "faturas", "itens", "historico", "pagamentos"].map((k) =>
         qc.invalidateQueries({ queryKey: [k] }),
       ),
     )
@@ -148,6 +154,8 @@ export type Rascunho = {
   conta_id?: string
   /** Último mês (1º dia) da recorrência; null = não recorrente */
   recorrenteAte: string | null
+  /** Valor emprestado: com quem (vai para o Acerto de contas); null = não é empréstimo */
+  emprestimoCom?: string | null
 }
 
 /** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
@@ -163,14 +171,41 @@ export function datasDaRecorrencia(data: string, ate: string | null) {
   return datas
 }
 
+/** Rascunho "valor emprestado": cria o empréstimo no Acerto de contas ligado ao registro */
+async function criarEmprestimoDoRascunho(r: Rascunho, transacaoId: string, contas: Conta[]) {
+  const conta = contas.find((c) => c.id === r.conta_id)
+  const outro = contas.find((c) => c.nome.toLowerCase() === r.emprestimoCom!.toLowerCase())
+  const daConta = { nome: conta?.nome ?? "Conta", id: conta?.id ?? null }
+  const com = { nome: outro?.nome ?? r.emprestimoCom!, id: outro?.id ?? null }
+  // Saiu dinheiro: a conta emprestou e "com quem" deve. Entrou: o contrário.
+  const [credor, devedor] = r.natureza === "despesa" ? [daConta, com] : [com, daConta]
+  await criarEmprestimo(
+    {
+      descricao: r.descricao,
+      valor: r.valor,
+      data: r.data,
+      credor: credor.nome,
+      devedor: devedor.nome,
+      credor_conta_id: credor.id,
+      devedor_conta_id: devedor.id,
+    },
+    { ids: [transacaoId], papel: "origem" },
+  )
+}
+
 export function useCriarLancamentos() {
   const invalidar = useInvalidar()
   return useMutation({
-    mutationFn: async ({ conta, rascunhos }: { conta: Conta; rascunhos: Rascunho[] }) => {
+    mutationFn: async ({ conta, rascunhos, contas = [] }: { conta: Conta; rascunhos: Rascunho[]; contas?: Conta[] }) => {
       const hoje = hojeISO()
+      // Primeira ocorrência de cada rascunho "valor emprestado" (para ligar ao empréstimo)
+      const primeiraDe = new Map<number, Rascunho>()
+      let contador = 0
       const linhas = rascunhos.flatMap((r) => {
         const datas = datasDaRecorrencia(r.data, r.recorrenteAte)
         const recorrencia_id = datas.length > 1 ? crypto.randomUUID() : null
+        if (r.emprestimoCom) primeiraDe.set(contador, r)
+        contador += datas.length
         return datas.map((data, i) => comHora({
           natureza: r.natureza,
           descricao: r.descricao,
@@ -186,7 +221,11 @@ export function useCriarLancamentos() {
           recorrencia_id,
         }, i === 0 && data === hoje ? horaAgora() : null))
       })
-      checar(await db().from("transacoes").insert(linhas))
+      const criados = checar(await db().from("transacoes").insert(linhas).select("id"))
+      for (const [k, r] of primeiraDe) {
+        const id = criados?.[k]?.id as string | undefined
+        if (id) await criarEmprestimoDoRascunho(r, id, contas)
+      }
       // Confirmados até hoje mexem no saldo de hoje: avisa a conferência com o banco
       for (const l of linhas)
         if (l.status === "pago" && l.data <= hoje && l.conta_id)
@@ -213,6 +252,7 @@ export function useAtualizarLancamento() {
       if (escopo === "este" || !item.recorrencia_id) {
         checar(await db().from("transacoes").update(campos).eq("id", item.id))
         avisarMudancaDeSituacao(item, campos.status, campos.data, campos.valor)
+        await recalcularSituacaoFatura(item.fatura_paga_id)
         return 1
       }
       // Na série: data e status mudam só neste; os demais campos valem para este e os próximos
@@ -238,7 +278,30 @@ export function useExcluirLancamento() {
   return useMutation({
     mutationFn: async ({ item, escopo }: { item: Transacao; escopo: Escopo }) => {
       if (escopo === "este" || !item.recorrencia_id) {
+        // Pagamento de fatura que trouxe transferências/empréstimos: pergunta se vão junto
+        if (item.natureza === "pagamento_fatura" && item.fatura_paga_id) {
+          const rel = await relacionadosDoPagamento(item.fatura_paga_id, item.id)
+          if (rel.transacoes.length + rel.emprestimos.length > 0) {
+            const nomes = [
+              ...[...new Set(rel.transacoes.map((t) => `${t.descricao} (${formatarMoeda(t.valor)})`))],
+              ...rel.emprestimos.map((e) => `empréstimo: ${e.devedor} deve ${formatarMoeda(e.valor)} ao ${e.credor}`),
+            ]
+            const junto = await perguntar({
+              titulo: "Excluir também o que veio junto?",
+              descricao: `Este pagamento criou: ${nomes.join("; ")}. Excluindo junto, os saldos voltam como antes do pagamento.`,
+              sim: "Excluir junto",
+              nao: "Só o pagamento",
+            })
+            const contas = lerCache<Conta[]>("contas") ?? []
+            const marco = await marcoSeguro()
+            const r = await tirarPagamento(item.fatura_paga_id, item, junto ? "tudo" : "pagamento", contas, marco, desfazerDesde)
+            avisarFeito({ mensagem: "Pagamento da fatura excluído", linhas: r.resumo, deltas: r.deltas, descricaoSaldo: `Excluído: ${item.descricao}`, desfazer: r.desfazer })
+            return 1
+          }
+        }
         checar(await db().from("transacoes").delete().eq("id", item.id))
+        // Era pagamento de fatura: a fatura deixa de estar paga (se não houver outro pagamento)
+        await recalcularSituacaoFatura(item.fatura_paga_id)
         return 1
       }
       const rows = checar(

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useTrocasEmAberto } from "@/lib/trocas"
+import { useEmprestimos } from "@/lib/emprestimos"
 import { acharCarteira } from "@/components/TrocaRegistro"
-import { ArrowLeftRightIcon, BanknoteIcon, SaveIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanknoteIcon, SaveIcon, HandCoinsIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
@@ -179,6 +180,11 @@ function Painel({
   const faturas = useFaturasPeriodo(somarMeses(inicioMes, -2), somarMeses(inicioMes, 24))
   const seisMeses = useTransacoesPeriodo(inicio6, fimMes)
   const trocas = useTrocasEmAberto()
+  const emprestimos = useEmprestimos()
+  const acertoPendente = useMemo(() => {
+    const p = (emprestimos.data ?? []).filter((e) => e.status === "pendente" && e.falta > 0.005)
+    return { n: p.length, falta: p.reduce((a, e) => a + e.falta, 0) }
+  }, [emprestimos.data])
   // Análises (gastos, receitas, categorias, meses) sem as trocas/empréstimos
   const semTrocas = useMemo(() => seisMeses.data?.filter((t) => !t.troca), [seisMeses.data])
   const iphone = useTransacoesIphone()
@@ -715,6 +721,20 @@ function Painel({
                 a devolver <strong className="tabular-nums">{formatarMoeda(trocas.data.aDevolver)}</strong>
               </>
             )}
+          </span>
+          <SetaIcon className="size-4 shrink-0 text-sky-300" />
+        </button>
+      )}
+      {/* Acerto de contas: empréstimos pendentes (quem deve a quem) */}
+      {acertoPendente.n > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate("/acerto")}
+          className="flex w-full items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left text-sm text-sky-100"
+        >
+          <HandCoinsIcon className="size-4 shrink-0 text-sky-300" />
+          <span className="min-w-0 flex-1">
+            Acerto de contas ({acertoPendente.n}): falta voltar <strong className="tabular-nums">{formatarMoeda(acertoPendente.falta)}</strong>
           </span>
           <SetaIcon className="size-4 shrink-0 text-sky-300" />
         </button>

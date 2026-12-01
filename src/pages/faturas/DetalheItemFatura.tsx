@@ -12,6 +12,7 @@ import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
+import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -145,6 +146,7 @@ export function DetalheItemFatura({
         depois={
           <>
             <TrocaRegistro item={item} />
+            <EmprestimoRegistro item={item} />
             <CartaoLocal item={item} />
           </>
         }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, RepeatIcon, Trash2Icon, HandCoinsIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -30,6 +30,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { temEmprestimos } from "@/lib/hora"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   datasDaRecorrencia,
@@ -141,6 +142,9 @@ function LancamentoForm({
   const [etiquetas, setEtiquetas] = useState<string[]>([])
   const [contaId, setContaId] = useState(conta.id)
   const [recorrente, setRecorrente] = useState(false)
+  // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
+  const [emprestado, setEmprestado] = useState(false)
+  const [emprestimoCom, setEmprestimoCom] = useState("")
   const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem")
   const [mesFinal, setMesFinal] = useState(somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7))
   const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
@@ -149,7 +153,8 @@ function LancamentoForm({
   const statusEfetivo = status ?? (data > hojeISO() ? "pendente" : "pago")
   const recorrenteAte = recorrente ? fimDaRecorrencia(data, modoRec, mesFinal) : null
   const ocorrencias = datasDaRecorrencia(data, recorrenteAte)
-  const formValido = descricao.trim() !== "" && !!valor && valor > 0 && !!data && ocorrencias.length > 0
+  const formValido =
+    descricao.trim() !== "" && !!valor && valor > 0 && !!data && ocorrencias.length > 0 && (!emprestado || emprestimoCom.trim() !== "")
   const formVazio = descricao.trim() === "" && !valor
   const salvando = criar.isPending
   const receita = natureza === "receita"
@@ -175,6 +180,7 @@ function LancamentoForm({
       etiquetas,
       conta_id: contaId,
       recorrenteAte,
+      emprestimoCom: emprestado ? emprestimoCom.trim() || null : null,
     }
   }
 
@@ -183,6 +189,8 @@ function LancamentoForm({
     setValor(null)
     setObservacao("")
     setRecorrente(false)
+    setEmprestado(false)
+    setEmprestimoCom("")
     descricaoRef.current?.focus()
   }
 
@@ -205,6 +213,8 @@ function LancamentoForm({
     setEtiquetas(r.etiquetas)
     if (r.conta_id) setContaId(r.conta_id)
     setRecorrente(!!r.recorrenteAte)
+    setEmprestado(!!r.emprestimoCom)
+    setEmprestimoCom(r.emprestimoCom ?? "")
     if (r.recorrenteAte) {
       setModoRec("mes")
       setMesFinal(r.recorrenteAte.slice(0, 7))
@@ -216,7 +226,7 @@ function LancamentoForm({
   async function salvar() {
     try {
       if (paraSalvar.length === 0) return
-      const n = await criar.mutateAsync({ conta, rascunhos: paraSalvar })
+      const n = await criar.mutateAsync({ conta, rascunhos: paraSalvar, contas: contas ?? [] })
       toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo")
       onOpenChange(false)
     } catch (e) {
@@ -381,6 +391,41 @@ function LancamentoForm({
           <Label>Etiquetas</Label>
           <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
         </div>
+
+        {temEmprestimos() && (
+          <div className="grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="lanc-emp" className="flex items-center gap-2 font-normal">
+                <HandCoinsIcon className="size-4 text-sky-300" /> Valor emprestado
+              </Label>
+              <Switch id="lanc-emp" checked={emprestado} onCheckedChange={setEmprestado} />
+            </div>
+            {emprestado && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="lanc-emp-com" className="text-xs font-normal text-muted-foreground">
+                  {receita ? "Quem emprestou (você vai devolver)" : "Quem vai devolver"}
+                </Label>
+                <Input
+                  id="lanc-emp-com"
+                  list="lanc-emp-opcoes"
+                  value={emprestimoCom}
+                  onChange={(e) => setEmprestimoCom(e.target.value)}
+                  placeholder="Ex.: Mercado Pago, Empresa, João"
+                />
+                <datalist id="lanc-emp-opcoes">
+                  {(contas ?? [])
+                    .filter((c) => c.id !== contaId)
+                    .map((c) => (
+                      <option key={c.id} value={c.nome} />
+                    ))}
+                  <option value="Empresa" />
+                  <option value="Pessoal" />
+                </datalist>
+                <p className="text-[11px] text-muted-foreground">Vai para o Acerto de contas, onde dá para registrar a devolução.</p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid gap-3 rounded-lg border p-3">
           <div className="flex items-center justify-between gap-3">

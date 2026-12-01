@@ -99,6 +99,9 @@ export type Transacao = {
   troca?: boolean
   /** Liga a saída à volta da troca (mesmo id nos dois) */
   vinculo_id?: string | null
+  /** Valor emprestado: empréstimo do Acerto de contas a que pertence e o papel nele */
+  emprestimo_id?: string | null
+  emprestimo_papel?: "origem" | "devolucao" | null
   /** Local (nome e coordenadas), quando definido */
   local_nome?: string | null
   local_lat?: number | null

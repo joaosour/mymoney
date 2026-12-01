@@ -14,6 +14,7 @@ import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
+import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -134,6 +135,7 @@ export function DetalheLancamento({
         depois={
           <>
             <TrocaRegistro item={item} />
+            <EmprestimoRegistro item={item} />
             <CartaoLocal item={item} />
           </>
         }

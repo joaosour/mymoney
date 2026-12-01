@@ -18,6 +18,7 @@ import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 import { avisarMudancaDeSituacao } from "@/lib/lancados"
+import { recalcularFaturasDe } from "@/lib/situacaoFatura"
 import { ehEntrada, nomeDe, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -174,6 +175,8 @@ export function EdicaoEmLoteDialog({
             if (r.error) throw new Error(r.error.message)
           }
         }
+      // Pagamentos de fatura mudaram de situação/valor: recalcula as faturas
+      await recalcularFaturasDe(itens)
       // Avisa a conferência com o banco (somar ao confirmar / subtrair ao voltar para previsto)
       for (const t of itens) avisarMudancaDeSituacao(t, novoStatus(t), paraHoje ? hojeISO() : undefined)
       await Promise.all(

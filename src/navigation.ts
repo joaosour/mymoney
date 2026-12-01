@@ -6,6 +6,7 @@ import {
   ListChecksIcon,
   SparklesIcon,
   BriefcaseIcon,
+  HandCoinsIcon,
   CalendarDaysIcon,
   TagsIcon,
   CreditCardIcon,
@@ -38,6 +39,7 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/calendario", label: "Calendário", icon: CalendarDaysIcon },
   { to: "/classificar", label: "Classificar registros", icon: TagsIcon },
   { to: "/empresa", label: "Empresa (iPhones)", icon: BriefcaseIcon },
+  { to: "/acerto", label: "Acerto de contas", icon: HandCoinsIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
   { to: "/pendencias", label: "Pendências", icon: BellRingIcon },
@@ -65,5 +67,6 @@ export const DESCRICOES = {
   novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
   atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
   conferencia: "O saldo que você vê no banco ao lado do que o app calcula, para achar o que falta lançar. Toque no cartão para abrir o extrato ou a fatura.",
+  acerto: "Quem está devendo para quem: empréstimos entre suas contas (empresa x pessoal) ou com outras pessoas. Pendentes, quitados e ignorados, com os registros ligados.",
   pendencias: "Contas e receitas previstas que já venceram ou vencem hoje: pague, ajuste o valor ou adie.",
 } as const

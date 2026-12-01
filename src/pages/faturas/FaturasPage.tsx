@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
-import { ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, LayersIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
@@ -43,7 +43,7 @@ import {
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Transacao } from "@/lib/tipos"
-import { useModo } from "@/lib/modo"
+import { ehEmpresa, useModo } from "@/lib/modo"
 import { areaDeRolagem } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
@@ -59,6 +59,7 @@ import { DetalheItemFatura } from "./DetalheItemFatura"
 import { EstornoDialog } from "./EstornoDialog"
 import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
+import { useConfiguracoes } from "@/lib/api-extrato"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
 
 const CHAVE_CARTAO = "mymoney:cartao"
@@ -309,10 +310,38 @@ function FaturasDoCartao({
             ? { texto: "Aberta", classe: "border-sky-500/40 text-sky-400", card: "border-sky-500/30 bg-sky-500/[0.03]" }
             : { texto: "Futura", classe: "text-muted-foreground", card: "" }
 
-  const grupos = useMemo(() => {
-    const mapa = new Map<string, Transacao[]>()
-    for (const item of itens.data ?? []) mapa.set(item.data, [...(mapa.get(item.data) ?? []), item])
-    return [...mapa.entries()]
+  const grupos = useMemo(() => porDia(itens.data ?? []), [itens.data])
+  // Modo agrupado: Empresa e Pessoal em seções (não filtra; só separa e soma cada um)
+  const [agrupar, setAgruparEstado] = useState(() => {
+    try {
+      return localStorage.getItem("mymoney:faturas-agrupar") === "1"
+    } catch {
+      return false
+    }
+  })
+  const setAgrupar = (v: boolean) => {
+    setAgruparEstado(v)
+    gravarPreferencia("mymoney:faturas-agrupar", v ? "1" : null)
+  }
+  // Quando as configurações chegam do banco (ex.: mudado em outro aparelho), relê a preferência
+  const configAtualizadas = useConfiguracoes().dataUpdatedAt
+  useEffect(() => {
+    try {
+      setAgruparEstado(localStorage.getItem("mymoney:faturas-agrupar") === "1")
+    } catch {
+      /* sem armazenamento local */
+    }
+  }, [configAtualizadas])
+  const [fechadas, setFechadas] = useState<Set<string>>(new Set())
+  const secoes = useMemo(() => {
+    const todos = itens.data ?? []
+    const total = (l: Transacao[]) => l.reduce((a, t) => a + (t.natureza === "estorno" ? -t.valor : t.valor), 0)
+    const empresa = todos.filter((t) => ehEmpresa(t))
+    const pessoal = todos.filter((t) => !ehEmpresa(t))
+    return [
+      { id: "empresa", titulo: "Empresa", itens: empresa, total: total(empresa), classe: "text-amber-300" },
+      { id: "pessoal", titulo: "Pessoal", itens: pessoal, total: total(pessoal), classe: "text-sky-300" },
+    ].filter((x) => x.itens.length > 0)
   }, [itens.data])
 
   // As ações da lista avisam com "Desfazer" (o marco é guardado antes de a ação começar)
@@ -472,14 +501,20 @@ function FaturasDoCartao({
           <Button variant="ghost" size="sm" onClick={() => setEditandoCartao(true)} className="text-muted-foreground">
             <PencilIcon /> Cartão
           </Button>
-          {competencia !== competenciaAberta ? (
-            <Button variant="link" size="sm" className="min-w-0 px-1" onClick={() => setCompetencia(competenciaAberta)}>
-              <span className="truncate">Ir para {nomeMes(competenciaAberta)}</span>
-            </Button>
-          ) : (
-            <span />
-          )}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {(itens.data?.length ?? 0) > 0 && (
+              <Button
+                variant={agrupar ? "secondary" : "ghost"}
+                size="icon-sm"
+                className="size-8"
+                aria-pressed={agrupar}
+                aria-label={agrupar ? "Desagrupar a lista" : "Agrupar em Empresa e Pessoal"}
+                title={agrupar ? "Desagrupar" : "Agrupar em Empresa e Pessoal"}
+                onClick={() => setAgrupar(!agrupar)}
+              >
+                <LayersIcon />
+              </Button>
+            )}
             {(itens.data?.length ?? 0) > 0 && <MenuSelecao selecao={selecao} className="size-8" />}
             <Button size="sm" onClick={() => setCompraAberta(true)}>
               <PlusIcon /> Compra
@@ -509,23 +544,53 @@ function FaturasDoCartao({
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {grupos.map(([data, lista]) => (
-            <section key={data}>
-              <h2 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{dataLonga(data)}</h2>
-              <Card className="py-0">
-                <ul className="divide-y">
-                  {lista.map((item) => (
-                    <ItemFatura
-                      key={item.id}
-                      item={item}
-                      onAcao={aoAcionar}
-                      marcado={selecao.ativo ? selecao.ids.has(item.id) : undefined}
-                    />
+          {(agrupar ? secoes : [{ id: "tudo", titulo: "", itens: itens.data ?? [], total: 0, classe: "" }]).map((sec) => {
+            const aberta = !fechadas.has(sec.id)
+            const dias = agrupar ? porDia(sec.itens) : grupos
+            return (
+              <div key={sec.id} className="grid grid-cols-1 gap-3">
+                {agrupar && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFechadas((f) => {
+                        const n = new Set(f)
+                        if (n.has(sec.id)) n.delete(sec.id)
+                        else n.add(sec.id)
+                        return n
+                      })
+                    }
+                    className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-left"
+                    aria-expanded={aberta}
+                  >
+                    <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !aberta && "-rotate-90")} />
+                    <span className={cn("flex-1 text-sm font-semibold", sec.classe)}>
+                      {sec.titulo} <span className="text-xs font-normal text-muted-foreground">({sec.itens.length})</span>
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums">{formatarMoeda(sec.total)}</span>
+                  </button>
+                )}
+                {(!agrupar || aberta) &&
+                  dias.map(([data, lista]) => (
+                    <section key={`${sec.id}-${data}`}>
+                      <h2 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{dataLonga(data)}</h2>
+                      <Card className="py-0">
+                        <ul className="divide-y">
+                          {lista.map((item) => (
+                            <ItemFatura
+                              key={item.id}
+                              item={item}
+                              onAcao={aoAcionar}
+                              marcado={selecao.ativo ? selecao.ids.has(item.id) : undefined}
+                            />
+                          ))}
+                        </ul>
+                      </Card>
+                    </section>
                   ))}
-                </ul>
-              </Card>
-            </section>
-          ))}
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -608,4 +673,11 @@ function useFaturaAPagarDoCartao(cartaoId: string, competenciaAberta: string, at
       return f?.competencia ?? null
     },
   })
+}
+
+/** Agrupa os itens por dia (na ordem em que vêm) */
+function porDia(itens: Transacao[]): [string, Transacao[]][] {
+  const mapa = new Map<string, Transacao[]>()
+  for (const item of itens) mapa.set(item.data, [...(mapa.get(item.data) ?? []), item])
+  return [...mapa.entries()]
 }
