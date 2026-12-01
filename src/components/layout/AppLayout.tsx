@@ -16,7 +16,7 @@ import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
-import { acompanharTeclado, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
+import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -94,7 +94,9 @@ export function AppLayout() {
   useEffect(() => acompanharTeclado(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
-  // iPhone instalado: o quanto a barra de baixo desce (ajustado em Configurações → Preferências)
+  // iPhone instalado: mede sozinho a faixa que o sistema deixa embaixo e estende a tela até a borda
+  useEffect(() => compensarFaixaDoIphone(), [])
+  // Ajuste fino manual (Configurações → Preferências), somado à medição automática
   const ajusteBarra = useConfiguracoes().data?.ajusteBarra ?? 0
   useEffect(() => {
     document.documentElement.style.setProperty("--ajuste-barra", `${ajusteBarra}px`)
@@ -110,7 +112,7 @@ export function AppLayout() {
   return (
     // A tela inteira tem altura fixa; só a área de conteúdo rola. A barra de baixo faz parte
     // do layout (não fica "solta" por cima), então nunca sobe nem pula no iPhone.
-    <div className="fixed inset-x-0 top-0 bottom-[calc(-1*var(--ajuste-barra,0px))] flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(-1*(var(--faixa-auto,0px)+var(--ajuste-barra,0px)))] flex flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Barra lateral (desktop) */}
       <aside className="hidden h-full w-60 shrink-0 flex-col border-r bg-sidebar px-3 py-5 md:flex">
         <div className="mb-8 flex items-center gap-2 px-2">
@@ -197,12 +199,13 @@ export function AppLayout() {
       <Perguntas />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
-        <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        <SheetContent side="bottom" className="max-h-[85svh] rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">
           <SheetHeader>
             <SheetTitle>Mais</SheetTitle>
             <SheetDescription className="sr-only">Outras áreas do app</SheetDescription>
           </SheetHeader>
-          <nav className="grid gap-1 px-4">
+          {/* Grade de botões quadrados (ícone em cima, nome embaixo) */}
+          <nav className="grid grid-cols-3 gap-2 overflow-y-auto px-4 sm:grid-cols-4">
             {navegacaoMais.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
@@ -213,13 +216,13 @@ export function AppLayout() {
                 }}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent",
-                    isActive && "bg-accent text-foreground",
+                    "flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl border bg-muted/60 p-2 text-center text-xs leading-tight font-medium text-muted-foreground transition-colors hover:bg-accent active:scale-[0.97]",
+                    isActive && "border-primary/50 bg-accent text-foreground",
                   )
                 }
               >
-                <Icon className="size-5" />
-                {label}
+                <Icon className="size-6" />
+                <span className="line-clamp-2 break-words">{label}</span>
               </NavLink>
             ))}
           </nav>

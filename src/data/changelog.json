@@ -2,6 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-01",
+    "titulo": "Rolar até hoje, Desfazer com tela aberta, Acerto recolhido, cores, Mais em grade e busca por valor",
+    "itens": [
+      "Lançamentos: ao abrir, rola até hoje (ou o dia com movimento mais próximo)",
+      "Avisos com Desfazer funcionam com um modal ou tela de detalhe aberta (e não fecham a tela)",
+      "Acerto de contas: cartões começam recolhidos (título, devolvido e falta); tocar expande o resto",
+      "Cores: fundo do app, cartões e blocos internos em níveis diferentes, para separar as áreas",
+      "Menu \"Mais\" em grade de botões quadrados",
+      "Busca do Extrato também por valor (153, 153,29, 1.234,56, R$ 153,29...)",
+      "Início: texto do modo reorganizar não fica mais espremido",
+      "iPhone instalado: a área do app desce sozinha até a borda da tela; Configurações mostra a medição e mantém o ajuste fino"
+    ]
+  },
+  {
+    "hash": "39147d1",
+    "data": "2026-12-01",
     "titulo": "Empréstimo / troca num botão só, pessoa que deve e volta prevista",
     "itens": [
       "\"Troca / empréstimo\" e \"Valor emprestado\" viraram um botão só, que sempre vai para o Acerto de contas",

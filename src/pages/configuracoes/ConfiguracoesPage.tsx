@@ -1,3 +1,4 @@
+import { medidaFaixa } from "@/lib/rolagem"
 import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
@@ -1073,8 +1074,8 @@ function SecaoPreferencias() {
         <CardHeader>
           <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
           <p className="text-xs text-muted-foreground">
-            No app instalado, o iPhone pode deixar uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
-            sumir, volte um pouco.
+            No app instalado, o iPhone às vezes deixa uma faixa embaixo da barra. O app mede e compensa sozinho; se ainda sobrar
+            (ou faltar) um pouco, ajuste aqui.
           </p>
         </CardHeader>
         <CardContent>
@@ -1256,26 +1257,39 @@ function AjusteBarraConfig() {
   const salvar = useSalvarConfiguracao()
   const atual = config.data?.ajusteBarra ?? 0
   const mudar = (v: number) => {
-    const n = Math.max(0, Math.min(80, v))
+    const n = Math.max(-40, Math.min(80, v))
     // Mostra na hora; grava logo em seguida
     document.documentElement.style.setProperty("--ajuste-barra", `${n}px`)
     salvar.mutate({ chave: "ajuste_barra", valor: n })
   }
   return (
-    <div className="flex items-center gap-2">
-      <Button variant="outline" size="sm" onClick={() => mudar(atual - 4)} disabled={atual <= 0}>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => mudar(atual - 4)} disabled={atual <= -40}>
         Subir
       </Button>
       <span className="min-w-20 text-center text-sm tabular-nums">{atual} px</span>
       <Button variant="outline" size="sm" onClick={() => mudar(atual + 4)} disabled={atual >= 80}>
         Descer
       </Button>
-      {atual > 0 && (
+      {atual !== 0 && (
         <Button variant="ghost" size="sm" onClick={() => mudar(0)}>
           Zerar
         </Button>
       )}
+      <MedidaBarra />
     </div>
+  )
+}
+
+/** Números medidos (para conferir no iPhone) */
+function MedidaBarra() {
+  const m = medidaFaixa()
+  return (
+    <p className="basis-full text-[11px] text-muted-foreground">
+      {m.instalado
+        ? `Medição automática: tela ${m.tela}px, janela ${m.janela}px → compensa ${m.faixa}px`
+        : "Medição automática só no app instalado (aqui está no navegador)."}
+    </p>
   )
 }
 

@@ -40,7 +40,7 @@ import { useCartoes } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lancamentos"
 import { dataLonga, ehDataValida, hojeISO, nomeCompetencia, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
-import { normalizar } from "@/lib/importacao/comum"
+import { combinaBusca } from "@/lib/buscaValor"
 import { formatarMoeda } from "@/lib/format"
 import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
 import { contasNoModo, useModo } from "@/lib/modo"
@@ -226,10 +226,8 @@ function Extrato({ contas }: { contas: Conta[] }) {
     if (tipo === "saidas" && !(t.natureza === "despesa")) return false
     if (tipo === "transferencias" && !ehTransferencia(t.natureza)) return false
     if (tipo === "faturas" && t.natureza !== "pagamento_fatura") return false
-    if (busca.trim()) {
-      const q = normalizar(busca)
-      if (!normalizar(`${nomeDe(t)} ${t.descricao} ${t.categoria?.nome ?? ""}`).includes(q)) return false
-    }
+    // Nome, categoria ou valor
+    if (busca.trim() && !combinaBusca(busca, `${nomeDe(t)} ${t.descricao} ${t.categoria?.nome ?? ""}`, t.valor)) return false
     return true
   })
   const filtrados = base.filter((t) => {
@@ -481,7 +479,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
         <div className="grid gap-2">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Buscar descrição ou categoria" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+            <Input placeholder="Buscar descrição, categoria ou valor" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <div className="trilho -mx-4 px-4 pb-1 md:mx-0 md:px-0">
             <div className="flex w-max items-center gap-2">

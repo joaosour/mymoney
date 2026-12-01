@@ -98,3 +98,44 @@ export function prepararTeclado() {
   el.focus()
   setTimeout(() => el.remove(), 1500)
 }
+
+/** Medição da faixa que o iPhone deixa embaixo no app instalado (para mostrar em Configurações) */
+export type MedidaFaixa = { instalado: boolean; tela: number; janela: number; faixa: number }
+let ultimaMedida: MedidaFaixa = { instalado: false, tela: 0, janela: 0, faixa: 0 }
+export const medidaFaixa = () => ultimaMedida
+
+/**
+ * iPhone, app instalado (iOS 26): às vezes a janela informada é menor que a tela de verdade e a
+ * barra de baixo fica "flutuando" acima de uma faixa vazia. Compara a altura real da tela com a
+ * da janela e guarda a diferença em --faixa-auto: a área do app desce até a borda da tela.
+ * No navegador (fora do app instalado) não faz nada.
+ */
+export function compensarFaixaDoIphone() {
+  const instalado =
+    window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  const medir = () => {
+    if (tecladoAberto()) return
+    const retrato = window.innerHeight >= window.innerWidth
+    const tela = retrato ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
+    const janela = window.innerHeight
+    const dif = Math.round(tela - janela)
+    // Só diferenças pequenas (a faixa); valores grandes seriam outra coisa (ex.: barra do navegador)
+    const faixa = instalado && dif > 0 && dif <= 120 ? dif : 0
+    ultimaMedida = { instalado, tela, janela, faixa }
+    document.documentElement.style.setProperty("--faixa-auto", `${faixa}px`)
+  }
+  medir()
+  // O iPhone às vezes corrige a altura logo depois de abrir
+  const t1 = setTimeout(medir, 300)
+  const t2 = setTimeout(medir, 1200)
+  window.addEventListener("resize", medir)
+  window.addEventListener("orientationchange", medir)
+  window.visualViewport?.addEventListener("resize", medir)
+  return () => {
+    clearTimeout(t1)
+    clearTimeout(t2)
+    window.removeEventListener("resize", medir)
+    window.removeEventListener("orientationchange", medir)
+    window.visualViewport?.removeEventListener("resize", medir)
+  }
+}

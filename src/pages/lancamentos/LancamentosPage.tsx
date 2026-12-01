@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
+import { areaDeRolagem } from "@/lib/rolagem"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -157,6 +158,26 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     for (const m of [...filtrados].reverse()) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
     return [...mapa.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   }, [movimentos, filtro])
+  // Ao entrar na tela: rola até hoje (ou o dia com movimento mais perto de hoje)
+  const rolouParaHoje = useRef(false)
+  useEffect(() => {
+    if (rolouParaHoje.current || lancamentos.isLoading || faturas.isLoading || grupos.length === 0 || mes !== primeiroDiaDoMes(hoje)) return
+    const dist = (d: string) => Math.abs(Date.parse(d) - Date.parse(hoje))
+    const alvo = grupos.map(([d]) => d).reduce((m, d) => (dist(d) < dist(m) ? d : m))
+    // Depois de a tela se montar (e de qualquer "volta ao topo" da troca de aba)
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-dia="${alvo}"]`)
+      const area = areaDeRolagem()
+      if (!el || !area) return
+      rolouParaHoje.current = true
+      // Desconta o cabeçalho fixo do topo
+      const fixo = area.querySelector<HTMLElement>(".sticky")
+      const topo = fixo ? fixo.getBoundingClientRect().bottom : area.getBoundingClientRect().top
+      area.scrollTo({ top: Math.max(0, area.scrollTop + el.getBoundingClientRect().top - topo - 8) })
+    }, 120)
+    return () => clearTimeout(t)
+  }, [grupos, lancamentos.isLoading, faturas.isLoading, mes, hoje])
+
   const visiveisParaSelecao = grupos.flatMap(([, l]) => l.flatMap((m) => (m.tipo === "lancamento" ? [m.item] : [])))
 
   async function executar(promessa: Promise<unknown>, sucesso: string) {
@@ -257,7 +278,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {grupos.map(([data, lista]) => (
-            <section key={data}>
+            <section key={data} data-dia={data}>
               <h2
                 className={cn(
                   "mb-1.5 flex items-center gap-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase",

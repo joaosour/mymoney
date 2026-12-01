@@ -1,3 +1,4 @@
+import { foraDoModal } from "@/lib/foraDoModal"
 import * as React from "react"
 import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
@@ -64,6 +65,8 @@ function SheetContent({
           className
         )}
         {...props}
+        onPointerDownOutside={foraDoModal(props.onPointerDownOutside)}
+        onInteractOutside={foraDoModal(props.onInteractOutside)}
       >
         {children}
         {showCloseButton && (

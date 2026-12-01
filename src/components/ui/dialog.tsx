@@ -1,3 +1,4 @@
+import { foraDoModal } from "@/lib/foraDoModal"
 "use client"
 
 import * as React from "react"
@@ -67,6 +68,8 @@ function DialogContent({
           className
         )}
         {...props}
+        onPointerDownOutside={foraDoModal(props.onPointerDownOutside)}
+        onInteractOutside={foraDoModal(props.onInteractOutside)}
       >
         {children}
         {showCloseButton && (
