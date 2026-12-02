@@ -1,4 +1,5 @@
-import { ID_ROLAGEM, medidaFaixa } from "@/lib/rolagem"
+import { gravarPreferencia } from "@/lib/preferencias"
+import { aplicarModoTelaIos, ID_ROLAGEM, lerModoTelaIos, medidaFaixa, type ModoTelaIos as ModoTelaIosTipo } from "@/lib/rolagem"
 import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
@@ -1276,7 +1277,47 @@ function AjusteBarraConfig() {
           Zerar
         </Button>
       )}
+      <ModoTelaIos />
       <MedidaBarra />
+    </div>
+  )
+}
+
+/** Correções para a faixa do iOS 26: testar cada uma no iPhone e ficar com a que funcionar */
+function ModoTelaIos() {
+  const [modo, setModo] = useState<ModoTelaIosTipo>(() => lerModoTelaIos())
+  const escolher = (m: ModoTelaIosTipo) => {
+    setModo(m)
+    gravarPreferencia("mymoney:modo-tela-ios", m === "normal" ? null : m)
+    aplicarModoTelaIos(m)
+    toast.success(m === "normal" ? "Modo normal" : `Correção ${m} ligada`, { description: "Veja se a barra encostou na borda de baixo." })
+  }
+  return (
+    <div className="grid basis-full gap-1.5 border-t pt-2">
+      <p className="text-sm">Modo da tela no iPhone</p>
+      <div className="flex flex-wrap gap-1">
+        {(
+          [
+            ["normal", "Normal"],
+            ["1", "Correção 1"],
+            ["2", "Correção 2"],
+            ["3", "Correção 3"],
+          ] as [ModoTelaIosTipo, string][]
+        ).map(([v, r]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => escolher(v)}
+            className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", modo === v && "border-primary bg-primary/15 text-foreground")}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Teste uma por vez: a certa é a que leva a barra até a borda de baixo sem cortar e sem a tela “escorregar”. Se uma delas atrapalhar, volte
+        para Normal.
+      </p>
     </div>
   )
 }

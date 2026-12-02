@@ -111,6 +111,7 @@ export const medidaFaixa = () => ultimaMedida
  * No navegador (fora do app instalado) não faz nada.
  */
 export function compensarFaixaDoIphone() {
+  aplicarModoTelaIos()
   const instalado =
     window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
   const medir = () => {
@@ -137,5 +138,35 @@ export function compensarFaixaDoIphone() {
     window.removeEventListener("resize", medir)
     window.removeEventListener("orientationchange", medir)
     window.visualViewport?.removeEventListener("resize", medir)
+  }
+}
+
+// ---------- Modo da tela no iPhone (correção da faixa embaixo da barra) ----------
+export type ModoTelaIos = "normal" | "1" | "2" | "3"
+const CHAVE_MODO_TELA = "mymoney:modo-tela-ios"
+let travaRolagem: (() => void) | null = null
+
+export function lerModoTelaIos(): ModoTelaIos {
+  try {
+    const v = localStorage.getItem(CHAVE_MODO_TELA)
+    return v === "1" || v === "2" || v === "3" ? v : "normal"
+  } catch {
+    return "normal"
+  }
+}
+
+/** Aplica o modo (classe no <html>); no modo 3 trava a página no topo */
+export function aplicarModoTelaIos(modo: ModoTelaIos = lerModoTelaIos()) {
+  const html = document.documentElement
+  html.classList.remove("tela-ios-1", "tela-ios-2", "tela-ios-3")
+  if (modo !== "normal") html.classList.add(`tela-ios-${modo}`)
+  travaRolagem?.()
+  travaRolagem = null
+  if (modo === "3") {
+    const voltar = () => {
+      if (window.scrollY !== 0) window.scrollTo(0, 0)
+    }
+    window.addEventListener("scroll", voltar, { passive: true })
+    travaRolagem = () => window.removeEventListener("scroll", voltar)
   }
 }

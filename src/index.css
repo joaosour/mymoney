@@ -353,3 +353,35 @@
 [data-sonner-toaster] {
   pointer-events: auto !important;
 }
+
+/* ---------- iPhone instalado (iOS 26): faixa vazia embaixo da barra ----------
+   O iOS informa a janela sem a barra de status (ex.: 797 em vez de 844) e só desenha elementos
+   "fixos" até essa altura; a página em si vai até a borda. Correções escolhidas em Configurações
+   (classe no <html>), para testar no aparelho: */
+
+/* 1) Página mais alta: em alguns iOS isso faz a janela voltar ao tamanho da tela */
+html.tela-ios-1,
+html.tela-ios-1 body {
+  min-height: calc(100% + env(safe-area-inset-top));
+}
+
+/* 2) A área do app deixa de ser "fixa" e vai até a borda (altura da janela + barra de status) */
+html.tela-ios-2,
+html.tela-ios-2 body {
+  height: 100%;
+  overflow: hidden;
+}
+html.tela-ios-2 #raiz-app,
+html.tela-ios-3 #raiz-app {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  height: calc(100% + env(safe-area-inset-top) + var(--ajuste-barra, 0px)) !important;
+}
+
+/* 3) Igual à 2, mas a página pode passar da janela (travada no topo pelo app) */
+html.tela-ios-3,
+html.tela-ios-3 body {
+  height: 100%;
+  overscroll-behavior: none;
+}

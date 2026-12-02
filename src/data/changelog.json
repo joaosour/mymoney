@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-12-01",
+    "titulo": "iPhone: correções para a faixa embaixo da barra, escolhidas em Configurações",
+    "itens": [
+      "Configurações → Barra de navegação no iPhone: \"Modo da tela no iPhone\" com três correções para o iOS 26 (janela informada sem a barra de status)",
+      "Correção 1: página mais alta; 2: área do app até a borda (sem ser fixa); 3: igual à 2, com a página travada no topo",
+      "O padrão continua Normal; a escolha é aplicada ao abrir o app"
+    ]
+  },
+  {
+    "hash": "f2e7c40",
+    "data": "2026-12-01",
     "titulo": "Barra de navegação de volta no iPhone e diagnóstico da tela",
     "itens": [
       "A compensação automática da faixa empurrava a barra para fora da tela no iOS 26: desligada (volta como antes, com o ajuste manual)",
