@@ -403,7 +403,7 @@ function Container({ grupo, blocos }: { grupo: ItemGrupo; blocos: Record<IdBloco
                 onClick={() => setAtivo(b)}
                 className={cn(
                   "flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors",
-                  atual === b && "bg-accent text-foreground",
+                  atual === b && "bg-primary text-primary-foreground",
                 )}
               >
                 {NOMES_BLOCO[b]}

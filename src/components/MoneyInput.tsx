@@ -120,7 +120,7 @@ export function MoneyInput({
               aria-pressed={modo === m}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => trocar(m)}
-              className={cn("rounded-md px-2 text-xs font-medium text-muted-foreground", modo === m && "bg-accent text-foreground")}
+              className={cn("rounded-md px-2 text-xs font-medium text-muted-foreground", modo === m && "bg-primary text-primary-foreground")}
             >
               {rotulo}
             </button>

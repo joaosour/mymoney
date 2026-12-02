@@ -33,7 +33,7 @@ export function SeletorConta({
             onClick={() => onChange(o.id)}
             className={cn(
               "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm transition-colors",
-              valor === o.id ? "border-foreground/30 bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted/50",
+              valor === o.id ? "border-primary bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-muted/50",
             )}
           >
             {o.id ? (

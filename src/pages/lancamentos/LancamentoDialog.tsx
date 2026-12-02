@@ -1,12 +1,20 @@
-import { useEffect, useRef, useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, RepeatIcon, Trash2Icon, HandCoinsIcon } from "lucide-react"
-import { toast } from "sonner"
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  PencilIcon,
+  PlusIcon,
+  RepeatIcon,
+  Trash2Icon,
+  HandCoinsIcon,
+} from "lucide-react";
+import { toast } from "sonner";
 
-import { BancoLogo } from "@/components/BancoLogo"
-import { CampoEtiquetas } from "@/components/campos"
-import { MoneyInput } from "@/components/MoneyInput"
-import { SugestoesDescricao } from "@/components/SugestoesDescricao"
-import { CampoCategoria } from "@/components/campos"
+import { BancoLogo } from "@/components/BancoLogo";
+import { CampoEtiquetas } from "@/components/campos";
+import { MoneyInput } from "@/components/MoneyInput";
+import { SugestoesDescricao } from "@/components/SugestoesDescricao";
+import { CampoCategoria } from "@/components/campos";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,9 +24,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -26,52 +34,63 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
-import { temEmprestimos } from "@/lib/hora"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { temEmprestimos } from "@/lib/hora";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   datasDaRecorrencia,
   useCriarLancamentos,
   type Rascunho,
-} from "@/lib/api-lancamentos"
-import { dataCurta, hojeISO, nomeCompetencia, partesISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
-import { formatarMoeda } from "@/lib/format"
-import type { Conta, Entidade } from "@/lib/tipos"
-import { cn } from "@/lib/utils"
+} from "@/lib/api-lancamentos";
+import {
+  dataCurta,
+  hojeISO,
+  nomeCompetencia,
+  partesISO,
+  primeiroDiaDoMes,
+  somarMeses,
+} from "@/lib/datas";
+import { formatarMoeda } from "@/lib/format";
+import type { Conta, Entidade } from "@/lib/tipos";
+import { cn } from "@/lib/utils";
 
-const SEM_CATEGORIA = "__nenhuma__"
+const SEM_CATEGORIA = "__nenhuma__";
 
 type Props = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** Conta pré-selecionada */
-  conta: Conta
+  conta: Conta;
   /** Com mais de uma, o formulário deixa escolher a conta */
-  contas?: Conta[]
+  contas?: Conta[];
   /** Categoria já marcada ao abrir (ex.: Alimentação na abertura rápida) */
-  categoriaInicial?: string | null
-}
+  categoriaInicial?: string | null;
+};
 
-type NaoSalvos = { lista: number; formulario: boolean }
+type NaoSalvos = { lista: number; formulario: boolean };
 
 export function LancamentoDialog(props: Props) {
   // O que ainda não foi salvo, informado pelo formulário
-  const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false })
-  const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
+  const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false });
+  const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null);
 
   function pedirParaFechar() {
-    const pendente = naoSalvos.current
-    if (pendente.lista > 0 || pendente.formulario) setConfirmando({ ...pendente })
-    else props.onOpenChange(false)
+    const pendente = naoSalvos.current;
+    if (pendente.lista > 0 || pendente.formulario)
+      setConfirmando({ ...pendente });
+    else props.onOpenChange(false);
   }
 
   return (
     <>
-      <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
-        <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-lg">
+      <Dialog
+        open={props.open}
+        onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}
+      >
+        <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg">
           {props.open && (
             <LancamentoForm
               {...props}
@@ -82,7 +101,10 @@ export function LancamentoDialog(props: Props) {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!confirmando} onOpenChange={(o) => !o && setConfirmando(null)}>
+      <AlertDialog
+        open={!!confirmando}
+        onOpenChange={(o) => !o && setConfirmando(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Descartar o que não foi salvo?</AlertDialogTitle>
@@ -90,7 +112,11 @@ export function LancamentoDialog(props: Props) {
               {confirmando && confirmando.lista > 0
                 ? `${confirmando.lista} lançamento${confirmando.lista > 1 ? "s" : ""} na lista ainda não ${confirmando.lista > 1 ? "foram salvos" : "foi salvo"}`
                 : "O formulário está preenchido e ainda não foi salvo"}
-              {confirmando && confirmando.lista > 0 && confirmando.formulario && ", além do que está no formulário"}.
+              {confirmando &&
+                confirmando.lista > 0 &&
+                confirmando.formulario &&
+                ", além do que está no formulário"}
+              .
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -98,9 +124,9 @@ export function LancamentoDialog(props: Props) {
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                naoSalvos.current = { lista: 0, formulario: false }
-                setConfirmando(null)
-                props.onOpenChange(false)
+                naoSalvos.current = { lista: 0, formulario: false };
+                setConfirmando(null);
+                props.onOpenChange(false);
               }}
             >
               Descartar
@@ -109,15 +135,20 @@ export function LancamentoDialog(props: Props) {
         </AlertDialogContent>
       </AlertDialog>
     </>
-  )
+  );
 }
 
-type ModoRecorrencia = "12" | "fim-ano-que-vem" | "mes"
+type ModoRecorrencia = "12" | "fim-ano-que-vem" | "mes";
 
-function fimDaRecorrencia(data: string, modo: ModoRecorrencia, mesEscolhido: string) {
-  if (modo === "12") return somarMeses(primeiroDiaDoMes(data), 11)
-  if (modo === "fim-ano-que-vem") return `${partesISO(hojeISO()).ano + 1}-12-01`
-  return mesEscolhido ? `${mesEscolhido}-01` : primeiroDiaDoMes(data)
+function fimDaRecorrencia(
+  data: string,
+  modo: ModoRecorrencia,
+  mesEscolhido: string,
+) {
+  if (modo === "12") return somarMeses(primeiroDiaDoMes(data), 11);
+  if (modo === "fim-ano-que-vem")
+    return `${partesISO(hojeISO()).ano + 1}-12-01`;
+  return mesEscolhido ? `${mesEscolhido}-01` : primeiroDiaDoMes(data);
 }
 
 function LancamentoForm({
@@ -127,46 +158,62 @@ function LancamentoForm({
   conta,
   contas,
   categoriaInicial,
-}: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
-  const criar = useCriarLancamentos()
-  const descricaoRef = useRef<HTMLInputElement>(null)
+}: Props & {
+  onPedirParaFechar: () => void;
+  onNaoSalvos: (n: NaoSalvos) => void;
+}) {
+  const criar = useCriarLancamentos();
+  const descricaoRef = useRef<HTMLInputElement>(null);
 
-  const [natureza, setNatureza] = useState<"receita" | "despesa">("despesa")
-  const [descricao, setDescricao] = useState("")
-  const [valor, setValor] = useState<number | null>(null)
-  const [data, setData] = useState(hojeISO())
-  const [status, setStatus] = useState<"pendente" | "pago" | null>(null)
-  const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? SEM_CATEGORIA)
-  const [entidade, setEntidade] = useState<Entidade>(conta.entidade_padrao ?? "pessoal")
-  const [observacao, setObservacao] = useState("")
-  const [etiquetas, setEtiquetas] = useState<string[]>([])
-  const [contaId, setContaId] = useState(conta.id)
-  const [recorrente, setRecorrente] = useState(false)
+  const [natureza, setNatureza] = useState<"receita" | "despesa">("despesa");
+  const [descricao, setDescricao] = useState("");
+  const [valor, setValor] = useState<number | null>(null);
+  const [data, setData] = useState(hojeISO());
+  const [status, setStatus] = useState<"pendente" | "pago" | null>(null);
+  const [categoriaId, setCategoriaId] = useState(
+    categoriaInicial ?? SEM_CATEGORIA,
+  );
+  const [entidade, setEntidade] = useState<Entidade>(
+    conta.entidade_padrao ?? "pessoal",
+  );
+  const [observacao, setObservacao] = useState("");
+  const [etiquetas, setEtiquetas] = useState<string[]>([]);
+  const [contaId, setContaId] = useState(conta.id);
+  const [recorrente, setRecorrente] = useState(false);
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
-  const [emprestado, setEmprestado] = useState(false)
-  const [emprestimoCom, setEmprestimoCom] = useState("")
-  const [emprestimoPrevisao, setEmprestimoPrevisao] = useState("")
-  const [emprestimoNosGastos, setEmprestimoNosGastos] = useState(false)
-  const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem")
-  const [mesFinal, setMesFinal] = useState(somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7))
-  const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
+  const [emprestado, setEmprestado] = useState(false);
+  const [emprestimoCom, setEmprestimoCom] = useState("");
+  const [emprestimoPrevisao, setEmprestimoPrevisao] = useState("");
+  const [emprestimoNosGastos, setEmprestimoNosGastos] = useState(false);
+  const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem");
+  const [mesFinal, setMesFinal] = useState(
+    somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7),
+  );
+  const [rascunhos, setRascunhos] = useState<Rascunho[]>([]);
 
   // Sem escolha explícita: data futura = previsto; hoje ou passado = confirmado
-  const statusEfetivo = status ?? (data > hojeISO() ? "pendente" : "pago")
-  const recorrenteAte = recorrente ? fimDaRecorrencia(data, modoRec, mesFinal) : null
-  const ocorrencias = datasDaRecorrencia(data, recorrenteAte)
+  const statusEfetivo = status ?? (data > hojeISO() ? "pendente" : "pago");
+  const recorrenteAte = recorrente
+    ? fimDaRecorrencia(data, modoRec, mesFinal)
+    : null;
+  const ocorrencias = datasDaRecorrencia(data, recorrenteAte);
   const formValido =
-    descricao.trim() !== "" && !!valor && valor > 0 && !!data && ocorrencias.length > 0 && (!emprestado || emprestimoCom.trim() !== "")
-  const formVazio = descricao.trim() === "" && !valor
-  const salvando = criar.isPending
-  const receita = natureza === "receita"
+    descricao.trim() !== "" &&
+    !!valor &&
+    valor > 0 &&
+    !!data &&
+    ocorrencias.length > 0 &&
+    (!emprestado || emprestimoCom.trim() !== "");
+  const formVazio = descricao.trim() === "" && !valor;
+  const salvando = criar.isPending;
+  const receita = natureza === "receita";
 
   // Avisa o diálogo do que ainda não foi salvo
-  const qtdNaLista = rascunhos.length
-  const formularioSujo = !formVazio
+  const qtdNaLista = rascunhos.length;
+  const formularioSujo = !formVazio;
   useEffect(() => {
-    onNaoSalvos({ lista: qtdNaLista, formulario: formularioSujo })
-  }, [qtdNaLista, formularioSujo, onNaoSalvos])
+    onNaoSalvos({ lista: qtdNaLista, formulario: formularioSujo });
+  }, [qtdNaLista, formularioSujo, onNaoSalvos]);
 
   function rascunhoAtual(): Rascunho {
     return {
@@ -183,62 +230,69 @@ function LancamentoForm({
       conta_id: contaId,
       recorrenteAte,
       emprestimoCom: emprestado ? emprestimoCom.trim() || null : null,
-      emprestimoPrevisao: emprestado && emprestimoPrevisao ? emprestimoPrevisao : null,
+      emprestimoPrevisao:
+        emprestado && emprestimoPrevisao ? emprestimoPrevisao : null,
       emprestimoNosGastos: emprestado ? emprestimoNosGastos : undefined,
-    }
+    };
   }
 
   function limparParaProximo() {
-    setDescricao("")
-    setValor(null)
-    setObservacao("")
-    setRecorrente(false)
-    setEmprestado(false)
-    setEmprestimoCom("")
-    setEmprestimoPrevisao("")
-    setEmprestimoNosGastos(false)
-    descricaoRef.current?.focus()
+    setDescricao("");
+    setValor(null);
+    setObservacao("");
+    setRecorrente(false);
+    setEmprestado(false);
+    setEmprestimoCom("");
+    setEmprestimoPrevisao("");
+    setEmprestimoNosGastos(false);
+    descricaoRef.current?.focus();
   }
 
   function adicionarALista() {
-    if (!formValido) return
-    setRascunhos((r) => [...r, rascunhoAtual()])
-    limparParaProximo()
+    if (!formValido) return;
+    setRascunhos((r) => [...r, rascunhoAtual()]);
+    limparParaProximo();
   }
 
   function editarRascunho(r: Rascunho) {
-    setRascunhos((lista) => lista.filter((x) => x.chave !== r.chave))
-    setNatureza(r.natureza)
-    setDescricao(r.descricao)
-    setValor(r.valor)
-    setData(r.data)
-    setStatus(r.status)
-    setCategoriaId(r.categoria_id ?? SEM_CATEGORIA)
-    setEntidade(r.entidade)
-    setObservacao(r.observacao)
-    setEtiquetas(r.etiquetas)
-    if (r.conta_id) setContaId(r.conta_id)
-    setRecorrente(!!r.recorrenteAte)
-    setEmprestado(!!r.emprestimoCom)
-    setEmprestimoCom(r.emprestimoCom ?? "")
-    setEmprestimoPrevisao(r.emprestimoPrevisao ?? "")
-    setEmprestimoNosGastos(!!r.emprestimoNosGastos)
+    setRascunhos((lista) => lista.filter((x) => x.chave !== r.chave));
+    setNatureza(r.natureza);
+    setDescricao(r.descricao);
+    setValor(r.valor);
+    setData(r.data);
+    setStatus(r.status);
+    setCategoriaId(r.categoria_id ?? SEM_CATEGORIA);
+    setEntidade(r.entidade);
+    setObservacao(r.observacao);
+    setEtiquetas(r.etiquetas);
+    if (r.conta_id) setContaId(r.conta_id);
+    setRecorrente(!!r.recorrenteAte);
+    setEmprestado(!!r.emprestimoCom);
+    setEmprestimoCom(r.emprestimoCom ?? "");
+    setEmprestimoPrevisao(r.emprestimoPrevisao ?? "");
+    setEmprestimoNosGastos(!!r.emprestimoNosGastos);
     if (r.recorrenteAte) {
-      setModoRec("mes")
-      setMesFinal(r.recorrenteAte.slice(0, 7))
+      setModoRec("mes");
+      setMesFinal(r.recorrenteAte.slice(0, 7));
     }
   }
 
-  const paraSalvar = [...rascunhos, ...(formValido ? [rascunhoAtual()] : [])]
+  const paraSalvar = [...rascunhos, ...(formValido ? [rascunhoAtual()] : [])];
 
   async function salvar() {
     try {
-      if (paraSalvar.length === 0) return
-      const n = await criar.mutateAsync({ conta, rascunhos: paraSalvar, contas: contas ?? [] })
-      toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo")
-      onOpenChange(false)
+      if (paraSalvar.length === 0) return;
+      const n = await criar.mutateAsync({
+        conta,
+        rascunhos: paraSalvar,
+        contas: contas ?? [],
+      });
+      toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo");
+      onOpenChange(false);
     } catch (e) {
-      toast.error("Não foi possível salvar", { description: (e as Error).message })
+      toast.error("Não foi possível salvar", {
+        description: (e as Error).message,
+      });
     }
   }
 
@@ -247,247 +301,321 @@ function LancamentoForm({
       <DialogHeader>
         <DialogTitle>Novos lançamentos</DialogTitle>
         <DialogDescription>
-          Preencha, toque em “Adicionar à lista” e repita. No fim, salve todos de uma vez.
+          Preencha, toque em “Adicionar à lista” e repita. No fim, salve todos
+          de uma vez.
         </DialogDescription>
       </DialogHeader>
 
       <form
         className="grid min-w-0 grid-cols-1 gap-4"
         onSubmit={(e) => {
-          e.preventDefault()
-          adicionarALista()
+          e.preventDefault();
+          adicionarALista();
         }}
       >
-        {contas && contas.length > 1 && (
+        <SecaoForm titulo="Conta e tipo">
+          {contas && contas.length > 1 && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={contaId}
+              onValueChange={(v) => {
+                if (!v) return;
+                setContaId(v);
+                // Cada conta tem o seu uso padrão (ex.: Mercado Pago = empresa)
+                setEntidade(
+                  contas.find((c) => c.id === v)?.entidade_padrao ?? "pessoal",
+                );
+              }}
+              className="w-full"
+            >
+              {contas.map((c) => (
+                <ToggleGroupItem
+                  key={c.id}
+                  value={c.id}
+                  className="flex-1 gap-2"
+                >
+                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5" />{" "}
+                  {c.nome}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
+
           <ToggleGroup
             type="single"
             variant="outline"
-            value={contaId}
+            value={natureza}
             onValueChange={(v) => {
-              if (!v) return
-              setContaId(v)
-              // Cada conta tem o seu uso padrão (ex.: Mercado Pago = empresa)
-              setEntidade(contas.find((c) => c.id === v)?.entidade_padrao ?? "pessoal")
+              if (!v) return;
+              setNatureza(v as "receita" | "despesa");
+              setCategoriaId(SEM_CATEGORIA);
             }}
             className="w-full"
           >
-            {contas.map((c) => (
-              <ToggleGroupItem key={c.id} value={c.id} className="flex-1 gap-2">
-                <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
-              </ToggleGroupItem>
-            ))}
+            <ToggleGroupItem
+              value="despesa"
+              className="flex-1 data-[state=on]:border-rose-500/50 data-[state=on]:bg-rose-500/15 data-[state=on]:text-rose-400"
+            >
+              <ArrowDownIcon /> Despesa
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="receita"
+              className="flex-1 data-[state=on]:border-emerald-500/50 data-[state=on]:bg-emerald-500/15 data-[state=on]:text-emerald-400"
+            >
+              <ArrowUpIcon /> Receita
+            </ToggleGroupItem>
           </ToggleGroup>
-        )}
+        </SecaoForm>
 
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={natureza}
-          onValueChange={(v) => {
-            if (!v) return
-            setNatureza(v as "receita" | "despesa")
-            setCategoriaId(SEM_CATEGORIA)
-          }}
-          className="w-full"
-        >
-          <ToggleGroupItem
-            value="despesa"
-            className="flex-1 data-[state=on]:border-rose-500/50 data-[state=on]:bg-rose-500/15 data-[state=on]:text-rose-400"
-          >
-            <ArrowDownIcon /> Despesa
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="receita"
-            className="flex-1 data-[state=on]:border-emerald-500/50 data-[state=on]:bg-emerald-500/15 data-[state=on]:text-emerald-400"
-          >
-            <ArrowUpIcon /> Receita
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        <div className="grid gap-2">
-          <Label htmlFor="lanc-descricao">Descrição</Label>
-          <Input
-            id="lanc-descricao"
-            ref={descricaoRef}
-            autoComplete="off"
-            autoFocus
-            placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
-            value={descricao}
-            onChange={(e) => setDescricao(e.target.value)}
-          />
-          <SugestoesDescricao
-            texto={descricao}
-            origem="conta"
-            onEscolher={(s) => {
-              setDescricao(s.texto)
-              if (categoriaId === SEM_CATEGORIA && s.categoria_id) setCategoriaId(s.categoria_id)
-              descricaoRef.current?.focus()
-            }}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <SecaoForm titulo="Lançamento">
           <div className="grid gap-2">
-            <Label htmlFor="lanc-valor">Valor</Label>
-            <MoneyInput id="lanc-valor" value={valor} onValueChange={setValor} placeholder="0,00" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="lanc-data">Data</Label>
-            <Input id="lanc-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>Situação</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={statusEfetivo}
-              onValueChange={(v) => v && setStatus(v as "pendente" | "pago")}
-              className="w-full"
-            >
-              <ToggleGroupItem value="pendente" className="flex-1">
-                Previsto
-              </ToggleGroupItem>
-              <ToggleGroupItem value="pago" className="flex-1">
-                Confirmado
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          <div className="grid gap-2">
-            <Label>De quem</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={entidade}
-              onValueChange={(v) => v && setEntidade(v as Entidade)}
-              className="w-full"
-            >
-              <ToggleGroupItem value="pessoal" className="flex-1">
-                Pessoal
-              </ToggleGroupItem>
-              <ToggleGroupItem value="empresa" className="flex-1">
-                Empresa
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>Categoria</Label>
-            <CampoCategoria
-              tipo={natureza}
-              valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
-              onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="lanc-obs">Observação</Label>
+            <Label htmlFor="lanc-descricao">Descrição</Label>
             <Input
-              id="lanc-obs"
+              id="lanc-descricao"
+              ref={descricaoRef}
               autoComplete="off"
-              placeholder="Opcional"
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
+              autoFocus
+              placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+            />
+            <SugestoesDescricao
+              texto={descricao}
+              origem="conta"
+              onEscolher={(s) => {
+                setDescricao(s.texto);
+                if (categoriaId === SEM_CATEGORIA && s.categoria_id)
+                  setCategoriaId(s.categoria_id);
+                descricaoRef.current?.focus();
+              }}
             />
           </div>
-        </div>
 
-        <div className="grid gap-2">
-          <Label>Etiquetas</Label>
-          <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
-        </div>
-
-        {temEmprestimos() && (
-          <div className="grid gap-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="lanc-emp" className="flex items-center gap-2 font-normal">
-                <HandCoinsIcon className="size-4 text-sky-300" /> Empréstimo / troca
-              </Label>
-              <Switch id="lanc-emp" checked={emprestado} onCheckedChange={setEmprestado} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-valor">Valor</Label>
+              <MoneyInput
+                id="lanc-valor"
+                value={valor}
+                onValueChange={setValor}
+                placeholder="0,00"
+              />
             </div>
-            {emprestado && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="lanc-emp-com" className="text-xs font-normal text-muted-foreground">
-                  {receita ? "Quem emprestou (você vai devolver)" : "Quem vai devolver (pessoa, fornecedor ou outra conta sua)"}
-                </Label>
-                <Input
-                  id="lanc-emp-com"
-                  list="lanc-emp-opcoes"
-                  value={emprestimoCom}
-                  onChange={(e) => setEmprestimoCom(e.target.value)}
-                  placeholder="Ex.: fornecedor João, Mercado Pago"
-                />
-                <datalist id="lanc-emp-opcoes">
-                  {(contas ?? [])
-                    .filter((c) => c.id !== contaId)
-                    .map((c) => (
-                      <option key={c.id} value={c.nome} />
-                    ))}
-                  <option value="Empresa" />
-                  <option value="Pessoal" />
-                </datalist>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="lanc-emp-prev" className="text-xs font-normal text-muted-foreground">
-                    {receita ? "Quando você vai pagar (opcional)" : "Quando vai voltar (opcional)"}
-                  </Label>
-                  <Input id="lanc-emp-prev" type="date" value={emprestimoPrevisao} onChange={(e) => setEmprestimoPrevisao(e.target.value)} />
-                </div>
-                <label className="flex items-center justify-between gap-3 text-xs">
-                  <span className="min-w-0">
-                    Conta nos gastos?
-                    <span className="block text-[11px] text-muted-foreground">Desligado: não é gasto de verdade. Ligado: é (ex.: compra da empresa paga com conta pessoal).</span>
-                  </span>
-                  <Switch checked={emprestimoNosGastos} onCheckedChange={setEmprestimoNosGastos} />
-                </label>
-                <p className="text-[11px] text-muted-foreground">
-                  Vai para o Acerto de contas{emprestimoPrevisao ? `, com ${receita ? "a despesa prevista" : "a receita prevista"} na data` : ""}.
-                </p>
-              </div>
-            )}
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-data">Data</Label>
+              <Input
+                id="lanc-data"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+              />
+            </div>
           </div>
-        )}
+        </SecaoForm>
 
-        <div className="grid gap-3 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="lanc-rec" className="flex items-center gap-2 font-normal">
-              <RepeatIcon className="size-4 text-violet-400" /> Repetir todo mês
-            </Label>
-            <Switch id="lanc-rec" checked={recorrente} onCheckedChange={setRecorrente} />
-          </div>
-          {recorrente && (
-            <>
+        <SecaoForm titulo="Situação e dono">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label>Situação</Label>
               <ToggleGroup
                 type="single"
                 variant="outline"
-                size="sm"
-                value={modoRec}
-                onValueChange={(v) => v && setModoRec(v as ModoRecorrencia)}
+                value={statusEfetivo}
+                onValueChange={(v) => v && setStatus(v as "pendente" | "pago")}
                 className="w-full"
               >
-                <ToggleGroupItem value="12" className="flex-1">
-                  12 meses
+                <ToggleGroupItem value="pendente" className="flex-1">
+                  Previsto
                 </ToggleGroupItem>
-                <ToggleGroupItem value="fim-ano-que-vem" className="flex-1">
-                  Até dez/{partesISO(hojeISO()).ano + 1}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="mes" className="flex-1">
-                  Até o mês…
+                <ToggleGroupItem value="pago" className="flex-1">
+                  Confirmado
                 </ToggleGroupItem>
               </ToggleGroup>
-              {modoRec === "mes" && (
-                <Input type="month" value={mesFinal} onChange={(e) => setMesFinal(e.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label>De quem</Label>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={entidade}
+                onValueChange={(v) => v && setEntidade(v as Entidade)}
+                className="w-full"
+              >
+                <ToggleGroupItem value="pessoal" className="flex-1">
+                  Pessoal
+                </ToggleGroupItem>
+                <ToggleGroupItem value="empresa" className="flex-1">
+                  Empresa
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+          </div>
+        </SecaoForm>
+
+        <SecaoForm titulo="Detalhes">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label>Categoria</Label>
+              <CampoCategoria
+                tipo={natureza}
+                valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
+                onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-obs">Observação</Label>
+              <Input
+                id="lanc-obs"
+                autoComplete="off"
+                placeholder="Opcional"
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-2">
+            <Label>Etiquetas</Label>
+            <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
+          </div>
+        </SecaoForm>
+
+        <SecaoForm titulo="Opções">
+          {temEmprestimos() && (
+            <div className="grid gap-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <Label
+                  htmlFor="lanc-emp"
+                  className="flex items-center gap-2 font-normal"
+                >
+                  <HandCoinsIcon className="size-4 text-sky-300" /> Empréstimo /
+                  troca
+                </Label>
+                <Switch
+                  id="lanc-emp"
+                  checked={emprestado}
+                  onCheckedChange={setEmprestado}
+                />
+              </div>
+              {emprestado && (
+                <div className="grid gap-1.5">
+                  <Label
+                    htmlFor="lanc-emp-com"
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    {receita
+                      ? "Quem emprestou (você vai devolver)"
+                      : "Quem vai devolver (pessoa, fornecedor ou outra conta sua)"}
+                  </Label>
+                  <Input
+                    id="lanc-emp-com"
+                    list="lanc-emp-opcoes"
+                    value={emprestimoCom}
+                    onChange={(e) => setEmprestimoCom(e.target.value)}
+                    placeholder="Ex.: fornecedor João, Mercado Pago"
+                  />
+                  <datalist id="lanc-emp-opcoes">
+                    {(contas ?? [])
+                      .filter((c) => c.id !== contaId)
+                      .map((c) => (
+                        <option key={c.id} value={c.nome} />
+                      ))}
+                    <option value="Empresa" />
+                    <option value="Pessoal" />
+                  </datalist>
+                  <div className="grid gap-1.5">
+                    <Label
+                      htmlFor="lanc-emp-prev"
+                      className="text-xs font-normal text-muted-foreground"
+                    >
+                      {receita
+                        ? "Quando você vai pagar (opcional)"
+                        : "Quando vai voltar (opcional)"}
+                    </Label>
+                    <Input
+                      id="lanc-emp-prev"
+                      type="date"
+                      value={emprestimoPrevisao}
+                      onChange={(e) => setEmprestimoPrevisao(e.target.value)}
+                    />
+                  </div>
+                  <label className="flex items-center justify-between gap-3 text-xs">
+                    <span className="min-w-0">
+                      Conta nos gastos?
+                      <span className="block text-[11px] text-muted-foreground">
+                        Desligado: não é gasto de verdade. Ligado: é (ex.:
+                        compra da empresa paga com conta pessoal).
+                      </span>
+                    </span>
+                    <Switch
+                      checked={emprestimoNosGastos}
+                      onCheckedChange={setEmprestimoNosGastos}
+                    />
+                  </label>
+                  <p className="text-[11px] text-muted-foreground">
+                    Vai para o Acerto de contas
+                    {emprestimoPrevisao
+                      ? `, com ${receita ? "a despesa prevista" : "a receita prevista"} na data`
+                      : ""}
+                    .
+                  </p>
+                </div>
               )}
-              <p className="text-xs text-muted-foreground">
-                {ocorrencias.length > 1
-                  ? `Cria ${ocorrencias.length} lançamentos, de ${nomeCompetencia(ocorrencias[0])} a ${nomeCompetencia(ocorrencias[ocorrencias.length - 1])}. Os futuros entram como previstos.`
-                  : "O mês final precisa ser depois do mês da data."}
-              </p>
-            </>
+            </div>
           )}
-        </div>
+
+          <div className="grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label
+                htmlFor="lanc-rec"
+                className="flex items-center gap-2 font-normal"
+              >
+                <RepeatIcon className="size-4 text-violet-400" /> Repetir todo
+                mês
+              </Label>
+              <Switch
+                id="lanc-rec"
+                checked={recorrente}
+                onCheckedChange={setRecorrente}
+              />
+            </div>
+            {recorrente && (
+              <>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={modoRec}
+                  onValueChange={(v) => v && setModoRec(v as ModoRecorrencia)}
+                  className="w-full"
+                >
+                  <ToggleGroupItem value="12" className="flex-1">
+                    12 meses
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="fim-ano-que-vem" className="flex-1">
+                    Até dez/{partesISO(hojeISO()).ano + 1}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="mes" className="flex-1">
+                    Até o mês…
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                {modoRec === "mes" && (
+                  <Input
+                    type="month"
+                    value={mesFinal}
+                    onChange={(e) => setMesFinal(e.target.value)}
+                  />
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {ocorrencias.length > 1
+                    ? `Cria ${ocorrencias.length} lançamentos, de ${nomeCompetencia(ocorrencias[0])} a ${nomeCompetencia(ocorrencias[ocorrencias.length - 1])}. Os futuros entram como previstos.`
+                    : "O mês final precisa ser depois do mês da data."}
+                </p>
+              </>
+            )}
+          </div>
+        </SecaoForm>
 
         <Button type="submit" variant="secondary" disabled={!formValido}>
           <PlusIcon /> Adicionar à lista
@@ -500,38 +628,60 @@ function LancamentoForm({
             </p>
             <ul className="divide-y rounded-lg border">
               {rascunhos.map((r) => {
-                const qtd = datasDaRecorrencia(r.data, r.recorrenteAte).length
+                const qtd = datasDaRecorrencia(r.data, r.recorrenteAte).length;
                 return (
-                  <li key={r.chave} className="flex min-w-0 items-center gap-1.5 px-3 py-2 text-sm">
+                  <li
+                    key={r.chave}
+                    className="flex min-w-0 items-center gap-1.5 px-3 py-2 text-sm"
+                  >
                     <span
                       className={cn(
                         "flex size-6 shrink-0 items-center justify-center rounded-full",
-                        r.natureza === "receita" ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+                        r.natureza === "receita"
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-rose-500/15 text-rose-400",
                       )}
                     >
-                      {r.natureza === "receita" ? <ArrowUpIcon className="size-3.5" /> : <ArrowDownIcon className="size-3.5" />}
+                      {r.natureza === "receita" ? (
+                        <ArrowUpIcon className="size-3.5" />
+                      ) : (
+                        <ArrowDownIcon className="size-3.5" />
+                      )}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate">{r.descricao}</p>
                       <p className="text-xs text-muted-foreground">
-                        {dataCurta(r.data)} · {r.status === "pendente" ? "previsto" : "confirmado"}
-                        {qtd > 1 && ` · ${qtd}x até ${nomeCompetencia(r.recorrenteAte!).toLowerCase()}`}
+                        {dataCurta(r.data)} ·{" "}
+                        {r.status === "pendente" ? "previsto" : "confirmado"}
+                        {qtd > 1 &&
+                          ` · ${qtd}x até ${nomeCompetencia(r.recorrenteAte!).toLowerCase()}`}
                       </p>
                     </div>
                     {qtd > 1 && (
-                      <Badge variant="outline" className="border-violet-500/40 text-violet-400">
+                      <Badge
+                        variant="outline"
+                        className="border-violet-500/40 text-violet-400"
+                      >
                         <RepeatIcon className="size-3" />
                       </Badge>
                     )}
                     <span
                       className={cn(
                         "shrink-0 font-medium whitespace-nowrap tabular-nums",
-                        r.natureza === "receita" ? "text-emerald-400" : "text-rose-400",
+                        r.natureza === "receita"
+                          ? "text-emerald-400"
+                          : "text-rose-400",
                       )}
                     >
                       {formatarMoeda(r.valor)}
                     </span>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Editar" onClick={() => editarRascunho(r)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Editar"
+                      onClick={() => editarRascunho(r)}
+                    >
                       <PencilIcon />
                     </Button>
                     <Button
@@ -539,12 +689,16 @@ function LancamentoForm({
                       variant="ghost"
                       size="icon-sm"
                       aria-label="Remover"
-                      onClick={() => setRascunhos((l) => l.filter((x) => x.chave !== r.chave))}
+                      onClick={() =>
+                        setRascunhos((l) =>
+                          l.filter((x) => x.chave !== r.chave),
+                        )
+                      }
                     >
                       <Trash2Icon />
                     </Button>
                   </li>
-                )
+                );
               })}
             </ul>
           </div>
@@ -557,7 +711,9 @@ function LancamentoForm({
           <Button
             type="button"
             onClick={() => void salvar()}
-            disabled={paraSalvar.length === 0 || salvando || (!formVazio && !formValido)}
+            disabled={
+              paraSalvar.length === 0 || salvando || (!formVazio && !formValido)
+            }
           >
             {salvando
               ? "Salvando..."
@@ -568,5 +724,23 @@ function LancamentoForm({
         </DialogFooter>
       </form>
     </>
-  )
+  );
+}
+
+/** Bloco do formulário com título e fundo próprio (separa as áreas) */
+function SecaoForm({
+  titulo,
+  children,
+}: {
+  titulo: string;
+  children: import("react").ReactNode;
+}) {
+  return (
+    <section className="grid min-w-0 gap-3 rounded-xl border bg-muted/30 p-3">
+      <p className="-mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {titulo}
+      </p>
+      {children}
+    </section>
+  );
 }

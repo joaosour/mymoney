@@ -335,7 +335,7 @@ function EscolherLocalDialog({
                 key={km}
                 type="button"
                 onClick={() => setRaioEscolhido(km)}
-                className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", raio === km && "bg-accent text-foreground")}
+                className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", raio === km && "bg-primary text-primary-foreground")}
               >
                 {km ? `${km}km` : "∞"}
               </button>

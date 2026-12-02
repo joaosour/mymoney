@@ -128,6 +128,24 @@ export async function criarLembrete(l: { titulo: string; corpo?: string | null; 
   return data as Lembrete
 }
 
+/** Editar: volta a ser enviado (se a nova hora ainda não passou, chega de novo) */
+export async function atualizarLembrete(id: string, campos: { titulo?: string; corpo?: string | null; quando?: Date }) {
+  const { error } = await db()
+    .from("lembretes")
+    .update({ ...campos, ...(campos.quando ? { quando: campos.quando.toISOString() } : {}), enviado_em: null })
+    .eq("id", id)
+  if (error) throw new Error(error.message)
+}
+
+/** Para de lembrar: apaga os lembretes ainda não enviados deste registro */
+export async function pararLembretes(vinculo: VinculoLembrete) {
+  const [campo, id] = Object.entries(vinculo)[0] ?? []
+  if (!campo || !id) return 0
+  const { data, error } = await db().from("lembretes").delete().eq(campo, id).is("enviado_em", null).select("id")
+  if (error) throw new Error(error.message)
+  return data?.length ?? 0
+}
+
 export async function excluirLembrete(id: string) {
   const { error } = await db().from("lembretes").delete().eq("id", id)
   if (error) throw new Error(error.message)

@@ -976,7 +976,7 @@ function MovimentosRecentes({ hoje, onAbrir }: { hoje: string; onAbrir: (t: Tran
                 setEscolhida(v)
                 setPagina(0)
               }}
-              className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", origem === v && "bg-accent text-foreground")}
+              className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", origem === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>
@@ -1062,7 +1062,7 @@ function ProximosDias({ itens, hoje, onAbrir }: { itens: Movimento[] | null; hoj
                 setDias(d)
                 setPagina(0)
               }}
-              className={cn("rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground", dias === d && "bg-accent text-foreground")}
+              className={cn("rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground", dias === d && "bg-primary text-primary-foreground")}
             >
               {d} dias
             </button>

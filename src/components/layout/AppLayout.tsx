@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { NavLink, useLocation, useOutlet } from "react-router"
+import { NavLink, useLocation, useOutlet, useNavigate } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -17,6 +17,8 @@ import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
+import { lerCache } from "@/lib/cacheLocal"
+import { PainelLembrete } from "@/components/PainelLembrete"
 import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
@@ -90,6 +92,31 @@ export function AppLayout() {
   useEffect(() => {
     rolarParaTopo()
   }, [location.pathname])
+  // Ao abrir o app: tela escolhida em Configurações (ou a última usada). Só na primeira vez.
+  const navegar = useNavigate()
+  useEffect(() => {
+    if (location.pathname !== "/" || location.search.includes("lembrete=")) return
+    const escolha = lerCache<{ telaInicial?: string }>("configuracoes")?.telaInicial ?? "/"
+    let destino = escolha
+    if (escolha === "ultima") {
+      try {
+        destino = localStorage.getItem("mymoney:ultima-tela") ?? "/"
+      } catch {
+        destino = "/"
+      }
+    }
+    if (destino && destino !== "/" && destino.startsWith("/")) navegar(destino, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // Guarda a tela atual (para "abrir na última que usei")
+  useEffect(() => {
+    try {
+      localStorage.setItem("mymoney:ultima-tela", location.pathname)
+    } catch {
+      /* sem armazenamento */
+    }
+  }, [location.pathname])
+
   // Saiu de Configurações e havia uma adição rápida em andamento: reabre com o que foi preenchido
   const caminhoAnterior = useRef(location.pathname)
   useEffect(() => {
@@ -204,6 +231,7 @@ export function AppLayout() {
       <AvisoPendencias />
       <OfertaSaldoReal />
       <Perguntas />
+      <PainelLembrete />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="max-h-[85svh] rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">

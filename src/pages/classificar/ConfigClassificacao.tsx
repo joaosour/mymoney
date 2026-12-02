@@ -112,7 +112,7 @@ export function FormConfigClassificacao({ onSalvo }: { onSalvo?: () => void }) {
 export function ConfigClassificacaoDialog({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Modo de classificação</DialogTitle>
           <DialogDescription>Fica salvo nas configurações do app.</DialogDescription>

@@ -3,7 +3,7 @@ import { temRascunhoParaReabrir } from "@/lib/rascunhoRapida"
 import { ChevronDownIcon } from "lucide-react"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { aplicarModoTelaIos, ID_ROLAGEM, lerModoTelaIos, medidaFaixa, type ModoTelaIos as ModoTelaIosTipo } from "@/lib/rolagem"
-import { ConfigBotoesSalvar, ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
+import { ConfigBotoesSalvar, ConfigTelaInicial, ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
@@ -879,7 +879,7 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
                   setModo(m)
                   if (m === "logo" && !dominio) setBuscando(true)
                 }}
-                className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", modo === m && "bg-accent text-foreground")}
+                className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", modo === m && "bg-primary text-primary-foreground")}
               >
                 {m === "sigla" ? "Sigla colorida" : "Logo"}
               </button>
@@ -1127,6 +1127,7 @@ function SecaoPreferencias() {
             <RaioBuscaConfig />
           </CardContent>
         </Card>
+        <ConfigTelaInicial />
       </GrupoConfig>
     </div>
   )
@@ -1248,7 +1249,7 @@ function OrigemRecentesConfig() {
               .then(() => toast.success("Preferência salva"))
               .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
           }
-          className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", atual === v && "bg-accent text-foreground")}
+          className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", atual === v && "bg-primary text-primary-foreground")}
         >
           {r}
         </button>
@@ -1289,7 +1290,7 @@ function DeslizarConfig() {
                 key={a}
                 type="button"
                 onClick={() => gravar(lado, a)}
-                className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium text-muted-foreground", atual[lado] === a && "border-primary bg-primary/15 text-foreground")}
+                className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium text-muted-foreground", atual[lado] === a && "border-primary bg-primary text-primary-foreground")}
               >
                 {r}
               </button>
@@ -1356,7 +1357,7 @@ function ModoTelaIos() {
             key={v}
             type="button"
             onClick={() => escolher(v)}
-            className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", modo === v && "border-primary bg-primary/15 text-foreground")}
+            className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", modo === v && "border-primary bg-primary text-primary-foreground")}
           >
             {r}
           </button>
@@ -1439,7 +1440,7 @@ function RaioBuscaConfig() {
               .then(() => toast.success(km ? `Busca num raio de ${km} km` : "Busca sem limite de distância"))
               .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
           }
-          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground", atual === km && "border-primary bg-primary/15 text-foreground")}
+          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground", atual === km && "border-primary bg-primary text-primary-foreground")}
         >
           {km ? `${km} km` : "Sem limite"}
         </button>
@@ -1464,7 +1465,7 @@ function TempoAplicarConfig() {
           key={v}
           type="button"
           onClick={() => gravar(v)}
-          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground tabular-nums", atual === v && "border-primary bg-primary/15 text-foreground")}
+          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground tabular-nums", atual === v && "border-primary bg-primary text-primary-foreground")}
         >
           {v ? `${String(v).replace(".", ",")} s` : "Desligado"}
         </button>

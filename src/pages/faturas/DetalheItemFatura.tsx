@@ -13,9 +13,7 @@ import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
-import { LembretesDoItem } from "@/components/Lembretes"
-import { dataCurta } from "@/lib/datas"
-import { formatarMoeda } from "@/lib/format"
+import { LembretesDoRegistro } from "@/components/Lembretes"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -149,13 +147,7 @@ export function DetalheItemFatura({
         depois={
           <>
             <EmprestimoRegistro item={item} />
-            <LembretesDoItem
-              vinculo={{ transacao_id: item.id }}
-              tituloPadrao={nomeDe(item)}
-              corpoPadrao={`${formatarMoeda(item.valor)} · ${dataCurta(item.data)}`}
-              url="/faturas"
-              dataBase={item.data}
-            />
+            <LembretesDoRegistro item={item} url="/faturas" />
             <TrocaRegistro item={item} />
             <CartaoLocal item={item} />
           </>

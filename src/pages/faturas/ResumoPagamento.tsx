@@ -194,7 +194,7 @@ export function ResumoPagamento({ fatura, pagamentos }: { fatura: FaturaResumo; 
 function InformarFonteDialog({ aberto, fatura, pagamento, onFechar }: { aberto: boolean; fatura: FaturaResumo; pagamento: Transacao | null; onFechar: () => void }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">{aberto && <FormFonte fatura={fatura} pagamento={pagamento} onFechar={onFechar} />}</DialogContent>
+      <DialogContent className="overflow-y-auto sm:max-w-md">{aberto && <FormFonte fatura={fatura} pagamento={pagamento} onFechar={onFechar} />}</DialogContent>
     </Dialog>
   )
 }

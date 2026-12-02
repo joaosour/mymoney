@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, RepeatIcon, WalletIcon, XCircleIcon } from "lucide-react"
+import { ChevronDownIcon, PencilIcon, RepeatIcon, WalletIcon, XCircleIcon } from "lucide-react"
+import { EditarRecorrenciaDialog } from "./EditarRecorrencia"
+import { ConfigPrevistos } from "@/pages/notificacoes/NotificacoesPage"
+import { temLembretes } from "@/lib/hora"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -43,6 +46,7 @@ export function RecorrenciasPage() {
   const recorrencias = useRecorrencias()
   const [filtro, setFiltro] = useState<Filtro>("ativas")
   const [cancelando, setCancelando] = useState<Serie | null>(null)
+  const [editando, setEditando] = useState<Serie | null>(null)
 
   const { ativas, encerradas, totalDespesas, totalReceitas } = useMemo(() => {
     const todas = recorrencias.data ?? []
@@ -110,17 +114,28 @@ export function RecorrenciasPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {lista.map((s) => (
-            <SerieCard key={s.id} serie={s} onCancelar={() => setCancelando(s)} />
+            <SerieCard key={s.id} serie={s} onCancelar={() => setCancelando(s)} onEditar={() => setEditando(s)} />
           ))}
         </div>
       )}
 
+      {temLembretes() && (
+        <section className="mt-4 grid gap-3 rounded-xl border bg-card p-4 shadow-sm shadow-black/40">
+          <div>
+            <p className="text-sm font-medium">Notificações das recorrências</p>
+            <p className="text-xs text-muted-foreground">Avisos no celular antes de cada conta recorrente em aberto (as mesmas regras de Mais → Notificações).</p>
+          </div>
+          <ConfigPrevistos />
+        </section>
+      )}
+
       <CancelarDialog serie={cancelando} onClose={() => setCancelando(null)} />
+      <EditarRecorrenciaDialog serie={editando} onFechar={() => setEditando(null)} />
     </>
   )
 }
 
-function SerieCard({ serie: s, onCancelar }: { serie: Serie; onCancelar: () => void }) {
+function SerieCard({ serie: s, onCancelar, onEditar }: { serie: Serie; onCancelar: () => void; onEditar: () => void }) {
   const [aberto, setAberto] = useState(false)
   const hoje = hojeISO()
   const receita = s.natureza === "receita"
@@ -163,9 +178,14 @@ function SerieCard({ serie: s, onCancelar }: { serie: Serie; onCancelar: () => v
           {mesCurto(s.inicio)} → {mesCurto(s.fim)}
           {s.proxima ? ` · próxima ${dataCurta(s.proxima.data)} · ${s.futuras} restante${s.futuras > 1 ? "s" : ""}` : " · encerrada"}
         </span>
-        <Button variant="ghost" size="sm" onClick={onCancelar} className="h-7 text-rose-400 hover:text-rose-300">
-          <XCircleIcon /> Cancelar
-        </Button>
+        <span className="flex gap-1">
+          <Button variant="ghost" size="sm" onClick={onEditar} className="h-7">
+            <PencilIcon /> Editar
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onCancelar} className="h-7 text-rose-400 hover:text-rose-300">
+            <XCircleIcon /> Cancelar
+          </Button>
+        </span>
       </div>
 
       {aberto && (
@@ -192,7 +212,7 @@ function SerieCard({ serie: s, onCancelar }: { serie: Serie; onCancelar: () => v
 function CancelarDialog({ serie, onClose }: { serie: Serie | null; onClose: () => void }) {
   return (
     <Dialog open={!!serie} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
         {serie && <CancelarForm key={serie.id} serie={serie} onClose={onClose} />}
       </DialogContent>
     </Dialog>

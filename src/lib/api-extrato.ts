@@ -143,6 +143,10 @@ export type Configuracoes = {
   velocidadeLetreiro: number
   /** Adição rápida: qual botão fica à direita (em destaque) na última etapa */
   botoesSalvar: "fechar-direita" | "proximo-direita"
+  /** Avisos automáticos (Mais → Notificações); formato em lib/notificacoesAuto */
+  notificacoesAuto: unknown
+  /** Tela ao abrir o app: "/" (Início), outra rota, ou "ultima" (a da última vez) */
+  telaInicial: string
   /** Ao confirmar um previsto com data diferente de hoje: perguntar, sempre hoje ou manter */
   dataAoConfirmar: "perguntar" | "hoje" | "manter"
   /** Adição rápida: sugerir previstos parecidos e o que pedir ao confirmar um deles */
@@ -172,7 +176,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita" }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/" }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -198,6 +202,8 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         destaqueDataConfirmar: mapa.get("destaque_data_confirmar") === "manter" ? "manter" : "hoje",
         velocidadeLetreiro: Number(mapa.get("velocidade_letreiro") ?? 60) || 60,
         botoesSalvar: mapa.get("botoes_salvar") === "proximo-direita" ? "proximo-direita" : "fechar-direita",
+        notificacoesAuto: mapa.get("notificacoes_auto") ?? null,
+        telaInicial: typeof mapa.get("tela_inicial") === "string" ? (mapa.get("tela_inicial") as string) : "/",
         dataAoConfirmar: (mapa.get("data_ao_confirmar") as Configuracoes["dataAoConfirmar"] | undefined) ?? "perguntar",
         confirmarPrevisto: { ...CONFIRMAR_PREVISTO_PADRAO, ...((mapa.get("confirmar_previsto") as Partial<ConfigConfirmarPrevisto> | undefined) ?? {}) },
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,

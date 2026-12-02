@@ -270,7 +270,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
       aria-pressed={tipo === v}
       className={cn(
         "inline-flex h-7 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap",
-        tipo === v ? "border-primary/60 bg-accent text-foreground" : "text-muted-foreground",
+        tipo === v ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
       )}
     >
       {rotulo}

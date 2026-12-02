@@ -7,7 +7,7 @@ import type { Conta } from "@/lib/tipos"
 export function PagarFaturaDialog({ fatura, conta, onClose }: { fatura: FaturaAPagar | null; conta: Conta; onClose: () => void }) {
   return (
     <Dialog open={!!fatura} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-y-auto sm:max-w-md">
         {fatura && <PagarFaturaForm key={fatura.id} fatura={fatura} restante={fatura.restante} contaInicialId={conta.id} onFechar={onClose} />}
       </DialogContent>
     </Dialog>

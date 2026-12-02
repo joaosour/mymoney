@@ -170,7 +170,7 @@ export function NovoEmprestimoDialog({
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-y-auto sm:max-w-md">
         {aberto && (
           <FormEmprestimo
             inicial={editar ?? inicial}
@@ -395,7 +395,7 @@ function FormEmprestimo({
 export function PrevisaoDialog({ emp, entidade, onFechar }: { emp: EmprestimoCompleto | null; entidade?: Entidade; onFechar: () => void }) {
   return (
     <Dialog open={!!emp} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">{emp && <FormPrevisao emp={emp} entidade={entidade} onFechar={onFechar} />}</DialogContent>
+      <DialogContent className="overflow-y-auto sm:max-w-md">{emp && <FormPrevisao emp={emp} entidade={entidade} onFechar={onFechar} />}</DialogContent>
     </Dialog>
   )
 }
@@ -485,7 +485,7 @@ function FormPrevisao({ emp, entidade, onFechar }: { emp: EmprestimoCompleto; en
 export function DevolucaoDialog({ emp, falta, onFechar }: { emp: Emprestimo | null; falta: number; onFechar: () => void }) {
   return (
     <Dialog open={!!emp} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">{emp && <FormDevolucao emp={emp} falta={falta} onFechar={onFechar} />}</DialogContent>
+      <DialogContent className="overflow-y-auto sm:max-w-md">{emp && <FormDevolucao emp={emp} falta={falta} onFechar={onFechar} />}</DialogContent>
     </Dialog>
   )
 }
@@ -693,7 +693,7 @@ function FormVincular({ emp, onFechar }: { emp: Emprestimo; onFechar: () => void
             key={v}
             type="button"
             onClick={() => setPapel(v)}
-            className={cn("flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", papel === v && "border-primary bg-primary/15 text-foreground")}
+            className={cn("flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", papel === v && "border-primary bg-primary text-primary-foreground")}
           >
             {r}
           </button>

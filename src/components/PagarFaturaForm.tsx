@@ -317,7 +317,7 @@ export function PagarFaturaForm({
                   key={v}
                   type="button"
                   onClick={() => setDecisao(v)}
-                  className={cn("rounded-md border px-2.5 py-1.5 text-left text-xs text-muted-foreground", decisao === v && "border-primary bg-primary/15 text-foreground")}
+                  className={cn("rounded-md border px-2.5 py-1.5 text-left text-xs text-muted-foreground", decisao === v && "border-primary bg-primary text-primary-foreground")}
                 >
                   {r}
                 </button>

@@ -582,7 +582,7 @@ export function AdicaoRapida({
         return (
           <Escolha
             opcoes={[
-              { id: hojeISO(), rotulo: `Usar hoje (${dataCurta(hojeISO())})`, classe: "border-primary bg-primary/15 text-foreground" },
+              { id: hojeISO(), rotulo: `Usar hoje (${dataCurta(hojeISO())})`, classe: "border-primary bg-primary text-primary-foreground" },
               { id: confirmando?.data ?? form.data, rotulo: `Manter ${dataCurta(confirmando?.data ?? form.data)}` },
             ]}
             valor={form.data}
@@ -660,7 +660,7 @@ export function AdicaoRapida({
                 }}
                 className={cn(
                   "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-muted-foreground",
-                  modo === m && "bg-accent text-foreground",
+                  modo === m && "bg-primary text-primary-foreground",
                 )}
               >
                 {m === "conta" ? <WalletIcon className="size-4" /> : <CreditCardIcon className="size-4" />}
@@ -931,7 +931,7 @@ function Escolha({
             aria-pressed={ativa}
             className={cn(
               "flex h-14 items-center justify-center gap-2 rounded-xl border text-base font-medium transition-colors",
-              ativa ? cn("borda-viva", o.classe ?? "border-primary bg-primary/15 text-foreground") : "text-muted-foreground",
+              ativa ? cn("borda-viva", o.classe ?? "border-primary bg-primary text-primary-foreground") : "text-muted-foreground",
             )}
           >
             {o.icone}

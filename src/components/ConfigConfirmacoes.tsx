@@ -37,7 +37,10 @@ function Opcoes<T extends string | number>({ valor, opcoes, onChange }: { valor:
           key={String(v)}
           type="button"
           onClick={() => onChange(v)}
-          className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", valor === v && "border-primary bg-primary/15 text-foreground")}
+          className={cn(
+            "rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground",
+            valor === v && "border-solid border-primary bg-primary text-primary-foreground",
+          )}
         >
           {r}
         </button>
@@ -233,6 +236,32 @@ export function ConfigBotoesSalvar() {
           ["proximo-direita", "Salvar e fechar | Salvar e próximo"],
         ]}
         onChange={(v) => void gravar("botoes_salvar", v)}
+      />
+    </div>
+  )
+}
+
+/** Qual tela abre quando o app é aberto */
+export function ConfigTelaInicial() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  return (
+    <div className="grid gap-1.5 rounded-xl border bg-card p-4 shadow-sm shadow-black/40">
+      <p className="text-sm font-medium">Tela ao abrir o app</p>
+      <p className="text-xs text-muted-foreground">Vale ao abrir o app (não muda a navegação depois).</p>
+      <Opcoes
+        valor={config.data?.telaInicial ?? "/"}
+        opcoes={[
+          ["/", "Início"],
+          ["/lancamentos", "Lançamentos"],
+          ["/extrato", "Extrato"],
+          ["/faturas", "Faturas"],
+          ["/projecao", "Projeção"],
+          ["/calendario", "Calendário"],
+          ["/acerto", "Acerto de contas"],
+          ["ultima", "A última que usei"],
+        ]}
+        onChange={(v) => void gravar("tela_inicial", v)}
       />
     </div>
   )

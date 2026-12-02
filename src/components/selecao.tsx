@@ -332,7 +332,7 @@ export function BarraSelecao({
       )}
 
       <Dialog open={escolhendo} onOpenChange={setEscolhendo}>
-        <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+        <DialogContent className="overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Categoria para {n} registro{n === 1 ? "" : "s"}</DialogTitle>
             <DialogDescription>Escolha a categoria (e a subcategoria, se quiser).</DialogDescription>

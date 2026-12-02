@@ -28,7 +28,7 @@ export function SeletorModo({ className }: { className?: string }) {
             onClick={() => setModo(m)}
             className={cn(
               "flex items-center justify-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors",
-              ativo && (m === "tudo" ? "bg-accent text-foreground" : COR_MODO[m]),
+              ativo && (m === "tudo" ? "bg-primary text-primary-foreground" : COR_MODO[m]),
             )}
           >
             <Icon className="size-4" />
@@ -77,7 +77,7 @@ export function FaixaModo() {
             onClick={() => setModo(m)}
             className={cn(
               "flex items-center justify-center gap-1 rounded-md border border-transparent text-xs font-medium text-muted-foreground transition-colors",
-              ativo && (m === "tudo" ? "bg-accent text-foreground" : COR_MODO[m]),
+              ativo && (m === "tudo" ? "bg-primary text-primary-foreground" : COR_MODO[m]),
             )}
           >
             <Icon className="size-3.5" />

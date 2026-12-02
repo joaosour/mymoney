@@ -1,5 +1,6 @@
 import {
   BellRingIcon,
+  BellIcon,
   ScaleIcon,
   BotMessageSquareIcon,
   HistoryIcon,
@@ -43,6 +44,7 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
   { to: "/pendencias", label: "Pendências", icon: BellRingIcon },
+  { to: "/notificacoes", label: "Notificações", icon: BellIcon },
   { to: "/conferencia", label: "Conferir saldos", icon: ScaleIcon },
   { to: "/atividade", label: "Atividade recente", icon: HistoryIcon },
   { to: "/funcionalidades", label: "Funcionalidades", icon: ListChecksIcon },
@@ -68,5 +70,6 @@ export const DESCRICOES = {
   atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
   conferencia: "O saldo que você vê no banco ao lado do que o app calcula, para achar o que falta lançar. Toque no cartão para abrir o extrato ou a fatura.",
   acerto: "Quem está devendo para quem: empréstimos entre suas contas (empresa x pessoal) ou com outras pessoas. Pendentes, quitados e ignorados, com os registros ligados.",
+  notificacoes: "Lembretes e avisos no celular: resumo do dia, saldo dos bancos, atrasados, previstos e faturas.",
   pendencias: "Contas e receitas previstas que já venceram ou vencem hoje: pague, ajuste o valor ou adie.",
 } as const

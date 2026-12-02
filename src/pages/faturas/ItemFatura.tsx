@@ -1,3 +1,4 @@
+import { useState } from "react"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -8,8 +9,7 @@ import {
   RotateCcwIcon,
   Trash2Icon,
   Undo2Icon,
-  UserIcon,
-} from "lucide-react"
+  UserIcon, BellPlusIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,8 @@ import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { usePressionar } from "@/lib/pressionar"
+import { LembreteDoRegistroDialog } from "@/components/Lembretes"
 import { LogoTransacao } from "@/lib/logos"
 import { CaixaSelecao } from "@/components/selecao"
 
@@ -49,9 +51,13 @@ export function ItemFatura({
 }) {
   const estorno = item.natureza === "estorno"
   const empresa = item.entidade === "empresa"
+  // Segurar a linha abre o mesmo menu dos três pontinhos
+  const [menu, setMenu] = useState(false)
+  const [lembrete, setLembrete] = useState(false)
+  const pressionar = usePressionar(() => setMenu(true))
 
   return (
-    <li className="flex items-center gap-1 pr-2">
+    <li {...pressionar} className="pressionavel flex items-center gap-1 pr-2">
       {/* Tocar no card abre a tela de detalhe (travada) */}
       <button
         type="button"
@@ -115,9 +121,9 @@ export function ItemFatura({
         </span>
       </button>
 
-      <DropdownMenu>
+      <DropdownMenu open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Ações do item">
+          <Button variant="ghost" size="icon-sm" aria-label="Ações do item" data-sem-pressionar>
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -130,6 +136,9 @@ export function ItemFatura({
           <DropdownMenuItem onSelect={() => onAcao("alternar-entidade", item)}>
             {empresa ? <UserIcon /> : <BriefcaseIcon />}
             {empresa ? "Marcar como pessoal" : "Marcar como empresa"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setLembrete(true)}>
+            <BellPlusIcon /> Lembrete (notificação)
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => onAcao("mover-anterior", item)}>
@@ -157,6 +166,7 @@ export function ItemFatura({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <LembreteDoRegistroDialog item={lembrete ? item : null} url="/faturas" onFechar={() => setLembrete(false)} />
     </li>
   )
 }

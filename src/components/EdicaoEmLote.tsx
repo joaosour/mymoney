@@ -354,7 +354,7 @@ function CampoVal({
               key={String(v)}
               type="button"
               onClick={() => onChange({ troca: v })}
-              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals.troca === v && "bg-accent text-foreground")}
+              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals.troca === v && "bg-primary text-primary-foreground")}
             >
               {v ? "É troca" : "Não é troca"}
             </button>
@@ -371,7 +371,7 @@ function CampoVal({
               key={v}
               type="button"
               onClick={() => onChange({ [campo]: v } as Partial<Vals>)}
-              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals[campo] === v && "bg-accent text-foreground")}
+              className={cn("rounded-md text-xs font-medium text-muted-foreground", vals[campo] === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>

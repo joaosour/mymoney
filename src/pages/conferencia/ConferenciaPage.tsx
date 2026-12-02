@@ -359,7 +359,7 @@ function Sinal({ negativo, onChange }: { negativo: boolean; onChange: (n: boolea
           key={String(n)}
           type="button"
           onClick={() => onChange(n)}
-          className={cn("w-9 rounded-md text-lg font-semibold text-muted-foreground", negativo === n && (n ? "bg-rose-500/20 text-rose-300" : "bg-accent text-foreground"))}
+          className={cn("w-9 rounded-md text-lg font-semibold text-muted-foreground", negativo === n && (n ? "bg-rose-500/20 text-rose-300" : "bg-primary text-primary-foreground"))}
           aria-label={n ? "Negativo" : "Positivo"}
         >
           {n ? "−" : "+"}

@@ -421,7 +421,7 @@ export function PagarDialog({
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-y-auto sm:max-w-md">
         {aberto && <PagarFaturaForm fatura={fatura} restante={restante} contaInicialId={cartao.conta_pagamento_id} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
@@ -457,7 +457,7 @@ function VincularDialog({
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-tela overflow-y-auto sm:max-w-md">
+      <DialogContent className="overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Vincular pagamento</DialogTitle>
           <DialogDescription>

@@ -72,7 +72,7 @@ export function CompraDialog(props: Props) {
   return (
     <>
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
-        <DialogContent className="max-h-tela overflow-x-hidden overflow-y-auto sm:max-w-md">
+        <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
           {props.open && (
             <CompraForm {...props} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
           )}
@@ -349,7 +349,7 @@ function CompraForm({
                 onClick={() => setCartaoId(c.id)}
                 className={cn(
                   "flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-sm transition-colors",
-                  c.id === cartao.id ? "border-foreground/40 bg-accent text-foreground" : "text-muted-foreground hover:bg-muted/50",
+                  c.id === cartao.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/50",
                 )}
               >
                 <BancoLogo banco={c.banco} tamanho="sm" className="size-6" />

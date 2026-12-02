@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { areaDeRolagem } from "@/lib/rolagem"
+import { usePressionar } from "@/lib/pressionar"
+import { LembreteDoRegistroDialog } from "@/components/Lembretes"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -13,8 +15,7 @@ import {
   PlusIcon,
   RepeatIcon,
   Trash2Icon,
-  WalletIcon,
-} from "lucide-react"
+  WalletIcon, BellPlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 
@@ -441,10 +442,15 @@ function LinhaLancamento({
   const pagamentoFatura = item.natureza === "pagamento_fatura"
   const previsto = item.status === "pendente"
   const atrasado = previsto && item.data < hojeISO()
+  // Segurar a linha abre o mesmo menu dos três pontinhos
+  const [menu, setMenu] = useState(false)
+  const [lembrete, setLembrete] = useState(false)
+  const pressionar = usePressionar(() => setMenu(true))
 
   return (
     // Tocar no card abre a tela de detalhe (travada); o selo de situação e o menu têm ação própria
     <li
+      {...pressionar}
       role="button"
       tabIndex={0}
       onClick={onAbrir}
@@ -455,7 +461,7 @@ function LinhaLancamento({
         }
       }}
       className={cn(
-        "flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/30 focus-visible:bg-muted/40",
+        "pressionavel flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/30 focus-visible:bg-muted/40",
         previsto && "bg-muted/20",
         marcado && "bg-primary/10",
       )}
@@ -514,6 +520,7 @@ function LinhaLancamento({
         </span>
         <button
           type="button"
+          data-sem-pressionar
           onClick={(e) => {
             e.stopPropagation()
             onAlternarStatus()
@@ -534,8 +541,8 @@ function LinhaLancamento({
       </div>
 
       {/* Cliques no menu (que abre num portal) não devem abrir a tela de detalhe */}
-      <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <DropdownMenu>
+      <div data-sem-pressionar onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <DropdownMenu open={menu} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Ações do lançamento">
               <MoreHorizontalIcon />
@@ -549,12 +556,16 @@ function LinhaLancamento({
               {previsto ? <CheckIcon /> : <CircleDashedIcon />}
               {previsto ? "Marcar como confirmado" : "Voltar para previsto"}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setLembrete(true)}>
+              <BellPlusIcon /> Lembrete (notificação)
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onExcluir}>
               <Trash2Icon /> Excluir
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <LembreteDoRegistroDialog item={lembrete ? item : null} url="/lancamentos" onFechar={() => setLembrete(false)} />
       </div>
     </li>
   )

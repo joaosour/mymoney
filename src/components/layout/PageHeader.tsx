@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * Cabeçalho da página. Fica fixo no topo ao rolar, junto com os filtros passados em
- * `children`; quando a página rola ele encolhe (some a descrição) para ocupar menos espaço.
+ * `children`. Ao rolar só aparece a linha de baixo (o tamanho não muda, para a rolagem ficar lisa).
  */
 export function PageHeader({
   titulo,
@@ -56,8 +56,8 @@ export function PageHeader({
               aria-expanded={!ocultas}
               title={ocultas ? "Mostrar a descrição das telas" : "Ocultar a descrição das telas"}
               className={cn(
-                "inline-flex max-w-full items-center gap-1.5 text-left font-semibold tracking-tight break-words transition-[font-size]",
-                rolado ? "text-lg" : "text-2xl leading-tight",
+                // Tamanho fixo: mudar ao rolar mexia na altura do cabeçalho e a tela tremia
+                "inline-flex max-w-full items-center gap-1.5 text-left text-2xl leading-tight font-semibold tracking-tight break-words",
               )}
             >
               {titulo}
@@ -71,7 +71,7 @@ export function PageHeader({
           {acoes && <div className="flex shrink-0 items-center gap-2">{acoes}</div>}
         </div>
         {/* Descrição embaixo da linha do título e dos botões, na largura toda */}
-        {descricao && !rolado && !ocultas && <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{descricao}</p>}
+        {descricao && !ocultas && <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{descricao}</p>}
         {children && <div className="mt-3 grid min-w-0 grid-cols-1 gap-2">{children}</div>}
       </header>
     </>

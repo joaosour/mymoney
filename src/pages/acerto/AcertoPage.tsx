@@ -211,7 +211,7 @@ export function AcertoPage() {
                   onClick={() => setAba(v)}
                   className={cn(
                     "flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium text-muted-foreground",
-                    aba === v && "border-primary bg-primary/15 text-foreground",
+                    aba === v && "border-primary bg-primary text-primary-foreground",
                   )}
                 >
                   {r} ({n})

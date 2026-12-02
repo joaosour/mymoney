@@ -83,11 +83,18 @@ async function processar(req: Request) {
     )
     let enviados = 0
     for (const l of lembretes) {
-      await enviarPara(inscricoes, { titulo: l.titulo, corpo: l.corpo ?? "", url: l.url ?? "/", tag: l.id })
+      await enviarPara(inscricoes, { titulo: l.titulo, corpo: l.corpo ?? "", url: comLembrete(l.url, l.id), tag: l.id })
       await supabase(`lembretes?id=eq.${l.id}`, { method: "PATCH", body: JSON.stringify({ enviado_em: new Date().toISOString() }) })
       enviados++
     }
-    return json({ lembretes: enviados, aparelhos: inscricoes.length })
+    // Avisos automáticos (Mais → Notificações)
+    let automaticos = 0
+    try {
+      automaticos = await avisosAutomaticos(inscricoes)
+    } catch (e) {
+      return json({ lembretes: enviados, aparelhos: inscricoes.length, erroAutomaticos: (e as Error).message })
+    }
+    return json({ lembretes: enviados, automaticos, aparelhos: inscricoes.length })
   } catch (e) {
     return json({ erro: (e as Error).message }, 500)
   }
@@ -98,4 +105,189 @@ export function GET(req: Request) {
 }
 export function POST(req: Request) {
   return processar(req)
+}
+
+// ---------------------------------------------------------------------------
+// Avisos automáticos
+
+type Regra = { tipo: "dias_antes"; dias: number; hora: string } | { tipo: "no_dia"; hora: string } | { tipo: "horas_antes"; horas: number }
+type ConfigAuto = {
+  fuso?: string
+  resumoDia?: { ativo: boolean; hora: string }
+  saldos?: { ativo: boolean; hora: string }
+  atrasados?: { ativo: boolean; hora: string }
+  previstos?: { ativo: boolean; alcance: "recorrentes" | "todos"; regras: Regra[] }
+  faturas?: { ativo: boolean; regras: Regra[] }
+  silenciados?: string[]
+}
+type Conta = { id: string; nome: string; saldo_inicial: number; data_saldo_inicial: string }
+type Mov = { id: string; descricao: string; apelido: string | null; valor: number; natureza: string; data: string; hora: string | null; status: string; conta_id: string | null; cartao_id: string | null; recorrencia_id: string | null; troca: boolean | null }
+type FaturaR = { id: string; cartao_id: string; cartao_nome: string; competencia: string; data_vencimento: string; status: string; total_fatura: number; total_pago: number }
+
+const comLembrete = (url: string | null, id: string) => `${url || "/"}${(url || "/").includes("?") ? "&" : "?"}lembrete=${id}`
+const entra = (n: string) => n === "receita" || n === "transferencia_entrada"
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+
+/** Data e hora agora no fuso do usuário */
+function agoraNoFuso(fuso: string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: fuso, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  )
+  return { data: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}` }
+}
+/** Minutos "absolutos" de uma data+hora local (só para comparar) */
+const minutos = (data: string, hora: string) => {
+  const [y, m, d] = data.split("-").map(Number)
+  const [h, mi] = hora.slice(0, 5).split(":").map(Number)
+  return Date.UTC(y, m - 1, d, h, mi) / 60000
+}
+const somarDias = (data: string, n: number) => {
+  const [y, m, d] = data.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+const quandoRelativo = (data: string, hoje: string) => {
+  const dif = Math.round((minutos(data, "00:00") - minutos(hoje, "00:00")) / 1440)
+  return dif === 0 ? "hoje" : dif === 1 ? "amanhã" : dif < 0 ? `desde ${ddmm(data)}` : `em ${dif} dias (${ddmm(data)})`
+}
+
+/** Todas as linhas (o Supabase devolve no máximo 1000 por vez) */
+async function todos<T>(caminho: string): Promise<T[]> {
+  const saida: T[] = []
+  for (let de = 0; de < 100000; de += 1000) {
+    const r = await supabase(caminho, { headers: { Range: `${de}-${de + 999}` } })
+    const parte = await lista<T>(r)
+    saida.push(...parte)
+    if (parte.length < 1000) break
+  }
+  return saida
+}
+
+/** Registra o aviso (uma vez por chave) e, se for novo, envia */
+async function avisar(inscricoes: Inscricao[], chave: string, dados: { titulo: string; corpo: string; url: string; transacao_id?: string; fatura_id?: string }) {
+  const agora = new Date().toISOString()
+  const r = await supabase("lembretes?on_conflict=chave", {
+    method: "POST",
+    headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+    body: JSON.stringify({ chave, origem: "auto", titulo: dados.titulo, corpo: dados.corpo, url: dados.url, quando: agora, enviado_em: agora, transacao_id: dados.transacao_id ?? null, fatura_id: dados.fatura_id ?? null }),
+  })
+  const criados = await lista<{ id: string }>(r)
+  if (!criados.length) return false // já tinha sido enviado
+  await enviarPara(inscricoes, { titulo: dados.titulo, corpo: dados.corpo, url: comLembrete(dados.url, criados[0].id), tag: chave })
+  return true
+}
+
+/** Horário diário: entre a hora marcada e 3h depois (se o agendador atrasar, ainda sai) */
+const naJanela = (hora: string, agora: { data: string; hora: string }) => {
+  const dif = minutos(agora.data, agora.hora) - minutos(agora.data, hora)
+  return dif >= 0 && dif <= 180
+}
+
+async function avisosAutomaticos(inscricoes: Inscricao[]) {
+  const cfgs = await lista<{ valor: ConfigAuto }>(await supabase("configuracoes?select=valor&chave=eq.notificacoes_auto"))
+  const cfg = cfgs[0]?.valor
+  if (!cfg || !inscricoes.length) return 0
+  const agora = agoraNoFuso(cfg.fuso || "America/Sao_Paulo")
+  const hoje = agora.data
+  const silenciados = new Set(cfg.silenciados ?? [])
+  let n = 0
+  const precisaContas = cfg.saldos?.ativo || cfg.previstos?.ativo || cfg.resumoDia?.ativo
+  const contas = precisaContas ? await lista<Conta>(await supabase("contas?select=id,nome,saldo_inicial,data_saldo_inicial&ativa=eq.true")) : []
+  const nomeConta = (id: string | null) => contas.find((c) => c.id === id)?.nome
+
+  // Resumo do dia
+  if (cfg.resumoDia?.ativo && naJanela(cfg.resumoDia.hora, agora)) {
+    const movs = await todos<Mov>(`transacoes?select=valor,natureza,cartao_id,troca&data=eq.${hoje}&status=eq.pago`)
+    let entradas = 0
+    let saidas = 0
+    let cartao = 0
+    for (const m of movs) {
+      if (m.troca || m.natureza.startsWith("transferencia") || m.natureza === "pagamento_fatura") continue
+      const v = Number(m.valor)
+      if (m.cartao_id) cartao += m.natureza === "estorno" ? -v : v
+      else if (entra(m.natureza)) entradas += v
+      else saidas += v
+    }
+    const partes = [`entrou ${brl(entradas)}`, `saiu ${brl(saidas)}`, ...(cartao ? [`cartão ${brl(cartao)}`] : [])]
+    if (await avisar(inscricoes, `resumo:${hoje}`, { titulo: "Resumo do dia", corpo: `Hoje ${partes.join(", ")}. Toque para ver.`, url: "/extrato" })) n++
+  }
+
+  // Saldo de cada banco (para conferir com o app do banco)
+  if (cfg.saldos?.ativo && naJanela(cfg.saldos.hora, agora) && contas.length) {
+    const desde = contas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), hoje)
+    const movs = await todos<Mov>(`transacoes?select=valor,natureza,data,conta_id&status=eq.pago&conta_id=not.is.null&data=gte.${desde}&data=lte.${hoje}`)
+    const linhas = contas.map((c) => {
+      let saldo = Number(c.saldo_inicial)
+      for (const m of movs) if (m.conta_id === c.id && m.data >= c.data_saldo_inicial) saldo += entra(m.natureza) ? Number(m.valor) : -Number(m.valor)
+      return `${c.nome} ${brl(Math.round(saldo * 100) / 100)}`
+    })
+    if (await avisar(inscricoes, `saldos:${hoje}`, { titulo: "Saldos de hoje", corpo: `${linhas.join(" · ")}. Confira com o banco.`, url: "/conferencia" })) n++
+  }
+
+  // Atrasados (previstos vencidos e faturas vencidas)
+  if (cfg.atrasados?.ativo && naJanela(cfg.atrasados.hora, agora)) {
+    const movs = await todos<Mov>(`transacoes?select=valor,natureza&status=eq.pendente&conta_id=not.is.null&data=lt.${hoje}`)
+    const fats = (await todos<FaturaR>(`vw_faturas_resumo?select=total_fatura,total_pago,status,data_vencimento&status=neq.paga&data_vencimento=lt.${hoje}`)).filter(
+      (f) => Number(f.total_fatura) - Number(f.total_pago) > 0.01,
+    )
+    if (movs.length || fats.length) {
+      const soma = movs.filter((m) => !entra(m.natureza)).reduce((a, m) => a + Number(m.valor), 0)
+      const partes = [
+        ...(movs.length ? [`${movs.length} lançamento${movs.length > 1 ? "s" : ""} atrasado${movs.length > 1 ? "s" : ""}${soma ? ` (${brl(soma)} a pagar)` : ""}`] : []),
+        ...(fats.length ? [`${fats.length} fatura${fats.length > 1 ? "s" : ""} vencida${fats.length > 1 ? "s" : ""}`] : []),
+      ]
+      if (await avisar(inscricoes, `atrasados:${hoje}`, { titulo: "Pendências atrasadas", corpo: `${partes.join(" e ")}. Toque para resolver.`, url: "/pendencias" })) n++
+    }
+  }
+
+  const agoraMin = minutos(agora.data, agora.hora)
+  /** Momento em que cada regra avisa (minutos), ou null se não se aplica */
+  const momento = (r: Regra, data: string, hora: string | null) => {
+    if (r.tipo === "dias_antes") return minutos(somarDias(data, -r.dias), r.hora)
+    if (r.tipo === "no_dia") return minutos(data, r.hora)
+    return hora ? minutos(data, hora) - r.horas * 60 : null
+  }
+  const maxDias = (regras: Regra[]) => Math.max(1, ...regras.map((r) => (r.tipo === "dias_antes" ? r.dias : 0))) + 1
+  // Só avisa até 6h depois do momento (não manda avisos velhos de uma vez)
+  const deveAvisar = (m: number | null) => m !== null && m <= agoraMin && m >= agoraMin - 360
+
+  // Previstos / recorrentes em aberto
+  if (cfg.previstos?.ativo && cfg.previstos.regras?.length) {
+    const ate = somarDias(hoje, maxDias(cfg.previstos.regras))
+    const filtroRec = cfg.previstos.alcance === "recorrentes" ? "&recorrencia_id=not.is.null" : ""
+    const movs = await todos<Mov>(
+      `transacoes?select=id,descricao,apelido,valor,natureza,data,hora,conta_id,recorrencia_id&status=eq.pendente&conta_id=not.is.null&data=gte.${hoje}&data=lte.${ate}${filtroRec}`,
+    )
+    for (const m of movs) {
+      if (silenciados.has(m.id) || (m.recorrencia_id && silenciados.has(m.recorrencia_id))) continue
+      for (const [i, r] of cfg.previstos.regras.entries()) {
+        if (!deveAvisar(momento(r, m.data, m.hora))) continue
+        const conta = nomeConta(m.conta_id)
+        const acao = entra(m.natureza) ? "Receber" : "Pagar"
+        const quando = r.tipo === "horas_antes" && m.hora ? `às ${m.hora.slice(0, 5)}` : quandoRelativo(m.data, hoje)
+        const corpo = `${acao} ${brl(Number(m.valor))}${conta ? ` no ${conta}` : ""} · ${entra(m.natureza) ? "previsto" : "vence"} ${quando}`
+        if (await avisar(inscricoes, `prev:${m.id}:${i}:${m.data}`, { titulo: m.apelido || m.descricao, corpo, url: "/lancamentos", transacao_id: m.id })) n++
+      }
+    }
+  }
+
+  // Faturas
+  if (cfg.faturas?.ativo && cfg.faturas.regras?.length) {
+    const ate = somarDias(hoje, maxDias(cfg.faturas.regras))
+    const fats = await todos<FaturaR>(
+      `vw_faturas_resumo?select=id,cartao_id,cartao_nome,competencia,data_vencimento,status,total_fatura,total_pago&status=neq.paga&data_vencimento=gte.${hoje}&data_vencimento=lte.${ate}`,
+    )
+    for (const f of fats) {
+      const resta = Number(f.total_fatura) - Number(f.total_pago)
+      if (resta <= 0.01 || silenciados.has(f.id)) continue
+      for (const [i, r] of cfg.faturas.regras.entries()) {
+        if (!deveAvisar(momento(r, f.data_vencimento, null))) continue
+        const corpo = `${brl(resta)} a pagar · vence ${quandoRelativo(f.data_vencimento, hoje)}. Toque para pagar.`
+        if (await avisar(inscricoes, `fat:${f.id}:${i}`, { titulo: `Fatura ${f.cartao_nome}`, corpo, url: `/faturas?cartao=${f.cartao_id}&competencia=${f.competencia}`, fatura_id: f.id })) n++
+      }
+    }
+  }
+  return n
 }

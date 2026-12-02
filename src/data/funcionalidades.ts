@@ -16,6 +16,9 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Menu Mais em grade de botões; áreas separadas por tons (fundo, cartões e blocos internos)",
       "Notificações no celular: ativar no aparelho, enviar teste e ver os próximos lembretes (Configurações)",
       "Configurações abrem em Preferências, organizadas em grupos recolhíveis",
+      "Segurar um registro abre as opções (com efeito de preenchimento); botões selecionados em destaque",
+      "Tela ao abrir o app configurável (ou a última usada)",
+      "Recorrências: editar com escolha de quais lançamentos mudam e confirmação de 5 segundos",
       "iPhone instalado: ajuste da barra de baixo e “Medir a tela” em Configurações",
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
       "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
@@ -109,6 +112,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Editar empréstimo e trazer as trocas antigas em aberto para o Acerto",
       "Aviso no Início quando há empréstimo pendente",
       "Lembretes com notificação no iPhone (app instalado) em registros, faturas e acertos",
+      "Notificações automáticas: resumo do dia, saldo de cada banco, atrasados, previstos/recorrentes e faturas (Mais → Notificações)",
+      "Tocar na notificação abre um painel: abrir, confirmar, lembrar de novo ou parar os avisos do registro",
     ],
   },
   {

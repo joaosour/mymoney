@@ -59,7 +59,7 @@ export function ConfigAdicaoRapida() {
               key={v}
               type="button"
               onClick={() => gravar({ ...c, abrir: v }, v === "nao" ? "O app abre direto no Início" : "A adição rápida vai abrir junto com o app")}
-              className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", c.abrir === v && "bg-accent text-foreground")}
+              className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", c.abrir === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>
@@ -85,7 +85,7 @@ export function ConfigAdicaoRapida() {
                   .then(() => toast.success("Padrão do valor salvo", { description: "Vale para todos os campos de valor do app" }))
                   .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
               }
-              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (config.data?.modoValor ?? "reais") === v && "bg-accent text-foreground")}
+              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (config.data?.modoValor ?? "reais") === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>
@@ -106,7 +106,7 @@ export function ConfigAdicaoRapida() {
               key={v}
               type="button"
               onClick={() => gravar({ ...c, teclado: v }, v === "sempre" ? "O teclado fica aberto até salvar" : "O teclado fecha nos passos de botão")}
-              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (c.teclado ?? "sempre") === v && "bg-accent text-foreground")}
+              className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (c.teclado ?? "sempre") === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>

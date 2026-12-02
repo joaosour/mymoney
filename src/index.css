@@ -432,3 +432,37 @@ html.tela-ios-3 body {
     }
   }
 }
+
+/* Segurar um registro: uma cor preenche o fundo da linha (por trás do texto) até abrir as opções */
+@utility pressionavel {
+  position: relative;
+  isolation: isolate;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, oklch(0.78 0.16 155 / 0.1), oklch(0.78 0.16 155 / 0.22));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.15s ease-out;
+    pointer-events: none;
+  }
+  &[data-pressionando="true"]::before {
+    transform: scaleX(1);
+    transition: transform 0.45s linear;
+  }
+}
+
+/* Data e hora compactas (ex.: lembretes): no iPhone o seletor de data/hora não dá zoom, então
+   podem ficar menores que os 16px dos outros campos. */
+@layer base {
+  @media (max-width: 767px) {
+    input.campo-compacto {
+      font-size: 14px !important;
+    }
+  }
+}

@@ -189,7 +189,7 @@ export function ChipsCategoria({
               setTipo(t)
               setAberta(null)
             }}
-            className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", tipo === t && "bg-accent text-foreground")}
+            className={cn("rounded-md py-1 text-xs font-medium text-muted-foreground", tipo === t && "bg-primary text-primary-foreground")}
           >
             {r}
           </button>
@@ -248,7 +248,7 @@ export function ChipsCategoria({
                       setComoSub(sub)
                       if (sub && !paiNovo) setPaiNovo(maeAberta?.id ?? maeAtual ?? null)
                     }}
-                    className={cn("rounded-md py-1.5 text-xs font-medium text-muted-foreground", comoSub === sub && "bg-accent text-foreground")}
+                    className={cn("rounded-md py-1.5 text-xs font-medium text-muted-foreground", comoSub === sub && "bg-primary text-primary-foreground")}
                   >
                     {sub ? "Subcategoria" : "Categoria"}
                   </button>
