@@ -217,3 +217,23 @@ export function ConfigVoltarPrevisto() {
     </div>
   )
 }
+
+/** Adição rápida: ordem dos botões da última etapa (o da direita fica em destaque) */
+export function ConfigBotoesSalvar() {
+  const config = useConfiguracoes()
+  const gravar = useGravar()
+  return (
+    <div className="grid gap-1.5 rounded-xl border bg-card p-4 shadow-sm shadow-black/40">
+      <p className="text-sm font-medium">Botões de salvar (adição rápida)</p>
+      <p className="text-xs text-muted-foreground">Qual fica à direita, perto do polegar e em destaque.</p>
+      <Opcoes
+        valor={config.data?.botoesSalvar ?? "fechar-direita"}
+        opcoes={[
+          ["fechar-direita", "Salvar e próximo | Salvar e fechar"],
+          ["proximo-direita", "Salvar e fechar | Salvar e próximo"],
+        ]}
+        onChange={(v) => void gravar("botoes_salvar", v)}
+      />
+    </div>
+  )
+}

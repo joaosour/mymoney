@@ -15,6 +15,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { supabase } from "@/lib/supabase"
 import { recalcularFaturasDe } from "@/lib/situacaoFatura"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
+import { avisarSaldos } from "@/lib/avisoAcao"
+import { hojeISO } from "@/lib/datas"
+import { valorComSinal } from "@/lib/api-extrato"
 import { ehEntrada, type Entidade, type Transacao } from "@/lib/tipos"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -196,7 +199,7 @@ export function BarraSelecao({
 
   return (
     <>
-      <div className="fixed inset-x-2 bottom-[calc(max(env(safe-area-inset-bottom)-32px,2px)+3.5rem-var(--ajuste-barra,0px))] z-40 mx-auto grid max-w-xl gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:bottom-4">
+      <div className="fixed inset-x-2 bottom-[calc(max(env(safe-area-inset-bottom)-12px,6px)+4.5rem-var(--ajuste-barra,0px))] z-40 mx-auto grid max-w-xl gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:bottom-4">
         <div className="flex items-center justify-between gap-2 px-1 text-sm">
           <button type="button" className="text-primary" onClick={() => selecao.definir(todos ? [] : todosIds)}>
             {todos ? "Desmarcar todos" : "Marcar todos"}
@@ -289,6 +292,14 @@ export function BarraSelecao({
                   if (!r.error) {
                     await recalcularFaturasDe(selecionados)
                     await atualizarQuitacaoDe(selecionados)
+                    // Confirmados nas contas: oferece tirar do saldo do banco (uma oferta por conta)
+                    const hoje = hojeISO()
+                    avisarSaldos(
+                      selecionados
+                        .filter((t) => t.status === "pago" && t.conta_id && t.data <= hoje)
+                        .map((t) => ({ contaId: t.conta_id!, delta: -valorComSinal(t.natureza, t.valor) })),
+                      `${selecionados.length} registro(s) excluído(s)`,
+                    )
                   }
                   if (r.error) throw new Error(r.error.message)
                   await recarregarTudo()

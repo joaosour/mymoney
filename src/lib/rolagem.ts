@@ -146,13 +146,22 @@ export type ModoTelaIos = "normal" | "1" | "2" | "3"
 const CHAVE_MODO_TELA = "mymoney:modo-tela-ios"
 let travaRolagem: (() => void) | null = null
 
+/** iPhone/iPad com o app instalado (tela inicial) */
+export function ehIosInstalado() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  const instalado = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return ios && instalado
+}
+
+/** Modo escolhido; sem escolha, no iPhone instalado usa a Correção 1 (testada no iOS 26) */
 export function lerModoTelaIos(): ModoTelaIos {
   try {
     const v = localStorage.getItem(CHAVE_MODO_TELA)
-    return v === "1" || v === "2" || v === "3" ? v : "normal"
+    if (v === "1" || v === "2" || v === "3" || v === "normal") return v
   } catch {
-    return "normal"
+    /* sem armazenamento */
   }
+  return ehIosInstalado() ? "1" : "normal"
 }
 
 /** Aplica o modo (classe no <html>); no modo 3 trava a página no topo */

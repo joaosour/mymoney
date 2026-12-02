@@ -309,6 +309,9 @@ export function useExcluirLancamento() {
           }
         }
         checar(await db().from("transacoes").delete().eq("id", item.id))
+        // Confirmado na conta: oferece tirar do saldo informado do banco (se estava batendo)
+        if (item.status === "pago" && item.conta_id && item.data <= hojeISO())
+          avisarLancado({ tipo: "conta", contaId: item.conta_id, delta: -valorComSinal(item.natureza, item.valor), descricao: `Excluído: ${item.apelido || item.descricao}` })
         // Era pagamento de fatura: a fatura deixa de estar paga (se não houver outro pagamento)
         await recalcularSituacaoFatura(item.fatura_paga_id)
         // Era parte de um empréstimo (ex.: a volta prevista): atualiza quanto falta

@@ -1,6 +1,9 @@
+import { ConfigNotificacoes } from "@/components/Lembretes"
+import { temRascunhoParaReabrir } from "@/lib/rascunhoRapida"
+import { ChevronDownIcon } from "lucide-react"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { aplicarModoTelaIos, ID_ROLAGEM, lerModoTelaIos, medidaFaixa, type ModoTelaIos as ModoTelaIosTipo } from "@/lib/rolagem"
-import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
+import { ConfigBotoesSalvar, ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
@@ -8,6 +11,7 @@ import { DESLIZAR_PADRAO, FILTROS_EXTRATO, ordemFiltros, type AcaoDeslizar } fro
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { RAIOS } from "@/components/mapa/LocalTransacao"
 import { useState } from "react"
+import { useNavigate } from "react-router"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -96,10 +100,11 @@ const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
 ]
 
 export function ConfiguracoesPage() {
+  const navigate = useNavigate()
   // Atalhos de outras telas: /configuracoes?secao=preferencias
   const [secao, setSecao] = useState<Secao>(() => {
     const s = new URLSearchParams(window.location.search).get("secao")
-    return s && SECOES.some((x) => x.id === s) ? (s as Secao) : "contas"
+    return s && SECOES.some((x) => x.id === s) ? (s as Secao) : "preferencias"
   })
   return (
     <>
@@ -114,6 +119,14 @@ export function ConfiguracoesPage() {
         </ToggleGroup>
       </div>
       </PageHeader>
+      {temRascunhoParaReabrir() && (
+        <div className="mb-3 flex min-w-0 items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2.5 text-sm">
+          <span className="min-w-0 flex-1">A adição rápida que você estava preenchendo continua guardada.</span>
+          <Button size="sm" onClick={() => navigate(-1)}>
+            Voltar para ela
+          </Button>
+        </div>
+      )}
       {secao === "preferencias" && <SecaoPreferencias />}
       {secao === "contas" && <SecaoContas />}
       {secao === "cartoes" && <SecaoCartoes />}
@@ -967,145 +980,180 @@ function PerfilForm({
 
 function SecaoPreferencias() {
   return (
-    <div className="grid gap-4">
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Adição rápida</CardTitle>
-          <p className="text-xs text-muted-foreground">Formulário de um campo por vez para lançar rápido, na conta ou no cartão.</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigAdicaoRapida />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Confirmar previstos pela adição rápida</CardTitle>
-          <p className="text-xs text-muted-foreground">Enquanto digita a descrição, o app mostra os previstos parecidos para confirmar.</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigConfirmarPrevisto />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Ao confirmar um previsto (qualquer tela)</CardTitle>
-          <p className="text-xs text-muted-foreground">Quando a data dele não é a de hoje: perguntar se muda para hoje, sempre usar hoje ou manter a data.</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigDataAoConfirmar />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Ao voltar um confirmado para previsto</CardTitle>
-          <p className="text-xs text-muted-foreground">O que fazer com a data (a que estava prevista antes de confirmar) e com a hora.</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigVoltarPrevisto />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Tempo dos avisos</CardTitle>
-          <p className="text-xs text-muted-foreground">Quanto tempo os avisos com botão ficam na tela antes de sumir (dá para fechar antes tocando neles).</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigTemposAvisos />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Faixa de alertas do Início</CardTitle>
-          <p className="text-xs text-muted-foreground">Velocidade do texto que passa na faixa de pendências / diferenças com o banco.</p>
-        </CardHeader>
-        <CardContent>
-          <ConfigVelocidadeLetreiro />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Movimentações recentes (Início)</CardTitle>
-          <p className="text-xs text-muted-foreground">O que aparece na lista de movimentações recentes ao abrir o Início.</p>
-        </CardHeader>
-        <CardContent>
-          <OrigemRecentesConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Filtros do Extrato</CardTitle>
-          <p className="text-xs text-muted-foreground">A ordem em que os filtros aparecem no topo do Extrato.</p>
-        </CardHeader>
-        <CardContent>
-          <OrdemFiltrosConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Deslizar registros (Extrato)</CardTitle>
-          <p className="text-xs text-muted-foreground">O que acontece ao deslizar um registro do extrato para cada lado.</p>
-        </CardHeader>
-        <CardContent>
-          <DeslizarConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Aplicar categoria sozinho</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Ao escolher a categoria (deslizando no extrato ou em vários registros), o botão Aplicar enche e salva sozinho depois deste
-            tempo. “Esperar” para a contagem.
-          </p>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <TempoAplicarConfig />
-          <FecharTecladoConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Busca de lugares (local das transações)</CardTitle>
-          <p className="text-xs text-muted-foreground">Raio em volta da sua localização atual: só aparecem lugares dentro dele. Dá para mudar na própria tela do mapa.</p>
-        </CardHeader>
-        <CardContent>
-          <RaioBuscaConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            No app instalado, o iPhone às vezes deixa uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
-            sumir, volte um pouco. “Medir a tela” mostra os números para acertar isso de vez.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <AjusteBarraConfig />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Isola o app inteiro: Pessoal esconde o que é da empresa (marcado como Empresa ou iPhone) e Empresa esconde o pessoal —
-            saldos, cartões, faturas, extrato, lançamentos e projeção. O saldo informado de cada conta fica com o uso padrão dela
-            (ex.: Mercado Pago = empresa). Também dá para trocar na tela de Início.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <SeletorModo />
-        </CardContent>
-      </Card>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Modo de classificação</CardTitle>
-          <p className="text-xs text-muted-foreground">Campos e fila da tela “Classificar despesas”.</p>
-        </CardHeader>
-        <CardContent>
-          <FormConfigClassificacao />
-        </CardContent>
-      </Card>
+    <div className="grid gap-3">
+      <GrupoConfig id="lancar" titulo="Lançar e confirmar" descricao="Adição rápida, previstos, datas e botões de salvar">
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Adição rápida</CardTitle>
+            <p className="text-xs text-muted-foreground">Formulário de um campo por vez para lançar rápido, na conta ou no cartão.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigAdicaoRapida />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Confirmar previstos pela adição rápida</CardTitle>
+            <p className="text-xs text-muted-foreground">Enquanto digita a descrição, o app mostra os previstos parecidos para confirmar.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigConfirmarPrevisto />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Ao confirmar um previsto (qualquer tela)</CardTitle>
+            <p className="text-xs text-muted-foreground">Quando a data dele não é a de hoje: perguntar se muda para hoje, sempre usar hoje ou manter a data.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigDataAoConfirmar />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Ao voltar um confirmado para previsto</CardTitle>
+            <p className="text-xs text-muted-foreground">O que fazer com a data (a que estava prevista antes de confirmar) e com a hora.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigVoltarPrevisto />
+          </CardContent>
+        </Card>
+        <ConfigBotoesSalvar />
+      </GrupoConfig>
+      <GrupoConfig id="avisos" titulo="Avisos e Início" descricao="Tempo dos avisos, faixa de alertas e movimentações recentes">
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Tempo dos avisos</CardTitle>
+            <p className="text-xs text-muted-foreground">Quanto tempo os avisos com botão ficam na tela antes de sumir (dá para fechar antes tocando neles).</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigTemposAvisos />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Faixa de alertas do Início</CardTitle>
+            <p className="text-xs text-muted-foreground">Velocidade do texto que passa na faixa de pendências / diferenças com o banco.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigVelocidadeLetreiro />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Movimentações recentes (Início)</CardTitle>
+            <p className="text-xs text-muted-foreground">O que aparece na lista de movimentações recentes ao abrir o Início.</p>
+          </CardHeader>
+          <CardContent>
+            <OrigemRecentesConfig />
+          </CardContent>
+        </Card>
+        <ConfigNotificacoes />
+      </GrupoConfig>
+      <GrupoConfig id="extrato" titulo="Extrato e classificação" descricao="Filtros, deslizar, aplicar categoria e classificação">
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Filtros do Extrato</CardTitle>
+            <p className="text-xs text-muted-foreground">A ordem em que os filtros aparecem no topo do Extrato.</p>
+          </CardHeader>
+          <CardContent>
+            <OrdemFiltrosConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Deslizar registros (Extrato)</CardTitle>
+            <p className="text-xs text-muted-foreground">O que acontece ao deslizar um registro do extrato para cada lado.</p>
+          </CardHeader>
+          <CardContent>
+            <DeslizarConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Aplicar categoria sozinho</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Ao escolher a categoria (deslizando no extrato ou em vários registros), o botão Aplicar enche e salva sozinho depois deste
+              tempo. “Esperar” para a contagem.
+            </p>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <TempoAplicarConfig />
+            <FecharTecladoConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Modo de classificação</CardTitle>
+            <p className="text-xs text-muted-foreground">Campos e fila da tela “Classificar despesas”.</p>
+          </CardHeader>
+          <CardContent>
+            <FormConfigClassificacao />
+          </CardContent>
+        </Card>
+      </GrupoConfig>
+      <GrupoConfig id="app" titulo="App e aparelho" descricao="Modo geral, barra do iPhone e busca de lugares">
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Isola o app inteiro: Pessoal esconde o que é da empresa (marcado como Empresa ou iPhone) e Empresa esconde o pessoal —
+              saldos, cartões, faturas, extrato, lançamentos e projeção. O saldo informado de cada conta fica com o uso padrão dela
+              (ex.: Mercado Pago = empresa). Também dá para trocar na tela de Início.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <SeletorModo />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              No app instalado, o iPhone às vezes deixa uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
+              sumir, volte um pouco. “Medir a tela” mostra os números para acertar isso de vez.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <AjusteBarraConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Busca de lugares (local das transações)</CardTitle>
+            <p className="text-xs text-muted-foreground">Raio em volta da sua localização atual: só aparecem lugares dentro dele. Dá para mudar na própria tela do mapa.</p>
+          </CardHeader>
+          <CardContent>
+            <RaioBuscaConfig />
+          </CardContent>
+        </Card>
+      </GrupoConfig>
     </div>
+  )
+}
+
+/** Grupo recolhível de preferências (começa fechado; lembra o que ficou aberto nesta visita) */
+const gruposAbertos = new Set<string>()
+function GrupoConfig({ id, titulo, descricao, children }: { id: string; titulo: string; descricao: string; children: import("react").ReactNode }) {
+  const [aberto, setAberto] = useState(() => gruposAbertos.has(id))
+  const alternar = () => {
+    setAberto((v) => {
+      if (v) gruposAbertos.delete(id)
+      else gruposAbertos.add(id)
+      return !v
+    })
+  }
+  return (
+    <section className="grid min-w-0 gap-3">
+      <button type="button" onClick={alternar} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left shadow-sm shadow-black/40">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{titulo}</span>
+          <span className="block text-xs text-muted-foreground">{descricao}</span>
+        </span>
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+      </button>
+      {aberto && <div className="grid min-w-0 gap-3 border-l-2 border-primary/30 pl-3">{children}</div>}
+    </section>
   )
 }
 
@@ -1288,7 +1336,7 @@ function ModoTelaIos() {
   const [modo, setModo] = useState<ModoTelaIosTipo>(() => lerModoTelaIos())
   const escolher = (m: ModoTelaIosTipo) => {
     setModo(m)
-    gravarPreferencia("mymoney:modo-tela-ios", m === "normal" ? null : m)
+    gravarPreferencia("mymoney:modo-tela-ios", m)
     aplicarModoTelaIos(m)
     toast.success(m === "normal" ? "Modo normal" : `Correção ${m} ligada`, { description: "Veja se a barra encostou na borda de baixo." })
   }
@@ -1315,8 +1363,8 @@ function ModoTelaIos() {
         ))}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Teste uma por vez: a certa é a que leva a barra até a borda de baixo sem cortar e sem a tela “escorregar”. Se uma delas atrapalhar, volte
-        para Normal.
+        No iPhone instalado, a Correção 1 já vem ligada (resolve a faixa do iOS 26). As outras ficam para o caso de alguma atualização do iOS
+        mudar o comportamento.
       </p>
     </div>
   )

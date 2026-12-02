@@ -6,20 +6,23 @@ let colunaHora = false
 let colunaLocal = false
 let colunaTroca = false
 let tabelaEmprestimos = false
+let tabelaLembretes = false
 
 /** Confere uma vez se as colunas opcionais (hora, local) existem (chamado ao abrir o app). */
 export async function verificarColunaHora() {
   if (!supabase) return
-  const [h, l, t, e] = await Promise.all([
+  const [h, l, t, e, lb] = await Promise.all([
     supabase.from("transacoes").select("hora").limit(1),
     supabase.from("transacoes").select("local_lat").limit(1),
     supabase.from("transacoes").select("troca").limit(1),
     supabase.from("emprestimos").select("id").limit(1),
+    supabase.from("lembretes").select("id").limit(1),
   ])
   colunaHora = !h.error
   colunaLocal = !l.error
   colunaTroca = !t.error
   tabelaEmprestimos = !e.error
+  tabelaLembretes = !lb.error
 }
 
 export const temColunaHora = () => colunaHora
@@ -28,6 +31,8 @@ export const temColunaLocal = () => colunaLocal
 export const temColunaTroca = () => colunaTroca
 /** Acerto de contas / empréstimos (migração 20261201000400_emprestimos.sql) */
 export const temEmprestimos = () => tabelaEmprestimos
+/** Lembretes com notificação (migração 20261202000100_lembretes.sql) */
+export const temLembretes = () => tabelaLembretes
 
 /** Hora atual "HH:MM" */
 export function horaAgora() {

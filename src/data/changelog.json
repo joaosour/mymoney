@@ -2,6 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-01",
+    "titulo": "Notificações no iPhone com lembretes, Configurações em grupos e ajustes da adição rápida",
+    "itens": [
+      "Lembretes com notificação push (app instalado): em registros, faturas e acertos; envio pela função /api/enviar-lembretes, agendada no Supabase",
+      "Configurações: abre em Preferências, com grupos recolhíveis; cartão de notificações (ativar, testar, próximos)",
+      "iPhone instalado: Correção 1 da tela ligada por padrão; barra de navegação maior",
+      "Excluir lançamento confirmado oferece tirar o valor do saldo do banco",
+      "Atalhos de hora: opção Nenhum e atalhos que acumulam (−1h duas vezes = −2h)",
+      "Adição rápida: botões Salvar e próximo | Salvar e fechar (ordem configurável) e rascunho guardado ao ir para Configurações",
+      "Lançamentos: rastro de luz verde no cartão do dia ao rolar até hoje",
+      "Migração: supabase/migrations/20261202000100_lembretes.sql"
+    ]
+  },
+  {
+    "hash": "61f143e",
+    "data": "2026-12-01",
     "titulo": "iPhone: correções para a faixa embaixo da barra, escolhidas em Configurações",
     "itens": [
       "Configurações → Barra de navegação no iPhone: \"Modo da tela no iPhone\" com três correções para o iOS 26 (janela informada sem a barra de status)",

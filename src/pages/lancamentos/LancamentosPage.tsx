@@ -174,6 +174,14 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       const fixo = area.querySelector<HTMLElement>(".sticky")
       const topo = fixo ? fixo.getBoundingClientRect().bottom : area.getBoundingClientRect().top
       area.scrollTo({ top: Math.max(0, area.scrollTop + el.getBoundingClientRect().top - topo - 8) })
+      // Rastro de luz verde em volta do cartão do dia (some sozinho)
+      const cartao = el.querySelector<HTMLElement>("[data-cartao-dia]")
+      if (cartao) {
+        cartao.classList.remove("destaque-dia")
+        void cartao.offsetWidth
+        cartao.classList.add("destaque-dia")
+        setTimeout(() => cartao.classList.remove("destaque-dia"), 3400)
+      }
     }, 120)
     return () => clearTimeout(t)
   }, [grupos, lancamentos.isLoading, faturas.isLoading, mes, hoje])
@@ -288,6 +296,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                 {dataLonga(data)}
                 {data === hoje && <Badge className="h-4 px-1.5 text-[10px]">Hoje</Badge>}
               </h2>
+              <div data-cartao-dia className="rounded-xl">
               <Card className="py-0">
                 <ul className="divide-y">
                   {lista.map((m) =>
@@ -315,6 +324,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                   )}
                 </ul>
               </Card>
+              </div>
             </section>
           ))}
         </div>

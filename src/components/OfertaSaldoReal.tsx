@@ -72,11 +72,11 @@ function Oferta() {
           if (!iguais(item.real.valor, item.app - l.delta)) return
           const nome = item.tipo === "conta" ? item.conta.nome : `fatura ${item.cartao?.nome ?? item.fatura.cartao_nome}`
           const novo = Math.round((item.real.valor + l.delta) * 100) / 100
-          toast(`Somar no saldo do banco (${nome})?`, {
+          toast(`${l.delta > 0 ? "Somar no" : "Tirar do"} saldo do banco (${nome})?`, {
             description: `${l.descricao}: ${l.delta > 0 ? "+" : "−"}${formatarMoeda(Math.abs(l.delta))}. Fica ${formatarMoeda(novo)}, igual ao app.`,
             duration: seg * 1000,
             action: {
-              label: "Somar",
+              label: l.delta > 0 ? "Somar" : "Tirar",
               onClick: () =>
                 void g(item.tipo === "conta" ? "contas" : "faturas", item.tipo === "conta" ? item.conta.id : item.fatura.id, novo)
                   .then(() => {

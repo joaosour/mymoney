@@ -48,6 +48,7 @@ import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
+import { guardarRascunhoRapida, pegarRascunhoRapida } from "@/lib/rascunhoRapida"
 
 export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao | "confirmarData"
@@ -97,6 +98,13 @@ const NOMES_PASSO: Record<Passo, string> = {
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
 
 const ULTIMO_CARTAO = "mymoney:rapido-cartao"
+
+/** "Nenhum" nos atalhos de hora: fica sem hora (o campo vazio, sozinho, vira "agora" se for hoje) */
+const SEM_HORA = "sem"
+function horaDoForm(hora: string, data: string) {
+  if (hora === SEM_HORA) return null
+  return horaValida(hora) ?? (data === hojeISO() ? horaAgora() : null)
+}
 
 export function AdicaoRapida({
   aberto,
@@ -216,6 +224,16 @@ export function AdicaoRapida({
     else if (tecladoSempre) focarComTeclado(segura.current)
     else (document.activeElement as HTMLElement | null)?.blur()
   }
+  // Voltando de Configurações: restaura o rascunho guardado
+  useEffect(() => {
+    if (!aberto) return
+    const r = pegarRascunhoRapida()
+    if (!r) return
+    setModo(r.modo)
+    setConfirmando(r.confirmando as Transacao | null)
+    setForm(r.form as Form)
+    setI(r.i)
+  }, [aberto])
   useEffect(() => {
     if (!aberto) return
     const t = setTimeout(focarPasso, 60)
@@ -268,7 +286,7 @@ export function AdicaoRapida({
       // Confirma o previsto: vira pago com o valor/data/hora conferidos
       const r = await supabase
         .from("transacoes")
-        .update(comHora({ status: "pago", valor: d.valor, data: d.data }, horaValida(d.hora) ?? (d.data === hojeISO() ? horaAgora() : null)))
+        .update(comHora({ status: "pago", valor: d.valor, data: d.data }, horaDoForm(d.hora, d.data)))
         .eq("id", previsto.id)
       if (r.error) throw new Error(r.error.message)
       // Era a volta prevista de um empréstimo: quita (ou atualiza quanto falta)
@@ -291,7 +309,7 @@ export function AdicaoRapida({
         entidade: d.entidade ?? c?.entidade_padrao ?? "pessoal",
         observacao: d.observacao.trim() || null,
         etiquetas: [],
-      }, horaValida(d.hora) ?? (d.data === hojeISO() ? horaAgora() : null)))
+      }, horaDoForm(d.hora, d.data)))
       if (r.error) throw new Error(r.error.message)
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
       if (d.data <= hojeISO() && d.conta_id)
@@ -485,11 +503,12 @@ export function AdicaoRapida({
         return (
           <CampoHora
             ref={foco}
-            value={form.hora}
+            value={form.hora === SEM_HORA ? "" : form.hora}
             onChange={(v) => set("hora", v)}
+            onNenhum={() => set("hora", SEM_HORA)}
             onKeyDown={aoEnter}
             enterKeyHint="next"
-            placeholder={`agora (${horaAgora()})`}
+            placeholder={form.hora === SEM_HORA ? "sem hora" : `agora (${horaAgora()})`}
             className="h-14 text-2xl"
           />
         )
@@ -655,6 +674,8 @@ export function AdicaoRapida({
             data-sem-teclado
             aria-label="Configurar adição rápida"
             onClick={() => {
+              // Guarda o que já foi preenchido: o formulário reabre igual ao sair de Configurações
+              guardarRascunhoRapida({ modo, form, i, confirmando })
               onFechar()
               navigate("/configuracoes?secao=preferencias")
             }}
@@ -854,14 +875,28 @@ export function AdicaoRapida({
             <ChevronLeftIcon />
           </Button>
           {passo === "revisao" || i === passos.length - 1 ? (
-            // Salvar este e fechar, ou salvar e já começar o próximo (formulário continua aberto)
+            // Salvar este e fechar, ou salvar e já começar o próximo (formulário continua aberto).
+            // A ordem é configurável; o da direita fica em destaque.
             <div className="grid grid-cols-2 gap-2">
-              <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
-                <CheckIcon /> Salvar e fechar
-              </Button>
-              <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
-                Salvar e próximo <ChevronRightIcon />
-              </Button>
+              {(config.data?.botoesSalvar ?? "fechar-direita") === "fechar-direita" ? (
+                <>
+                  <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
+                    Salvar e próximo <ChevronRightIcon />
+                  </Button>
+                  <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
+                    <CheckIcon /> Salvar e fechar
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
+                    <CheckIcon /> Salvar e fechar
+                  </Button>
+                  <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
+                    Salvar e próximo <ChevronRightIcon />
+                  </Button>
+                </>
+              )}
             </div>
           ) : (
             <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
@@ -941,7 +976,14 @@ function CampoExtra({
     case "data":
       return <Input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
     case "hora":
-      return <CampoHora value={form.hora} onChange={(v) => set("hora", v)} placeholder={`agora (${horaAgora()})`} />
+      return (
+        <CampoHora
+          value={form.hora === SEM_HORA ? "" : form.hora}
+          onChange={(v) => set("hora", v)}
+          onNenhum={() => set("hora", SEM_HORA)}
+          placeholder={form.hora === SEM_HORA ? "sem hora" : `agora (${horaAgora()})`}
+        />
+      )
     case "categoria":
       return <ChipsCategoria tipo={modo === "conta" ? form.tipo : "despesa"} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
     case "conta":

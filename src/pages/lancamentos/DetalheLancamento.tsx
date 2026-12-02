@@ -15,6 +15,9 @@ import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
+import { LembretesDoItem } from "@/components/Lembretes"
+import { dataCurta } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -135,6 +138,13 @@ export function DetalheLancamento({
         depois={
           <>
             <EmprestimoRegistro item={item} />
+            <LembretesDoItem
+              vinculo={{ transacao_id: item.id }}
+              tituloPadrao={nomeDe(item)}
+              corpoPadrao={`${formatarMoeda(item.valor)} · ${dataCurta(item.data)}`}
+              url="/lancamentos"
+              dataBase={item.data}
+            />
             <TrocaRegistro item={item} />
             <CartaoLocal item={item} />
           </>

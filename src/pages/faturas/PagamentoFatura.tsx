@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { PagarFaturaForm } from "@/components/PagarFaturaForm"
+import { LembretesDoItem } from "@/components/Lembretes"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
 import { relacionadosDoPagamento, tirarPagamento } from "@/lib/emprestimos"
@@ -317,6 +318,18 @@ export function PagamentoFatura({ fatura, cartao }: { fatura: FaturaResumo; cart
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {acoesAbertas && (
+        <div className="min-w-0 border-t px-3 py-2.5">
+          <LembretesDoItem
+            vinculo={{ fatura_id: fatura.id }}
+            tituloPadrao={`Fatura ${fatura.cartao_nome} vence ${dataCurta(fatura.data_vencimento)}`}
+            corpoPadrao={`${formatarMoeda(restante)} a pagar`}
+            url={`/faturas?cartao=${fatura.cartao_id}&competencia=${fatura.competencia}`}
+            dataBase={fatura.data_vencimento}
+          />
         </div>
       )}
 

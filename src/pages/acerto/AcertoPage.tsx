@@ -24,7 +24,8 @@ import {
   SituacaoBadge,
   VincularAoEmprestimoDialog,
 } from "@/components/acerto";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader } from "@/components/layout/PageHeader"
+import { LembretesDoItem } from "@/components/Lembretes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -516,6 +517,13 @@ function CartaoEmprestimo({
               </p>
             ))}
             <ObservacaoEmprestimo emp={emp} />
+        <LembretesDoItem
+          vinculo={{ emprestimo_id: emp.id }}
+          tituloPadrao={`Acerto: ${emp.devedor} deve ${formatarMoeda(emp.falta || emp.valor)} para ${emp.credor}`}
+          corpoPadrao={emp.observacao ?? emp.descricao}
+          url="/acerto"
+          dataBase={previstas[0]?.data}
+        />
 
             {/* Rastro: registros ligados */}
             {emp.movimentos.length > 0 && (

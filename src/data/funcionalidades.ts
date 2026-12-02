@@ -14,6 +14,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Avisos no topo que somem ao tocar; confirmação antes de descartar o que não foi salvo",
       "Desfazer por alguns segundos depois de editar ou excluir (funciona também com uma tela aberta); tela Atividade recente com adicionados, alterados e excluídos",
       "Menu Mais em grade de botões; áreas separadas por tons (fundo, cartões e blocos internos)",
+      "Notificações no celular: ativar no aparelho, enviar teste e ver os próximos lembretes (Configurações)",
+      "Configurações abrem em Preferências, organizadas em grupos recolhíveis",
       "iPhone instalado: ajuste da barra de baixo e “Medir a tela” em Configurações",
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
       "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
@@ -106,6 +108,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Lançar quando vai voltar: receita prevista (ou despesa, se você deve) ligada ao empréstimo; ao confirmar, quita sozinho",
       "Editar empréstimo e trazer as trocas antigas em aberto para o Acerto",
       "Aviso no Início quando há empréstimo pendente",
+      "Lembretes com notificação no iPhone (app instalado) em registros, faturas e acertos",
     ],
   },
   {

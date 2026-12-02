@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { ouvirReabrirRapida } from "@/lib/rascunhoRapida"
 
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
@@ -24,6 +25,8 @@ export function AberturaRapida() {
   const contas = useContas()
   const categorias = useCategorias("despesa")
   const [aberto, setAberto] = useState(false)
+  // Voltando de Configurações com um rascunho da adição rápida: reabre o formulário
+  useEffect(() => ouvirReabrirRapida(() => setAberto(true)), [])
 
   // Não espera as categorias (a padrão entra quando chegarem): abre assim que há config e contas
   const pronto = !!config.data && !!contas.data?.length

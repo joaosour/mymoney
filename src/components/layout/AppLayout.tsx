@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type MouseEvent } from "react"
+import { Suspense, useEffect, useRef, useState, type MouseEvent } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { NavLink, useLocation, useOutlet } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
@@ -16,6 +16,7 @@ import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
+import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
@@ -89,6 +90,12 @@ export function AppLayout() {
   useEffect(() => {
     rolarParaTopo()
   }, [location.pathname])
+  // Saiu de Configurações e havia uma adição rápida em andamento: reabre com o que foi preenchido
+  const caminhoAnterior = useRef(location.pathname)
+  useEffect(() => {
+    if (caminhoAnterior.current.startsWith("/configuracoes") && !location.pathname.startsWith("/configuracoes")) pedirReabrirRapida()
+    caminhoAnterior.current = location.pathname
+  }, [location.pathname])
 
   // Altura do teclado para os modais subirem junto
   useEffect(() => acompanharTeclado(), [])
@@ -160,7 +167,7 @@ export function AppLayout() {
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
       {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
-      <nav className="z-40 flex shrink-0 justify-around border-t bg-card px-2 pt-0.5 pb-[max(calc(env(safe-area-inset-bottom)-32px),2px)] md:hidden">
+      <nav className="z-40 flex shrink-0 justify-around gap-1 border-t bg-card px-2 pt-1.5 pb-[max(calc(env(safe-area-inset-bottom)-12px),6px)] md:hidden">
         {navegacao.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -169,12 +176,12 @@ export function AppLayout() {
             onClick={aoTocarAba(to, location.pathname)}
             className={({ isActive }) =>
               cn(
-                "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-muted-foreground transition-colors",
+                "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95",
                 isActive && "bg-accent text-foreground",
               )
             }
           >
-            <Icon className="size-5" />
+            <Icon className="size-6" />
             {label}
           </NavLink>
         ))}
@@ -182,11 +189,11 @@ export function AppLayout() {
           type="button"
           onClick={() => setMaisAberto(true)}
           className={cn(
-            "flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-muted-foreground transition-colors",
+            "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95",
             emMais && "bg-accent text-foreground",
           )}
         >
-          <EllipsisIcon className="size-5" />
+          <EllipsisIcon className="size-6" />
           Mais
         </button>
       </nav>
