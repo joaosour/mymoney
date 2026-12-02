@@ -122,7 +122,7 @@ export function compensarFaixaDoIphone() {
     // Só diferenças pequenas (a faixa); valores grandes seriam outra coisa (ex.: barra do navegador)
     const faixa = instalado && dif > 0 && dif <= 120 ? dif : 0
     ultimaMedida = { instalado, tela, janela, faixa }
-    document.documentElement.style.setProperty("--faixa-auto", `${faixa}px`)
+    // Só diagnóstico (Configurações): aplicar isto empurrou a barra para fora da tela no iOS 26
   }
   medir()
   // O iPhone às vezes corrige a altura logo depois de abrir

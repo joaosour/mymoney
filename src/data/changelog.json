@@ -2,6 +2,15 @@
   {
     "hash": "",
     "data": "2026-12-01",
+    "titulo": "Barra de navegação de volta no iPhone e diagnóstico da tela",
+    "itens": [
+      "A compensação automática da faixa empurrava a barra para fora da tela no iOS 26: desligada (volta como antes, com o ajuste manual)",
+      "Configurações → Barra de navegação no iPhone: \"Medir a tela\" mostra e copia os números informados pelo iPhone"
+    ]
+  },
+  {
+    "hash": "9734f63",
+    "data": "2026-12-01",
     "titulo": "Rolar até hoje, Desfazer com tela aberta, Acerto recolhido, cores, Mais em grade e busca por valor",
     "itens": [
       "Lançamentos: ao abrir, rola até hoje (ou o dia com movimento mais próximo)",

@@ -14,7 +14,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Avisos no topo que somem ao tocar; confirmação antes de descartar o que não foi salvo",
       "Desfazer por alguns segundos depois de editar ou excluir (funciona também com uma tela aberta); tela Atividade recente com adicionados, alterados e excluídos",
       "Menu Mais em grade de botões; áreas separadas por tons (fundo, cartões e blocos internos)",
-      "iPhone instalado: a tela vai até a borda de baixo sozinha (com ajuste fino em Configurações)",
+      "iPhone instalado: ajuste da barra de baixo e “Medir a tela” em Configurações",
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
       "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
       "Ícone por categoria (galeria) quando não há logo",

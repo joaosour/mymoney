@@ -1,4 +1,4 @@
-import { medidaFaixa } from "@/lib/rolagem"
+import { ID_ROLAGEM, medidaFaixa } from "@/lib/rolagem"
 import { ConfigConfirmarPrevisto, ConfigDataAoConfirmar, ConfigTemposAvisos, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
@@ -1074,8 +1074,8 @@ function SecaoPreferencias() {
         <CardHeader>
           <CardTitle className="text-sm font-medium">Barra de navegação no iPhone</CardTitle>
           <p className="text-xs text-muted-foreground">
-            No app instalado, o iPhone às vezes deixa uma faixa embaixo da barra. O app mede e compensa sozinho; se ainda sobrar
-            (ou faltar) um pouco, ajuste aqui.
+            No app instalado, o iPhone às vezes deixa uma faixa embaixo da barra. Desça a barra até encostar na borda; se ela começar a
+            sumir, volte um pouco. “Medir a tela” mostra os números para acertar isso de vez.
           </p>
         </CardHeader>
         <CardContent>
@@ -1281,15 +1281,56 @@ function AjusteBarraConfig() {
   )
 }
 
-/** Números medidos (para conferir no iPhone) */
+/** Números medidos (para acertar a barra no iPhone): o usuário copia e manda */
 function MedidaBarra() {
-  const m = medidaFaixa()
+  const [texto, setTexto] = useState("")
+  const medir = () => {
+    const sonda = document.createElement("div")
+    sonda.style.cssText = "position:fixed;top:0;left:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden"
+    document.body.appendChild(sonda)
+    const cs = getComputedStyle(sonda)
+    const topo = cs.paddingTop
+    const base = cs.paddingBottom
+    sonda.remove()
+    const raiz = document.getElementById(ID_ROLAGEM)?.closest(".fixed")?.getBoundingClientRect()
+    const nav = document.querySelector("nav.z-40")?.getBoundingClientRect()
+    const m = medidaFaixa()
+    setTexto(
+      [
+        `instalado=${m.instalado}`,
+        `screen=${screen.width}x${screen.height}`,
+        `inner=${window.innerWidth}x${window.innerHeight}`,
+        `client=${document.documentElement.clientHeight}`,
+        `vv=${Math.round(window.visualViewport?.height ?? 0)}`,
+        `safeTop=${topo} safeBottom=${base}`,
+        `raiz=${Math.round(raiz?.top ?? 0)}..${Math.round(raiz?.bottom ?? 0)}`,
+        `nav=${Math.round(nav?.top ?? 0)}..${Math.round(nav?.bottom ?? 0)}`,
+      ].join(" | "),
+    )
+  }
   return (
-    <p className="basis-full text-[11px] text-muted-foreground">
-      {m.instalado
-        ? `Medição automática: tela ${m.tela}px, janela ${m.janela}px → compensa ${m.faixa}px`
-        : "Medição automática só no app instalado (aqui está no navegador)."}
-    </p>
+    <div className="grid basis-full gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        <Button variant="outline" size="sm" onClick={medir}>
+          Medir a tela
+        </Button>
+        {texto && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(texto)
+                .then(() => toast.success("Copiado"))
+                .catch(() => toast.error("Não foi possível copiar"))
+            }
+          >
+            Copiar
+          </Button>
+        )}
+      </div>
+      {texto && <p className="text-[11px] break-all text-muted-foreground">{texto}</p>}
+    </div>
   )
 }
 
