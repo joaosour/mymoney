@@ -112,7 +112,7 @@ export function BrickPage() {
       ) : aba === "vendas" ? (
         <HistoricoBrick produtos={lista} onEditarVenda={(p) => setVendaDialog({ produto: p })} />
       ) : (
-        <div className="grid gap-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
             {(
               [
@@ -205,7 +205,7 @@ function Estoque({
     )
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <div className="trilho -mx-4 flex gap-1.5 px-4 md:mx-0 md:px-0">
         {filtros.map(([v, r]) => (
           <button
@@ -251,8 +251,8 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
   const vendido = p.status === "vendido"
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 p-3 text-left">
+    <Card className="min-w-0 gap-0 overflow-hidden py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex w-full min-w-0 items-center gap-3 p-3 text-left">
         <span
           role={capa ? "button" : undefined}
           aria-label={capa ? "Abrir fotos" : undefined}
@@ -293,7 +293,7 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
       </button>
 
       {aberto && (
-        <div className="grid gap-3 border-t p-3 text-xs">
+        <div className="grid min-w-0 grid-cols-1 gap-3 border-t p-3 text-xs">
           <div className="grid grid-cols-3 gap-2">
             <div>
               <span className="block text-muted-foreground">Custo total</span>

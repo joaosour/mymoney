@@ -79,7 +79,7 @@ export function PedidosBrick({ onEditar, abrirId }: { onEditar: (id: number) => 
   ]
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <div className="trilho -mx-4 flex gap-1.5 px-4 md:mx-0 md:px-0">
         {filtros.map(([v, r]) => (
           <button
@@ -116,7 +116,7 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="grid min-w-0 gap-1.5 p-3 text-left">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="grid w-full min-w-0 grid-cols-1 gap-1.5 p-3 text-left">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
             <PackageIcon className="size-4" />

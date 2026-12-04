@@ -85,13 +85,13 @@ function mesesDoGrafico(periodo: Periodo, produtos: ProdutoCompleto[]) {
 
 function Indicador({ titulo, valor, linhas, icon: Icon, classe }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string }) {
   return (
-    <Card className="gap-1 px-4 py-3">
+    <Card className="min-w-0 gap-1 px-3 py-3 sm:px-4">
       <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        {titulo} <Icon className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{titulo}</span> <Icon className="size-4 shrink-0" />
       </p>
-      <p className={cn("text-lg font-semibold tracking-tight tabular-nums", classe)}>{valor}</p>
+      <p className={cn("truncate text-base font-semibold tracking-tight tabular-nums sm:text-lg", classe)}>{valor}</p>
       {linhas.map((l) => (
-        <p key={l} className="text-[11px] leading-snug text-muted-foreground">
+        <p key={l} className="text-[11px] leading-snug break-words text-muted-foreground">
           {l}
         </p>
       ))}
@@ -134,14 +134,14 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
   const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <FiltroPeriodo periodo={periodo} onChange={setPeriodo} />
 
       <SaldoCompras />
 
       {/* Meta (comparada com o lucro); em vários meses, a soma das metas */}
-      <Card className="gap-2 px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
+      <Card className="min-w-0 gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <TargetIcon className="size-4 text-muted-foreground" /> Meta de lucro {umMes ? "do mês" : "do período"}
           </p>
@@ -208,21 +208,21 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
       </div>
 
 
-      <Card className="gap-1.5 px-4 py-3">
+      <Card className="min-w-0 gap-1.5 px-3.5 py-3 sm:px-4">
         <p className="text-sm font-medium">Estoque agora</p>
         <p className="text-xs text-muted-foreground">Disponíveis, reservados e em consignação ({estoque.qtd} aparelho{estoque.qtd === 1 ? "" : "s"}). Devolvidos e vendidos ficam fora.</p>
         <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-          <div>
-            <span className="block text-muted-foreground">A custo</span>
-            <span className="font-medium tabular-nums">{formatarMoeda(estoque.custo)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">A custo</span>
+            <span className="block truncate font-medium tabular-nums">{formatarMoeda(estoque.custo)}</span>
           </div>
-          <div>
-            <span className="block text-muted-foreground">Preço previsto</span>
-            <span className="font-medium tabular-nums">{formatarMoeda(estoque.previsto)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">Preço previsto</span>
+            <span className="block truncate font-medium tabular-nums">{formatarMoeda(estoque.previsto)}</span>
           </div>
-          <div>
-            <span className="block text-muted-foreground">Lucro estimado</span>
-            <span className="font-medium text-emerald-400 tabular-nums">{formatarMoeda(estoque.lucroEstimado)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">Lucro estimado</span>
+            <span className="block truncate font-medium text-emerald-400 tabular-nums">{formatarMoeda(estoque.lucroEstimado)}</span>
           </div>
         </div>
       </Card>

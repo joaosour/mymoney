@@ -102,7 +102,7 @@ export function InvestimentosBrick({ onCadastrar, onVerPedido }: { onCadastrar: 
   const renderCartao = (i: Investimento) => <CartaoInvestimento key={i.compra.chave} inv={i} todosProdutos={dados.produtos} onCadastrar={onCadastrar} onVerPedido={onVerPedido} />
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <SaldoCompras />
       <div className="grid grid-cols-3 gap-2">
         <Resumo titulo="Investido" valor={totais.valor} />
@@ -172,9 +172,9 @@ export function InvestimentosBrick({ onCadastrar, onVerPedido }: { onCadastrar: 
 
 function Resumo({ titulo, valor, classe }: { titulo: string; valor: number; classe?: string }) {
   return (
-    <Card className="gap-0.5 px-3 py-2.5">
-      <p className="text-[11px] text-muted-foreground">{titulo}</p>
-      <p className={cn("truncate text-sm font-semibold tabular-nums", classe)}>{formatarMoeda(valor)}</p>
+    <Card className="min-w-0 gap-0.5 px-2 py-2 sm:px-3 sm:py-2.5">
+      <p className="truncate text-[11px] text-muted-foreground">{titulo}</p>
+      <p className={cn("truncate text-[clamp(0.6875rem,3.1vw,0.875rem)] font-semibold tabular-nums", classe)}>{formatarMoeda(valor)}</p>
     </Card>
   )
 }
@@ -273,8 +273,8 @@ function CartaoInvestimento({
   }
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="grid min-w-0 gap-2 p-3 text-left">
+    <Card className="min-w-0 gap-0 overflow-hidden py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="grid w-full min-w-0 grid-cols-1 gap-2 p-3 text-left">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">{t.cartao_id ? <CreditCardIcon className="size-4" /> : <LandmarkIcon className="size-4" />}</span>
           <div className="min-w-0 flex-1">
@@ -297,7 +297,7 @@ function CartaoInvestimento({
           <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
         </div>
         <BarraInvestimento inv={inv} />
-        <p className="flex flex-wrap justify-between gap-x-3 text-[11px] text-muted-foreground">
+        <p className="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
           <span>
             {inv.produtos.length === 0
               ? "Nenhum aparelho ligado"
@@ -428,11 +428,11 @@ function CoberturaTrocas({ investimentos, produtos }: { investimentos: Investime
       <p className="text-xs text-muted-foreground">Aparelhos devolvidos que o fornecedor vai trocar: a compra continua a pagar até o novo chegar e ser vendido.</p>
       <ul className="grid gap-1 text-xs">
         {linhas.map((l) => (
-          <li key={l.i.compra.chave} className="flex min-w-0 items-baseline justify-between gap-2">
+          <li key={l.i.compra.chave} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
             <span className="min-w-0 truncate">
               <NomeTransacao t={l.i.compra.principal} className="inline" />
             </span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
+            <span className="text-muted-foreground tabular-nums">
               {l.qtd}× {formatarMoeda(l.valor)}
               {l.venc ? ` · ${l.paga ? "fatura paga" : `vence ${dataCurta(l.venc)}`}` : ""}
               {l.chegada ? ` · chega ${dataCurta(l.chegada)}` : " · sem data"}
@@ -442,15 +442,15 @@ function CoberturaTrocas({ investimentos, produtos }: { investimentos: Investime
         ))}
       </ul>
       <div className="grid gap-0.5 rounded-lg bg-muted/40 px-3 py-2 text-xs">
-        <p className="flex justify-between gap-2">
+        <p className="flex min-w-0 flex-wrap justify-between gap-x-2">
           <span className="text-muted-foreground">A cobrir (compras das trocas)</span>
           <span className="tabular-nums">{formatarMoeda(total)}</span>
         </p>
-        <p className="flex justify-between gap-2">
+        <p className="flex min-w-0 flex-wrap justify-between gap-x-2">
           <span className="text-muted-foreground">Só com o saldo de hoje ({formatarMoeda(saldo.total)})</span>
           <span className="tabular-nums">{veredito(comSaldo)}</span>
         </p>
-        <p className="flex justify-between gap-2">
+        <p className="flex min-w-0 flex-wrap justify-between gap-x-2">
           <span className="text-muted-foreground">Saldo + vendendo o estoque ({formatarMoeda(estoquePrevisto)} previsto)</span>
           <span className="tabular-nums">{veredito(comEstoque)}</span>
         </p>
@@ -489,22 +489,22 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
   const selecionadas = pendentes.filter((c) => marcadas.includes(c.chave))
 
   return (
-    <div className="grid min-w-0 gap-3">
-      <Card className="gap-2 px-4 py-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <Card className="min-w-0 gap-2 px-3.5 py-3 sm:px-4">
         <p className="text-sm font-medium">Uso pessoal via empresa</p>
         <p className="text-xs text-muted-foreground">Saídas da empresa que na verdade foram gasto seu. Corrija mandando o valor de volta ou ignore, mas fica o controle.</p>
         <div className="grid grid-cols-3 gap-2 text-xs">
-          <div>
-            <span className="block text-muted-foreground">A repor</span>
-            <span className={cn("text-base font-semibold tabular-nums", pendente > 0 && "text-amber-300")}>{formatarMoeda(pendente)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">A repor</span>
+            <span className={cn("block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold tabular-nums", pendente > 0 && "text-amber-300")}>{formatarMoeda(pendente)}</span>
           </div>
-          <div>
-            <span className="block text-muted-foreground">Corrigido</span>
-            <span className="text-base font-semibold text-green-400 tabular-nums">{formatarMoeda(corrigido)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">Corrigido</span>
+            <span className="block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold text-green-400 tabular-nums">{formatarMoeda(corrigido)}</span>
           </div>
-          <div>
-            <span className="block text-muted-foreground">Ignorado</span>
-            <span className="text-base font-semibold tabular-nums">{formatarMoeda(ignorado)}</span>
+          <div className="min-w-0">
+            <span className="block truncate text-muted-foreground">Ignorado</span>
+            <span className="block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold tabular-nums">{formatarMoeda(ignorado)}</span>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -528,7 +528,7 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
         <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma saída marcada como uso pessoal. Use o botão “Uso pessoal” nos investimentos.</p>
       ) : (
         grupos.map((g) => (
-          <section key={g.id} className="grid min-w-0 gap-1.5">
+          <section key={g.id} className="grid min-w-0 grid-cols-1 gap-1.5">
             <CabecalhoGrupo rotulo={g.rotulo} total={g.total} qtd={g.itens.length} />
             {g.itens.map((c) => {
               const s = status(c)
@@ -595,7 +595,7 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
         </p>
       </Card>
       {gruposPermitidas.map((g) => (
-        <section key={g.id} className="grid min-w-0 gap-1.5">
+        <section key={g.id} className="grid min-w-0 grid-cols-1 gap-1.5">
           <CabecalhoGrupo rotulo={g.rotulo} total={g.total} qtd={g.itens.length} />
           {g.itens.map((c) => (
             <Card key={c.chave} className="gap-1.5 px-3 py-2.5">
@@ -644,8 +644,8 @@ function Ocultas({ ocultas }: { ocultas: Compra[] }) {
   const [aberto, setAberto] = useState(false)
   const invalidarTudo = useInvalidarTudo()
   return (
-    <Card className="gap-0 py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex items-center justify-between gap-2 p-3 text-left text-sm font-medium">
+    <Card className="min-w-0 gap-0 py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex w-full min-w-0 items-center justify-between gap-2 p-3 text-left text-sm font-medium">
         Escondidas dos investimentos ({ocultas.length})
         <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", aberto && "rotate-180")} />
       </button>
@@ -674,9 +674,9 @@ function SemTransacao({ produtos, onLigar }: { produtos: ProdutoCompleto[]; onLi
   const [comVendidos, setComVendidos] = useState(false)
   const lista = produtos.filter((p) => comVendidos || p.status !== "vendido")
   return (
-    <Card className="gap-0 py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex items-center justify-between gap-2 p-3 text-left">
-        <span>
+    <Card className="min-w-0 gap-0 py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex w-full min-w-0 items-center justify-between gap-2 p-3 text-left">
+        <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">Aparelhos sem transação ligada ({produtos.length})</span>
           <span className="block text-xs text-muted-foreground">Ligue cada aparelho à compra que o originou para fechar o controle do investimento.</span>
         </span>

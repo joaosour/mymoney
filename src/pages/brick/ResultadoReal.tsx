@@ -30,7 +30,7 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
 
   return (
     <>
-      <Card className="gap-2 px-4 py-3">
+      <Card className="min-w-0 gap-2 px-4 py-3">
         <p className="flex items-center justify-between gap-2 text-sm font-medium">
           Lucro real <WalletCardsIcon className="size-4 text-muted-foreground" />
         </p>

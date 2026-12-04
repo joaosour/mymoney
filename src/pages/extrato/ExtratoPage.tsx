@@ -476,7 +476,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
             )}
           </div>
         </div>
-        <div className="grid gap-2">
+        <div className="grid min-w-0 grid-cols-1 gap-2">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input placeholder="Buscar descrição, categoria ou valor" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />

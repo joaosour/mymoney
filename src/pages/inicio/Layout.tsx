@@ -365,7 +365,7 @@ export function LayoutInicio({
               )}
             </div>
           )}
-          <div className={cn(organizando && "pointer-events-none opacity-80")}>
+          <div className={cn("min-w-0", organizando && "pointer-events-none opacity-80")}>
             {ehGrupo(x) ? <Container grupo={x} blocos={blocos} /> : blocos[x.id]}
           </div>
         </div>
@@ -392,7 +392,7 @@ function Container({ grupo, blocos }: { grupo: ItemGrupo; blocos: Record<IdBloco
   const atual = ativo && disponiveis.includes(ativo) ? ativo : disponiveis[0]
   if (!atual) return <div className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">{grupo.titulo}: container vazio</div>
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       {disponiveis.length > 1 && (
         <div className="trilho">
           <div className="flex w-max min-w-full gap-1 rounded-xl border bg-card p-1">

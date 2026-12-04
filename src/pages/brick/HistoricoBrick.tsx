@@ -75,8 +75,8 @@ export function HistoricoBrick({ produtos, onEditarVenda }: { produtos: ProdutoC
     i.tipo === "aparelho" ? <CartaoVenda key={`p${i.p.id}`} p={i.p} onEditar={() => onEditarVenda(i.p)} /> : <CartaoAvulso key={`a${i.v.id}`} v={i.v} nome={nomeItem(i.v.item_id)} />
 
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-2">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, serial, comprador, avulso... (busca em tudo)" className="pl-9" />
@@ -88,18 +88,18 @@ export function HistoricoBrick({ produtos, onEditarVenda }: { produtos: ProdutoC
         )}
         <SeletorAgrupamento valor={agrupamento} opcoes={OPCOES_AGRUPAR} onChange={setAgrupamento} />
       </div>
-      <Card className="grid grid-cols-3 gap-2 px-4 py-3 text-xs">
-        <div>
-          <span className="block text-muted-foreground">Vendas</span>
-          <span className="text-base font-semibold tabular-nums">{lista.length}</span>
+      <Card className="grid min-w-0 grid-cols-3 gap-2 px-3 py-3 text-xs sm:px-4">
+        <div className="min-w-0">
+          <span className="block truncate text-muted-foreground">Vendas</span>
+          <span className="block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold tabular-nums">{lista.length}</span>
         </div>
-        <div>
-          <span className="block text-muted-foreground">Faturamento</span>
-          <span className="text-base font-semibold tabular-nums">{formatarMoeda(totais.faturamento)}</span>
+        <div className="min-w-0">
+          <span className="block truncate text-muted-foreground">Faturamento</span>
+          <span className="block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold tabular-nums">{formatarMoeda(totais.faturamento)}</span>
         </div>
-        <div>
-          <span className="block text-muted-foreground">Lucro</span>
-          <span className="text-base font-semibold text-green-400 tabular-nums">{formatarMoeda(totais.lucro)}</span>
+        <div className="min-w-0">
+          <span className="block truncate text-muted-foreground">Lucro</span>
+          <span className="block truncate text-[clamp(0.8125rem,3.6vw,1rem)] font-semibold text-green-400 tabular-nums">{formatarMoeda(totais.lucro)}</span>
         </div>
       </Card>
       {lista.length === 0 ? (
@@ -176,8 +176,8 @@ function CartaoVenda({ p, onEditar }: { p: ProdutoCompleto; onEditar: () => void
   }
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 p-3 text-left">
+    <Card className="min-w-0 gap-0 overflow-hidden py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex w-full min-w-0 items-center gap-3 p-3 text-left">
         {capa ? (
           <button type="button" aria-label="Abrir fotos" onClick={(e) => { e.stopPropagation(); abrirAlbum(p.arquivos, p.arquivos.indexOf(capa), p.produto ?? "Fotos") }} className="size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
             <img src={capa.url} alt="" loading="lazy" className="size-full object-cover" />

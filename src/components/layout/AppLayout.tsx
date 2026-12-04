@@ -185,7 +185,7 @@ export function AppLayout() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
-            className="mx-auto max-w-6xl"
+            className="mx-auto w-full min-w-0 max-w-6xl"
           >
             {/* Trocar de tela limpa o erro (key) */}
             <ProtecaoErro key={location.pathname}>

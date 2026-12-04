@@ -817,7 +817,7 @@ function Painel({
             Nenhuma transação com a etiqueta iPhone ainda. Marque compras e vendas com a etiqueta para vê-las aqui.
           </p>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4">
             <div className="grid grid-cols-3 gap-2">
               <Mini
                 titulo="No cartão"
@@ -841,7 +841,7 @@ function Painel({
             </div>
 
             {resumoIphone.porCartao.length > 0 && (
-              <div className="grid gap-1.5">
+              <div className="grid min-w-0 grid-cols-1 gap-1.5">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Por cartão</p>
                 {resumoIphone.porCartao.map((c) => {
                   const max = resumoIphone.porCartao[0].total || 1
@@ -851,17 +851,17 @@ function Painel({
                       key={c.cartaoId}
                       type="button"
                       onClick={() => setPainelId(`iphone-cartao-um|${c.cartaoId}`)}
-                      className="grid gap-1.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                      className="grid w-full min-w-0 grid-cols-1 gap-1.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <span className="flex items-center gap-2.5 text-sm">
-                        <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7" />
+                      <span className="flex min-w-0 items-center gap-2.5 text-sm">
+                        <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7 shrink-0" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{cartao?.nome ?? "Cartão"}</span>
-                          <span className="block text-xs text-muted-foreground">
+                          <span className="block truncate text-xs text-muted-foreground">
                             {c.compras} compra{c.compras > 1 ? "s" : ""} · a pagar {formatarMoeda(c.aPagar)}
                           </span>
                         </span>
-                        <span className="font-medium tabular-nums">{formatarMoeda(c.total)}</span>
+                        <span className="shrink-0 font-medium tabular-nums">{formatarMoeda(c.total)}</span>
                       </span>
                       <span className="h-1.5 overflow-hidden rounded-full bg-muted">
                         <span className="block h-full rounded-full bg-[#d55181]" style={{ width: `${Math.max(2, (c.total / max) * 100)}%` }} />
@@ -873,14 +873,14 @@ function Painel({
             )}
 
             {resumoIphone.faturas.length > 0 && (
-              <div className="grid gap-1.5">
+              <div className="grid min-w-0 grid-cols-1 gap-1.5">
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Faturas a pagar com iPhone</p>
-                <ul className="grid gap-1.5">
+                <ul className="grid min-w-0 grid-cols-1 gap-1.5">
                   {resumoIphone.faturas.map((f) => {
                     const cartao = cartaoDe(f.cartaoId)
                     const dias = Math.round((Date.parse(f.vencimento) - Date.parse(hoje)) / 86400000)
                     return (
-                      <li key={f.faturaId} className="flex items-center gap-1">
+                      <li key={f.faturaId} className="flex min-w-0 items-center gap-1">
                         <button
                           type="button"
                           onClick={() => setPainelId(`iphone-fatura|${f.faturaId}`)}
@@ -914,7 +914,7 @@ function Painel({
               </div>
             )}
 
-            <div>
+            <div className="min-w-0">
               <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Compras por mês</p>
               <Suspense fallback={<Skeleton className="h-40" />}>
                 <BarrasIphone dados={resumoIphone.graf} onSelecionar={(m) => setPainelId(`iphone-mes|${m}`)} />
@@ -1284,8 +1284,8 @@ function ResumoCartao({
   const uso = cartao.limite ? Math.min(100, (emAberto / cartao.limite) * 100) : null
 
   return (
-    <div className="grid gap-2 rounded-lg border p-3">
-      <Link to={linkFatura(cartao.id, competenciaAberta)} className="-m-1 flex items-center gap-3 rounded-md p-1 hover:bg-muted/40">
+    <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3">
+      <Link to={linkFatura(cartao.id, competenciaAberta)} className="-m-1 flex min-w-0 items-center gap-3 rounded-md p-1 hover:bg-muted/40">
         <BancoLogo banco={cartao.banco} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{cartao.nome}</p>

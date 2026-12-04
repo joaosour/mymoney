@@ -48,7 +48,7 @@ export function SaldoCompras() {
   const saldoCarteira = carteira.data?.saldo ?? 0
 
   return (
-    <Card className="gap-1 px-4 py-3">
+    <Card className="min-w-0 gap-1 px-4 py-3">
       <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         Saldo para compras <WalletIcon className="size-4 shrink-0" />
       </p>
@@ -73,7 +73,7 @@ export function SaldoCompras() {
           <BanknoteIcon className="size-4" /> Carteira (dinheiro)
         </span>
         <span className="text-sm font-semibold tabular-nums">{formatarMoeda(saldoCarteira)}</span>
-        <span className="ml-auto flex gap-1">
+        <span className="ml-auto flex flex-wrap gap-1">
           <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setDialogo("entrada")} disabled={carteira.data?.ausente}>
             <PlusIcon /> Entrada
           </Button>

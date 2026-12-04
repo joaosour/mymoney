@@ -32,8 +32,8 @@ export function EstoqueAvulso() {
   const valorEstoque = lista.reduce((a, i) => a + i.custo * i.quantidade_estoque, 0)
 
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="flex items-center justify-between gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
           {lista.length} item(ns) · {formatarMoeda(valorEstoque)} a custo em estoque
         </p>

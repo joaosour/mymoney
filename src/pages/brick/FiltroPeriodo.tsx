@@ -30,9 +30,9 @@ export function FiltroPeriodo({ periodo, onChange }: { periodo: Periodo; onChang
 
   if (periodo.modo === "um")
     return (
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
         <MesNavegador mes={periodo.meses[0]} onChange={(m) => onChange({ modo: "um", meses: [m] })} solto />
-        <div className="flex gap-1.5">
+        <div className="flex shrink-0 gap-1.5">
           <Button variant="outline" size="sm" className="h-9" aria-label="Escolher vários meses" title="Escolher vários meses" onClick={() => onChange({ modo: "varios", meses: periodo.meses })}>
             <CalendarRangeIcon /> <span className="hidden min-[400px]:inline">Vários</span>
           </Button>
@@ -45,7 +45,7 @@ export function FiltroPeriodo({ periodo, onChange }: { periodo: Periodo; onChang
 
   if (periodo.modo === "todos")
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/60 px-3 py-1.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/60 px-3 py-1.5">
         <span className="flex items-center gap-2 text-sm font-semibold">
           <InfinityIcon className="size-4 text-muted-foreground" /> Todos os períodos
         </span>
@@ -64,7 +64,7 @@ export function FiltroPeriodo({ periodo, onChange }: { periodo: Periodo; onChang
   }
 
   return (
-    <div className="grid gap-2 rounded-xl border bg-card/60 p-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card/60 p-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center">
           <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" onClick={() => setAno((a) => a - 1)}>
