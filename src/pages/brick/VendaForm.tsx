@@ -1,0 +1,304 @@
+// Registrar (ou editar) a venda de um aparelho do Brick, com adicionais do estoque.
+// Pagamento por enquanto é texto (como no Brick); a ligação com o extrato vem depois.
+import { useState, type ReactNode } from "react"
+import { MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { toast } from "sonner"
+
+import { CampoTextoLongo } from "@/components/CampoTextoLongo"
+import { MoneyInput } from "@/components/MoneyInput"
+import { perguntar } from "@/components/Pergunta"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { avisarFeito } from "@/lib/avisoAcao"
+import {
+  STATUS_BRICK,
+  editarVenda,
+  podeVender,
+  registrarVenda,
+  useEstoqueAdicionais,
+  useInvalidarBrick,
+  useProdutosBrick,
+  type AdicionalNaVenda,
+  type ProdutoBrick,
+  type StatusBrick,
+} from "@/lib/api-brick"
+import { hojeISO } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+export function VendaDialog({ aberto, produto, onFechar }: { aberto: boolean; produto: ProdutoBrick | null; onFechar: () => void }) {
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
+        {aberto && <FormVenda key={produto?.id ?? "escolher"} inicial={produto} onFechar={onFechar} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="grid min-w-0 gap-3 rounded-xl border bg-muted/30 p-3">
+      <p className="-mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{titulo}</p>
+      {children}
+    </section>
+  )
+}
+
+function Linha({ rotulo, valor, destaque }: { rotulo: string; valor: string; destaque?: boolean }) {
+  return (
+    <p className="flex justify-between gap-2 text-xs">
+      <span className="text-muted-foreground">{rotulo}</span>
+      <span className={cn("tabular-nums", destaque && "font-semibold text-foreground")}>{valor}</span>
+    </p>
+  )
+}
+
+function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFechar: () => void }) {
+  const produtos = useProdutosBrick()
+  const estoque = useEstoqueAdicionais()
+  const invalidar = useInvalidarBrick()
+  const editando = inicial?.status === "vendido"
+  const [produtoId, setProdutoId] = useState<number | null>(inicial?.id ?? null)
+  const produto = produtos.data?.find((p) => p.id === produtoId) ?? (inicial && inicial.id === produtoId ? { ...inicial, arquivos: [], adicionais: [] } : null)
+  const [valor, setValor] = useState<number | null>(inicial?.preco_venda_final ?? inicial?.preco_venda ?? null)
+  const [data, setData] = useState(inicial?.data_venda?.slice(0, 10) ?? hojeISO())
+  const [obs, setObs] = useState(inicial?.obsvenda ?? "")
+  const [comprador, setComprador] = useState(inicial?.comprador ?? "")
+  const [compradorContato, setCompradorContato] = useState(inicial?.comprador_contato ?? "")
+  const [compradorEndereco, setCompradorEndereco] = useState(inicial?.comprador_endereco ?? "")
+  const [negociante, setNegociante] = useState(inicial?.negociante ?? "")
+  const [negocianteContato, setNegocianteContato] = useState(inicial?.negociante_contato ?? "")
+  const [pagamento, setPagamento] = useState(inicial?.forma_pagamento ?? "")
+  const [adicionais, setAdicionais] = useState<AdicionalNaVenda[]>([])
+  const [salvando, setSalvando] = useState(false)
+
+  const disponiveis = (produtos.data ?? []).filter((p) => podeVender(p.status))
+  const custoTotal = produto?.custo_total ?? 0
+  const lucroAparelho = (valor ?? 0) - custoTotal
+  const lucroAdic = adicionais.reduce((a, x) => a + (x.preco_venda_unitario - x.custo_unitario) * x.quantidade, 0)
+  const valorAdic = adicionais.reduce((a, x) => a + x.preco_venda_unitario * x.quantidade, 0)
+  const excede = adicionais.some((a) => a.quantidade > a.item.quantidade_estoque)
+  const valido = !!produto && (editando || podeVender(produto.status)) && valor != null && valor > 0 && !!data && !excede
+
+  function adicionar(itemId: string) {
+    const item = estoque.data?.find((i) => String(i.id) === itemId)
+    if (!item || adicionais.some((a) => a.item.id === item.id)) return
+    setAdicionais((l) => [...l, { item, quantidade: 1, custo_unitario: item.custo, preco_venda_unitario: item.preco_venda }])
+  }
+  const mudar = (id: number, c: Partial<AdicionalNaVenda>) => setAdicionais((l) => l.map((a) => (a.item.id === id ? { ...a, ...c } : a)))
+
+  async function salvar() {
+    if (!produto) return
+    setSalvando(true)
+    const campos = {
+      preco_venda_final: valor,
+      data_venda: `${data}T12:00:00`,
+      obsvenda: obs.trim() || null,
+      comprador: comprador.trim() || null,
+      comprador_contato: compradorContato.trim() || null,
+      comprador_endereco: compradorEndereco.trim(),
+      negociante: negociante.trim() || null,
+      negociante_contato: negocianteContato.trim() || null,
+      forma_pagamento: pagamento.trim() || null,
+    }
+    try {
+      const desfazer = editando ? await editarVenda(produto, campos) : await registrarVenda(produto, campos, adicionais)
+      await invalidar()
+      avisarFeito({
+        mensagem: editando ? "Venda atualizada" : "Venda registrada",
+        linhas: [
+          `${produto.produto} · ${formatarMoeda(valor!)}`,
+          `Lucro do aparelho ${formatarMoeda(lucroAparelho)}${adicionais.length ? ` · adicionais ${formatarMoeda(lucroAdic)}` : ""}`,
+          ...(adicionais.length ? [`${adicionais.reduce((a, x) => a + x.quantidade, 0)} adicional(is) baixado(s) do estoque`] : []),
+        ],
+        descricaoSaldo: produto.produto ?? "Venda",
+        desfazer,
+      })
+      onFechar()
+    } catch (e) {
+      toast.error("Não foi possível salvar a venda", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  async function sair() {
+    const sujo = adicionais.length > 0 || comprador.trim() !== (inicial?.comprador ?? "") || valor !== (inicial?.preco_venda_final ?? inicial?.preco_venda ?? null)
+    if (sujo && !(await perguntar({ titulo: "Descartar a venda?", descricao: "O que você preencheu não foi salvo.", sim: "Descartar", nao: "Continuar" }))) return
+    onFechar()
+  }
+
+  const mapa = (end: string) =>
+    end.trim() ? (
+      <Button asChild variant="outline" size="sm" className="h-9 shrink-0">
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`} target="_blank" rel="noreferrer">
+          Mapa
+        </a>
+      </Button>
+    ) : null
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{editando ? "Editar venda" : "Registrar venda"}</DialogTitle>
+        <DialogDescription>{editando ? "Os adicionais já lançados continuam como estão." : "Produto em estoque que foi vendido."}</DialogDescription>
+      </DialogHeader>
+      <div className="grid min-w-0 gap-4">
+        <Secao titulo="Produto">
+          {!inicial && (
+            <Select value={produtoId ? String(produtoId) : ""} onValueChange={(v) => {
+              setProdutoId(Number(v))
+              const p = disponiveis.find((x) => String(x.id) === v)
+              if (p) setValor(p.preco_venda)
+            }}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={produtos.isLoading ? "Carregando..." : disponiveis.length ? "Escolha o aparelho" : "Nenhum aparelho em estoque"} />
+              </SelectTrigger>
+              <SelectContent>
+                {disponiveis.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.produto} · {STATUS_BRICK[p.status as StatusBrick]?.rotulo}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {produto && (
+            <div className="grid gap-1.5">
+              <p className="text-sm font-medium break-words">{produto.produto}</p>
+              {(produto.obsprod || produto.obsprod2) && (
+                <p className="text-xs break-words whitespace-pre-line text-muted-foreground">
+                  {[produto.obsprod, produto.obsprod2 && `Serial: ${produto.obsprod2}`].filter(Boolean).join("\n")}
+                </p>
+              )}
+              {"arquivos" in produto && produto.arquivos.filter((a) => a.ehImagem).length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto">
+                  {produto.arquivos
+                    .filter((a) => a.ehImagem)
+                    .map((a) => (
+                      <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                        <img src={a.url} alt="" loading="lazy" className="size-full object-cover" />
+                      </a>
+                    ))}
+                </div>
+              )}
+              <Linha rotulo="Preço previsto" valor={formatarMoeda(produto.preco_venda ?? 0)} />
+              <Linha rotulo="Custo total" valor={formatarMoeda(custoTotal)} />
+            </div>
+          )}
+        </Secao>
+
+        <Secao titulo="Venda">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="bv-valor">Valor final *</Label>
+              <MoneyInput id="bv-valor" value={valor} onValueChange={setValor} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="bv-data">Data da venda *</Label>
+              <Input id="bv-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            </div>
+          </div>
+          {produto && valor != null && (
+            <p className={cn("text-xs", lucroAparelho >= 0 ? "text-emerald-400" : "text-rose-400")}>Lucro do aparelho: {formatarMoeda(lucroAparelho)}</p>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="bv-pag">Forma de pagamento</Label>
+            <Input id="bv-pag" value={pagamento} onChange={(e) => setPagamento(e.target.value)} placeholder="Ex.: Pix 500 + cartão 1.400 em 2x" />
+            <p className="text-[11px] text-muted-foreground">Por enquanto só anotação (como no Brick). A ligação com o extrato vem depois.</p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="bv-obs">Observação da venda</Label>
+            <CampoTextoLongo id="bv-obs" value={obs} onChange={(e) => setObs(e.target.value)} />
+          </div>
+        </Secao>
+
+        <Secao titulo="Comprador e negociante">
+          <div className="grid grid-cols-2 gap-3">
+            <Input value={comprador} onChange={(e) => setComprador(e.target.value)} placeholder="Comprador" />
+            <Input value={compradorContato} onChange={(e) => setCompradorContato(e.target.value)} placeholder="Contato" />
+          </div>
+          <div className="flex gap-1.5">
+            <Input value={compradorEndereco} onChange={(e) => setCompradorEndereco(e.target.value)} placeholder="Endereço do comprador" />
+            {mapa(compradorEndereco)}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input value={negociante} onChange={(e) => setNegociante(e.target.value)} placeholder="Negociante" />
+            <Input value={negocianteContato} onChange={(e) => setNegocianteContato(e.target.value)} placeholder="Contato do negociante" />
+          </div>
+        </Secao>
+
+        {!editando && (
+          <Secao titulo="Adicionais vendidos">
+            {adicionais.map((a) => (
+              <div key={a.item.id} className="grid gap-2 rounded-lg bg-background/50 p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 text-sm break-words">{a.item.nome}</span>
+                  <span className="text-[11px] text-muted-foreground">{a.item.quantidade_estoque} em estoque</span>
+                  <Button variant="ghost" size="icon-sm" aria-label="Tirar" onClick={() => setAdicionais((l) => l.filter((x) => x.item.id !== a.item.id))}>
+                    <Trash2Icon />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
+                  <div className="flex items-center gap-1">
+                    <Button variant="outline" size="icon-sm" aria-label="Menos" disabled={a.quantidade <= 1} onClick={() => mudar(a.item.id, { quantidade: a.quantidade - 1 })}>
+                      <MinusIcon />
+                    </Button>
+                    <span className="w-6 text-center text-sm tabular-nums">{a.quantidade}</span>
+                    <Button variant="outline" size="icon-sm" aria-label="Mais" disabled={a.quantidade >= a.item.quantidade_estoque} onClick={() => mudar(a.item.id, { quantidade: a.quantidade + 1 })}>
+                      <PlusIcon />
+                    </Button>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-[11px]">Custo un.</Label>
+                    <MoneyInput value={a.custo_unitario} onValueChange={(v) => mudar(a.item.id, { custo_unitario: v ?? 0 })} />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="text-[11px]">Venda un.</Label>
+                    <MoneyInput value={a.preco_venda_unitario} onValueChange={(v) => mudar(a.item.id, { preco_venda_unitario: v ?? 0 })} />
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">Lucro: {formatarMoeda((a.preco_venda_unitario - a.custo_unitario) * a.quantidade)}</p>
+                {a.quantidade > a.item.quantidade_estoque && <p className="text-[11px] text-rose-400">Mais do que tem no estoque.</p>}
+              </div>
+            ))}
+            <Select value="" onValueChange={adicionar}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={estoque.isLoading ? "Carregando..." : "Adicionar item (carregador, cabo...)"} />
+              </SelectTrigger>
+              <SelectContent>
+                {(estoque.data ?? [])
+                  .filter((i) => i.quantidade_estoque > 0 && !adicionais.some((a) => a.item.id === i.id))
+                  .map((i) => (
+                    <SelectItem key={i.id} value={String(i.id)}>
+                      {i.nome} · {i.quantidade_estoque} un. · {formatarMoeda(i.preco_venda)}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            {adicionais.length > 0 && <Linha rotulo="Lucro dos adicionais" valor={formatarMoeda(lucroAdic)} />}
+          </Secao>
+        )}
+
+        {produto && valor != null && (
+          <div className="grid gap-1 rounded-xl border p-3">
+            <Linha rotulo="Valor total da venda" valor={formatarMoeda((valor ?? 0) + valorAdic)} />
+            <Linha rotulo="Lucro total" valor={formatarMoeda(lucroAparelho + lucroAdic)} destaque />
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => void sair()}>
+          Cancelar
+        </Button>
+        <Button disabled={!valido || salvando} onClick={() => void salvar()}>
+          {salvando ? "Salvando..." : editando ? "Salvar venda" : "Registrar venda"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}

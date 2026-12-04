@@ -1,76 +1,308 @@
-import { BoxIcon, CircleDollarSignIcon, PackageCheckIcon, TargetIcon, TrendingUpIcon, type LucideIcon } from "lucide-react"
+// Brick: painel (faturamento, lucro, estoque e meta), estoque de aparelhos (cadastrar, editar,
+// devolver, vender) e histórico de vendas. Dados reais de public.produtos e public.iphone_fotos.
+import { useMemo, useState } from "react"
+import { ChevronDownIcon, FileTextIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, Undo2Icon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { STATUS_BRICK, emEstoque, podeVender, useProdutosBrick, type ProdutoBrick, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
+import { chaveNome } from "@/lib/categorias"
+import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
+import { cn } from "@/lib/utils"
 
-const indicadores = [
-  { titulo: "Investido", valor: 18200, detalhe: "Em produtos não devolvidos", icon: BoxIcon },
-  { titulo: "Em estoque", valor: 9200, detalhe: "4 aparelhos disponíveis ou em consignação", icon: PackageCheckIcon },
-  { titulo: "Lucro acumulado", valor: 2800, detalhe: "Produtos e adicionais vendidos", icon: TrendingUpIcon },
-  { titulo: "Vendas no mês", valor: 14000, detalhe: "Valor realizado no mês", icon: CircleDollarSignIcon },
-]
+import { HistoricoBrick } from "./HistoricoBrick"
+import { PainelBrick } from "./PainelBrick"
+import { ProdutoDialog } from "./ProdutoForm"
+import { VendaDialog } from "./VendaForm"
 
-function Indicador({ titulo, valor, detalhe, icon: Icon }: {
-  titulo: string
-  valor: number
-  detalhe: string
-  icon: LucideIcon
-}) {
-  return (
-    <Card className="gap-3">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="text-sm font-medium">{titulo}</CardTitle>
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        <p className="text-xl font-semibold tracking-tight">{formatarMoeda(valor)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{detalhe}</p>
-      </CardContent>
-    </Card>
-  )
-}
+type Aba = "painel" | "estoque" | "vendas"
+type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
 export function BrickPage() {
-  const realizado = 14000
-  const meta = 20000
-  const percentual = Math.round((realizado / meta) * 100)
+  const produtos = useProdutosBrick()
+  const [aba, setAba] = useState<Aba>("painel")
+  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick } | null>(null)
+  const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
+  const lista = produtos.data ?? []
 
   return (
     <>
-      <PageHeader titulo="Brick" descricao={DESCRICOES.brick} />
-      <Card className="mb-4 border-amber-500/40">
-        <CardContent className="py-4 text-sm">
-          Prévia visual com valores fictícios. Os dados do Brick e as transações ainda não estão conectados.
-        </CardContent>
-      </Card>
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {indicadores.map((indicador) => <Indicador key={indicador.titulo} {...indicador} />)}
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm font-medium">
-            <TargetIcon className="size-4 text-muted-foreground" /> Meta do mês
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-lg font-semibold">{formatarMoeda(realizado)} <span className="text-sm font-normal text-muted-foreground">de {formatarMoeda(meta)}</span></p>
-            <span className="text-sm text-muted-foreground">{percentual}%</span>
-          </div>
-          <div
-            className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label="Meta de vendas do mês"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percentual}
-          >
-            <div className="h-full rounded-full bg-primary" style={{ width: `${percentual}%` }} />
-          </div>
-        </CardContent>
-      </Card>
+      <PageHeader
+        titulo="Brick"
+        descricao={DESCRICOES.brick}
+        acoes={
+          <>
+            <Button size="sm" variant="outline" onClick={() => setVendaDialog({ produto: null })}>
+              <ShoppingBagIcon /> Vender
+            </Button>
+            <Button size="sm" onClick={() => setProdutoDialog({ editar: null })}>
+              <PlusIcon /> Produto
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-3 gap-1 rounded-xl border p-1">
+          {(
+            [
+              ["painel", "Painel"],
+              ["estoque", "Estoque"],
+              ["vendas", "Vendas"],
+            ] as [Aba, string][]
+          ).map(([v, r]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setAba(v)}
+              className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", aba === v && "bg-primary text-primary-foreground")}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
+
+      {produtos.isLoading ? (
+        <div className="grid gap-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-20 rounded-xl" />
+          ))}
+        </div>
+      ) : produtos.error ? (
+        <Card className="border-destructive/40">
+          <CardContent className="py-6 text-sm text-destructive">Não foi possível carregar o Brick: {produtos.error.message}</CardContent>
+        </Card>
+      ) : aba === "painel" ? (
+        <PainelBrick produtos={lista} />
+      ) : aba === "vendas" ? (
+        <HistoricoBrick produtos={lista} onEditarVenda={(p) => setVendaDialog({ produto: p })} />
+      ) : (
+        <Estoque
+          produtos={lista}
+          onEditar={(p) => setProdutoDialog({ editar: p })}
+          onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
+          onVender={(p) => setVendaDialog({ produto: p })}
+        />
+      )}
+
+      <ProdutoDialog
+        aberto={!!produtoDialog}
+        editar={produtoDialog?.editar ?? null}
+        statusInicial={produtoDialog?.status}
+        onFechar={() => setProdutoDialog(null)}
+        onVenderAgora={(p) => setVendaDialog({ produto: p })}
+      />
+      <VendaDialog aberto={!!vendaDialog} produto={vendaDialog?.produto ?? null} onFechar={() => setVendaDialog(null)} />
     </>
+  )
+}
+
+const ORDEM: Record<string, number> = { disponivel: 0, reservado: 1, em_consignacao: 2, devolvido: 3, vendido: 4 }
+
+function Estoque({
+  produtos,
+  onEditar,
+  onDevolver,
+  onVender,
+}: {
+  produtos: ProdutoCompleto[]
+  onEditar: (p: ProdutoCompleto) => void
+  onDevolver: (p: ProdutoCompleto) => void
+  onVender: (p: ProdutoCompleto) => void
+}) {
+  const [filtro, setFiltro] = useState<FiltroEstoque>("estoque")
+  const [busca, setBusca] = useState("")
+  const contagem = useMemo(() => {
+    const c: Record<string, number> = {}
+    for (const p of produtos) c[p.status ?? "sem"] = (c[p.status ?? "sem"] ?? 0) + 1
+    return c
+  }, [produtos])
+  const qtdEstoque = produtos.filter((p) => emEstoque(p.status)).length
+  const lista = useMemo(() => {
+    const q = chaveNome(busca)
+    return produtos
+      .filter((p) => (filtro === "todos" ? true : filtro === "estoque" ? emEstoque(p.status) : p.status === filtro))
+      .filter((p) => !q || chaveNome([p.produto, p.obsprod, p.obsprod2, p.categoria, p.dados_exdono].filter(Boolean).join(" ")).includes(q))
+      .sort((a, b) => (ORDEM[a.status ?? ""] ?? 9) - (ORDEM[b.status ?? ""] ?? 9) || (b.dtcompra ?? "").localeCompare(a.dtcompra ?? ""))
+  }, [produtos, filtro, busca])
+
+  const filtros: [FiltroEstoque, string][] = [
+    ["estoque", `Em estoque (${qtdEstoque})`],
+    ...(["disponivel", "reservado", "em_consignacao", "devolvido", "vendido"] as StatusBrick[])
+      .filter((s) => contagem[s])
+      .map((s): [FiltroEstoque, string] => [s, `${STATUS_BRICK[s].rotulo} (${contagem[s]})`]),
+    ["todos", `Todos (${produtos.length})`],
+  ]
+
+  if (produtos.length === 0)
+    return (
+      <Card className="border-dashed">
+        <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
+          <SmartphoneIcon className="size-8" />
+          Nenhum aparelho cadastrado. Toque em “Produto” para cadastrar.
+        </CardContent>
+      </Card>
+    )
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="trilho -mx-4 flex gap-1.5 px-4 md:mx-0 md:px-0">
+        {filtros.map(([v, r]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setFiltro(v)}
+            className={cn(
+              "shrink-0 rounded-lg border border-dashed px-3 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground",
+              filtro === v && "border-solid border-primary bg-primary text-primary-foreground",
+            )}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <div className="relative">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, serial..." className="pl-9" />
+      </div>
+      {lista.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">Nenhum aparelho com esse filtro.</p>
+      ) : (
+        lista.map((p) => <CartaoProduto key={p.id} p={p} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onVender={() => onVender(p)} />)
+      )}
+    </div>
+  )
+}
+
+function SeloStatus({ status }: { status: string | null }) {
+  const s = STATUS_BRICK[status as StatusBrick]
+  return (
+    <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", s?.classe ?? "border-border text-muted-foreground")}>
+      {s?.rotulo ?? status ?? "Sem status"}
+    </span>
+  )
+}
+
+function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoCompleto; onEditar: () => void; onDevolver: () => void; onVender: () => void }) {
+  const [aberto, setAberto] = useState(false)
+  const fotos = p.arquivos.filter((a) => a.ehImagem)
+  const documentos = p.arquivos.filter((a) => !a.ehImagem)
+  const capa = fotos[0]
+  const vendido = p.status === "vendido"
+
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 p-3 text-left">
+        <div className="size-14 shrink-0 overflow-hidden rounded-lg bg-muted">
+          {capa ? (
+            <img src={capa.url} alt="" loading="lazy" className="size-full object-cover" />
+          ) : (
+            <span className="flex size-full items-center justify-center text-muted-foreground">
+              <ImageOffIcon className="size-5" />
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-snug font-medium break-words">{p.produto || "Aparelho sem nome"}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {[p.categoria, vendido && p.data_venda ? `vendido ${dataCurta(p.data_venda.slice(0, 10))}` : p.dtcompra ? `comprado ${dataCurta(p.dtcompra.slice(0, 10))}` : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <SeloStatus status={p.status} />
+            {p.arquivos.length > 0 && (
+              <span className="text-[11px] text-muted-foreground">
+                {fotos.length > 0 && `${fotos.length} foto${fotos.length > 1 ? "s" : ""}`}
+                {fotos.length > 0 && documentos.length > 0 && " · "}
+                {documentos.length > 0 && `${documentos.length} doc.`}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums">{formatarMoeda((vendido ? p.preco_venda_final : p.preco_venda) ?? 0)}</p>
+          <p className="text-[10px] text-muted-foreground">{vendido ? "venda" : "previsto"}</p>
+        </div>
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+      </button>
+
+      {aberto && (
+        <div className="grid gap-3 border-t p-3 text-xs">
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <span className="block text-muted-foreground">Custo total</span>
+              <span className="font-medium tabular-nums">{formatarMoeda(p.custo_total ?? 0)}</span>
+            </div>
+            <div>
+              <span className="block text-muted-foreground">{vendido ? "Venda" : "Previsto"}</span>
+              <span className="font-medium tabular-nums">{formatarMoeda((vendido ? p.preco_venda_final : p.preco_venda) ?? 0)}</span>
+            </div>
+            <div>
+              <span className="block text-muted-foreground">{vendido ? "Lucro" : "Lucro previsto"}</span>
+              <span className="font-medium text-emerald-400 tabular-nums">
+                {formatarMoeda(vendido ? (p.lucro ?? 0) : (p.preco_venda ?? 0) - (p.custo_total ?? 0))}
+              </span>
+            </div>
+          </div>
+          {p.custo_adicional ? (
+            <p className="text-muted-foreground">
+              Custo adicional {formatarMoeda(p.custo_adicional)}
+              {p.desc_adicional ? ` (${p.desc_adicional})` : ""}
+            </p>
+          ) : null}
+          {p.status === "devolvido" && (
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-amber-200">
+              Devolvido{p.devolvido_em ? ` em ${dataCurta(p.devolvido_em.slice(0, 10))}` : ""}
+              {p.devolucao_motivo ? `: ${p.devolucao_motivo}` : ""}
+            </p>
+          )}
+          {(p.obsprod || p.obsprod2 || p.dados_exdono) && (
+            <div className="grid gap-0.5 text-muted-foreground">
+              {p.obsprod && <p className="whitespace-pre-line">{p.obsprod}</p>}
+              {p.obsprod2 && <p>Serial: {p.obsprod2}</p>}
+              {p.dados_exdono && <p className="whitespace-pre-line">Ex-dono: {p.dados_exdono}</p>}
+            </div>
+          )}
+          {fotos.length > 0 && (
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+              {fotos.map((f) => (
+                <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-md bg-muted">
+                  <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
+          {documentos.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {documentos.map((d, i) => (
+                <a key={d.id} href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-md border px-2 py-1 text-muted-foreground hover:bg-muted/50">
+                  <FileTextIcon className="size-3.5" /> Documento {documentos.length > 1 ? i + 1 : ""}
+                </a>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {podeVender(p.status) && (
+              <Button size="sm" onClick={onVender}>
+                <ShoppingBagIcon /> Vender
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={onEditar}>
+              <PencilIcon /> Editar
+            </Button>
+            {emEstoque(p.status) && (
+              <Button size="sm" variant="ghost" className="text-amber-300" onClick={onDevolver}>
+                <Undo2Icon /> Devolver
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }

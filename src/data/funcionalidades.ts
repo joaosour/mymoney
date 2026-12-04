@@ -100,6 +100,17 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     ],
   },
   {
+    area: "Brick",
+    rota: "/brick",
+    itens: [
+      "Painel do mês: meta de lucro, faturamento e lucro (aparelhos e adicionais), vendidos, investido e estoque a custo e a preço previsto",
+      "Estoque com filtros por status (disponível, reservado, em consignação, vendido, devolvido) e busca por produto, IMEI ou serial",
+      "Cadastrar e editar aparelhos com fotos e PDFs; marcar como devolvido com data e motivo",
+      "Registrar venda com comprador, negociante e adicionais do estoque; editar ou desfazer venda",
+      "Histórico de vendas com busca, período, totais, margem e dias em estoque",
+    ],
+  },
+  {
     area: "Acerto de contas",
     rota: "/acerto",
     itens: [

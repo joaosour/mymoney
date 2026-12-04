@@ -1,6 +1,26 @@
 [
   {
     "hash": "",
+    "data": "2026-12-03",
+    "titulo": "Brick com dados reais: cadastro de produtos, vendas, histórico, devolução e painel de faturamento",
+    "itens": [
+      "Lê public.produtos, iphone_fotos, estoque_adicionais, venda_adicionais e metas (dados migrados do Brick)",
+      "Painel do mês: meta de lucro, faturamento e lucro separados, vendidos, investido, estoque a custo e a preço previsto, últimos 6 meses",
+      "Estoque: filtros por status (com reservado e devolvido), busca, editar, vender e devolver",
+      "Cadastro de produto com fotos/PDF no bucket \"fotos\", Salvar e limpar e \"Registrar venda agora\"",
+      "Venda com comprador, negociante e adicionais (baixa do estoque); editar e desfazer venda",
+      "Histórico de vendas com busca, período, totais, margem e dias em estoque",
+      "Migração: supabase/migrations/20261204000100_brick_integracao.sql (status, devolução, vínculo com transações)"
+    ]
+  },
+  {
+    "hash": "b9d647f",
+    "data": "2026-12-03",
+    "titulo": "via vscode edicao iphones",
+    "itens": []
+  },
+  {
+    "hash": "0110517",
     "data": "2026-12-01",
     "titulo": "Notificações automáticas, painel do lembrete, edição de recorrências e ajustes de toque e visual",
     "itens": [

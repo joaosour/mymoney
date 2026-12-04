@@ -1,0 +1,325 @@
+// Brick (compra e venda de iPhones): aparelhos (public.produtos), fotos e documentos
+// (public.iphone_fotos + bucket público "fotos"), adicionais (estoque_adicionais / venda_adicionais)
+// e metas (public.metas). Mesmo formato do app Brick original:
+// - valores em reais; custo, custo_adicional e custo_total são inteiros (bigint);
+// - IMEI e observações em obsprod; serial em obsprod2;
+// - lucro do aparelho = valor final − custo total (os adicionais têm o lucro deles à parte).
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { supabase } from "@/lib/supabase"
+
+export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido"
+
+export type ProdutoBrick = {
+  id: number
+  produto: string | null
+  categoria: string | null
+  status: string | null
+  dtcompra: string | null
+  dtatualiz: string | null
+  custo: number | null
+  custo_adicional: number | null
+  desc_adicional: string | null
+  custo_total: number | null
+  preco_venda: number | null
+  preco_venda_final: number | null
+  lucro: number | null
+  forma_pagamento: string | null
+  obsprod: string | null
+  obsprod2: string | null
+  dados_exdono: string | null
+  vendedor_endereco: string | null
+  negociante: string | null
+  negociante_contato: string | null
+  comprador: string | null
+  comprador_contato: string | null
+  comprador_endereco: string | null
+  obsvenda: string | null
+  data_venda: string | null
+  devolvido_em?: string | null
+  devolucao_motivo?: string | null
+}
+
+export type ArquivoBrick = { id: string; iphone_id: number; url: string; path: string | null; ehImagem: boolean }
+export type ItemEstoque = { id: number; nome: string; custo: number; preco_venda: number; quantidade_estoque: number }
+export type VendaAdicional = {
+  id: number
+  produto_id: number | null
+  item_id: number
+  quantidade: number
+  custo_unitario: number
+  preco_venda_unitario: number
+  lucro_unitario: number
+}
+export type ProdutoCompleto = ProdutoBrick & { arquivos: ArquivoBrick[]; adicionais: VendaAdicional[] }
+export type Meta = { id: number; data: string; meta: number }
+
+export const STATUS_BRICK: Record<StatusBrick, { rotulo: string; classe: string }> = {
+  disponivel: { rotulo: "Disponível", classe: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" },
+  reservado: { rotulo: "Reservado", classe: "border-violet-500/40 bg-violet-500/10 text-violet-300" },
+  em_consignacao: { rotulo: "Em consignação", classe: "border-sky-500/40 bg-sky-500/10 text-sky-300" },
+  vendido: { rotulo: "Vendido", classe: "border-border bg-muted text-muted-foreground" },
+  devolvido: { rotulo: "Devolvido", classe: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
+}
+export const CATEGORIAS_BRICK = ["Celular", "Notebook", "Tablet", "Acessorio", "Outros"]
+
+/** Em estoque: disponível, reservado ou em consignação (vendido e devolvido ficam fora) */
+export const emEstoque = (s: string | null) => s === "disponivel" || s === "reservado" || s === "em_consignacao"
+/** Pode vender: o que está em estoque */
+export const podeVender = emEstoque
+
+const ehImagem = (url: string) => /\.(jpe?g|png|webp|gif|heic|heif)(\?|$)/i.test(url)
+const n = (v: unknown) => (v == null ? 0 : Number(v))
+
+function db() {
+  if (!supabase) throw new Error("Supabase não configurado (.env.local)")
+  return supabase
+}
+function checar<T>(r: { data: T; error: { message: string } | null }) {
+  if (r.error) throw new Error(r.error.message)
+  return r.data
+}
+
+// ---------------------------------------------------------------------------
+// Leitura
+
+export function useProdutosBrick() {
+  return useQuery({
+    queryKey: ["brick", "produtos"],
+    enabled: !!supabase,
+    queryFn: async () => {
+      const [prod, fotos, adic] = await Promise.all([
+        db().from("produtos").select("*").order("id", { ascending: false }).limit(10000),
+        db().from("iphone_fotos").select("id, iphone_id, url, path, criado_em").order("criado_em").limit(10000),
+        db().from("venda_adicionais").select("*").limit(10000),
+      ])
+      if (prod.error) throw new Error(prod.error.message)
+      if (fotos.error) throw new Error(fotos.error.message)
+      const arquivos = new Map<number, ArquivoBrick[]>()
+      for (const f of (fotos.data ?? []) as { id: string; iphone_id: number | null; url: string | null; path: string | null }[]) {
+        if (!f.iphone_id || !f.url) continue
+        arquivos.set(f.iphone_id, [...(arquivos.get(f.iphone_id) ?? []), { id: f.id, iphone_id: f.iphone_id, url: f.url, path: f.path, ehImagem: ehImagem(f.url) }])
+      }
+      const adicionais = new Map<number, VendaAdicional[]>()
+      for (const a of (adic.data ?? []) as VendaAdicional[]) {
+        if (!a.produto_id) continue
+        const v = { ...a, quantidade: n(a.quantidade) || 1, custo_unitario: n(a.custo_unitario), preco_venda_unitario: n(a.preco_venda_unitario), lucro_unitario: n(a.lucro_unitario) }
+        adicionais.set(a.produto_id, [...(adicionais.get(a.produto_id) ?? []), v])
+      }
+      return ((prod.data ?? []) as ProdutoBrick[]).map(
+        (p): ProdutoCompleto => ({ ...p, arquivos: arquivos.get(p.id) ?? [], adicionais: adicionais.get(p.id) ?? [] }),
+      )
+    },
+  })
+}
+
+export function useEstoqueAdicionais() {
+  return useQuery({
+    queryKey: ["brick", "estoque-adicionais"],
+    enabled: !!supabase,
+    queryFn: async () =>
+      (checar(await db().from("estoque_adicionais").select("id, nome, custo, preco_venda, quantidade_estoque").order("nome")) as ItemEstoque[]).map((i) => ({
+        ...i,
+        custo: n(i.custo),
+        preco_venda: n(i.preco_venda),
+        quantidade_estoque: n(i.quantidade_estoque),
+      })),
+  })
+}
+
+export function useMetas() {
+  return useQuery({
+    queryKey: ["brick", "metas"],
+    enabled: !!supabase,
+    queryFn: async () => (checar(await db().from("metas").select("*").order("data", { ascending: false })) as Meta[]).map((m) => ({ ...m, meta: n(m.meta) })),
+  })
+}
+
+export function useInvalidarBrick() {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: ["brick"] })
+}
+
+// ---------------------------------------------------------------------------
+// Totais de uma venda (aparelho + adicionais)
+
+export function totaisDaVenda(p: Pick<ProdutoCompleto, "custo_total" | "preco_venda_final" | "lucro" | "adicionais">) {
+  const custoAparelho = n(p.custo_total)
+  const valorAparelho = n(p.preco_venda_final)
+  const lucroAparelho = p.lucro != null ? n(p.lucro) : valorAparelho - custoAparelho
+  const custoAdic = p.adicionais.reduce((a, x) => a + x.custo_unitario * x.quantidade, 0)
+  const valorAdic = p.adicionais.reduce((a, x) => a + x.preco_venda_unitario * x.quantidade, 0)
+  const lucroAdic = p.adicionais.reduce((a, x) => a + x.lucro_unitario * x.quantidade, 0)
+  const valorTotal = valorAparelho + valorAdic
+  const lucroTotal = lucroAparelho + lucroAdic
+  return {
+    custoAparelho,
+    valorAparelho,
+    lucroAparelho,
+    custoAdic,
+    valorAdic,
+    lucroAdic,
+    qtdAdic: p.adicionais.reduce((a, x) => a + x.quantidade, 0),
+    custoTotal: custoAparelho + custoAdic,
+    valorTotal,
+    lucroTotal,
+    margem: valorTotal > 0 ? (lucroTotal / valorTotal) * 100 : 0,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Produtos
+
+/** Campos editáveis do cadastro */
+export type CamposProduto = Partial<Omit<ProdutoBrick, "id">>
+
+/** Custo, custo adicional e custo total são inteiros no banco do Brick */
+function normalizar(c: CamposProduto): CamposProduto {
+  const out: CamposProduto = { ...c, dtatualiz: new Date().toISOString() }
+  for (const k of ["custo", "custo_adicional", "custo_total"] as const) if (out[k] != null) out[k] = Math.round(Number(out[k]))
+  return out
+}
+
+export async function criarProduto(c: CamposProduto) {
+  return checar(await db().from("produtos").insert(normalizar(c)).select("*").single()) as ProdutoBrick
+}
+export async function atualizarProduto(id: number, c: CamposProduto) {
+  checar(await db().from("produtos").update(normalizar(c)).eq("id", id))
+}
+export async function excluirProduto(id: number) {
+  checar(await db().from("produtos").delete().eq("id", id))
+}
+
+// ---------------------------------------------------------------------------
+// Fotos e documentos (bucket "fotos", pasta = id do produto)
+
+function storage() {
+  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "")
+  const chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+  if (!url || !chave) throw new Error("Supabase não configurado (.env.local)")
+  return { url, headers: { apikey: chave, Authorization: `Bearer ${chave}` } }
+}
+
+export async function enviarArquivo(produtoId: number, arquivo: File): Promise<ArquivoBrick> {
+  const { url, headers } = storage()
+  const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")
+  const path = `${produtoId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+  const r = await fetch(`${url}/storage/v1/object/fotos/${path}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": arquivo.type || "application/octet-stream", "x-upsert": "false" },
+    body: arquivo,
+  })
+  if (!r.ok) {
+    const corpo = (await r.json().catch(() => null)) as { message?: string } | null
+    const msg = corpo?.message ?? ""
+    throw new Error(
+      /row-level security|Unauthorized/i.test(msg)
+        ? `${arquivo.name}: o bucket "fotos" não permite envio (falta a política de upload no Supabase)`
+        : `Falha ao enviar ${arquivo.name} (${r.status}${msg ? `: ${msg}` : ""})`,
+    )
+  }
+  const publica = `${url}/storage/v1/object/public/fotos/${path}`
+  const linha = checar(await db().from("iphone_fotos").insert({ iphone_id: produtoId, url: publica, path }).select("id").single()) as { id: string }
+  return { id: linha.id, iphone_id: produtoId, url: publica, path, ehImagem: ehImagem(publica) }
+}
+
+export async function removerArquivo(a: ArquivoBrick) {
+  checar(await db().from("iphone_fotos").delete().eq("id", a.id))
+  if (a.path) {
+    const { url, headers } = storage()
+    // Se o arquivo já não existir no bucket, a linha some do mesmo jeito
+    await fetch(`${url}/storage/v1/object/fotos/${a.path}`, { method: "DELETE", headers }).catch(() => undefined)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Venda
+
+export type AdicionalNaVenda = { item: ItemEstoque; quantidade: number; custo_unitario: number; preco_venda_unitario: number }
+export type CamposVenda = Pick<
+  ProdutoBrick,
+  "preco_venda_final" | "data_venda" | "obsvenda" | "comprador" | "comprador_contato" | "comprador_endereco" | "negociante" | "negociante_contato" | "forma_pagamento"
+>
+
+/**
+ * Registra a venda: produto vira "vendido" com os dados da venda e o lucro; os adicionais entram em
+ * venda_adicionais e saem do estoque. Devolve como desfazer (volta o produto, apaga os adicionais
+ * lançados e devolve o estoque).
+ */
+export async function registrarVenda(produto: ProdutoBrick, venda: CamposVenda, adicionais: AdicionalNaVenda[]) {
+  const antes = { ...produto }
+  const lucro = n(venda.preco_venda_final) - n(produto.custo_total)
+  await atualizarProduto(produto.id, { ...venda, status: "vendido", lucro })
+  const inseridos: number[] = []
+  const baixas: { id: number; antes: number }[] = []
+  try {
+    for (const a of adicionais) {
+      if (a.quantidade <= 0) continue
+      const linha = checar(
+        await db()
+          .from("venda_adicionais")
+          .insert({
+            produto_id: produto.id,
+            item_id: a.item.id,
+            quantidade: a.quantidade,
+            custo_unitario: a.custo_unitario,
+            preco_venda_unitario: a.preco_venda_unitario,
+            lucro_unitario: a.preco_venda_unitario - a.custo_unitario,
+          })
+          .select("id")
+          .single(),
+      ) as { id: number }
+      inseridos.push(linha.id)
+      // Lê o estoque atual (não o da tela) antes de baixar
+      const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", a.item.id).single()) as { quantidade_estoque: number }
+      const qtdAntes = n(atual.quantidade_estoque)
+      checar(await db().from("estoque_adicionais").update({ quantidade_estoque: Math.max(0, qtdAntes - a.quantidade) }).eq("id", a.item.id))
+      baixas.push({ id: a.item.id, antes: qtdAntes })
+    }
+  } catch (e) {
+    await desfazer()
+    throw e
+  }
+  async function desfazer() {
+    if (inseridos.length) await db().from("venda_adicionais").delete().in("id", inseridos)
+    for (const b of baixas) await db().from("estoque_adicionais").update({ quantidade_estoque: b.antes }).eq("id", b.id)
+    const { id: _id, ...campos } = antes
+    void _id
+    await db().from("produtos").update(campos).eq("id", produto.id)
+  }
+  return desfazer
+}
+
+/** Editar uma venda já registrada (dados da venda; os adicionais lançados ficam como estão) */
+export async function editarVenda(produto: ProdutoBrick, venda: CamposVenda) {
+  const antes = { ...produto }
+  await atualizarProduto(produto.id, { ...venda, lucro: n(venda.preco_venda_final) - n(produto.custo_total) })
+  return async () => {
+    const { id: _id, ...campos } = antes
+    void _id
+    await db().from("produtos").update(campos).eq("id", produto.id)
+  }
+}
+
+/** Desfaz a venda: produto volta para disponível; adicionais voltam ao estoque */
+export async function cancelarVenda(p: ProdutoCompleto) {
+  for (const a of p.adicionais) {
+    const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", a.item_id).single()) as { quantidade_estoque: number }
+    checar(await db().from("estoque_adicionais").update({ quantidade_estoque: n(atual.quantidade_estoque) + a.quantidade }).eq("id", a.item_id))
+  }
+  if (p.adicionais.length) checar(await db().from("venda_adicionais").delete().eq("produto_id", p.id))
+  await atualizarProduto(p.id, { status: "disponivel", preco_venda_final: null, lucro: null, data_venda: null })
+}
+
+// ---------------------------------------------------------------------------
+// Metas (uma por mês; data = 1º dia do mês)
+
+export async function salvarMeta(mes: string, valor: number) {
+  const data = `${mes.slice(0, 7)}-01`
+  const existente = checar(await db().from("metas").select("id").eq("data", data).limit(1)) as { id: number }[]
+  if (existente.length) checar(await db().from("metas").update({ meta: Math.round(valor) }).eq("id", existente[0].id))
+  else checar(await db().from("metas").insert({ data, meta: Math.round(valor) }))
+}
+export async function excluirMeta(id: number) {
+  checar(await db().from("metas").delete().eq("id", id))
+}
