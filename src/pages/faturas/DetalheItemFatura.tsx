@@ -9,7 +9,8 @@ import { CampoLogo } from "@/components/EscolherLogo"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
-import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
+import { InfoDetalhe, TelaDetalhe, type LadoFluxo } from "@/components/TelaDetalhe"
+import { LogoTransacao } from "@/lib/logos"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
@@ -154,7 +155,16 @@ export function DetalheItemFatura({
         }
         aberto
         titulo={nomeDe(item)}
-        subtitulo={`${estorno ? "Estorno" : "Compra"} · ${cartao.nome}`}
+        subtitulo={`${estorno ? "Estorno" : "Compra no cartão"} · ${dataLonga(item.data)}`}
+        fluxo={(() => {
+          // Compra: sai do cartão para o estabelecimento; estorno: volta do estabelecimento para o cartão
+          const doCartao: LadoFluxo = { nome: cartao.nome, banco: cartao.banco }
+          const loja: LadoFluxo = {
+            nome: nomeDe(item),
+            icone: <LogoTransacao item={item} className="size-5 shrink-0 rounded-full" reserva={<span className="size-5 shrink-0 rounded-full bg-muted" />} />,
+          }
+          return estorno ? { de: loja, para: doCartao } : { de: doCartao, para: loja }
+        })()}
         icone={
           estorno ? (
             <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">

@@ -11,7 +11,12 @@ import { CampoLogo } from "@/components/EscolherLogo"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas, CampoNatureza, CampoSituacao } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
 import { MoneyInput } from "@/components/MoneyInput"
-import { InfoDetalhe, TelaDetalhe } from "@/components/TelaDetalhe"
+import { InfoDetalhe, TelaDetalhe, type LadoFluxo } from "@/components/TelaDetalhe"
+import { useQuery } from "@tanstack/react-query"
+import { useCartoes } from "@/lib/api"
+import { useContas } from "@/lib/api-lancamentos"
+import { LogoTransacao } from "@/lib/logos"
+import { supabase } from "@/lib/supabase"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
@@ -88,6 +93,7 @@ export function DetalheLancamento({
   const receita = form.natureza === "receita"
   const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && !!form.data
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const fluxo = useFluxo(item, conta)
 
   async function salvar() {
     if (!valido) return
@@ -143,7 +149,8 @@ export function DetalheLancamento({
         }
       aberto
       titulo={nomeDe(item)}
-      subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : form.transferencia ? (receita ? "Transferência recebida" : "Transferência enviada") : receita ? "Receita" : "Despesa"} · ${conta.nome}`}
+      subtitulo={`${pagamentoFatura ? "Pagamento de fatura" : form.transferencia ? (receita ? "Transferência recebida" : "Transferência enviada") : receita ? "Receita" : "Despesa"} · ${dataLonga(item.data)}`}
+      fluxo={fluxo}
       icone={
         <span
           className={cn(
@@ -314,4 +321,38 @@ export function DetalheLancamento({
       <HistoricoAlteracoes registroId={item.id} />
     </TelaDetalhe>
   )
+}
+
+/**
+ * De onde saiu → para onde foi: a conta do registro e o outro lado (a conta da transferência,
+ * o cartão da fatura paga ou o estabelecimento/pessoa).
+ */
+function useFluxo(item: Transacao, conta: Conta): { de: LadoFluxo; para: LadoFluxo } {
+  const contas = useContas()
+  const cartoes = useCartoes()
+  const transferencia = ehTransferencia(item.natureza) && !!item.vinculo_id
+  const pagamentoFatura = item.natureza === "pagamento_fatura" && !!item.fatura_paga_id
+  const outro = useQuery({
+    queryKey: ["lancamentos", "outro-lado", item.id, item.vinculo_id, item.fatura_paga_id],
+    enabled: !!supabase && (transferencia || pagamentoFatura),
+    queryFn: async () => {
+      if (transferencia) {
+        const { data } = await supabase!.from("transacoes").select("conta_id").eq("vinculo_id", item.vinculo_id!).neq("id", item.id).limit(1)
+        return { contaId: (data?.[0]?.conta_id as string | null) ?? null, cartaoId: null }
+      }
+      const { data } = await supabase!.from("faturas").select("cartao_id").eq("id", item.fatura_paga_id!).maybeSingle()
+      return { contaId: null, cartaoId: (data?.cartao_id as string | null) ?? null }
+    },
+  })
+  const daConta: LadoFluxo = { nome: conta.nome, banco: conta.banco }
+  let outroLado: LadoFluxo = {
+    nome: nomeDe(item),
+    icone: <LogoTransacao item={item} className="size-5 shrink-0 rounded-full" reserva={<span className="size-5 shrink-0 rounded-full bg-muted" />} />,
+  }
+  const outraConta = contas.data?.find((c) => c.id === outro.data?.contaId)
+  const cartao = cartoes.data?.find((c) => c.id === outro.data?.cartaoId)
+  if (outraConta) outroLado = { nome: outraConta.nome, banco: outraConta.banco }
+  else if (cartao) outroLado = { nome: `Fatura ${cartao.nome}`, banco: cartao.banco }
+  else if (item.natureza === "pagamento_fatura") outroLado = { nome: "Fatura do cartão", icone: <CreditCardIcon className="size-4 shrink-0 text-muted-foreground" /> }
+  return ehEntrada(item.natureza) ? { de: outroLado, para: daConta } : { de: daConta, para: outroLado }
 }

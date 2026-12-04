@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
-import { ArrowLeftIcon, LockIcon, LockOpenIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, LockIcon, LockOpenIcon } from "lucide-react"
 
 import {
   AlertDialog,
@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { BancoLogo } from "@/components/BancoLogo"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
@@ -34,6 +35,7 @@ export function TelaDetalhe({
   rodape,
   acoesTopo,
   depois,
+  fluxo,
 }: {
   aberto: boolean
   titulo: string
@@ -53,6 +55,8 @@ export function TelaDetalhe({
   acoesTopo?: ReactNode
   /** Conteúdo depois dos campos que funciona mesmo com a tela travada (ex.: mapa do local) */
   depois?: ReactNode
+  /** De onde saiu → para onde foi o dinheiro (banco, cartão ou estabelecimento) */
+  fluxo?: { de: LadoFluxo; para: LadoFluxo }
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
   const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
@@ -80,18 +84,29 @@ export function TelaDetalhe({
             "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
-          <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sm:pt-2">
-            <Button variant="ghost" size="sm" onClick={pedirParaSair} className="gap-1">
-              <ArrowLeftIcon /> Voltar
-            </Button>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              {icone}
-              <div className="min-w-0">
-                <DialogTitle className="text-sm leading-snug font-semibold break-words">{titulo}</DialogTitle>
-                <DialogDescription className="text-xs break-words">{subtitulo ?? "Detalhes"}</DialogDescription>
+          {/* Cabeçalho: Voltar e ações em cima; título em largura total; de onde → para onde */}
+          <header className="grid min-w-0 gap-2.5 border-b px-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 sm:pt-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={pedirParaSair} className="gap-1">
+                <ArrowLeftIcon /> Voltar
+              </Button>
+              <div className="flex-1" />
+              {acoesTopo}
+            </div>
+            <div className="flex min-w-0 items-center gap-3 px-2">
+              {icone && <span className="shrink-0 [&>*]:size-10">{icone}</span>}
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="text-lg leading-tight font-semibold break-words">{titulo}</DialogTitle>
+                <DialogDescription className="mt-0.5 text-xs break-words">{subtitulo ?? "Detalhes"}</DialogDescription>
               </div>
             </div>
-            {acoesTopo}
+            {fluxo && (
+              <div className="mx-2 flex min-w-0 items-center gap-2 rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs">
+                <Lado lado={fluxo.de} />
+                <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                <Lado lado={fluxo.para} />
+              </div>
+            )}
           </header>
 
           {bloqueado && (
@@ -191,5 +206,17 @@ export function InfoDetalhe({ rotulo, children }: { rotulo: string; children: Re
       <span className="text-muted-foreground">{rotulo}</span>
       <span className="text-right">{children}</span>
     </div>
+  )
+}
+
+/** Um lado do fluxo: logo do banco/cartão (ou outro ícone) e o nome */
+export type LadoFluxo = { nome: string; banco?: string | null; icone?: ReactNode }
+
+function Lado({ lado }: { lado: LadoFluxo }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      {lado.icone ?? (lado.banco !== undefined ? <BancoLogo banco={lado.banco} tamanho="sm" className="size-5 shrink-0" /> : null)}
+      <span className="min-w-0 truncate font-medium">{lado.nome}</span>
+    </span>
   )
 }

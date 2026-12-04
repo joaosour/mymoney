@@ -24,6 +24,7 @@ const ConfiguracoesPage = lazy(() =>
   import("@/pages/configuracoes/ConfiguracoesPage").then((m) => ({ default: m.ConfiguracoesPage })),
 )
 const EmpresaPage = lazy(() => import("@/pages/empresa/EmpresaPage").then((m) => ({ default: m.EmpresaPage })))
+const BrickPage = lazy(() => import("@/pages/brick/BrickPage").then((m) => ({ default: m.BrickPage })))
 const ClassificarPage = lazy(() =>
   import("@/pages/classificar/ClassificarPage").then((m) => ({ default: m.ClassificarPage })),
 )
@@ -57,6 +58,7 @@ export default function App() {
               <Route path="recorrencias" element={<RecorrenciasPage />} />
               <Route path="configuracoes" element={<ConfiguracoesPage />} />
               <Route path="empresa" element={<EmpresaPage />} />
+              <Route path="brick" element={<BrickPage />} />
               <Route path="classificar" element={<ClassificarPage />} />
               <Route path="calendario" element={<CalendarioPage />} />
               <Route path="funcionalidades" element={<FuncionalidadesPage />} />
