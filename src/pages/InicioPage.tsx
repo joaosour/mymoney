@@ -808,7 +808,7 @@ function Painel({
       {modo !== "pessoal" && <Secao
         titulo="iPhone"
         icon={SmartphoneIcon}
-        acao={<Link to="/empresa" className="text-xs text-muted-foreground hover:text-foreground">Gestão da empresa</Link>}
+        acao={<Link to="/brick?aba=investimentos" className="text-xs text-muted-foreground hover:text-foreground">Investimentos do Brick</Link>}
       >
         {!resumoIphone ? (
           <Skeleton className="h-40" />

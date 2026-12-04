@@ -103,7 +103,13 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     area: "Brick",
     rota: "/brick",
     itens: [
-      "Painel do mês: meta de lucro, faturamento e lucro (aparelhos e adicionais), vendidos, investido e estoque a custo e a preço previsto",
+      "Painel por período: um mês (sempre começa no atual), vários meses ou todos os períodos; meta de lucro, faturamento e lucro (aparelhos e adicionais), vendidos, investido e estoque",
+      "Gráfico do painel com os valores de faturamento e lucro em cada mês (só mostra, não filtra)",
+      "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
+      "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",
+      "Ligar aparelho ↔ transação pelos dois lados (na compra ou no cadastro do aparelho) e ver aparelhos ainda sem transação",
+      "Pedidos de fornecedor: histórico, andamento, aparelhos pedidos, transações ligadas (compra, frete, outros custos, reembolso), nova transação dentro do pedido e devolução de aparelhos",
+      "Resultado do pedido com aviso de prejuízo (juros do cartão e frete que o fornecedor não devolve)",
       "Estoque com filtros por status (disponível, reservado, em consignação, vendido, devolvido) e busca por produto, IMEI ou serial",
       "Cadastrar e editar aparelhos com fotos e PDFs; marcar como devolvido com data e motivo",
       "Registrar venda com comprador, negociante e adicionais do estoque; editar ou desfazer venda",
@@ -149,15 +155,6 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Categorias e subcategorias por toque, as mais usadas primeiro",
       "Campos e fila configuráveis (padrão: nome, categoria e observação)",
       "Modo lista para marcar várias e mudar a categoria de uma vez",
-    ],
-  },
-  {
-    area: "Empresa (iPhones)",
-    rota: "/empresa",
-    itens: [
-      "Aparelhos com origem (fornecedor ou cliente), forma de pagamento, custo, venda e lucro",
-      "Compras com iPhone ainda sem aparelho, para cadastrar com um toque",
-      "Investido, em estoque, vendido e lucro com margem",
     ],
   },
   {

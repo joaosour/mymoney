@@ -38,6 +38,8 @@ export type ProdutoBrick = {
   data_venda: string | null
   devolvido_em?: string | null
   devolucao_motivo?: string | null
+  /** Transação (extrato ou cartão) em que o aparelho foi comprado; várias compras podem apontar para a mesma */
+  compra_transacao_id?: string | null
 }
 
 export type ArquivoBrick = { id: string; iphone_id: number; url: string; path: string | null; ehImagem: boolean }

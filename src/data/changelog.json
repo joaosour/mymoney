@@ -1,6 +1,20 @@
 [
   {
     "hash": "",
+    "data": "2026-12-04",
+    "titulo": "Brick completo: investimentos, pedidos de fornecedor, filtro de período e estoque único",
+    "itens": [
+      "A aba Empresa (iPhones) foi unida ao Brick: um estoque só (os aparelhos antigos foram copiados para o estoque do Brick)",
+      "Investimentos: transações da empresa com barra de progresso (vendido, em estoque, devolvido), quanto já voltou e filtro Pendentes/Quitados; vários aparelhos por transação",
+      "Ligar aparelho e transação pelos dois lados; aparelhos sem transação ligada ficam listados",
+      "Pedidos de fornecedor: histórico, cadastro e edição, aparelhos do pedido, devolução ao fornecedor, transações ligadas (compra, frete, outros custos, reembolso) e criação de transação dentro do pedido",
+      "Resultado do pedido com aviso de prejuízo (juros do cartão e frete que o fornecedor não devolve)",
+      "Painel: saldo para compras, filtro por mês (atual por padrão), vários meses ou todos os períodos, e gráfico com valores (não filtra mais ao tocar)",
+      "Migração: supabase/migrations/20261204000200_brick_investimentos_pedidos.sql"
+    ]
+  },
+  {
+    "hash": "",
     "data": "2026-12-03",
     "titulo": "Brick com dados reais: cadastro de produtos, vendas, histórico, devolução e painel de faturamento",
     "itens": [

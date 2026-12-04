@@ -1,7 +1,7 @@
 import { lazy } from "react"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { queryClient } from "@/lib/queryClient"
-import { BrowserRouter, Route, Routes } from "react-router"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 
 import { AppLayout } from "@/components/layout/AppLayout"
 import { ModoProvider } from "@/lib/modo"
@@ -23,7 +23,6 @@ const RecorrenciasPage = lazy(() =>
 const ConfiguracoesPage = lazy(() =>
   import("@/pages/configuracoes/ConfiguracoesPage").then((m) => ({ default: m.ConfiguracoesPage })),
 )
-const EmpresaPage = lazy(() => import("@/pages/empresa/EmpresaPage").then((m) => ({ default: m.EmpresaPage })))
 const BrickPage = lazy(() => import("@/pages/brick/BrickPage").then((m) => ({ default: m.BrickPage })))
 const ClassificarPage = lazy(() =>
   import("@/pages/classificar/ClassificarPage").then((m) => ({ default: m.ClassificarPage })),
@@ -57,7 +56,8 @@ export default function App() {
               <Route path="projecao" element={<ProjecaoPage />} />
               <Route path="recorrencias" element={<RecorrenciasPage />} />
               <Route path="configuracoes" element={<ConfiguracoesPage />} />
-              <Route path="empresa" element={<EmpresaPage />} />
+              {/* A antiga aba Empresa virou parte do Brick (estoque único) */}
+              <Route path="empresa" element={<Navigate to="/brick?aba=investimentos" replace />} />
               <Route path="brick" element={<BrickPage />} />
               <Route path="classificar" element={<ClassificarPage />} />
               <Route path="calendario" element={<CalendarioPage />} />

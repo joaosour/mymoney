@@ -1,7 +1,9 @@
-// Brick: painel (faturamento, lucro, estoque e meta), estoque de aparelhos (cadastrar, editar,
-// devolver, vender) e histórico de vendas. Dados reais de public.produtos e public.iphone_fotos.
+// Brick: painel (faturamento, lucro, estoque e meta), investimentos (compras da empresa e quanto já
+// voltou), estoque de aparelhos (cadastrar, editar, devolver, vender), histórico de vendas e pedidos
+// de fornecedor. Dados reais de public.produtos, public.pedidos e das transações do MyMoney.
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, FileTextIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, Undo2Icon } from "lucide-react"
+import { useSearchParams } from "react-router"
+import { ChevronDownIcon, FileTextIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -16,18 +18,32 @@ import { DESCRICOES } from "@/navigation"
 import { cn } from "@/lib/utils"
 
 import { HistoricoBrick } from "./HistoricoBrick"
+import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
+import { PedidoDialog } from "./PedidoForm"
+import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { VendaDialog } from "./VendaForm"
 
-type Aba = "painel" | "estoque" | "vendas"
+type Aba = "painel" | "investimentos" | "estoque" | "vendas" | "pedidos"
+const ABAS: [Aba, string][] = [
+  ["painel", "Painel"],
+  ["investimentos", "Investimentos"],
+  ["estoque", "Estoque"],
+  ["vendas", "Vendas"],
+  ["pedidos", "Pedidos"],
+]
 type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
 export function BrickPage() {
   const produtos = useProdutosBrick()
-  const [aba, setAba] = useState<Aba>("painel")
-  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick } | null>(null)
+  const [params] = useSearchParams()
+  const abaDaUrl = ABAS.find(([v]) => v === params.get("aba"))?.[0]
+  const [aba, setAba] = useState<Aba>(abaDaUrl ?? "painel")
+  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
+  const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
+  const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
   const lista = produtos.data ?? []
 
   return (
@@ -37,28 +53,30 @@ export function BrickPage() {
         descricao={DESCRICOES.brick}
         acoes={
           <>
-            <Button size="sm" variant="outline" onClick={() => setVendaDialog({ produto: null })}>
-              <ShoppingBagIcon /> Vender
-            </Button>
-            <Button size="sm" onClick={() => setProdutoDialog({ editar: null })}>
-              <PlusIcon /> Produto
-            </Button>
+            {aba === "pedidos" ? (
+              <Button size="sm" onClick={() => setPedidoDialog({ id: null })}>
+                <TruckIcon /> Pedido
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setVendaDialog({ produto: null })}>
+                  <ShoppingBagIcon /> Vender
+                </Button>
+                <Button size="sm" onClick={() => setProdutoDialog({ editar: null })}>
+                  <PlusIcon /> Produto
+                </Button>
+              </>
+            )}
           </>
         }
       >
-        <div className="grid grid-cols-3 gap-1 rounded-xl border p-1">
-          {(
-            [
-              ["painel", "Painel"],
-              ["estoque", "Estoque"],
-              ["vendas", "Vendas"],
-            ] as [Aba, string][]
-          ).map(([v, r]) => (
+        <div className="trilho -mx-1 flex gap-1 rounded-xl border p-1">
+          {ABAS.map(([v, r]) => (
             <button
               key={v}
               type="button"
               onClick={() => setAba(v)}
-              className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", aba === v && "bg-primary text-primary-foreground")}
+              className={cn("flex-1 shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground", aba === v && "bg-primary text-primary-foreground")}
             >
               {r}
             </button>
@@ -66,7 +84,17 @@ export function BrickPage() {
         </div>
       </PageHeader>
 
-      {produtos.isLoading ? (
+      {aba === "pedidos" ? (
+        <PedidosBrick abrirId={pedidoAberto} onEditar={(id) => setPedidoDialog({ id })} />
+      ) : aba === "investimentos" ? (
+        <InvestimentosBrick
+          onCadastrar={(compra) => setProdutoDialog({ editar: null, compra })}
+          onVerPedido={(id) => {
+            setPedidoAberto(id)
+            setAba("pedidos")
+          }}
+        />
+      ) : produtos.isLoading ? (
         <div className="grid gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 rounded-xl" />
@@ -93,10 +121,17 @@ export function BrickPage() {
         aberto={!!produtoDialog}
         editar={produtoDialog?.editar ?? null}
         statusInicial={produtoDialog?.status}
+        compraInicial={produtoDialog?.compra}
         onFechar={() => setProdutoDialog(null)}
         onVenderAgora={(p) => setVendaDialog({ produto: p })}
       />
       <VendaDialog aberto={!!vendaDialog} produto={vendaDialog?.produto ?? null} onFechar={() => setVendaDialog(null)} />
+      <PedidoDialog
+        aberto={!!pedidoDialog}
+        pedidoId={pedidoDialog?.id ?? null}
+        onFechar={() => setPedidoDialog(null)}
+        onCriado={(id) => setPedidoDialog({ id })}
+      />
     </>
   )
 }

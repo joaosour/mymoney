@@ -12,6 +12,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
+import { useTransacoesEmpresa } from "@/lib/brick-investimentos"
+import { dataCurta, hojeISO } from "@/lib/datas"
+import { nomeDe } from "@/lib/tipos"
 import {
   CATEGORIAS_BRICK,
   STATUS_BRICK,
@@ -27,9 +30,11 @@ import {
   type ProdutoCompleto,
   type StatusBrick,
 } from "@/lib/api-brick"
-import { hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+import { EscolherTransacao } from "./EscolherTransacao"
+import type { CompraParaCadastro } from "./InvestimentosBrick"
 
 type Form = {
   produto: string
@@ -39,6 +44,7 @@ type Form = {
   desc_adicional: string
   preco_venda: number | null
   dtcompra: string
+  compra_transacao_id: string | null
   status: StatusBrick
   obsprod: string
   obsprod2: string
@@ -56,6 +62,7 @@ const vazio = (): Form => ({
   desc_adicional: "",
   preco_venda: null,
   dtcompra: hojeISO(),
+  compra_transacao_id: null,
   status: "disponivel",
   obsprod: "",
   obsprod2: "",
@@ -65,6 +72,10 @@ const vazio = (): Form => ({
   devolucao_motivo: "",
 })
 
+/** Formulário em branco, já ligado à compra quando o cadastro começou por uma transação */
+const inicialDe = (compra?: CompraParaCadastro | null): Form =>
+  compra ? { ...vazio(), compra_transacao_id: compra.transacaoId, dtcompra: compra.data, custo: compra.custoSugerido || null } : vazio()
+
 const doProduto = (p: ProdutoBrick): Form => ({
   produto: p.produto ?? "",
   categoria: p.categoria ?? "Celular",
@@ -73,6 +84,7 @@ const doProduto = (p: ProdutoBrick): Form => ({
   desc_adicional: p.desc_adicional ?? "",
   preco_venda: p.preco_venda,
   dtcompra: p.dtcompra?.slice(0, 10) ?? hojeISO(),
+  compra_transacao_id: p.compra_transacao_id ?? null,
   status: (p.status as StatusBrick) ?? "disponivel",
   obsprod: p.obsprod ?? "",
   obsprod2: p.obsprod2 ?? "",
@@ -86,6 +98,7 @@ export function ProdutoDialog({
   aberto,
   editar,
   statusInicial,
+  compraInicial,
   onFechar,
   onVenderAgora,
 }: {
@@ -93,13 +106,15 @@ export function ProdutoDialog({
   editar: ProdutoCompleto | null
   /** Abrir já com um status (ex.: "devolvido" pelo botão Devolver) */
   statusInicial?: StatusBrick
+  /** Cadastrar já ligado a uma compra (aba Investimentos) */
+  compraInicial?: CompraParaCadastro | null
   onFechar: () => void
   onVenderAgora: (p: ProdutoBrick) => void
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
-        {aberto && <FormProduto key={editar?.id ?? "novo"} editar={editar} statusInicial={statusInicial} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
+        {aberto && <FormProduto key={editar?.id ?? compraInicial?.transacaoId ?? "novo"} editar={editar} statusInicial={statusInicial} compraInicial={compraInicial} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
       </DialogContent>
     </Dialog>
   )
@@ -117,25 +132,31 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 function FormProduto({
   editar,
   statusInicial,
+  compraInicial,
   onFechar,
   onVenderAgora,
 }: {
   editar: ProdutoCompleto | null
   statusInicial?: StatusBrick
+  compraInicial?: CompraParaCadastro | null
   onFechar: () => void
   onVenderAgora: (p: ProdutoBrick) => void
 }) {
   const invalidar = useInvalidarBrick()
-  const inicial = editar ? { ...doProduto(editar), ...(statusInicial ? { status: statusInicial } : {}) } : vazio()
+  const transacoes = useTransacoesEmpresa()
+  const inicial = editar ? { ...doProduto(editar), ...(statusInicial ? { status: statusInicial } : {}) } : inicialDe(compraInicial)
   const [form, setForm] = useState<Form>(inicial)
-  const [original] = useState(JSON.stringify(editar ? doProduto(editar) : vazio()))
+  const [original] = useState(JSON.stringify(editar ? doProduto(editar) : inicialDe(compraInicial)))
   const [arquivos, setArquivos] = useState<ArquivoBrick[]>(editar?.arquivos ?? [])
   const [pendentes, setPendentes] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [venderAgora, setVenderAgora] = useState(false)
+  const [escolhendoCompra, setEscolhendoCompra] = useState(false)
   const entrada = useRef<HTMLInputElement>(null)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const compra = form.compra_transacao_id ? transacoes.data?.find((t) => t.id === form.compra_transacao_id) : undefined
+
   const custoTotal = Math.round((form.custo ?? 0) + (form.custo_adicional ?? 0))
   const sujo = JSON.stringify(form) !== original || pendentes.length > 0
   const vendido = editar?.status === "vendido"
@@ -158,6 +179,7 @@ function FormProduto({
     custo_total: custoTotal,
     preco_venda: form.preco_venda ?? 0,
     dtcompra: form.dtcompra,
+    compra_transacao_id: form.compra_transacao_id,
     // Vendido só muda pela tela de venda
     ...(vendido ? {} : { status: form.status }),
     obsprod: form.obsprod.trim() || null,
@@ -216,7 +238,7 @@ function FormProduto({
           onFechar()
           onVenderAgora(novo)
         } else if (depois === "limpar") {
-          setForm(vazio())
+          setForm(inicialDe(compraInicial))
           setArquivos([])
         } else onFechar()
       }
@@ -306,6 +328,35 @@ function FormProduto({
               <MoneyInput id="bp-preco" value={form.preco_venda} onValueChange={(v) => set("preco_venda", v)} />
             </div>
           </div>
+        </Secao>
+
+        <Secao titulo="Transação da compra">
+          {form.compra_transacao_id ? (
+            <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{compra ? nomeDe(compra) : "Transação ligada"}</span>
+                {compra && (
+                  <span className="block text-xs text-muted-foreground">
+                    {dataCurta(compra.data)} · {formatarMoeda(compra.valor)}
+                    {compra.parcela_total ? ` · parcela ${compra.parcela_numero}/${compra.parcela_total}` : ""}
+                  </span>
+                )}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => setEscolhendoCompra(true)}>
+                Trocar
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => set("compra_transacao_id", null)}>
+                Remover
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-1.5">
+              <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setEscolhendoCompra(true)}>
+                Ligar a uma transação (extrato ou cartão)
+              </Button>
+              <p className="text-[11px] text-muted-foreground">Vários aparelhos podem ser da mesma transação. Assim a aba Investimentos mostra quanto já voltou.</p>
+            </div>
+          )}
         </Secao>
 
         <Secao titulo="Custos">
@@ -438,7 +489,7 @@ function FormProduto({
           Cancelar
         </Button>
         {!editar && (
-          <Button variant="ghost" onClick={() => setForm(vazio())} disabled={!sujo}>
+          <Button variant="ghost" onClick={() => setForm(inicialDe(compraInicial))} disabled={!sujo}>
             Limpar
           </Button>
         )}
@@ -451,6 +502,21 @@ function FormProduto({
           {salvando ? "Salvando..." : venderAgora ? "Salvar e vender" : "Salvar"}
         </Button>
       </DialogFooter>
+      <EscolherTransacao
+        aberto={escolhendoCompra}
+        titulo="Transação da compra"
+        descricao="Escolha a compra (Pix, cartão, parcelada) em que este aparelho foi comprado."
+        sentido="saida"
+        onFechar={() => setEscolhendoCompra(false)}
+        onEscolher={(c) => {
+          setEscolhendoCompra(false)
+          setForm((f) => ({
+            ...f,
+            compra_transacao_id: c.principal.id,
+            ...(editar ? {} : { dtcompra: c.principal.data, custo: f.custo ?? Math.round(c.total) }),
+          }))
+        }}
+      />
     </>
   )
 }

@@ -1,10 +1,10 @@
-// Painel do Brick: faturamento, lucro, quantidade vendida, investimento, estoque e meta do mês.
-// A meta é comparada com o LUCRO (aparelhos + adicionais), como no Brick original.
+// Painel do Brick: faturamento, lucro, quantidade vendida, investimento, estoque e meta do período.
+// O período é um mês (o atual por padrão), vários meses ou todos. A meta é comparada com o LUCRO
+// (aparelhos + adicionais), como no Brick original.
 import { useMemo, useState } from "react"
 import { BoxIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { MesNavegador } from "@/components/MesNavegador"
 import { MoneyInput } from "@/components/MoneyInput"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
@@ -17,16 +17,26 @@ import { hojeISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const noMes = (data: string | null | undefined, mes: string) => !!data && data.slice(0, 7) === mes.slice(0, 7)
+import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
+import { SaldoCompras } from "./SaldoCompras"
+
 const nomeMesCurto = (mes: string) =>
   new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")
 
-/** Números de um mês (vendas pela data da venda, compras pela data da compra) */
-export function numerosDoMes(produtos: ProdutoCompleto[], mes: string) {
-  const vendidos = produtos.filter((p) => p.status === "vendido" && noMes(p.data_venda, mes))
+/** 12.345 → "12k"; 1.250 → "1,3k" (para caber em cima das barras) */
+function compacto(v: number) {
+  const a = Math.abs(v)
+  if (a >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(".", ",")}M`
+  if (a >= 1000) return `${(v / 1000).toFixed(a >= 10_000 ? 0 : 1).replace(".", ",")}k`
+  return String(Math.round(v))
+}
+
+/** Números de um período (vendas pela data da venda, compras pela data da compra) */
+export function numerosDoPeriodo(produtos: ProdutoCompleto[], periodo: Periodo) {
+  const vendidos = produtos.filter((p) => p.status === "vendido" && noPeriodo(periodo, p.data_venda))
   const t = vendidos.map(totaisDaVenda)
   const soma = (f: (x: ReturnType<typeof totaisDaVenda>) => number) => t.reduce((a, x) => a + f(x), 0)
-  const comprados = produtos.filter((p) => noMes(p.dtcompra, mes))
+  const comprados = produtos.filter((p) => noPeriodo(periodo, p.dtcompra))
   return {
     qtdAparelhos: vendidos.length,
     qtdAdicionais: soma((x) => x.qtdAdic),
@@ -39,6 +49,27 @@ export function numerosDoMes(produtos: ProdutoCompleto[], mes: string) {
     qtdComprados: comprados.length,
     investido: comprados.reduce((a, p) => a + (p.custo_total ?? 0), 0),
   }
+}
+const numerosDoMes = (produtos: ProdutoCompleto[], mes: string) => numerosDoPeriodo(produtos, { modo: "um", meses: [mes] })
+
+/** Meses mostrados no gráfico: do primeiro ao último do período (no mínimo 6, até 36) */
+function mesesDoGrafico(periodo: Periodo, produtos: ProdutoCompleto[]) {
+  const atual = primeiroDiaDoMes(hojeISO())
+  let fim = atual
+  let inicio = somarMeses(atual, -5)
+  if (periodo.modo === "todos") {
+    const datas = produtos.flatMap((p) => [p.dtcompra, p.status === "vendido" ? p.data_venda : null]).filter((d): d is string => !!d)
+    const primeiro = datas.reduce((a, d) => (d < a ? d : a), atual)
+    inicio = primeiroDiaDoMes(primeiro)
+  } else {
+    const ordenados = [...periodo.meses].sort()
+    fim = ordenados.at(-1)!
+    inicio = ordenados[0] < somarMeses(fim, -5) ? ordenados[0] : somarMeses(fim, -5)
+  }
+  if (inicio < somarMeses(fim, -35)) inicio = somarMeses(fim, -35)
+  const meses: string[] = []
+  for (let m = primeiroDiaDoMes(inicio); m <= fim; m = somarMeses(m, 1)) meses.push(m)
+  return meses
 }
 
 function Indicador({ titulo, valor, linhas, icon: Icon, classe }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string }) {
@@ -58,55 +89,64 @@ function Indicador({ titulo, valor, linhas, icon: Icon, classe }: { titulo: stri
 }
 
 export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
-  const [mes, setMes] = useState(primeiroDiaDoMes(hojeISO()))
+  const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
   const [listaMetas, setListaMetas] = useState(false)
-  const m = useMemo(() => numerosDoMes(produtos, mes), [produtos, mes])
+  const m = useMemo(() => numerosDoPeriodo(produtos, periodo), [produtos, periodo])
   const estoque = useMemo(() => {
     const e = produtos.filter((p) => emEstoque(p.status))
     const custo = e.reduce((a, p) => a + (p.custo_total ?? 0), 0)
     const previsto = e.reduce((a, p) => a + (p.preco_venda ?? 0), 0)
     return { qtd: e.length, custo, previsto, lucroEstimado: previsto - custo }
   }, [produtos])
-  const meta = metas.data?.find((x) => x.data.slice(0, 7) === mes.slice(0, 7))
-  const pct = meta && meta.meta > 0 ? Math.round((m.lucro / meta.meta) * 100) : 0
-  // Últimos 6 meses (até o escolhido)
-  const seis = useMemo(
+  const umMes = periodo.modo === "um" ? periodo.meses[0] : null
+  const metasDoPeriodo = (metas.data ?? []).filter((x) => noPeriodo(periodo, x.data))
+  const metaMes = umMes ? metasDoPeriodo[0] : undefined
+  const totalMeta = metasDoPeriodo.reduce((a, x) => a + x.meta, 0)
+  const temMeta = totalMeta > 0
+  const pct = temMeta ? Math.round((m.lucro / totalMeta) * 100) : 0
+  const mesesGrafico = useMemo(() => mesesDoGrafico(periodo, produtos), [periodo, produtos])
+  const grafico = useMemo(
     () =>
-      Array.from({ length: 6 }, (_, i) => somarMeses(mes, i - 5)).map((x) => ({
+      mesesGrafico.map((x) => ({
         mes: x,
         ...numerosDoMes(produtos, x),
         meta: metas.data?.find((mm) => mm.data.slice(0, 7) === x.slice(0, 7))?.meta ?? 0,
       })),
-    [produtos, mes, metas.data],
+    [produtos, mesesGrafico, metas.data],
   )
-  const maior = Math.max(1, ...seis.map((s) => Math.max(s.faturamento, s.meta)))
+  const maior = Math.max(1, ...grafico.map((s) => Math.max(s.faturamento, s.meta)))
+  const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
 
   return (
     <div className="grid min-w-0 gap-3">
-      <MesNavegador mes={mes} onChange={setMes} solto />
+      <FiltroPeriodo periodo={periodo} onChange={setPeriodo} />
 
-      {/* Meta do mês (comparada com o lucro) */}
+      <SaldoCompras />
+
+      {/* Meta (comparada com o lucro); em vários meses, a soma das metas */}
       <Card className="gap-2 px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium">
-            <TargetIcon className="size-4 text-muted-foreground" /> Meta de lucro do mês
+            <TargetIcon className="size-4 text-muted-foreground" /> Meta de lucro {umMes ? "do mês" : "do período"}
           </p>
           <div className="flex gap-1">
-            <Button variant="ghost" size="sm" className="h-7" onClick={() => setEditandoMeta(true)}>
-              <PencilIcon /> {meta ? "Alterar" : "Definir"}
-            </Button>
+            {umMes && (
+              <Button variant="ghost" size="sm" className="h-7" onClick={() => setEditandoMeta(true)}>
+                <PencilIcon /> {metaMes ? "Alterar" : "Definir"}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" className="h-7" onClick={() => setListaMetas(true)}>
               Metas
             </Button>
           </div>
         </div>
-        {meta ? (
+        {temMeta ? (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-lg font-semibold tabular-nums">
-                {formatarMoeda(m.lucro)} <span className="text-sm font-normal text-muted-foreground">de {formatarMoeda(meta.meta)}</span>
+                {formatarMoeda(m.lucro)} <span className="text-sm font-normal text-muted-foreground">de {formatarMoeda(totalMeta)}</span>
               </p>
               <span className={cn("text-sm font-medium", pct >= 100 ? "text-emerald-400" : "text-muted-foreground")}>{pct}%</span>
             </div>
@@ -114,11 +154,12 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
               <div className={cn("h-full rounded-full", pct >= 100 ? "bg-emerald-500" : "bg-primary")} style={{ width: `${Math.min(100, pct)}%` }} />
             </div>
             <p className="text-xs text-muted-foreground">
-              {m.lucro >= meta.meta ? "Meta batida." : `Faltam ${formatarMoeda(meta.meta - m.lucro)}.`} Conta o lucro dos aparelhos e dos adicionais (como no Brick).
+              {m.lucro >= totalMeta ? "Meta batida." : `Faltam ${formatarMoeda(totalMeta - m.lucro)}.`} Conta o lucro dos aparelhos e dos adicionais (como no Brick)
+              {umMes ? "." : `; soma das metas de ${metasDoPeriodo.length} mês(es).`}
             </p>
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">Sem meta para este mês.</p>
+          <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
         )}
       </Card>
 
@@ -137,18 +178,19 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           linhas={[`Aparelhos ${formatarMoeda(m.lucroAparelhos)}`, `Adicionais ${formatarMoeda(m.lucroAdicionais)}`]}
         />
         <Indicador
-          titulo="Vendidos no mês"
+          titulo={`Vendidos no ${rotuloPeriodo}`}
           valor={`${m.qtdAparelhos} aparelho${m.qtdAparelhos === 1 ? "" : "s"}`}
           icon={PackageIcon}
           linhas={[`${m.qtdAdicionais} adicional(is)`, m.faturamento > 0 ? `Margem ${((m.lucro / m.faturamento) * 100).toFixed(1)}%` : "—"]}
         />
         <Indicador
-          titulo="Investido no mês"
+          titulo={`Investido no ${rotuloPeriodo}`}
           valor={formatarMoeda(m.investido)}
           icon={BoxIcon}
-          linhas={[`Custo total de ${m.qtdComprados} comprado(s) no mês`, "Inclui custos adicionais e devolvidos"]}
+          linhas={[`Custo total de ${m.qtdComprados} comprado(s) em ${descricaoDoPeriodo(periodo)}`, "Inclui custos adicionais e devolvidos"]}
         />
       </div>
+
 
       <Card className="gap-1.5 px-4 py-3">
         <p className="text-sm font-medium">Estoque agora</p>
@@ -169,26 +211,43 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
         </div>
       </Card>
 
-      {/* Últimos 6 meses: faturamento (barra), lucro (parte verde) e meta (traço) */}
+      {/* Faturamento (barra), lucro (parte verde) e meta (traço), com os valores; só mostra, não filtra */}
       <Card className="gap-2 px-4 py-3">
-        <p className="text-sm font-medium">Últimos 6 meses</p>
-        <div className="flex h-36 items-end gap-2">
-          {seis.map((s) => (
-            <button key={s.mes} type="button" onClick={() => setMes(s.mes)} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-              <div className="relative flex w-full flex-1 items-end">
-                <div className={cn("relative w-full rounded-t-md bg-muted", s.mes === mes && "ring-1 ring-primary")} style={{ height: `${(s.faturamento / maior) * 100}%` }}>
-                  <div className="absolute inset-x-0 bottom-0 rounded-t-md bg-emerald-500/70" style={{ height: s.faturamento > 0 ? `${Math.max(0, Math.min(100, (s.lucro / s.faturamento) * 100))}%` : 0 }} />
+        <p className="text-sm font-medium">{mesesGrafico.length > 6 ? `${mesesGrafico.length} meses` : "Últimos 6 meses"}</p>
+        <div className="overflow-x-auto pb-1">
+          <div className={cn("flex h-48 items-end gap-2", mesesGrafico.length > 6 && "w-max")}>
+            {grafico.map((s, i) => {
+              const alvura = (s.faturamento / maior) * 85
+              const dentro = noPeriodo(periodo, s.mes)
+              return (
+                <div key={s.mes} className={cn("flex h-full flex-1 flex-col items-center justify-end gap-1", mesesGrafico.length > 6 ? "w-14" : "min-w-0")}>
+                  <div className="relative flex w-full flex-1 items-end">
+                    {s.faturamento > 0 && (
+                      <span className="absolute inset-x-0 z-10 text-center text-[10px] leading-none font-medium tabular-nums" style={{ bottom: `calc(${alvura}% + 3px)` }} title={`Faturamento ${formatarMoeda(s.faturamento)}`}>
+                        {compacto(s.faturamento)}
+                      </span>
+                    )}
+                    <div className={cn("relative w-full rounded-t-md bg-muted", dentro && "ring-1 ring-primary")} style={{ height: `${alvura}%` }}>
+                      <div className="absolute inset-x-0 bottom-0 rounded-t-md bg-emerald-500/70" style={{ height: s.faturamento > 0 ? `${Math.max(0, Math.min(100, (s.lucro / s.faturamento) * 100))}%` : 0 }} />
+                    </div>
+                    {s.meta > 0 && <div className="absolute inset-x-0 border-t-2 border-dashed border-amber-300" style={{ bottom: `${(s.meta / maior) * 85}%` }} />}
+                  </div>
+                  <span className={cn("text-[10px] text-muted-foreground", dentro && "font-semibold text-foreground")}>
+                    {nomeMesCurto(s.mes)}
+                    {(i === 0 || s.mes.slice(5, 7) === "01") && <span className="opacity-70"> {s.mes.slice(2, 4)}</span>}
+                  </span>
+                  <span className={cn("text-[10px] leading-none tabular-nums", s.lucro < 0 ? "text-rose-400" : s.lucro > 0 ? "text-emerald-400" : "text-muted-foreground")} title={`Lucro ${formatarMoeda(s.lucro)}`}>
+                    {s.faturamento > 0 || s.lucro !== 0 ? compacto(s.lucro) : "–"}
+                  </span>
                 </div>
-                {s.meta > 0 && <div className="absolute inset-x-0 border-t-2 border-dashed border-amber-300" style={{ bottom: `${(s.meta / maior) * 100}%` }} />}
-              </div>
-              <span className={cn("text-[10px] text-muted-foreground", s.mes === mes && "font-semibold text-foreground")}>{nomeMesCurto(s.mes)}</span>
-            </button>
-          ))}
+              )
+            })}
+          </div>
         </div>
-        <p className="text-[11px] text-muted-foreground">Barra: faturamento · verde: lucro · traço: meta. Toque num mês para ver os números.</p>
+        <p className="text-[11px] text-muted-foreground">Barra e número em cima: faturamento · verde e número embaixo: lucro · traço: meta. Meses do período escolhido ficam destacados.</p>
       </Card>
 
-      <MetaDialog aberto={editandoMeta} mes={mes} valorAtual={meta?.meta ?? null} onFechar={() => setEditandoMeta(false)} />
+      <MetaDialog aberto={editandoMeta} mes={umMes ?? primeiroDiaDoMes(hojeISO())} valorAtual={metaMes?.meta ?? null} onFechar={() => setEditandoMeta(false)} />
       <ListaMetasDialog aberto={listaMetas} onFechar={() => setListaMetas(false)} />
     </div>
   )
