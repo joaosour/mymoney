@@ -97,6 +97,11 @@ export type Transacao = {
   hora?: string | null
   /** Troca/empréstimo: fora das análises (receitas, despesas, gráficos), mas no saldo */
   troca?: boolean
+  /** Brick: saída da empresa usada para gasto pessoal (e como foi resolvida) */
+  uso_pessoal?: "pendente" | "corrigido" | "ignorado" | "permitido" | null
+  uso_pessoal_correcao_id?: string | null
+  /** Brick: não é investimento (some da lista de Investimentos) */
+  brick_ignorar?: boolean
   /** Liga a saída à volta da troca (mesmo id nos dois) */
   vinculo_id?: string | null
   /** Valor emprestado: empréstimo do Acerto de contas a que pertence e o papel nele */

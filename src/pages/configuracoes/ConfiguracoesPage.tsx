@@ -79,6 +79,7 @@ import {
   type CategoriaCompleta,
 } from "@/lib/api-config"
 import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
+import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -1128,6 +1129,24 @@ function SecaoPreferencias() {
           </CardContent>
         </Card>
         <ConfigTelaInicial />
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Ordem dos botões</CardTitle>
+            <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 4) e a ordem de cada botão no “Mais”.</p>
+          </CardHeader>
+          <CardContent>
+            <OrdemNavegacaoConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Brick: agrupamento das listas</CardTitle>
+            <p className="text-xs text-muted-foreground">Como Vendas e Investimentos abrem. Nas telas há um botão para trocar na hora.</p>
+          </CardHeader>
+          <CardContent>
+            <AgrupamentoBrickConfig />
+          </CardContent>
+        </Card>
       </GrupoConfig>
     </div>
   )

@@ -12,12 +12,14 @@ import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { emEstoque, excluirMeta, salvarMeta, totaisDaVenda, useInvalidarBrick, useMetas, type ProdutoCompleto } from "@/lib/api-brick"
+import { emEstoque, excluirMeta, salvarMeta, totaisDaVenda, useInvalidarBrick, useMetas, useVendasAvulsas, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
+import { usePrejuizos, type Prejuizo } from "@/lib/api-prejuizos"
 import { hojeISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
+import { ResultadoReal } from "./ResultadoReal"
 import { SaldoCompras } from "./SaldoCompras"
 
 const nomeMesCurto = (mes: string) =>
@@ -32,25 +34,34 @@ function compacto(v: number) {
 }
 
 /** Números de um período (vendas pela data da venda, compras pela data da compra) */
-export function numerosDoPeriodo(produtos: ProdutoCompleto[], periodo: Periodo) {
+export type Extras = { avulsas: VendaAvulsa[]; prejuizos: Prejuizo[] }
+export function numerosDoPeriodo(produtos: ProdutoCompleto[], periodo: Periodo, extras: Extras = { avulsas: [], prejuizos: [] }) {
+  const avulsas = extras.avulsas.filter((v) => noPeriodo(periodo, v.data))
+  const prejuizos = extras.prejuizos.filter((p) => noPeriodo(periodo, p.data))
+  const avFat = avulsas.reduce((a, v) => a + v.preco_venda_unitario * v.quantidade, 0)
+  const avLucro = avulsas.reduce((a, v) => a + v.lucro_unitario * v.quantidade, 0)
+  const prejuizo = prejuizos.reduce((a, p) => a + p.valor, 0)
   const vendidos = produtos.filter((p) => p.status === "vendido" && noPeriodo(periodo, p.data_venda))
   const t = vendidos.map(totaisDaVenda)
   const soma = (f: (x: ReturnType<typeof totaisDaVenda>) => number) => t.reduce((a, x) => a + f(x), 0)
   const comprados = produtos.filter((p) => noPeriodo(periodo, p.dtcompra))
   return {
     qtdAparelhos: vendidos.length,
-    qtdAdicionais: soma((x) => x.qtdAdic),
+    qtdAdicionais: soma((x) => x.qtdAdic) + avulsas.reduce((a, v) => a + v.quantidade, 0),
     faturamentoAparelhos: soma((x) => x.valorAparelho),
-    faturamentoAdicionais: soma((x) => x.valorAdic),
-    faturamento: soma((x) => x.valorTotal),
+    faturamentoAdicionais: soma((x) => x.valorAdic) + avFat,
+    faturamento: soma((x) => x.valorTotal) + avFat,
     lucroAparelhos: soma((x) => x.lucroAparelho),
-    lucroAdicionais: soma((x) => x.lucroAdic),
-    lucro: soma((x) => x.lucroTotal),
+    lucroAdicionais: soma((x) => x.lucroAdic) + avLucro,
+    lucroBruto: soma((x) => x.lucroTotal) + avLucro,
+    prejuizo,
+    /** Lucro já descontado dos prejuízos (é o que conta para a meta) */
+    lucro: soma((x) => x.lucroTotal) + avLucro - prejuizo,
     qtdComprados: comprados.length,
     investido: comprados.reduce((a, p) => a + (p.custo_total ?? 0), 0),
   }
 }
-const numerosDoMes = (produtos: ProdutoCompleto[], mes: string) => numerosDoPeriodo(produtos, { modo: "um", meses: [mes] })
+const numerosDoMes = (produtos: ProdutoCompleto[], mes: string, extras?: Extras) => numerosDoPeriodo(produtos, { modo: "um", meses: [mes] }, extras)
 
 /** Meses mostrados no gráfico: do primeiro ao último do período (no mínimo 6, até 36) */
 function mesesDoGrafico(periodo: Periodo, produtos: ProdutoCompleto[]) {
@@ -93,7 +104,10 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
   const [listaMetas, setListaMetas] = useState(false)
-  const m = useMemo(() => numerosDoPeriodo(produtos, periodo), [produtos, periodo])
+  const avulsas = useVendasAvulsas()
+  const prejuizos = usePrejuizos()
+  const extras = useMemo<Extras>(() => ({ avulsas: avulsas.data ?? [], prejuizos: prejuizos.data ?? [] }), [avulsas.data, prejuizos.data])
+  const m = useMemo(() => numerosDoPeriodo(produtos, periodo, extras), [produtos, periodo, extras])
   const estoque = useMemo(() => {
     const e = produtos.filter((p) => emEstoque(p.status))
     const custo = e.reduce((a, p) => a + (p.custo_total ?? 0), 0)
@@ -111,10 +125,10 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
     () =>
       mesesGrafico.map((x) => ({
         mes: x,
-        ...numerosDoMes(produtos, x),
+        ...numerosDoMes(produtos, x, extras),
         meta: metas.data?.find((mm) => mm.data.slice(0, 7) === x.slice(0, 7))?.meta ?? 0,
       })),
-    [produtos, mesesGrafico, metas.data],
+    [produtos, mesesGrafico, metas.data, extras],
   )
   const maior = Math.max(1, ...grafico.map((s) => Math.max(s.faturamento, s.meta)))
   const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
@@ -162,6 +176,8 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
         )}
       </Card>
+
+      <ResultadoReal periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />
 
       <div className="grid grid-cols-2 gap-3">
         <Indicador

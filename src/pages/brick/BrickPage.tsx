@@ -17,6 +17,8 @@ import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
 import { cn } from "@/lib/utils"
 
+import { abrirAlbum } from "@/components/Album"
+import { EstoqueAvulso } from "./EstoqueAvulso"
 import { HistoricoBrick } from "./HistoricoBrick"
 import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
@@ -40,6 +42,7 @@ export function BrickPage() {
   const [params] = useSearchParams()
   const abaDaUrl = ABAS.find(([v]) => v === params.get("aba"))?.[0]
   const [aba, setAba] = useState<Aba>(abaDaUrl ?? "painel")
+  const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
   const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
@@ -109,12 +112,30 @@ export function BrickPage() {
       ) : aba === "vendas" ? (
         <HistoricoBrick produtos={lista} onEditarVenda={(p) => setVendaDialog({ produto: p })} />
       ) : (
-        <Estoque
-          produtos={lista}
-          onEditar={(p) => setProdutoDialog({ editar: p })}
-          onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
-          onVender={(p) => setVendaDialog({ produto: p })}
-        />
+        <div className="grid gap-3">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
+            {(
+              [
+                ["aparelhos", "Aparelhos"],
+                ["avulsos", "Itens avulsos"],
+              ] as const
+            ).map(([v, r]) => (
+              <button key={v} type="button" onClick={() => setSubEstoque(v)} className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", subEstoque === v && "bg-primary text-primary-foreground")}>
+                {r}
+              </button>
+            ))}
+          </div>
+          {subEstoque === "avulsos" ? (
+            <EstoqueAvulso />
+          ) : (
+            <Estoque
+              produtos={lista}
+              onEditar={(p) => setProdutoDialog({ editar: p })}
+              onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
+              onVender={(p) => setVendaDialog({ produto: p })}
+            />
+          )}
+        </div>
       )}
 
       <ProdutoDialog
@@ -136,7 +157,7 @@ export function BrickPage() {
   )
 }
 
-const ORDEM: Record<string, number> = { disponivel: 0, reservado: 1, em_consignacao: 2, devolvido: 3, vendido: 4 }
+const ORDEM: Record<string, number> = { disponivel: 0, reservado: 1, em_consignacao: 2, em_troca: 3, devolvido: 4, vendido: 5 }
 
 function Estoque({
   produtos,
@@ -167,7 +188,7 @@ function Estoque({
 
   const filtros: [FiltroEstoque, string][] = [
     ["estoque", `Em estoque (${qtdEstoque})`],
-    ...(["disponivel", "reservado", "em_consignacao", "devolvido", "vendido"] as StatusBrick[])
+    ...(["disponivel", "reservado", "em_consignacao", "em_troca", "devolvido", "vendido"] as StatusBrick[])
       .filter((s) => contagem[s])
       .map((s): [FiltroEstoque, string] => [s, `${STATUS_BRICK[s].rotulo} (${contagem[s]})`]),
     ["todos", `Todos (${produtos.length})`],
@@ -232,7 +253,12 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 p-3 text-left">
-        <div className="size-14 shrink-0 overflow-hidden rounded-lg bg-muted">
+        <span
+          role={capa ? "button" : undefined}
+          aria-label={capa ? "Abrir fotos" : undefined}
+          onClick={capa ? (e) => { e.stopPropagation(); abrirAlbum(p.arquivos, p.arquivos.indexOf(capa), p.produto ?? "Fotos") } : undefined}
+          className="block size-14 shrink-0 overflow-hidden rounded-lg bg-muted"
+        >
           {capa ? (
             <img src={capa.url} alt="" loading="lazy" className="size-full object-cover" />
           ) : (
@@ -240,7 +266,7 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
               <ImageOffIcon className="size-5" />
             </span>
           )}
-        </div>
+        </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-medium break-words">{p.produto || "Aparelho sem nome"}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -290,9 +316,9 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
               {p.desc_adicional ? ` (${p.desc_adicional})` : ""}
             </p>
           ) : null}
-          {p.status === "devolvido" && (
+          {(p.status === "devolvido" || p.status === "em_troca") && (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-amber-200">
-              Devolvido{p.devolvido_em ? ` em ${dataCurta(p.devolvido_em.slice(0, 10))}` : ""}
+              {p.status === "em_troca" ? "Em troca" : "Devolvido"}{p.troca_prevista ? ` (chega ${dataCurta(p.troca_prevista.slice(0, 10))})` : ""}{p.devolvido_em ? ` em ${dataCurta(p.devolvido_em.slice(0, 10))}` : ""}
               {p.devolucao_motivo ? `: ${p.devolucao_motivo}` : ""}
             </p>
           )}
@@ -306,18 +332,18 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
           {fotos.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
               {fotos.map((f) => (
-                <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-md bg-muted">
+                <button key={f.id} type="button" onClick={() => abrirAlbum(p.arquivos, p.arquivos.indexOf(f), p.produto ?? "Fotos")} className="aspect-square overflow-hidden rounded-md bg-muted">
                   <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
-                </a>
+                </button>
               ))}
             </div>
           )}
           {documentos.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {documentos.map((d, i) => (
-                <a key={d.id} href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-md border px-2 py-1 text-muted-foreground hover:bg-muted/50">
+                <button key={d.id} type="button" onClick={() => abrirAlbum(p.arquivos, p.arquivos.indexOf(d), p.produto ?? "Documentos")} className="flex items-center gap-1 rounded-md border px-2 py-1 text-muted-foreground hover:bg-muted/50">
                   <FileTextIcon className="size-3.5" /> Documento {documentos.length > 1 ? i + 1 : ""}
-                </a>
+                </button>
               ))}
             </div>
           )}

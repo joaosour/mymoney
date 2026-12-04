@@ -1,7 +1,7 @@
 // Registrar (ou editar) a venda de um aparelho do Brick, com adicionais do estoque.
 // Pagamento por enquanto é texto (como no Brick); a ligação com o extrato vem depois.
 import { useState, type ReactNode } from "react"
-import { MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { FileTextIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -13,6 +13,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { avisarFeito } from "@/lib/avisoAcao"
+import { AvisoBloqueio } from "@/components/Pecas"
+import { abrirAlbum } from "@/components/Album"
+import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
+import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
+import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
 import {
   STATUS_BRICK,
   editarVenda,
@@ -75,14 +81,31 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
   const [pagamento, setPagamento] = useState(inicial?.forma_pagamento ?? "")
   const [adicionais, setAdicionais] = useState<AdicionalNaVenda[]>([])
   const [salvando, setSalvando] = useState(false)
+  const pagamentosSalvos = usePagamentosBrick()
+  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>(() => [])
+  const [carregouPag, setCarregouPag] = useState(false)
+  // Edição: traz como a venda foi paga (uma vez, quando os pagamentos chegam)
+  if (editando && !carregouPag && pagamentosSalvos.data) {
+    setCarregouPag(true)
+    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === inicial!.id && p.tipo === "venda" && p.metodo).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
+  }
 
   const disponiveis = (produtos.data ?? []).filter((p) => podeVender(p.status))
   const custoTotal = produto?.custo_total ?? 0
   const lucroAparelho = (valor ?? 0) - custoTotal
   const lucroAdic = adicionais.reduce((a, x) => a + (x.preco_venda_unitario - x.custo_unitario) * x.quantidade, 0)
   const valorAdic = adicionais.reduce((a, x) => a + x.preco_venda_unitario * x.quantidade, 0)
+  const valorAdicJa = produto && "adicionais" in produto ? produto.adicionais.reduce((a, x) => a + x.preco_venda_unitario * x.quantidade, 0) : 0
+  const totalVenda = (valor ?? 0) + valorAdic + valorAdicJa
   const excede = adicionais.some((a) => a.quantidade > a.item.quantidade_estoque)
-  const valido = !!produto && (editando || podeVender(produto.status)) && valor != null && valor > 0 && !!data && !excede
+  const motivosSalvar = [
+    !produto && "escolha o aparelho",
+    !!produto && !editando && !podeVender(produto.status) && "este aparelho não está em estoque",
+    !(valor != null && valor > 0) && "informe o valor final",
+    !data && "informe a data da venda",
+    excede && "um adicional passa da quantidade em estoque",
+    ...motivosDoPagamento(linhasPag, totalVenda),
+  ]
 
   function adicionar(itemId: string) {
     const item = estoque.data?.find((i) => String(i.id) === itemId)
@@ -103,10 +126,24 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
       comprador_endereco: compradorEndereco.trim(),
       negociante: negociante.trim() || null,
       negociante_contato: negocianteContato.trim() || null,
-      forma_pagamento: pagamento.trim() || null,
+      forma_pagamento: resumoPagamentos(linhasPag) || pagamento.trim() || null,
     }
     try {
-      const desfazer = editando ? await editarVenda(produto, campos) : await registrarVenda(produto, campos, adicionais)
+      const desfazerProduto = editando ? await editarVenda(produto, campos) : await registrarVenda(produto, campos, adicionais)
+      // Só mexe na carteira/pagamentos se foram detalhados (ou se já havia detalhe a limpar)
+      let desfazer = desfazerProduto
+      if (linhasPag.length || (editando && carregouPag)) {
+        try {
+          await salvarPagamentos({ produtoId: produto.id }, "venda", linhasPag, data, `Venda: ${produto.produto ?? "aparelho"}`)
+        } catch (e) {
+          await desfazerProduto()
+          throw e
+        }
+        desfazer = async () => {
+          await desfazerProduto()
+          await removerPagamentos({ produtoId: produto.id }, "venda")
+        }
+      }
       await invalidar()
       avisarFeito({
         mensagem: editando ? "Venda atualizada" : "Venda registrada",
@@ -135,7 +172,7 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
   const mapa = (end: string) =>
     end.trim() ? (
       <Button asChild variant="outline" size="sm" className="h-9 shrink-0">
-        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`} target="_blank" rel="noreferrer">
+        <a href={linkMapa(end)} target="_blank" rel="noreferrer">
           Mapa
         </a>
       </Button>
@@ -177,13 +214,11 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
               )}
               {"arquivos" in produto && produto.arquivos.filter((a) => a.ehImagem).length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto">
-                  {produto.arquivos
-                    .filter((a) => a.ehImagem)
-                    .map((a) => (
-                      <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className="size-14 shrink-0 overflow-hidden rounded-md bg-muted">
-                        <img src={a.url} alt="" loading="lazy" className="size-full object-cover" />
-                      </a>
-                    ))}
+                  {produto.arquivos.map((a, k) => (
+                    <button key={a.id} type="button" onClick={() => abrirAlbum(produto.arquivos, k, produto.produto ?? "Fotos")} className="size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                      {a.ehImagem ? <img src={a.url} alt="" loading="lazy" className="size-full object-cover" /> : <FileTextIcon className="m-auto size-5 text-muted-foreground" />}
+                    </button>
+                  ))}
                 </div>
               )}
               <Linha rotulo="Preço previsto" valor={formatarMoeda(produto.preco_venda ?? 0)} />
@@ -208,8 +243,8 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
           )}
           <div className="grid gap-1.5">
             <Label htmlFor="bv-pag">Forma de pagamento</Label>
-            <Input id="bv-pag" value={pagamento} onChange={(e) => setPagamento(e.target.value)} placeholder="Ex.: Pix 500 + cartão 1.400 em 2x" />
-            <p className="text-[11px] text-muted-foreground">Por enquanto só anotação (como no Brick). A ligação com o extrato vem depois.</p>
+            <PagamentoDividido total={totalVenda} linhas={linhasPag} onChange={setLinhasPag} rotulo="Se pagou em mais de um jeito (Pix + dinheiro, cartão + dinheiro...), detalhe o valor de cada. O que for em dinheiro entra na carteira." />
+            <Input id="bv-pag" value={pagamento} onChange={(e) => setPagamento(e.target.value)} placeholder="Anotação livre (ex.: cartão em 2x)" />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="bv-obs">Observação da venda</Label>
@@ -223,7 +258,8 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
             <Input value={compradorContato} onChange={(e) => setCompradorContato(e.target.value)} placeholder="Contato" />
           </div>
           <div className="flex gap-1.5">
-            <Input value={compradorEndereco} onChange={(e) => setCompradorEndereco(e.target.value)} placeholder="Endereço do comprador" />
+            <Input value={compradorEndereco} onChange={(e) => setCompradorEndereco(e.target.value)} placeholder="Endereço ou local do comprador" />
+            <BotaoLocalizacaoAtual onLocal={setCompradorEndereco} />
             {mapa(compradorEndereco)}
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -295,10 +331,11 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
         <Button variant="outline" onClick={() => void sair()}>
           Cancelar
         </Button>
-        <Button disabled={!valido || salvando} onClick={() => void salvar()}>
+        <Button disabled={motivosSalvar.some(Boolean) || salvando} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : editando ? "Salvar venda" : "Registrar venda"}
         </Button>
       </DialogFooter>
+      <AvisoBloqueio motivos={motivosSalvar} />
     </>
   )
 }

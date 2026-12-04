@@ -1,59 +1,97 @@
 // Histórico de vendas do Brick: busca, período, totais e detalhe de cada venda.
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon } from "lucide-react"
+import { AlertOctagonIcon, ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { cancelarVenda, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, type ProdutoCompleto } from "@/lib/api-brick"
+import { cancelarVenda, excluirVendaAvulsa, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, useInvalidarTudo, useVendasAvulsas, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
+import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { abrirAlbum } from "@/components/Album"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { PrejuizoDialog } from "./PrejuizoDialog"
+import { Grupos, SeletorAgrupamento, agrupar, chaveData, useAgrupamento } from "./Agrupamento"
+import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
+
 const diasEntre = (a: string | null, b: string | null) =>
   a && b ? Math.max(0, Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86400000)) : null
 
+type Item = { tipo: "aparelho"; p: ProdutoCompleto; data: string } | { tipo: "avulso"; v: VendaAvulsa; data: string }
+
+const NOMES_PAG: Record<string, string> = { dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão", misto: "Misto", nenhum: "Não detalhado" }
+const OPCOES_AGRUPAR: [string, string][] = [
+  ["nenhum", "Sem agrupar"],
+  ["data", "Data"],
+  ["pagamento", "Pagamento"],
+]
+
 export function HistoricoBrick({ produtos, onEditarVenda }: { produtos: ProdutoCompleto[]; onEditarVenda: (p: ProdutoCompleto) => void }) {
   const [busca, setBusca] = useState("")
-  const [de, setDe] = useState("")
-  const [ate, setAte] = useState("")
-  const vendidos = useMemo(() => {
+  const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
+  const [agrupamento, setAgrupamento] = useAgrupamento("vendas")
+  const avulsas = useVendasAvulsas()
+  const itensEstoque = useEstoqueAdicionais()
+  const pagamentos = usePagamentosBrick()
+  const nomeItem = (id: number) => itensEstoque.data?.find((i) => i.id === id)?.nome ?? `Item ${id}`
+
+  const viaDe = (p: ProdutoCompleto) => {
+    const metodos = new Set((pagamentos.data ?? []).filter((x) => x.produto_id === p.id && x.tipo === "venda" && x.metodo).map((x) => x.metodo as string))
+    return metodos.size === 0 ? "nenhum" : metodos.size > 1 ? "misto" : [...metodos][0]
+  }
+
+  const { lista, buscando } = useMemo(() => {
     const q = chaveNome(busca)
-    return produtos
-      .filter((p) => p.status === "vendido")
-      .filter((p) => !de || (p.data_venda ?? "").slice(0, 10) >= de)
-      .filter((p) => !ate || (p.data_venda ?? "").slice(0, 10) <= ate)
-      .filter(
-        (p) =>
-          !q ||
-          chaveNome([p.produto, p.obsprod, p.obsprod2, p.comprador, p.comprador_contato, p.negociante, p.obsvenda, p.categoria].filter(Boolean).join(" ")).includes(q),
-      )
-      .sort((a, b) => (b.data_venda ?? "").localeCompare(a.data_venda ?? ""))
-  }, [produtos, busca, de, ate])
-  const totais = useMemo(() => {
-    const t = vendidos.map(totaisDaVenda)
-    return { faturamento: t.reduce((a, x) => a + x.valorTotal, 0), lucro: t.reduce((a, x) => a + x.lucroTotal, 0) }
-  }, [vendidos])
+    const todos: Item[] = [
+      ...produtos.filter((p) => p.status === "vendido").map((p): Item => ({ tipo: "aparelho", p, data: (p.data_venda ?? "").slice(0, 10) })),
+      ...(avulsas.data ?? []).map((v): Item => ({ tipo: "avulso", v, data: v.data })),
+    ]
+    const texto = (i: Item) =>
+      i.tipo === "aparelho"
+        ? [i.p.produto, i.p.obsprod, i.p.obsprod2, i.p.comprador, i.p.comprador_contato, i.p.negociante, i.p.obsvenda, i.p.categoria, i.p.forma_pagamento].filter(Boolean).join(" ")
+        : `${nomeItem(i.v.item_id)} avulso`
+    // Com texto na busca, vale para todos os períodos
+    const filtrados = q ? todos.filter((i) => chaveNome(texto(i)).includes(q)) : todos.filter((i) => noPeriodo(periodo, i.data))
+    return { lista: filtrados.sort((a, b) => b.data.localeCompare(a.data)), buscando: !!q }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [produtos, avulsas.data, itensEstoque.data, busca, periodo])
+
+  const valorDe = (i: Item) => (i.tipo === "aparelho" ? totaisDaVenda(i.p).valorTotal : i.v.preco_venda_unitario * i.v.quantidade)
+  const lucroDe = (i: Item) => (i.tipo === "aparelho" ? totaisDaVenda(i.p).lucroTotal : i.v.lucro_unitario * i.v.quantidade)
+  const totais = useMemo(() => ({ faturamento: lista.reduce((a, i) => a + valorDe(i), 0), lucro: lista.reduce((a, i) => a + lucroDe(i), 0) }), [lista])
+  const grupos = useMemo(() => {
+    if (agrupamento === "data") return agrupar(lista, (i) => chaveData(i.data), valorDe, true)
+    if (agrupamento === "pagamento") return agrupar(lista, (i) => { const v = i.tipo === "aparelho" ? viaDe(i.p) : "nenhum"; return { id: v, rotulo: NOMES_PAG[v] ?? v } }, valorDe)
+    return null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lista, agrupamento, pagamentos.data])
+
+  const renderItem = (i: Item) =>
+    i.tipo === "aparelho" ? <CartaoVenda key={`p${i.p.id}`} p={i.p} onEditar={() => onEditarVenda(i.p)} /> : <CartaoAvulso key={`a${i.v.id}`} v={i.v} nome={nomeItem(i.v.item_id)} />
 
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid gap-2">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, serial, comprador..." className="pl-9" />
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, serial, comprador, avulso... (busca em tudo)" className="pl-9" />
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Input type="date" className="campo-compacto h-9" value={de} onChange={(e) => setDe(e.target.value)} aria-label="Vendas a partir de" />
-          <Input type="date" className="campo-compacto h-9" value={ate} onChange={(e) => setAte(e.target.value)} aria-label="Vendas até" />
-        </div>
+        {buscando ? (
+          <p className="rounded-lg bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">Buscando em todos os períodos. Limpe a busca para voltar ao filtro: {descricaoDoPeriodo(periodo)}.</p>
+        ) : (
+          <FiltroPeriodo periodo={periodo} onChange={setPeriodo} />
+        )}
+        <SeletorAgrupamento valor={agrupamento} opcoes={OPCOES_AGRUPAR} onChange={setAgrupamento} />
       </div>
       <Card className="grid grid-cols-3 gap-2 px-4 py-3 text-xs">
         <div>
           <span className="block text-muted-foreground">Vendas</span>
-          <span className="text-base font-semibold tabular-nums">{vendidos.length}</span>
+          <span className="text-base font-semibold tabular-nums">{lista.length}</span>
         </div>
         <div>
           <span className="block text-muted-foreground">Faturamento</span>
@@ -61,20 +99,58 @@ export function HistoricoBrick({ produtos, onEditarVenda }: { produtos: ProdutoC
         </div>
         <div>
           <span className="block text-muted-foreground">Lucro</span>
-          <span className="text-base font-semibold text-emerald-400 tabular-nums">{formatarMoeda(totais.lucro)}</span>
+          <span className="text-base font-semibold text-green-400 tabular-nums">{formatarMoeda(totais.lucro)}</span>
         </div>
       </Card>
-      {vendidos.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma venda com esses filtros.</p>
+      {lista.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma venda {buscando ? "com essa busca" : "neste período"}.</p>
+      ) : grupos ? (
+        <Grupos grupos={grupos} render={renderItem} />
       ) : (
-        vendidos.map((p) => <CartaoVenda key={p.id} p={p} onEditar={() => onEditarVenda(p)} />)
+        lista.map(renderItem)
       )}
     </div>
   )
 }
 
+function CartaoAvulso({ v, nome }: { v: VendaAvulsa; nome: string }) {
+  const invalidar = useInvalidarTudo()
+  return (
+    <Card className="gap-0 px-3 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-snug font-medium break-words">
+            {v.quantidade}× {nome} <span className="text-xs font-normal text-muted-foreground">avulso</span>
+          </p>
+          <p className="text-xs text-muted-foreground">{dataCurta(v.data)}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums">{formatarMoeda(v.preco_venda_unitario * v.quantidade)}</p>
+          <p className="text-[11px] text-green-400 tabular-nums">lucro {formatarMoeda(v.lucro_unitario * v.quantidade)}</p>
+        </div>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Desfazer venda avulsa"
+          title="Desfazer (volta ao estoque)"
+          onClick={async () => {
+            if (!(await perguntar({ titulo: "Desfazer esta venda avulsa?", descricao: `${v.quantidade}× ${nome} voltam ao estoque de itens.`, sim: "Desfazer", nao: "Cancelar" }))) return
+            void excluirVendaAvulsa(v)
+              .then(() => invalidar())
+              .then(() => toast.success("Venda avulsa desfeita"))
+              .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
+          }}
+        >
+          <Undo2Icon />
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
 function CartaoVenda({ p, onEditar }: { p: ProdutoCompleto; onEditar: () => void }) {
   const [aberto, setAberto] = useState(false)
+  const [prejuizo, setPrejuizo] = useState(false)
   const t = totaisDaVenda(p)
   const estoque = useEstoqueAdicionais()
   const invalidar = useInvalidarBrick()
@@ -102,7 +178,13 @@ function CartaoVenda({ p, onEditar }: { p: ProdutoCompleto; onEditar: () => void
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="flex min-w-0 items-center gap-3 p-3 text-left">
-        <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-muted">{capa && <img src={capa.url} alt="" loading="lazy" className="size-full object-cover" />}</div>
+        {capa ? (
+          <button type="button" aria-label="Abrir fotos" onClick={(e) => { e.stopPropagation(); abrirAlbum(p.arquivos, p.arquivos.indexOf(capa), p.produto ?? "Fotos") }} className="size-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+            <img src={capa.url} alt="" loading="lazy" className="size-full object-cover" />
+          </button>
+        ) : (
+          <div className="size-12 shrink-0 rounded-lg bg-muted" />
+        )}
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-medium break-words">{p.produto}</p>
           <p className="text-xs text-muted-foreground">
@@ -181,9 +263,13 @@ function CartaoVenda({ p, onEditar }: { p: ProdutoCompleto; onEditar: () => void
             <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => void desfazer()}>
               <Undo2Icon /> Desfazer venda
             </Button>
+            <Button size="sm" variant="ghost" className="text-red-300" onClick={() => setPrejuizo(true)}>
+              <AlertOctagonIcon /> Ressarci cliente / prejuízo
+            </Button>
           </div>
         </CardContent>
       )}
+      <PrejuizoDialog aberto={prejuizo} onFechar={() => setPrejuizo(false)} produtoId={p.id} tipoInicial="venda_ressarcimento" titulo={`Prejuízo · ${p.produto ?? "venda"}`} />
     </Card>
   )
 }

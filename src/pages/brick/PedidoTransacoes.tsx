@@ -1,11 +1,13 @@
 // Transações de um pedido: liga lançamentos do extrato ou compras do cartão (compra, frete, outros
-// custos) e reembolsos do fornecedor, ou cria um lançamento novo já ligado ao pedido.
+// custos) e reembolsos do fornecedor, várias de uma vez, ou cria um lançamento novo já ligado ao pedido.
+// O valor mostrado é o da transação (o que aparece na fatura/extrato, já com juros).
 import { useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { CreditCardIcon, LandmarkIcon, LinkIcon, PlusIcon, Unlink2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
+import { AvisoBloqueio, NomeTransacao } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -28,8 +30,10 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
   const pagamentos = usePagamentosBrick()
   const transacoes = useTransacoesEmpresa()
   const [escolhendo, setEscolhendo] = useState<"saida" | "entrada" | null>(null)
-  const [escolhida, setEscolhida] = useState<Compra | null>(null)
+  const [tipando, setTipando] = useState<Compra[] | null>(null)
+  const [tipos, setTipos] = useState<Record<string, TipoPagamento>>({})
   const [novo, setNovo] = useState(false)
+  const [ligando, setLigando] = useState(false)
 
   const meus = (pagamentos.data ?? []).filter((p) => p.pedido_id === pedido.id)
   const porId = useMemo(() => new Map((transacoes.data ?? []).map((t) => [t.id, t])), [transacoes.data])
@@ -46,13 +50,20 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
 
   const atualizar = () => Promise.all(["brick", "lancamentos", "extrato", "contas", "historico"].map((k) => qc.invalidateQueries({ queryKey: [k] })))
 
-  async function ligar(c: Compra, tipo: TipoPagamento) {
+  async function ligarTodas(lista: { c: Compra; tipo: TipoPagamento }[]) {
+    setLigando(true)
     try {
-      await ligarTransacao({ pedidoId: pedido.id }, tipo, c.principal, c.total)
+      for (const { c, tipo } of lista) await ligarTransacao({ pedidoId: pedido.id }, tipo, c.principal, c.total)
       await atualizar()
-      toast.success(`${rotuloDoTipo(tipo)} ligado ao pedido`, { description: `${nomeDe(c.principal)} · ${formatarMoeda(c.total)}` })
+      toast.success(lista.length === 1 ? `${rotuloDoTipo(lista[0].tipo)} ligado ao pedido` : `${lista.length} transações ligadas ao pedido`, {
+        description: lista.map((x) => `${nomeDe(x.c.principal)} · ${formatarMoeda(x.c.total)}`).join("\n"),
+      })
+      setTipando(null)
     } catch (e) {
-      toast.error("Não foi possível ligar", { description: (e as Error).message })
+      await atualizar()
+      toast.error("Não foi possível ligar tudo", { description: (e as Error).message })
+    } finally {
+      setLigando(false)
     }
   }
   async function desligar(id: number) {
@@ -74,19 +85,23 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
           {meus.map((p) => {
             const t = p.transacao_id ? porId.get(p.transacao_id) : undefined
             const entrada = TIPOS_NO_PEDIDO.find((x) => x.tipo === p.tipo)?.entrada
+            const itens = p.tipo === "compra" && p.transacao_id ? pedido.itens.filter((i) => i.compra_transacao_id === p.transacao_id) : []
+            const bruto = itens.reduce((a, i) => a + i.custo_bruto, 0)
+            const juros = itens.length ? Math.max(0, Math.round((p.valor - bruto) * 100) / 100) : 0
             return (
               <li key={p.id} className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs">
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                   {t?.cartao_id || p.metodo === "cartao" ? <CreditCardIcon className="size-3.5" /> : <LandmarkIcon className="size-3.5" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{t ? nomeDe(t) : "Transação"}</span>
+                  {t ? <NomeTransacao t={t} /> : <span className="block truncate">Transação</span>}
                   <span className="text-muted-foreground">
                     <span className={cn("mr-1.5 rounded-full border px-1.5 py-px text-[10px]", entrada ? "border-emerald-500/40 text-emerald-300" : "border-border")}>{rotuloDoTipo(p.tipo)}</span>
                     {dataCurta(p.data)}
+                    {itens.length > 0 && ` · ${itens.length} aparelho(s), bruto ${formatarMoeda(bruto)}${juros > 0.5 ? ` + juros ${formatarMoeda(juros)}` : ""}`}
                   </span>
                 </span>
-                <span className={cn("shrink-0 tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")}>
+                <span className={cn("shrink-0 tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")} title="Valor como aparece no extrato ou na fatura (já com juros)">
                   {entrada ? "+" : "−"} {formatarMoeda(p.valor)}
                 </span>
                 <Button variant="ghost" size="icon-sm" aria-label="Desligar do pedido" title="Desligar do pedido" onClick={() => void desligar(p.id)}>
@@ -99,10 +114,10 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
       )}
       <div className="flex flex-wrap gap-1.5">
         <Button type="button" size="sm" variant="outline" onClick={() => setEscolhendo("saida")}>
-          <LinkIcon /> Ligar pagamento
+          <LinkIcon /> Ligar pagamentos
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setEscolhendo("entrada")}>
-          <LinkIcon /> Ligar reembolso
+          <LinkIcon /> Ligar reembolsos
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setNovo(true)}>
           <PlusIcon /> Nova transação
@@ -111,49 +126,58 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
 
       <EscolherTransacao
         aberto={!!escolhendo}
-        titulo={escolhendo === "entrada" ? "Ligar reembolso" : "Ligar pagamento"}
-        descricao={escolhendo === "entrada" ? "Entrada de dinheiro que o fornecedor devolveu." : "Compra no cartão, Pix ou frete pago por você. Parcelada vale pelo total."}
+        multiplo
+        titulo={escolhendo === "entrada" ? "Ligar reembolsos" : "Ligar pagamentos"}
+        descricao={escolhendo === "entrada" ? "Entradas de dinheiro que o fornecedor devolveu." : "Compra no cartão, Pix ou frete pago por você. Parcelada vale pelo total."}
         sentido={escolhendo ?? "saida"}
         marcas={marcas}
         onFechar={() => setEscolhendo(null)}
-        onEscolher={(c) => {
+        onEscolherVarios={async (cs) => {
           const sentido = escolhendo
           setEscolhendo(null)
-          if (marcas.has(c.chave)) return void toast.error("Essa transação já está ligada", { description: marcas.get(c.chave) })
-          if (sentido === "entrada") void ligar(c, "devolucao")
-          else setEscolhida(c)
+          if (sentido === "entrada") return ligarTodas(cs.map((c) => ({ c, tipo: "devolucao" as const })))
+          // Padrão: a primeira é a compra (se o pedido ainda não tem), as demais são frete
+          setTipos(Object.fromEntries(cs.map((c, k) => [c.chave, !temCompra && k === 0 ? "compra" : "frete"])) as Record<string, TipoPagamento>)
+          setTipando(cs)
         }}
       />
 
-      {/* Tipo da saída escolhida */}
-      <Dialog open={!!escolhida} onOpenChange={(o) => !o && setEscolhida(null)}>
+      <Dialog open={!!tipando} onOpenChange={(o) => !o && setTipando(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>O que é esse pagamento?</DialogTitle>
-            <DialogDescription>
-              {escolhida ? `${nomeDe(escolhida.principal)} · ${formatarMoeda(escolhida.total)}` : ""}
-            </DialogDescription>
+            <DialogTitle>O que é cada pagamento?</DialogTitle>
+            <DialogDescription>Escolha o tipo de cada transação antes de ligar.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-1.5">
-            {TIPOS_NO_PEDIDO.filter((t) => !t.entrada).map((t) => (
-              <Button
-                key={t.tipo}
-                type="button"
-                variant={t.tipo === (temCompra ? "frete" : "compra") ? "default" : "outline"}
-                className="h-auto justify-start py-2 text-left"
-                onClick={() => {
-                  const c = escolhida!
-                  setEscolhida(null)
-                  void ligar(c, t.tipo)
-                }}
-              >
-                <span>
-                  <span className="block">{t.rotulo}</span>
-                  <span className="block text-xs font-normal opacity-80">{t.ajuda}</span>
+          <ul className="grid gap-2">
+            {tipando?.map((c) => (
+              <li key={c.chave} className="grid gap-1.5 rounded-lg border p-2.5">
+                <span className="flex items-baseline justify-between gap-2 text-sm">
+                  <NomeTransacao t={c.principal} />
+                  <span className="shrink-0 tabular-nums">{formatarMoeda(c.total)}</span>
                 </span>
-              </Button>
+                <Select value={tipos[c.chave]} onValueChange={(v) => setTipos((o) => ({ ...o, [c.chave]: v as TipoPagamento }))}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TIPOS_NO_PEDIDO.filter((x) => !x.entrada).map((x) => (
+                      <SelectItem key={x.tipo} value={x.tipo}>
+                        {x.rotulo}: {x.ajuda}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </li>
             ))}
-          </div>
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTipando(null)}>
+              Cancelar
+            </Button>
+            <Button disabled={ligando} onClick={() => void ligarTodas((tipando ?? []).map((c) => ({ c, tipo: tipos[c.chave] ?? "compra" })))}>
+              {ligando ? "Ligando..." : `Ligar ${tipando?.length ?? ""}`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -176,7 +200,8 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
   const conta = contaId || lista[0]?.id || ""
   const padrao = `${rotuloDoTipo(tipo)} pedido #${pedido.id}${pedido.fornecedor_nome ? ` · ${pedido.fornecedor_nome}` : ""}`
   const entrada = TIPOS_NO_PEDIDO.find((t) => t.tipo === tipo)?.entrada
-  const valido = !!valor && valor > 0 && ehDataValida(data) && !!conta
+  const motivos = [!valor || valor <= 0 ? "informe o valor" : null, !ehDataValida(data) ? "data inválida" : null, !conta ? "escolha a conta" : null]
+  const valido = motivos.every((m) => !m)
 
   return (
     <>
@@ -227,8 +252,9 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
           <Label htmlFor="nt-desc">Descrição</Label>
           <Input id="nt-desc" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={padrao} />
         </div>
-        <p className="text-xs text-muted-foreground">Para compra no cartão, use “Ligar pagamento” com a compra que já está na fatura.</p>
+        <p className="text-xs text-muted-foreground">Para compra no cartão, use “Ligar pagamentos” com a compra que já está na fatura.</p>
       </div>
+      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar

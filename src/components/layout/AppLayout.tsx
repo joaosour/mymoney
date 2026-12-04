@@ -15,7 +15,9 @@ import { cn } from "@/lib/utils"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
-import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
+import { useNavegacao } from "@/lib/useNavegacao"
+import { AlbumGlobal } from "@/components/Album"
+import type { ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
@@ -86,6 +88,7 @@ export function AppLayout() {
   // mostrando a página dela, em vez de já montar a nova (que montaria duas vezes).
   const pagina = useOutlet()
   const [maisAberto, setMaisAberto] = useState(false)
+  const { principal: navegacao, mais: navegacaoMais } = useNavegacao()
   const emMais = navegacaoMais.some((n) => location.pathname.startsWith(n.to))
 
   // Tela nova sempre abre no topo
@@ -231,6 +234,7 @@ export function AppLayout() {
       <AvisoPendencias />
       <OfertaSaldoReal />
       <Perguntas />
+      <AlbumGlobal />
       <PainelLembrete />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>

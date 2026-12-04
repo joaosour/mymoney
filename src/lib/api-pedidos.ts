@@ -41,6 +41,10 @@ export type PedidoItem = {
   produto_id: number | null
   devolvido_em: string | null
   devolucao_motivo: string | null
+  devolucao_tipo: "reembolso" | "troca" | null
+  troca_prevista: string | null
+  /** Transação (extrato/cartão) em que este aparelho foi pago */
+  compra_transacao_id: string | null
 }
 
 export type PagamentoBrick = {
@@ -115,6 +119,9 @@ export function usePedidos() {
           produto_id: (i.produto_id as number | null) ?? null,
           devolvido_em: (i.devolvido_em as string | null) ?? null,
           devolucao_motivo: (i.devolucao_motivo as string | null) ?? null,
+          devolucao_tipo: (i.devolucao_tipo as PedidoItem["devolucao_tipo"]) ?? null,
+          troca_prevista: (i.troca_prevista as string | null) ?? null,
+          compra_transacao_id: (i.compra_transacao_id as string | null) ?? null,
         }
         porPedido.set(item.pedido_id, [...(porPedido.get(item.pedido_id) ?? []), item])
       }
@@ -145,15 +152,18 @@ export function usePagamentosBrick() {
 // ---------------------------------------------------------------------------
 // Resumo financeiro do pedido
 
-export type SituacaoItem = "devolvido" | "vendido" | "estoque" | "sem_produto"
+export type SituacaoItem = "devolvido" | "troca" | "vendido" | "estoque" | "sem_produto"
 
 export function situacaoDoItem(item: PedidoItem, produto: ProdutoBrick | undefined): SituacaoItem {
+  if (produto?.status === "vendido") return "vendido"
+  if (item.devolucao_tipo === "troca" || produto?.status === "em_troca") return "troca"
   if (item.devolvido_em || produto?.status === "devolvido") return "devolvido"
   if (!produto) return "sem_produto"
-  return produto.status === "vendido" ? "vendido" : "estoque"
+  return "estoque"
 }
 
-export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], produtos: Map<number, ProdutoBrick>) {
+export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], produtos: Map<number, ProdutoBrick>, prejuizos: { pedido_id: number | null; valor: number }[] = []) {
+  const prejuizo = r2(prejuizos.filter((x) => x.pedido_id === pedido.id).reduce((a, x) => a + x.valor, 0))
   const meus = pagamentos.filter((p) => p.pedido_id === pedido.id)
   const soma = (t: TipoPagamento) => r2(meus.filter((p) => p.tipo === t).reduce((a, p) => a + p.valor, 0))
   const pagoCompra = soma("compra")
@@ -172,14 +182,16 @@ export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], pro
   // O que passou do valor dos aparelhos no pagamento da compra é juros/taxa do cartão
   const juros = bruto > 0 && pagoCompra > 0 ? r2(Math.max(0, pagoCompra - bruto)) : 0
   const vendas = r2(de("vendido").reduce((a, l) => a + n(l.produto?.preco_venda_final), 0))
-  const restantes = [...de("estoque"), ...de("sem_produto")]
+  const restantes = [...de("estoque"), ...de("troca"), ...de("sem_produto")]
   const previstoRestante = r2(restantes.reduce((a, l) => a + (l.produto ? n(l.produto.preco_venda) : l.item.preco_venda_previsto), 0))
   // O fornecedor devolve o valor bruto dos aparelhos devolvidos (sem juros nem frete)
   const aReceber = r2(Math.max(0, brutoDevolvido - reembolso))
+  // Prejuízo registrado (ex.: devolvido e o fornecedor não cobriu) abate do que ainda se espera receber
   const resultadoAtual = r2(reembolso + vendas - pago)
-  const resultadoPrevisto = r2(resultadoAtual + aReceber + previstoRestante)
-  const resultadoSemEstoque = r2(resultadoAtual + aReceber)
+  const resultadoPrevisto = r2(resultadoAtual + aReceber + previstoRestante - prejuizo)
+  const resultadoSemEstoque = r2(resultadoAtual + aReceber - prejuizo)
   return {
+    prejuizo,
     linhas,
     pagoCompra,
     pagoFrete,
@@ -193,6 +205,7 @@ export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], pro
     vendas,
     restantes: restantes.length,
     devolvidos: de("devolvido").length,
+    trocas: de("troca").length,
     vendidos: de("vendido").length,
     emEstoque: de("estoque").length,
     semProduto: de("sem_produto").length,
@@ -315,15 +328,40 @@ export function sugerirLigacoes(pedido: Pedido, produtos: ProdutoBrick[], jaLiga
   return sugestoes
 }
 
-/** Devolve o aparelho ao fornecedor: o item e, se já estiver no estoque, o produto */
-export async function devolverItem(item: PedidoItem, produto: ProdutoBrick | undefined, data: string, motivo: string) {
-  checar(await db().from("pedido_itens").update({ devolvido_em: data, devolucao_motivo: motivo }).eq("id", item.id))
-  if (produto && emEstoque(produto.status)) await atualizarProduto(produto.id, { status: "devolvido", devolvido_em: data, devolucao_motivo: motivo })
+/**
+ * Devolve o aparelho ao fornecedor. "reembolso": o fornecedor devolve o dinheiro. "troca": ele vai
+ * mandar outro (data prevista). Se já estiver no estoque, o produto muda de status junto.
+ */
+export async function devolverItem(item: PedidoItem, produto: ProdutoBrick | undefined, d: { data: string; motivo: string; tipo: "reembolso" | "troca"; trocaPrevista: string | null }) {
+  checar(await db().from("pedido_itens").update({ devolvido_em: d.data, devolucao_motivo: d.motivo, devolucao_tipo: d.tipo, troca_prevista: d.tipo === "troca" ? d.trocaPrevista : null }).eq("id", item.id))
+  if (produto && emEstoque(produto.status))
+    await atualizarProduto(produto.id, {
+      status: d.tipo === "troca" ? "em_troca" : "devolvido",
+      devolvido_em: d.data,
+      devolucao_motivo: d.motivo,
+      troca_prevista: d.tipo === "troca" ? d.trocaPrevista : null,
+    })
 }
 
+/** Volta atrás na devolução ou troca (o aparelho volta para o estoque) */
 export async function desfazerDevolucaoDoItem(item: PedidoItem, produto: ProdutoBrick | undefined) {
-  checar(await db().from("pedido_itens").update({ devolvido_em: null, devolucao_motivo: null }).eq("id", item.id))
-  if (produto?.status === "devolvido") await atualizarProduto(produto.id, { status: "disponivel", devolvido_em: null, devolucao_motivo: null })
+  checar(await db().from("pedido_itens").update({ devolvido_em: null, devolucao_motivo: null, devolucao_tipo: null, troca_prevista: null }).eq("id", item.id))
+  if (produto && (produto.status === "devolvido" || produto.status === "em_troca"))
+    await atualizarProduto(produto.id, { status: "disponivel", devolvido_em: null, devolucao_motivo: null, troca_prevista: null })
+}
+
+/** O aparelho da troca chegou: volta para o estoque como disponível */
+export const trocaChegou = desfazerDevolucaoDoItem
+
+/** Liga (ou tira) a transação em que um aparelho do pedido foi pago; também entra nas transações do pedido */
+export async function ligarTransacaoAoItem(pedido: Pedido, item: PedidoItem, compra: { principal: Transacao; total: number } | null) {
+  if (!compra) {
+    checar(await db().from("pedido_itens").update({ compra_transacao_id: null }).eq("id", item.id))
+    return
+  }
+  const existe = checar(await db().from("brick_pagamentos").select("id").eq("pedido_id", pedido.id).eq("transacao_id", compra.principal.id).limit(1)) as { id: number }[]
+  if (!existe.length) await ligarTransacao({ pedidoId: pedido.id }, "compra", compra.principal, compra.total)
+  checar(await db().from("pedido_itens").update({ compra_transacao_id: compra.principal.id }).eq("id", item.id))
 }
 
 // ---------------------------------------------------------------------------

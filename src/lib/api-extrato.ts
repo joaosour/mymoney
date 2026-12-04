@@ -153,6 +153,10 @@ export type Configuracoes = {
   confirmarPrevisto: ConfigConfirmarPrevisto
   /** Ao escolher ou criar categoria pela busca: fecha o teclado e rola até o fim (botões) */
   fecharTecladoCategoria: boolean
+  /** Brick: como agrupar Vendas e Investimentos por padrão */
+  agrupamentoBrick: { vendas: string; investimentos: string }
+  /** Ordem dos itens da barra de baixo e do "Mais" (rotas); vazio = padrão */
+  navegacaoOrdem: { principal: string[]; mais: string[] }
   /** Segundos até aplicar sozinho a categoria escolhida (0 = nunca aplica sozinho) */
   tempoAplicar: number
   /** Ordem dos filtros do Extrato */
@@ -176,7 +180,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/" }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] } }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -192,6 +196,8 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
         ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
+        agrupamentoBrick: { vendas: "data", investimentos: "data", ...((mapa.get("agrupamento_brick") as Partial<Configuracoes["agrupamentoBrick"]> | undefined) ?? {}) },
+        navegacaoOrdem: { principal: [], mais: [], ...((mapa.get("navegacao_ordem") as Partial<Configuracoes["navegacaoOrdem"]> | undefined) ?? {}) },
         tempoDesfazer: Number(mapa.get("tempo_desfazer") ?? 5) || 5,
         tempoSomar: Number(mapa.get("tempo_somar") ?? 12) || 12,
         voltarPrevisto: {

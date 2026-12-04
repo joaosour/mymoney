@@ -1,9 +1,12 @@
-// Escolher uma transação (extrato ou cartão) para ligar a um aparelho ou pedido.
-// Mostra as da empresa (iPhone/empresa) e, se precisar, todas. Compras parceladas aparecem uma vez.
+// Escolher transação(ões) (extrato ou cartão) para ligar a um aparelho ou pedido.
+// Mostra as da empresa e, se precisar, todas. Compras parceladas aparecem uma vez.
+// Busca pelo nome personalizado, pelo original, pela categoria e pelo valor. Com `multiplo`, marca várias.
 import { useMemo, useState } from "react"
-import { CreditCardIcon, LandmarkIcon, SearchIcon } from "lucide-react"
+import { CheckIcon, CreditCardIcon, LandmarkIcon, SearchIcon } from "lucide-react"
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { NomeTransacao, combinaTransacao } from "@/components/Pecas"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -11,18 +14,9 @@ import { agruparCompras, ehEntradaDeDinheiro, ehSaida, useTodasTransacoes, useTr
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { nomeDe } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
-export function EscolherTransacao({
-  aberto,
-  titulo,
-  descricao,
-  sentido,
-  marcas,
-  onEscolher,
-  onFechar,
-}: {
+type Props = {
   aberto: boolean
   titulo: string
   descricao?: string
@@ -30,35 +24,46 @@ export function EscolherTransacao({
   sentido: "saida" | "entrada"
   /** Compras que já estão ligadas a algo (chave da compra → texto) */
   marcas?: Map<string, string>
-  onEscolher: (c: Compra) => void
+  /** Marcar várias de uma vez */
+  multiplo?: boolean
+  onEscolher?: (c: Compra) => void
+  onEscolherVarios?: (cs: Compra[]) => void | Promise<void>
   onFechar: () => void
-}) {
+}
+
+export function EscolherTransacao(props: Props) {
+  const { aberto, titulo, descricao, onFechar } = props
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="flex max-h-tela flex-col gap-3 overflow-hidden sm:max-w-md">
-        {aberto && <Lista titulo={titulo} descricao={descricao} sentido={sentido} marcas={marcas} onEscolher={onEscolher} />}
         <DialogHeader className="sr-only">
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descricao ?? "Escolha uma transação"}</DialogDescription>
         </DialogHeader>
+        {aberto && <Lista {...props} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function Lista({ titulo, descricao, sentido, marcas, onEscolher }: { titulo: string; descricao?: string; sentido: "saida" | "entrada"; marcas?: Map<string, string>; onEscolher: (c: Compra) => void }) {
+function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEscolherVarios, onFechar }: Props) {
   const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa")
   const [busca, setBusca] = useState("")
+  const [marcadas, setMarcadas] = useState<string[]>([])
+  const [salvando, setSalvando] = useState(false)
   const empresa = useTransacoesEmpresa()
   const todas = useTodasTransacoes(escopo === "todas")
   const fonte = escopo === "empresa" ? empresa : todas
-  const compras = useMemo(() => {
-    const q = chaveNome(busca)
-    const lista = (fonte.data ?? []).filter(sentido === "saida" ? ehSaida : ehEntradaDeDinheiro)
-    return agruparCompras(lista)
-      .filter((c) => !q || chaveNome([nomeDe(c.principal), c.principal.descricao, c.principal.categoria?.nome].filter(Boolean).join(" ")).includes(q))
-      .slice(0, 150)
-  }, [fonte.data, sentido, busca])
+  const todasCompras = useMemo(() => agruparCompras((fonte.data ?? []).filter(sentido === "saida" ? ehSaida : ehEntradaDeDinheiro)), [fonte.data, sentido])
+  const compras = useMemo(() => todasCompras.filter((c) => combinaTransacao(busca, c.principal, c.total, chaveNome)).slice(0, 200), [todasCompras, busca])
+  const selecionadas = todasCompras.filter((c) => marcadas.includes(c.chave))
+  const totalMarcado = selecionadas.reduce((a, c) => a + c.total, 0)
+
+  function tocar(c: Compra) {
+    if (!multiplo) return onEscolher?.(c)
+    if (marcas?.has(c.chave)) return
+    setMarcadas((l) => (l.includes(c.chave) ? l.filter((x) => x !== c.chave) : [...l, c.chave]))
+  }
 
   return (
     <>
@@ -76,7 +81,7 @@ function Lista({ titulo, descricao, sentido, marcas, onEscolher }: { titulo: str
       </ToggleGroup>
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pelo nome..." className="pl-9" />
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, descrição original ou valor (ex.: 1650)" className="pl-9" />
       </div>
       <div className="-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
         {fonte.isLoading ? (
@@ -91,14 +96,24 @@ function Lista({ titulo, descricao, sentido, marcas, onEscolher }: { titulo: str
             {compras.map((c) => {
               const t = c.principal
               const marca = marcas?.get(c.chave)
+              const marcado = marcadas.includes(c.chave)
               return (
                 <li key={c.chave} className="min-w-0">
-                  <button type="button" onClick={() => onEscolher(c)} className="flex w-full min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      {t.cartao_id ? <CreditCardIcon className="size-4" /> : <LandmarkIcon className="size-4" />}
-                    </span>
+                  <button
+                    type="button"
+                    aria-pressed={multiplo ? marcado : undefined}
+                    disabled={multiplo && !!marca}
+                    onClick={() => tocar(c)}
+                    className={cn("flex w-full min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted disabled:opacity-50", marcado && "border-primary bg-primary/10")}
+                  >
+                    {multiplo && (
+                      <span className={cn("flex size-5 shrink-0 items-center justify-center rounded border", marcado && "border-primary bg-primary text-primary-foreground")}>{marcado && <CheckIcon className="size-3.5" />}</span>
+                    )}
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">{t.cartao_id ? <CreditCardIcon className="size-4" /> : <LandmarkIcon className="size-4" />}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{nomeDe(t)}</span>
+                      <span className="block text-sm">
+                        <NomeTransacao t={t} />
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {dataCurta(t.data)}
                         {c.parcelas.length > 1 ? ` · ${c.parcelas.length}x` : ""}
@@ -114,6 +129,24 @@ function Lista({ titulo, descricao, sentido, marcas, onEscolher }: { titulo: str
           </ul>
         )}
       </div>
+      {multiplo && (
+        <DialogFooter className="flex-row flex-wrap items-center">
+          <span className="mr-auto text-xs text-muted-foreground">{selecionadas.length ? `${selecionadas.length} marcada(s) · ${formatarMoeda(totalMarcado)}` : "Toque para marcar várias"}</span>
+          <Button variant="outline" onClick={onFechar}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={!selecionadas.length || salvando}
+            onClick={() => {
+              setSalvando(true)
+              void Promise.resolve(onEscolherVarios?.(selecionadas)).finally(() => setSalvando(false))
+            }}
+          >
+            Ligar {selecionadas.length || ""}
+          </Button>
+          {!selecionadas.length && <p className="w-full text-xs text-amber-300">Marque pelo menos uma transação para ligar.</p>}
+        </DialogFooter>
+      )}
     </>
   )
 }

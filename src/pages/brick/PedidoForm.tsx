@@ -1,10 +1,11 @@
 // Cadastro e edição de um pedido de fornecedor: dados do pedido, aparelhos pedidos (com devolução e
 // ligação ao estoque), transações ligadas e o resultado financeiro.
 import { useMemo, useState, type ReactNode } from "react"
-import { PackagePlusIcon, PlusIcon, Trash2Icon, Undo2Icon, LinkIcon } from "lucide-react"
+import { PackagePlusIcon, PlusIcon, Trash2Icon, Undo2Icon, LinkIcon, Unlink2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
+import { AvisoBloqueio, NomeTransacao } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -20,6 +21,8 @@ import {
   devolverItem,
   excluirPedido,
   ligarProdutoAoItem,
+  ligarTransacaoAoItem,
+  trocaChegou,
   sugerirLigacoes,
   nomeDoItem,
   resumoDoPedido,
@@ -30,11 +33,15 @@ import {
   type PedidoItem,
   type StatusPedido,
 } from "@/lib/api-pedidos"
-import { ehDataValida, hojeISO } from "@/lib/datas"
+import { useTransacoesEmpresa } from "@/lib/brick-investimentos"
+import { usePrejuizos } from "@/lib/api-prejuizos"
+import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { EscolherProdutos } from "./EscolherProdutos"
+import { EscolherTransacao } from "./EscolherTransacao"
+import { PrejuizosDoPedido } from "./PrejuizoDialog"
 import { TransacoesDoPedido } from "./PedidoTransacoes"
 import { ResumoFinanceiro } from "./ResumoPedido"
 
@@ -137,18 +144,25 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   const sujo = JSON.stringify(form) !== original
 
   const produtoPorId = useMemo(() => new Map((produtos.data ?? []).map((p) => [p.id, p])), [produtos.data])
-  const resumo = useMemo(() => (pedido ? resumoDoPedido(pedido, pagamentos.data ?? [], produtoPorId) : null), [pedido, pagamentos.data, produtoPorId])
+  const prejuizos = usePrejuizos()
+  const resumo = useMemo(() => (pedido ? resumoDoPedido(pedido, pagamentos.data ?? [], produtoPorId, prejuizos.data ?? []) : null), [pedido, pagamentos.data, produtoPorId, prejuizos.data])
   const linhaDe = (id?: number) => resumo?.linhas.find((l) => l.item.id === id)
   const jaLigados = useMemo(() => new Set((pedidos.data ?? []).flatMap((p) => p.itens.map((i) => i.produto_id)).filter((x): x is number => x != null)), [pedidos.data])
   const livres = (produtos.data ?? []).filter((p) => !jaLigados.has(p.id))
   const sugestoes = useMemo(() => (pedido ? sugerirLigacoes(pedido, produtos.data ?? [], jaLigados) : []), [pedido, produtos.data, jaLigados])
 
   const bruto = form.itens.reduce((a, i) => a + (i.custo_bruto ?? 0), 0)
-  const valido =
-    form.fornecedor_nome.trim() !== "" &&
-    ehDataValida(form.data_pedido) &&
-    form.itens.length > 0 &&
-    form.itens.every((i) => i.modelo.trim() !== "" && i.custo_bruto != null && i.custo_bruto > 0)
+  const motivosSalvar = [
+    !form.fornecedor_nome.trim() && "informe o nome do fornecedor",
+    !ehDataValida(form.data_pedido) && "data do pedido inválida",
+    form.itens.length === 0 && "inclua ao menos um aparelho",
+    form.itens.some((i) => !i.modelo.trim()) && "todo aparelho precisa de modelo",
+    form.itens.some((i) => !(i.custo_bruto != null && i.custo_bruto > 0)) && "todo aparelho precisa de custo",
+    !!pedido && !sujo && "nenhuma alteração para salvar",
+  ]
+  const transacoesEmpresa = useTransacoesEmpresa()
+  const transacaoPorId = useMemo(() => new Map((transacoesEmpresa.data ?? []).map((t) => [t.id, t])), [transacoesEmpresa.data])
+  const [transacaoDoItem, setTransacaoDoItem] = useState<PedidoItem | null>(null)
 
   const setItem = (chave: string, c: Partial<ItemForm>) => setForm((f) => ({ ...f, itens: f.itens.map((i) => (i.chave === chave ? { ...i, ...c } : i)) }))
 
@@ -391,14 +405,40 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                         <SeloSituacao situacao={l.situacao} />
                         {l.produto && <span className="text-muted-foreground">no estoque: {l.produto.produto}</span>}
                         {persistido.devolvido_em && (
-                          <span className="text-rose-300">
-                            devolvido em {persistido.devolvido_em.split("-").reverse().join("/")}
+                          <span className={persistido.devolucao_tipo === "troca" ? "text-amber-300" : "text-red-300"}>
+                            {persistido.devolucao_tipo === "troca" ? "em troca desde" : "devolvido em"} {persistido.devolvido_em.split("-").reverse().join("/")}
+                            {persistido.troca_prevista ? ` · chega ${persistido.troca_prevista.split("-").reverse().join("/")}` : ""}
                             {persistido.devolucao_motivo ? ` · ${persistido.devolucao_motivo}` : ""}
                           </span>
                         )}
                       </p>
+                      <p className="text-muted-foreground">
+                        Custo previsto com frete e juros: <strong className="text-foreground tabular-nums">{formatarMoeda(persistido.custo_final)}</strong>
+                      </p>
+                      <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5">
+                        <span className="min-w-0 flex-1">
+                          {persistido.compra_transacao_id && transacaoPorId.get(persistido.compra_transacao_id) ? (
+                            <>
+                              <NomeTransacao t={transacaoPorId.get(persistido.compra_transacao_id)!} />
+                              <span className="text-muted-foreground">
+                                {dataCurta(transacaoPorId.get(persistido.compra_transacao_id)!.data)} · valor da transação (com juros)
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">Sem transação ligada a este aparelho</span>
+                          )}
+                        </span>
+                        <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setTransacaoDoItem(persistido)}>
+                          <LinkIcon /> {persistido.compra_transacao_id ? "Trocar" : "Ligar transação"}
+                        </Button>
+                        {persistido.compra_transacao_id && (
+                          <Button type="button" size="icon-sm" variant="ghost" aria-label="Desligar transação do aparelho" onClick={() => void acao(() => ligarTransacaoAoItem(pedido!, persistido, null), "Transação desligada do aparelho")}>
+                            <Unlink2Icon />
+                          </Button>
+                        )}
+                      </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {!l.produto && l.situacao !== "devolvido" && (
+                        {!l.produto && l.situacao !== "devolvido" && l.situacao !== "troca" && (
                           <>
                             <Button type="button" size="sm" variant="outline" className="h-7" disabled={sujo} title={sujo ? "Salve antes" : undefined} onClick={() => void acao(() => cadastrarProdutoDoItem(pedido!, persistido), "Aparelho cadastrado no estoque")}>
                               <PackagePlusIcon /> Cadastrar no estoque
@@ -408,17 +448,23 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                             </Button>
                           </>
                         )}
-                        {l.produto && l.situacao !== "vendido" && l.situacao !== "devolvido" && (
+                        {sujo && !l.produto && l.situacao !== "devolvido" && l.situacao !== "troca" && <span className="w-full text-[11px] text-amber-300">“Cadastrar no estoque” só libera depois de salvar as alterações do formulário.</span>}
+                        {l.produto && l.situacao === "estoque" && (
                           <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => void acao(() => ligarProdutoAoItem(persistido.id, null), "Aparelho desligado do pedido")}>
                             Desligar do estoque
                           </Button>
                         )}
-                        {l.situacao !== "devolvido" && l.situacao !== "vendido" && (
+                        {(l.situacao === "estoque" || l.situacao === "sem_produto") && (
                           <Button type="button" size="sm" variant="ghost" className="h-7 text-amber-300" onClick={() => setDevolvendo(persistido)}>
-                            <Undo2Icon /> Devolver ao fornecedor
+                            <Undo2Icon /> Devolver / trocar
                           </Button>
                         )}
-                        {l.situacao === "devolvido" && (
+                        {l.situacao === "troca" && (
+                          <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => void acao(() => trocaChegou(persistido, l.produto), "Aparelho da troca chegou: voltou ao estoque")}>
+                            Troca chegou
+                          </Button>
+                        )}
+                        {(l.situacao === "devolvido" || l.situacao === "troca") && (
                           <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => void acao(() => desfazerDevolucaoDoItem(persistido, l.produto), "Devolução desfeita")}>
                             Desfazer devolução
                           </Button>
@@ -446,6 +492,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
             {resumo && (
               <Secao titulo="Resultado do pedido">
                 <ResumoFinanceiro r={resumo} />
+                <PrejuizosDoPedido pedidoId={pedido.id} />
               </Secao>
             )}
           </>
@@ -458,6 +505,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         </Secao>
       </div>
 
+      <AvisoBloqueio motivos={motivosSalvar} />
       <DialogFooter className="flex-row flex-wrap items-center">
         {pedido && (
           <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={() => void excluir()}>
@@ -467,7 +515,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         <Button variant="outline" onClick={() => void sair()}>
           {pedido ? "Fechar" : "Cancelar"}
         </Button>
-        <Button disabled={!valido || salvando || (!!pedido && !sujo)} onClick={() => void salvar()}>
+        <Button disabled={motivosSalvar.some(Boolean) || salvando} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : pedido ? "Salvar alterações" : "Cadastrar pedido"}
         </Button>
       </DialogFooter>
@@ -476,10 +524,22 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         key={devolvendo?.id ?? "nenhum"}
         item={devolvendo}
         onFechar={() => setDevolvendo(null)}
-        onConfirmar={async (data, motivo) => {
+        onConfirmar={async (d) => {
           const item = devolvendo!
           setDevolvendo(null)
-          await acao(() => devolverItem(item, item.produto_id ? produtoPorId.get(item.produto_id) : undefined, data, motivo), "Aparelho devolvido ao fornecedor")
+          await acao(() => devolverItem(item, item.produto_id ? produtoPorId.get(item.produto_id) : undefined, d), d.tipo === "troca" ? "Aparelho em troca" : "Aparelho devolvido ao fornecedor")
+        }}
+      />
+      <EscolherTransacao
+        aberto={!!transacaoDoItem}
+        titulo="Transação deste aparelho"
+        descricao={transacaoDoItem ? `Qual transação pagou “${nomeDoItem(transacaoDoItem)}”? (Parcelada vale pelo total.)` : undefined}
+        sentido="saida"
+        onFechar={() => setTransacaoDoItem(null)}
+        onEscolher={(c) => {
+          const item = transacaoDoItem!
+          setTransacaoDoItem(null)
+          void acao(() => ligarTransacaoAoItem(pedido!, item, c), "Transação ligada ao aparelho")
         }}
       />
       <EscolherProdutos
@@ -499,44 +559,74 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   )
 }
 
-export function SeloSituacao({ situacao }: { situacao: "devolvido" | "vendido" | "estoque" | "sem_produto" }) {
+export function SeloSituacao({ situacao }: { situacao: "devolvido" | "troca" | "vendido" | "estoque" | "sem_produto" }) {
   const mapa = {
-    devolvido: ["Devolvido", "border-rose-500/40 bg-rose-500/10 text-rose-300"],
-    vendido: ["Vendido", "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"],
-    estoque: ["Em estoque", "border-sky-500/40 bg-sky-500/10 text-sky-300"],
+    devolvido: ["Devolvido", "border-red-500/50 bg-red-600/15 text-red-300"],
+    troca: ["Em troca", "border-amber-400/50 bg-amber-400/15 text-amber-300"],
+    vendido: ["Vendido", "border-green-500/50 bg-green-500/15 text-green-300"],
+    estoque: ["Em estoque", "border-blue-500/50 bg-blue-600/15 text-blue-300"],
     sem_produto: ["Sem aparelho ligado", "border-border bg-muted text-muted-foreground"],
   } as const
   const [rotulo, classe] = mapa[situacao]
   return <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", classe)}>{rotulo}</span>
 }
 
-function DevolverItemDialog({ item, onFechar, onConfirmar }: { item: PedidoItem | null; onFechar: () => void; onConfirmar: (data: string, motivo: string) => Promise<void> }) {
+type DadosDevolucao = { data: string; motivo: string; tipo: "reembolso" | "troca"; trocaPrevista: string | null }
+
+function DevolverItemDialog({ item, onFechar, onConfirmar }: { item: PedidoItem | null; onFechar: () => void; onConfirmar: (d: DadosDevolucao) => Promise<void> }) {
   const [data, setData] = useState(hojeISO())
   const [motivo, setMotivo] = useState("")
+  const [tipo, setTipo] = useState<"reembolso" | "troca">("reembolso")
+  const [prevista, setPrevista] = useState("")
+  const motivos = [!ehDataValida(data) ? "data da devolução inválida" : null, !motivo.trim() ? "informe o motivo" : null, tipo === "troca" && prevista && !ehDataValida(prevista) ? "data prevista inválida" : null]
   return (
     <Dialog open={!!item} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Devolver ao fornecedor</DialogTitle>
-          <DialogDescription>{item ? nomeDoItem(item) : ""}. Se o aparelho já estiver no estoque, ele sai de lá como devolvido.</DialogDescription>
+          <DialogDescription>{item ? nomeDoItem(item) : ""}. Se o aparelho já estiver no estoque, ele sai de lá.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="dv-data">Data da devolução</Label>
-            <Input id="dv-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                ["reembolso", "Reembolso", "o fornecedor devolve o dinheiro"],
+                ["troca", "Troca", "o fornecedor manda outro"],
+              ] as const
+            ).map(([v, r, a]) => (
+              <button key={v} type="button" onClick={() => setTipo(v)} className={cn("rounded-lg border border-dashed p-2 text-left text-xs text-muted-foreground", tipo === v && "border-solid border-primary bg-primary text-primary-foreground")}>
+                <span className="block font-medium">{r}</span>
+                <span className="block opacity-80">{a}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="dv-data">Data da devolução</Label>
+              <Input id="dv-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            </div>
+            {tipo === "troca" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="dv-prev">Chega em (previsto)</Label>
+                <Input id="dv-prev" type="date" value={prevista} onChange={(e) => setPrevista(e.target.value)} />
+              </div>
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dv-motivo">Motivo *</Label>
             <Input id="dv-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: defeito, não era o modelo pedido" />
           </div>
-          <p className="text-xs text-muted-foreground">Depois, ligue o reembolso do fornecedor (e eventuais fretes) em “Transações do pedido”: o app calcula o prejuízo.</p>
+          <p className="text-xs text-muted-foreground">
+            {tipo === "reembolso" ? "Depois, ligue o reembolso do fornecedor em “Transações do pedido”: o app calcula o prejuízo." : "Em troca, a compra continua a pagar. O app mostra se o saldo ou o estoque cobrem o valor até o novo chegar."}
+          </p>
         </div>
+        <AvisoBloqueio motivos={motivos} />
         <DialogFooter>
           <Button variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button disabled={!ehDataValida(data) || !motivo.trim()} onClick={() => void onConfirmar(data, motivo.trim())}>
-            Devolver
+          <Button disabled={motivos.some(Boolean)} onClick={() => void onConfirmar({ data, motivo: motivo.trim(), tipo, trocaPrevista: tipo === "troca" && prevista ? prevista : null })}>
+            {tipo === "troca" ? "Marcar em troca" : "Devolver"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -12,6 +12,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
+import { AvisoBloqueio } from "@/components/Pecas"
+import { abrirAlbum } from "@/components/Album"
+import { salvarPagamentos, useCarteira, valorNaCarteira, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
+import { usePagamentosBrick } from "@/lib/api-pedidos"
 import { useTransacoesEmpresa } from "@/lib/brick-investimentos"
 import { dataCurta, hojeISO } from "@/lib/datas"
 import { nomeDe } from "@/lib/tipos"
@@ -22,8 +26,10 @@ import {
   criarProduto,
   enviarArquivo,
   excluirProduto,
+  excluirProdutoCompleto,
   removerArquivo,
   useInvalidarBrick,
+  useInvalidarTudo,
   type ArquivoBrick,
   type CamposProduto,
   type ProdutoBrick,
@@ -34,6 +40,8 @@ import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { EscolherTransacao } from "./EscolherTransacao"
+import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
+import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
 import type { CompraParaCadastro } from "./InvestimentosBrick"
 
 type Form = {
@@ -52,6 +60,7 @@ type Form = {
   vendedor_endereco: string
   devolvido_em: string
   devolucao_motivo: string
+  troca_prevista: string
 }
 
 const vazio = (): Form => ({
@@ -70,6 +79,7 @@ const vazio = (): Form => ({
   vendedor_endereco: "",
   devolvido_em: hojeISO(),
   devolucao_motivo: "",
+  troca_prevista: "",
 })
 
 /** Formulário em branco, já ligado à compra quando o cadastro começou por uma transação */
@@ -92,6 +102,7 @@ const doProduto = (p: ProdutoBrick): Form => ({
   vendedor_endereco: p.vendedor_endereco ?? "",
   devolvido_em: p.devolvido_em?.slice(0, 10) ?? hojeISO(),
   devolucao_motivo: p.devolucao_motivo ?? "",
+  troca_prevista: p.troca_prevista?.slice(0, 10) ?? "",
 })
 
 export function ProdutoDialog({
@@ -143,6 +154,16 @@ function FormProduto({
   onVenderAgora: (p: ProdutoBrick) => void
 }) {
   const invalidar = useInvalidarBrick()
+  const invalidarTudo = useInvalidarTudo()
+  const carteira = useCarteira()
+  const pagamentosSalvos = usePagamentosBrick()
+  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>([])
+  const [carregouPag, setCarregouPag] = useState(false)
+  // Edição: traz como a compra foi paga (uma vez)
+  if (editar && !carregouPag && pagamentosSalvos.data) {
+    setCarregouPag(true)
+    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === editar.id && p.tipo === "compra" && p.metodo).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
+  }
   const transacoes = useTransacoesEmpresa()
   const inicial = editar ? { ...doProduto(editar), ...(statusInicial ? { status: statusInicial } : {}) } : inicialDe(compraInicial)
   const [form, setForm] = useState<Form>(inicial)
@@ -158,17 +179,24 @@ function FormProduto({
   const compra = form.compra_transacao_id ? transacoes.data?.find((t) => t.id === form.compra_transacao_id) : undefined
 
   const custoTotal = Math.round((form.custo ?? 0) + (form.custo_adicional ?? 0))
-  const sujo = JSON.stringify(form) !== original || pendentes.length > 0
+  const sujo = JSON.stringify(form) !== original || pendentes.length > 0 || linhasPag.length > 0
   const vendido = editar?.status === "vendido"
   const devolvido = form.status === "devolvido"
-  const valido =
-    form.produto.trim() !== "" &&
-    !!form.categoria &&
-    form.custo != null &&
-    form.custo >= 0 &&
-    form.preco_venda != null &&
-    !!form.dtcompra &&
-    (!devolvido || (!!form.devolvido_em && form.devolucao_motivo.trim() !== ""))
+  const emTroca = form.status === "em_troca"
+  const saiu = devolvido || emTroca
+  const jaEmDinheiro = editar ? valorNaCarteira(carteira.data?.movs ?? [], { produtoId: editar.id }, "compra") : 0
+  const limiteDinheiro = (carteira.data?.saldo ?? 0) + jaEmDinheiro
+  const motivosSalvar = [
+    !form.produto.trim() && "informe o nome do produto",
+    !form.categoria && "escolha a categoria",
+    !(form.custo != null && form.custo >= 0) && "informe o custo",
+    form.preco_venda == null && "informe o preço previsto",
+    !form.dtcompra && "informe a data da compra",
+    saiu && !form.devolvido_em && "informe a data da devolução/troca",
+    saiu && !form.devolucao_motivo.trim() && "informe o motivo da devolução/troca",
+    ...motivosDoPagamento(linhasPag, custoTotal, limiteDinheiro),
+  ]
+  const valido = motivosSalvar.every((m) => !m)
 
   const campos = (): CamposProduto => ({
     produto: form.produto.trim(),
@@ -186,9 +214,16 @@ function FormProduto({
     obsprod2: form.obsprod2.trim() || null,
     dados_exdono: form.dados_exdono.trim() || null,
     vendedor_endereco: form.vendedor_endereco.trim(),
-    devolvido_em: devolvido ? form.devolvido_em : null,
-    devolucao_motivo: devolvido ? form.devolucao_motivo.trim() : null,
+    devolvido_em: saiu ? form.devolvido_em : null,
+    devolucao_motivo: saiu ? form.devolucao_motivo.trim() : null,
+    troca_prevista: emTroca && form.troca_prevista ? form.troca_prevista : null,
   })
+
+  /** Pagamento dividido da compra: o dinheiro sai da carteira (sem deixar negativo) */
+  async function salvarPagamentoDaCompra(id: number) {
+    if (!linhasPag.length) return
+    await salvarPagamentos({ produtoId: id }, "compra", linhasPag, form.dtcompra, `Compra: ${form.produto.trim()}`)
+  }
 
   async function enviarPendentes(id: number) {
     const falhas: string[] = []
@@ -209,6 +244,16 @@ function FormProduto({
       if (editar) {
         const antes = { ...editar }
         await atualizarProduto(editar.id, campos())
+        try {
+          await salvarPagamentoDaCompra(editar.id)
+        } catch (e) {
+          const { id: _i, arquivos: _a, adicionais: _d, ...volta } = antes
+          void _i
+          void _a
+          void _d
+          await atualizarProduto(antes.id, volta)
+          throw e
+        }
         await enviarPendentes(editar.id)
         await invalidar()
         avisarFeito({
@@ -226,6 +271,12 @@ function FormProduto({
         onFechar()
       } else {
         const novo = await criarProduto(campos())
+        try {
+          await salvarPagamentoDaCompra(novo.id)
+        } catch (e) {
+          await excluirProduto(novo.id)
+          throw e
+        }
         await enviarPendentes(novo.id)
         await invalidar()
         avisarFeito({
@@ -244,6 +295,33 @@ function FormProduto({
       }
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  async function excluir() {
+    if (!editar) return
+    const jaVendido = editar.status === "vendido"
+    const ok = await perguntar({
+      titulo: jaVendido ? "Excluir um aparelho já vendido?" : "Excluir este aparelho?",
+      descricao: jaVendido
+        ? `“${editar.produto}” foi vendido. Excluir apaga também a venda, os adicionais lançados (voltam ao estoque), o dinheiro da carteira e as fotos. Isso não tem volta. As transações do extrato não são tocadas.`
+        : `“${editar.produto}” sai do estoque com as fotos e documentos. As transações do extrato não são tocadas.`,
+      sim: "Excluir",
+      nao: "Cancelar",
+      destaque: "nao",
+      espera: jaVendido ? 5 : 0,
+    })
+    if (!ok) return
+    setSalvando(true)
+    try {
+      await excluirProdutoCompleto(editar)
+      await invalidarTudo()
+      toast.success("Aparelho excluído", { description: editar.produto ?? undefined })
+      onFechar()
+    } catch (e) {
+      toast.error("Não foi possível excluir", { description: /negativ/i.test((e as Error).message) ? "Tirar o dinheiro dessa venda deixaria a carteira negativa." : (e as Error).message })
     } finally {
       setSalvando(false)
     }
@@ -400,12 +478,22 @@ function FormProduto({
               ))}
             </div>
           )}
-          {devolvido && (
-            <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
-              <p className="text-xs text-amber-200">Devolvido ao antigo dono/fornecedor: fica no histórico com o custo, mas sai do estoque.</p>
-              <div className="grid gap-1.5">
-                <Label htmlFor="bp-dev-data">Data da devolução *</Label>
-                <Input id="bp-dev-data" type="date" value={form.devolvido_em} onChange={(e) => set("devolvido_em", e.target.value)} />
+          {saiu && (
+            <div className={cn("grid gap-2 rounded-lg border p-2.5", emTroca ? "border-amber-400/40 bg-amber-400/5" : "border-red-500/40 bg-red-600/5")}>
+              <p className={cn("text-xs", emTroca ? "text-amber-200" : "text-red-200")}>
+                {emTroca ? "Em troca: devolvido ao fornecedor, que vai mandar outro. A compra continua a pagar até o novo chegar." : "Devolvido ao antigo dono/fornecedor: fica no histórico com o custo, mas sai do estoque."}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="bp-dev-data">Data da devolução *</Label>
+                  <Input id="bp-dev-data" type="date" value={form.devolvido_em} onChange={(e) => set("devolvido_em", e.target.value)} />
+                </div>
+                {emTroca && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="bp-troca-prev">Chega em (previsto)</Label>
+                    <Input id="bp-troca-prev" type="date" value={form.troca_prevista} onChange={(e) => set("troca_prevista", e.target.value)} />
+                  </div>
+                )}
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="bp-dev-motivo">Motivo *</Label>
@@ -429,12 +517,13 @@ function FormProduto({
             <CampoTextoLongo id="bp-exdono" value={form.dados_exdono} onChange={(e) => set("dados_exdono", e.target.value)} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="bp-end">Endereço do vendedor</Label>
+            <Label htmlFor="bp-end">Local / endereço do vendedor</Label>
             <div className="flex gap-1.5">
-              <Input id="bp-end" value={form.vendedor_endereco} onChange={(e) => set("vendedor_endereco", e.target.value)} />
+              <Input id="bp-end" value={form.vendedor_endereco} onChange={(e) => set("vendedor_endereco", e.target.value)} placeholder="Endereço ou latitude, longitude" />
+              <BotaoLocalizacaoAtual onLocal={(c) => set("vendedor_endereco", c)} />
               {form.vendedor_endereco.trim() && (
                 <Button asChild variant="outline" size="sm" className="h-9 shrink-0">
-                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(form.vendedor_endereco)}`} target="_blank" rel="noreferrer">
+                  <a href={linkMapa(form.vendedor_endereco)} target="_blank" rel="noreferrer">
                     Mapa
                   </a>
                 </Button>
@@ -443,18 +532,24 @@ function FormProduto({
           </div>
         </Secao>
 
+        <Secao titulo="Pagamento da compra">
+          <PagamentoDividido
+            total={custoTotal}
+            linhas={linhasPag}
+            onChange={setLinhasPag}
+            limiteDinheiro={limiteDinheiro}
+            rotulo="Se pagou parte em dinheiro (da carteira), Pix ou cartão, detalhe o valor de cada. O dinheiro sai da carteira e ela nunca fica negativa."
+          />
+        </Secao>
+
         <Secao titulo="Fotos e documentos">
           {(arquivos.length > 0 || pendentes.length > 0) && (
             <div className="grid grid-cols-4 gap-1.5">
-              {arquivos.map((a) => (
+              {arquivos.map((a, k) => (
                 <div key={a.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
-                  {a.ehImagem ? (
-                    <img src={a.url} alt="" loading="lazy" className="size-full object-cover" />
-                  ) : (
-                    <a href={a.url} target="_blank" rel="noreferrer" className="flex size-full items-center justify-center text-muted-foreground">
-                      <FileTextIcon className="size-6" />
-                    </a>
-                  )}
+                  <button type="button" aria-label="Abrir no álbum" onClick={() => abrirAlbum(arquivos, k, form.produto || "Fotos e documentos")} className="flex size-full items-center justify-center text-muted-foreground">
+                    {a.ehImagem ? <img src={a.url} alt="" loading="lazy" className="size-full object-cover" /> : <FileTextIcon className="size-6" />}
+                  </button>
                   <button type="button" aria-label="Remover arquivo" onClick={() => void remover(a)} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
                     <Trash2Icon className="size-3.5" />
                   </button>
@@ -484,7 +579,13 @@ function FormProduto({
           </label>
         )}
       </div>
+      <AvisoBloqueio motivos={motivosSalvar} />
       <DialogFooter className="flex-wrap">
+        {editar && (
+          <Button variant="ghost" className="mr-auto text-destructive" disabled={salvando} onClick={() => void excluir()}>
+            <Trash2Icon /> Excluir
+          </Button>
+        )}
         <Button variant="outline" onClick={() => void sair()}>
           Cancelar
         </Button>

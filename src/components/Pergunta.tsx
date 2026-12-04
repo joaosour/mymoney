@@ -1,6 +1,6 @@
 // Pergunta rápida de sim/não, chamada de qualquer lugar: `await perguntar({...})` devolve true/false.
 // O componente <Perguntas /> fica montado uma vez no app (AppLayout).
-import { useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -12,6 +12,8 @@ type Pedido = {
   nao?: string
   /** Qual botão fica em destaque (o principal). Padrão: "sim" */
   destaque?: "sim" | "nao"
+  /** Segundos de espera antes de o botão de confirmar liberar (confirmações perigosas) */
+  espera?: number
   responder: (v: boolean) => void
 }
 
@@ -35,6 +37,22 @@ export function perguntar(p: Omit<Pedido, "responder">): Promise<boolean> {
   })
 }
 
+function BotaoSim({ p }: { p: Pedido | null }) {
+  const [restante, setRestante] = useState(p?.espera ?? 0)
+  useEffect(() => {
+    setRestante(p?.espera ?? 0)
+    if (!p?.espera) return
+    const id = setInterval(() => setRestante((r) => (r <= 1 ? (clearInterval(id), 0) : r - 1)), 1000)
+    return () => clearInterval(id)
+  }, [p])
+  return (
+    <Button variant={p?.destaque === "nao" ? "outline" : p?.espera ? "destructive" : "default"} disabled={restante > 0} onClick={() => p?.responder(true)}>
+      {p?.sim ?? "Sim"}
+      {restante > 0 ? ` (${restante})` : ""}
+    </Button>
+  )
+}
+
 export function Perguntas() {
   const p = useSyncExternalStore(
     (f) => {
@@ -55,9 +73,7 @@ export function Perguntas() {
           <Button variant={p?.destaque === "nao" ? "default" : "outline"} onClick={() => p?.responder(false)}>
             {p?.nao ?? "Não"}
           </Button>
-          <Button variant={p?.destaque === "nao" ? "outline" : "default"} onClick={() => p?.responder(true)}>
-            {p?.sim ?? "Sim"}
-          </Button>
+          <BotaoSim p={p} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

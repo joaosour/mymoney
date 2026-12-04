@@ -27,7 +27,7 @@ export function resultadoDoPedido(r: ResumoPedido) {
 
 export function ResumoFinanceiro({ r }: { r: ResumoPedido }) {
   const { valor, final } = resultadoDoPedido(r)
-  const recuperado = r.reembolso + r.aReceber + r.vendas + (final ? 0 : r.previstoRestante)
+  const recuperado = r.reembolso + r.aReceber + r.vendas + (final ? 0 : r.previstoRestante) - r.prejuizo
   const semPagamento = r.pago === 0
   return (
     <div className="grid gap-2 text-xs">
@@ -41,8 +41,9 @@ export function ResumoFinanceiro({ r }: { r: ResumoPedido }) {
         {r.aReceber > 0 && (
           <Linha rotulo="A receber do fornecedor" valor={r.aReceber} classe="text-sky-300" nota={`valor bruto dos ${r.devolvidos} aparelho(s) devolvido(s) (sem juros nem frete)`} />
         )}
-        {r.vendas > 0 && <Linha rotulo={`Vendido (${r.vendidos})`} valor={r.vendas} classe="text-emerald-400" />}
-        {!final && r.previstoRestante > 0 && <Linha rotulo={`Ainda por vender (${r.restantes}, previsto)`} valor={r.previstoRestante} classe="text-sky-300" />}
+        {r.vendas > 0 && <Linha rotulo={`Vendido (${r.vendidos})`} valor={r.vendas} classe="text-green-400" />}
+        {!final && r.previstoRestante > 0 && <Linha rotulo={`Ainda por vender/trocar (${r.restantes}, previsto)`} valor={r.previstoRestante} classe="text-blue-300" />}
+        {r.prejuizo > 0 && <Linha rotulo="Prejuízo registrado (abatido)" valor={-r.prejuizo} classe="text-red-300" />}
       </div>
       {semPagamento ? (
         <p className="rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">Ligue as transações pagas (compra, frete) a este pedido para ver o resultado.</p>

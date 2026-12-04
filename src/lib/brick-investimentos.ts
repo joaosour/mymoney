@@ -1,6 +1,6 @@
 // Investimentos do Brick: cada compra da empresa (transação do extrato ou cartão) e o quanto dela
 // já voltou. Vários aparelhos podem ter sido comprados na mesma transação.
-// - Barra: parte vendida (verde), em estoque (azul), devolvida (vermelho) e sem aparelho ligado (cinza).
+// - Barra: parte vendida (verde), em estoque (azul), em troca (âmbar), devolvida (vermelho) e sem aparelho ligado (cinza).
 // - Quitado: o que voltou (vendas + reembolsos) já cobre o valor investido.
 import { useQuery } from "@tanstack/react-query"
 
@@ -52,7 +52,7 @@ export function useTransacoesEmpresa() {
     ]),
   ].sort()
   return useQuery({
-    queryKey: ["brick", "transacoes-empresa", ligadas.join(",")],
+    queryKey: ["lancamentos", "brick-empresa", ligadas.join(",")],
     enabled: !!supabase && !produtos.isLoading && !pagamentos.isLoading,
     queryFn: async () => {
       const categorias = await idsCategoriasIphone()
@@ -69,7 +69,7 @@ export function useTransacoesEmpresa() {
 /** Todas as transações recentes (para ligar algo que não está marcado como empresa) */
 export function useTodasTransacoes(ativo: boolean) {
   return useQuery({
-    queryKey: ["brick", "transacoes-todas"],
+    queryKey: ["lancamentos", "brick-todas"],
     enabled: !!supabase && ativo,
     queryFn: async () => {
       const { data, error } = await supabase!.from("transacoes").select(SELECT_COM_FATURA).order("data", { ascending: false }).limit(1500)
@@ -89,18 +89,19 @@ export type Investimento = {
   valor: number
   vendido: number
   estoque: number
+  troca: number
   devolvido: number
   semAparelho: number
   retornado: number
   falta: number
   quitado: boolean
-  qtd: { vendidos: number; estoque: number; devolvidos: number }
+  qtd: { vendidos: number; estoque: number; trocas: number; devolvidos: number }
 }
 
 export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompleto[], pedidos: Pedido[], pagamentos: PagamentoBrick[]): Investimento[] {
   // Troca/empréstimo não é investimento, a menos que o aparelho ou pedido já esteja ligado a ela
-  const referenciadas = new Set([...produtos.map((p) => p.compra_transacao_id), ...pagamentos.map((p) => p.transacao_id)])
-  const transacoes = todas.filter((t) => !t.troca || referenciadas.has(t.id))
+  const referenciadas = new Set([...produtos.map((p) => p.compra_transacao_id), ...pagamentos.map((p) => p.transacao_id), ...pedidos.flatMap((p) => p.itens.map((i) => i.compra_transacao_id))])
+  const transacoes = todas.filter((t) => (!t.troca || referenciadas.has(t.id)) && ((!t.uso_pessoal && !t.brick_ignorar) || referenciadas.has(t.id)))
   const chaveDaTransacao = new Map<string, string>()
   for (const t of transacoes) chaveDaTransacao.set(t.id, chaveDaCompra(t))
   // Frete e outros custos de um pedido não são investimento à parte: contam no pedido
@@ -115,12 +116,19 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
     if (chaves.size === 1) compraDoPedido.set(p.id, [...chaves][0]!)
   }
   const pedidoDoProduto = new Map<number, number>()
-  for (const p of pedidos) for (const i of p.itens) if (i.produto_id) pedidoDoProduto.set(i.produto_id, p.id)
+  const transacaoDoItem = new Map<number, string>()
+  for (const p of pedidos)
+    for (const i of p.itens)
+      if (i.produto_id) {
+        pedidoDoProduto.set(i.produto_id, p.id)
+        if (i.compra_transacao_id) transacaoDoItem.set(i.produto_id, i.compra_transacao_id)
+      }
 
   const doGrupo = new Map<string, ProdutoCompleto[]>()
   for (const p of produtos) {
-    let chave = p.compra_transacao_id ? chaveDaTransacao.get(p.compra_transacao_id) : undefined
-    if (!chave && !p.compra_transacao_id) {
+    const ref = p.compra_transacao_id ?? transacaoDoItem.get(p.id)
+    let chave = ref ? chaveDaTransacao.get(ref) : undefined
+    if (!chave && !ref) {
       const ped = pedidoDoProduto.get(p.id)
       if (ped) chave = compraDoPedido.get(ped)
     }
@@ -140,6 +148,7 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
     const retornado = r2(vendas + reembolsos)
     const vendido = soma((p) => p.status === "vendido")
     const estoque = soma((p) => emEstoque(p.status))
+    const troca = soma((p) => p.status === "em_troca")
     const devolvido = soma((p) => p.status === "devolvido")
     return {
       compra,
@@ -148,18 +157,67 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
       valor: compra.total,
       vendido,
       estoque,
+      troca,
       devolvido,
-      semAparelho: r2(Math.max(0, base - vendido - estoque - devolvido)),
+      semAparelho: r2(Math.max(0, base - vendido - estoque - troca - devolvido)),
       retornado,
       falta: r2(Math.max(0, compra.total - retornado)),
       quitado: compra.total > 0 && retornado >= compra.total - 0.5,
       qtd: {
         vendidos: lista.filter((p) => p.status === "vendido").length,
         estoque: lista.filter((p) => emEstoque(p.status)).length,
+        trocas: lista.filter((p) => p.status === "em_troca").length,
         devolvidos: lista.filter((p) => p.status === "devolvido").length,
       },
     }
   })
+}
+
+// ---------------------------------------------------------------------------
+// Uso pessoal via empresa e transações fora dos investimentos
+
+function dbx() {
+  if (!supabase) throw new Error("Supabase não configurado (.env.local)")
+  return supabase
+}
+
+export async function marcarUsoPessoal(ids: string[], status: Transacao["uso_pessoal"]) {
+  const { error } = await dbx()
+    .from("transacoes")
+    .update({ uso_pessoal: status, ...(status === "corrigido" ? {} : { uso_pessoal_correcao_id: null }) })
+    .in("id", ids)
+  if (error) throw new Error(/uso_pessoal/.test(error.message) ? "Falta rodar a migração 20261204000300 no Supabase" : error.message)
+}
+
+export async function ocultarDosInvestimentos(ids: string[], ocultar: boolean) {
+  const { error } = await dbx().from("transacoes").update({ brick_ignorar: ocultar }).in("id", ids)
+  if (error) throw new Error(/brick_ignorar/.test(error.message) ? "Falta rodar a migração 20261204000300 no Supabase" : error.message)
+}
+
+/**
+ * Devolve o que foi usado para pessoal: lança uma transferência da conta pessoal para a da empresa e
+ * marca os registros como corrigidos (ligados à entrada na empresa).
+ */
+export async function lancarCorrecaoUsoPessoal(ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string }) {
+  const vinculo = crypto.randomUUID()
+  const base = { valor: total, data: p.data, status: "pago", vinculo_id: vinculo }
+  const { data: saida, error: e1 } = await dbx()
+    .from("transacoes")
+    .insert({ ...base, natureza: "transferencia_saida", descricao: "Correção: uso pessoal do dinheiro da empresa", conta_id: p.contaOrigemId, entidade: "pessoal" })
+    .select("id")
+    .single()
+  if (e1) throw new Error(e1.message)
+  const { data: entrada, error: e2 } = await dbx()
+    .from("transacoes")
+    .insert({ ...base, natureza: "transferencia_entrada", descricao: "Correção: uso pessoal do dinheiro da empresa", conta_id: p.contaEmpresaId, entidade: "empresa" })
+    .select("id")
+    .single()
+  if (e2) {
+    await dbx().from("transacoes").delete().eq("id", (saida as { id: string }).id)
+    throw new Error(e2.message)
+  }
+  const { error } = await dbx().from("transacoes").update({ uso_pessoal: "corrigido", uso_pessoal_correcao_id: (entrada as { id: string }).id }).in("id", ids)
+  if (error) throw new Error(error.message)
 }
 
 export function useInvestimentos() {

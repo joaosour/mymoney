@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { STATUS_BRICK, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
 import { chaveNome } from "@/lib/categorias"
+import { AvisoBloqueio } from "@/components/Pecas"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -121,6 +122,7 @@ function Corpo({
           Ligar
         </Button>
       </DialogFooter>
+      <AvisoBloqueio motivos={[!marcados.length && "Marque pelo menos um aparelho para ligar"]} />
     </>
   )
 }

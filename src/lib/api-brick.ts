@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { supabase } from "@/lib/supabase"
 
-export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido"
+export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido" | "em_troca"
 
 export type ProdutoBrick = {
   id: number
@@ -38,6 +38,8 @@ export type ProdutoBrick = {
   data_venda: string | null
   devolvido_em?: string | null
   devolucao_motivo?: string | null
+  /** Em troca: quando o fornecedor deve mandar o aparelho de volta */
+  troca_prevista?: string | null
   /** Transação (extrato ou cartão) em que o aparelho foi comprado; várias compras podem apontar para a mesma */
   compra_transacao_id?: string | null
 }
@@ -61,7 +63,8 @@ export const STATUS_BRICK: Record<StatusBrick, { rotulo: string; classe: string 
   reservado: { rotulo: "Reservado", classe: "border-violet-500/40 bg-violet-500/10 text-violet-300" },
   em_consignacao: { rotulo: "Em consignação", classe: "border-sky-500/40 bg-sky-500/10 text-sky-300" },
   vendido: { rotulo: "Vendido", classe: "border-border bg-muted text-muted-foreground" },
-  devolvido: { rotulo: "Devolvido", classe: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
+  devolvido: { rotulo: "Devolvido", classe: "border-rose-500/40 bg-rose-500/10 text-rose-300" },
+  em_troca: { rotulo: "Em troca", classe: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
 }
 export const CATEGORIAS_BRICK = ["Celular", "Notebook", "Tablet", "Acessorio", "Outros"]
 
@@ -142,6 +145,80 @@ export function useInvalidarBrick() {
   return () => qc.invalidateQueries({ queryKey: ["brick"] })
 }
 
+/** Brick + o que depende das transações (saldos, extrato, lançamentos): use quando mexer em transações */
+export function useInvalidarTudo() {
+  const qc = useQueryClient()
+  return () => Promise.all(["brick", "lancamentos", "extrato", "contas", "historico", "faturas", "fatura", "itens"].map((k) => qc.invalidateQueries({ queryKey: [k] })))
+}
+
+/** Ignora o erro de tabela que ainda não existe (migração não rodada) */
+export const tabelaAusente = (msg: string) => /does not exist|schema cache|could not find|not find the table/i.test(msg)
+export async function tentar<T extends { error: { message: string } | null }>(p: PromiseLike<T>) {
+  const r = await p
+  if (r.error && !tabelaAusente(r.error.message)) throw new Error(r.error.message)
+  return r
+}
+
+// ---------------------------------------------------------------------------
+// Vendas avulsas e itens do estoque de adicionais
+
+export type VendaAvulsa = { id: number; item_id: number; quantidade: number; custo_unitario: number; preco_venda_unitario: number; lucro_unitario: number; data: string }
+
+export function useVendasAvulsas() {
+  return useQuery({
+    queryKey: ["brick", "vendas-avulsas"],
+    enabled: !!supabase,
+    queryFn: async () => {
+      const r = await db().from("venda_adicionais").select("*").is("produto_id", null).order("criado_em", { ascending: false }).limit(5000)
+      if (r.error) throw new Error(r.error.message)
+      return ((r.data ?? []) as Record<string, unknown>[]).map(
+        (a): VendaAvulsa => ({
+          id: a.id as number,
+          item_id: a.item_id as number,
+          quantidade: n(a.quantidade) || 1,
+          custo_unitario: n(a.custo_unitario),
+          preco_venda_unitario: n(a.preco_venda_unitario),
+          lucro_unitario: n(a.lucro_unitario),
+          data: String(a.criado_em ?? "").slice(0, 10),
+        }),
+      )
+    },
+  })
+}
+
+export async function salvarItemEstoque(item: { id?: number; nome: string; custo: number; preco_venda: number; quantidade_estoque: number }) {
+  const { id, ...dados } = item
+  if (id) checar(await db().from("estoque_adicionais").update(dados).eq("id", id))
+  else checar(await db().from("estoque_adicionais").insert(dados))
+}
+export async function excluirItemEstoque(id: number) {
+  checar(await db().from("estoque_adicionais").delete().eq("id", id))
+}
+
+/** Venda de um item avulso (sem aparelho): baixa o estoque e guarda a venda */
+export async function venderAvulso(item: ItemEstoque, quantidade: number, valorUnitario: number, data: string) {
+  const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", item.id).single()) as { quantidade_estoque: number }
+  const antes = n(atual.quantidade_estoque)
+  if (quantidade > antes) throw new Error(`Só há ${antes} em estoque`)
+  const linha = checar(
+    await db()
+      .from("venda_adicionais")
+      .insert({ produto_id: null, item_id: item.id, quantidade, custo_unitario: item.custo, preco_venda_unitario: valorUnitario, lucro_unitario: valorUnitario - item.custo, criado_em: `${data}T12:00:00` })
+      .select("id")
+      .single(),
+  ) as { id: number }
+  checar(await db().from("estoque_adicionais").update({ quantidade_estoque: antes - quantidade }).eq("id", item.id))
+  return linha.id
+}
+
+export async function excluirVendaAvulsa(v: VendaAvulsa) {
+  await tentar(db().from("brick_carteira").delete().eq("venda_adicional_id", v.id))
+  await tentar(db().from("brick_pagamentos").delete().eq("venda_adicional_id", v.id))
+  const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", v.item_id).single()) as { quantidade_estoque: number }
+  checar(await db().from("estoque_adicionais").update({ quantidade_estoque: n(atual.quantidade_estoque) + v.quantidade }).eq("id", v.item_id))
+  checar(await db().from("venda_adicionais").delete().eq("id", v.id))
+}
+
 // ---------------------------------------------------------------------------
 // Totais de uma venda (aparelho + adicionais)
 
@@ -190,6 +267,23 @@ export async function atualizarProduto(id: number, c: CamposProduto) {
 }
 export async function excluirProduto(id: number) {
   checar(await db().from("produtos").delete().eq("id", id))
+}
+
+/**
+ * Exclui o aparelho com tudo o que é dele: devolve ao estoque os adicionais vendidos junto, tira os
+ * pagamentos e o dinheiro da carteira ligados, e apaga fotos e documentos. As transações do extrato
+ * não são tocadas. Se tirar o dinheiro da venda deixar a carteira negativa, nada é apagado.
+ */
+export async function excluirProdutoCompleto(p: ProdutoCompleto) {
+  await tentar(db().from("brick_carteira").delete().eq("produto_id", p.id))
+  for (const a of p.adicionais) {
+    const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", a.item_id).single()) as { quantidade_estoque: number }
+    checar(await db().from("estoque_adicionais").update({ quantidade_estoque: n(atual.quantidade_estoque) + a.quantidade }).eq("id", a.item_id))
+  }
+  if (p.adicionais.length) checar(await db().from("venda_adicionais").delete().eq("produto_id", p.id))
+  await tentar(db().from("brick_pagamentos").delete().eq("produto_id", p.id))
+  for (const f of p.arquivos) await removerArquivo(f).catch(() => undefined)
+  checar(await db().from("produtos").delete().eq("id", p.id))
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +399,8 @@ export async function editarVenda(produto: ProdutoBrick, venda: CamposVenda) {
 
 /** Desfaz a venda: produto volta para disponível; adicionais voltam ao estoque */
 export async function cancelarVenda(p: ProdutoCompleto) {
+  await tentar(db().from("brick_carteira").delete().eq("produto_id", p.id).eq("tipo", "venda"))
+  await tentar(db().from("brick_pagamentos").delete().eq("produto_id", p.id).eq("tipo", "venda"))
   for (const a of p.adicionais) {
     const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", a.item_id).single()) as { quantidade_estoque: number }
     checar(await db().from("estoque_adicionais").update({ quantidade_estoque: n(atual.quantidade_estoque) + a.quantidade }).eq("id", a.item_id))

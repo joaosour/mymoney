@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useProdutosBrick } from "@/lib/api-brick"
 import { STATUS_PEDIDO, nomeDoItem, resumoDoPedido, usePagamentosBrick, usePedidos, type Pedido, type ResumoPedido, type StatusPedido } from "@/lib/api-pedidos"
+import { usePrejuizos } from "@/lib/api-prejuizos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -23,12 +24,13 @@ export function PedidosBrick({ onEditar, abrirId }: { onEditar: (id: number) => 
   const pedidos = usePedidos()
   const produtos = useProdutosBrick()
   const pagamentos = usePagamentosBrick()
+  const prejuizos = usePrejuizos()
   const [filtro, setFiltro] = useState<Filtro>("todos")
   const [busca, setBusca] = useState("")
   const mapaProdutos = useMemo(() => new Map((produtos.data ?? []).map((p) => [p.id, p])), [produtos.data])
 
   const linhas = useMemo(
-    () => (pedidos.data ?? []).map((p) => ({ pedido: p, resumo: resumoDoPedido(p, pagamentos.data ?? [], mapaProdutos) })),
+    () => (pedidos.data ?? []).map((p) => ({ pedido: p, resumo: resumoDoPedido(p, pagamentos.data ?? [], mapaProdutos, prejuizos.data ?? []) })),
     [pedidos.data, pagamentos.data, mapaProdutos],
   )
   const emAndamento = (s: StatusPedido) => s === "pendente" || s === "em_transito"
@@ -137,6 +139,8 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
             {pedido.itens.length} aparelho(s)
             {resumo.emEstoque > 0 && ` · ${resumo.emEstoque} em estoque`}
             {resumo.vendidos > 0 && ` · ${resumo.vendidos} vendido(s)`}
+            {resumo.trocas > 0 && ` · ${resumo.trocas} em troca`}
+            {resumo.trocas > 0 && ` · ${resumo.trocas} em troca`}
             {resumo.devolvidos > 0 && ` · ${resumo.devolvidos} devolvido(s)`}
           </span>
           {comResultado ? (
