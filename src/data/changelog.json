@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-12-05",
+    "titulo": "Saldo do banco: soma automática dos lançamentos, com Desfazer",
+    "itens": [
+      "Lançamento concluído (até hoje) em conta/fatura que batia com o banco soma sozinho no saldo informado do banco, com aviso e Desfazer",
+      "Voltar para previsto tira sozinho o que tinha sido somado",
+      "Configurações → Tempos dos avisos: \"Somar lançamentos no saldo do banco\" Automático / Perguntar / Nunca"
+    ]
+  },
+  {
+    "hash": "01b5219",
+    "data": "2026-12-05",
     "titulo": "Brick: cards do painel com os registros, lucro real e prejuízo separado; busca por valor nas telas antigas",
     "itens": [
       "Painel: Faturamento, Lucro, Vendidos, Investido e Estoque abrem a lista dos registros por trás do número",

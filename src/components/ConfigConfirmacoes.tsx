@@ -61,6 +61,21 @@ export function ConfigTemposAvisos() {
         <Opcoes valor={config.data?.tempoDesfazer ?? 5} opcoes={tempos} onChange={(v) => void gravar("tempo_desfazer", v)} />
       </div>
       <div className="grid gap-1.5">
+        <p className="text-sm">Somar lançamentos no saldo do banco (Conferir saldos)</p>
+        <Opcoes
+          valor={config.data?.somarBanco ?? "automatico"}
+          opcoes={[
+            ["automatico", "Automático"],
+            ["perguntar", "Perguntar"],
+            ["nunca", "Nunca"],
+          ]}
+          onChange={(v) => void gravar("somar_banco", v)}
+        />
+        <p className="text-[11px] text-muted-foreground">
+          Só quando a conta/fatura estava batendo com o banco e o lançamento é concluído até hoje. Automático soma sozinho e mostra “Desfazer”.
+        </p>
+      </div>
+      <div className="grid gap-1.5">
         <p className="text-sm">Aviso “Somar / Subtrair no saldo do banco”</p>
         <Opcoes valor={config.data?.tempoSomar ?? 12} opcoes={tempos} onChange={(v) => void gravar("tempo_somar", v)} />
       </div>
