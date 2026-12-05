@@ -186,10 +186,11 @@ export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], pro
   const previstoRestante = r2(restantes.reduce((a, l) => a + (l.produto ? n(l.produto.preco_venda) : l.item.preco_venda_previsto), 0))
   // O fornecedor devolve o valor bruto dos aparelhos devolvidos (sem juros nem frete)
   const aReceber = r2(Math.max(0, brutoDevolvido - reembolso))
-  // Prejuízo registrado (ex.: devolvido e o fornecedor não cobriu) abate do que ainda se espera receber
+  // Prejuízo registrado (ex.: devolvido e o fornecedor não cobriu) fica como perda SEPARADA:
+  // não abate do que ainda se espera receber nem do resultado do pedido
   const resultadoAtual = r2(reembolso + vendas - pago)
-  const resultadoPrevisto = r2(resultadoAtual + aReceber + previstoRestante - prejuizo)
-  const resultadoSemEstoque = r2(resultadoAtual + aReceber - prejuizo)
+  const resultadoPrevisto = r2(resultadoAtual + aReceber + previstoRestante)
+  const resultadoSemEstoque = r2(resultadoAtual + aReceber)
   return {
     prejuizo,
     linhas,

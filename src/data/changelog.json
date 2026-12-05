@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-12-05",
+    "titulo": "Busca em faturas e lançamentos, detalhe dos cards do Brick e prejuízo à parte",
+    "itens": [
+      "Busca por nome personalizado, original, categoria ou valor na fatura, nos lançamentos, no vincular pagamento da fatura e no vincular do Acerto",
+      "Painel do Brick: tocar em Faturamento, Lucro, Vendidos, Investido ou Estoque mostra os registros por trás do número",
+      "Pedidos: prejuízo registrado vira perda à parte (não abate do resultado nem do que falta receber)",
+      "Lucro real: uso pessoal \"permitido\" também abate (só o corrigido, que voltou, fica fora)"
+    ]
+  },
+  {
+    "hash": "7fc6995",
+    "data": "2026-12-05",
     "titulo": "Formulários no iPhone, venda ↔ transação, trocar aparelho, Reserva, Flash e mover entre bancos",
     "itens": [
       "Formulários ocupam a tela do topo ao teclado; barra Cancelar/Salvar sempre logo acima do teclado (posição pelo visualViewport)",

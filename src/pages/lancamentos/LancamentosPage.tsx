@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { combinaTransacao } from "@/components/Pecas"
+import { chaveNome } from "@/lib/categorias"
+import { Input } from "@/components/ui/input"
 import { useNavigate } from "react-router"
 import { areaDeRolagem } from "@/lib/rolagem"
 import { usePressionar } from "@/lib/pressionar"
@@ -15,7 +18,7 @@ import {
   PlusIcon,
   RepeatIcon,
   Trash2Icon,
-  WalletIcon, BellPlusIcon } from "lucide-react"
+  WalletIcon, BellPlusIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 
@@ -150,15 +153,21 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     return { receitas, despesas, saldo: receitas - despesas, previstos }
   }, [movimentos])
 
+  const [busca, setBusca] = useState("")
   const grupos = useMemo(() => {
-    const filtrados = movimentos.filter((m) =>
-      filtro === "receitas" ? m.entrada : filtro === "despesas" ? !m.entrada : filtro === "previstos" ? m.previsto : true,
-    )
+    const filtrados = movimentos
+      .filter((m) => (filtro === "receitas" ? m.entrada : filtro === "despesas" ? !m.entrada : filtro === "previstos" ? m.previsto : true))
+      // Busca: nome personalizado, original, categoria ou valor (1650, 1.650,00...)
+      .filter((m) =>
+        m.tipo === "lancamento"
+          ? combinaTransacao(busca, m.item, m.valor, chaveNome)
+          : combinaTransacao(busca, { descricao: `Fatura ${m.fatura.cartao_nome}` }, m.valor, chaveNome),
+      )
     // Do mais recente para o mais antigo (dias e, dentro do dia, o último lançado primeiro)
     const mapa = new Map<string, Movimento[]>()
     for (const m of [...filtrados].reverse()) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
     return [...mapa.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [movimentos, filtro])
+  }, [movimentos, filtro, busca])
   // Ao entrar na tela: rola até hoje (ou o dia com movimento mais perto de hoje)
   const rolouParaHoje = useRef(false)
   useEffect(() => {
@@ -243,6 +252,10 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
             <ToggleGroupItem value="despesas">Despesas</ToggleGroupItem>
             <ToggleGroupItem value="previstos">Previstos ({totais.previstos})</ToggleGroupItem>
           </ToggleGroup>
+        </div>
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, original, categoria ou valor" className="h-9 pl-9" />
         </div>
       </PageHeader>
 

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { combinaTransacao } from "@/components/Pecas"
+import { chaveNome } from "@/lib/categorias"
+import { Input } from "@/components/ui/input"
 import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, LayersIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, LayersIcon, PencilIcon, PlusIcon, UploadIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
@@ -310,7 +313,10 @@ function FaturasDoCartao({
             ? { texto: "Aberta", classe: "border-sky-500/40 text-sky-400", card: "border-sky-500/30 bg-sky-500/[0.03]" }
             : { texto: "Futura", classe: "text-muted-foreground", card: "" }
 
-  const grupos = useMemo(() => porDia(itens.data ?? []), [itens.data])
+  // Busca nos itens: nome personalizado, original, categoria ou valor
+  const [busca, setBusca] = useState("")
+  const visiveis = useMemo(() => (itens.data ?? []).filter((t) => combinaTransacao(busca, t, t.valor, chaveNome)), [itens.data, busca])
+  const grupos = useMemo(() => porDia(visiveis), [visiveis])
   // Modo agrupado: Empresa e Pessoal em seções (não filtra; só separa e soma cada um)
   const [agrupar, setAgruparEstado] = useState(() => {
     try {
@@ -334,7 +340,7 @@ function FaturasDoCartao({
   }, [configAtualizadas])
   const [fechadas, setFechadas] = useState<Set<string>>(new Set())
   const secoes = useMemo(() => {
-    const todos = itens.data ?? []
+    const todos = visiveis
     const total = (l: Transacao[]) => l.reduce((a, t) => a + (t.natureza === "estorno" ? -t.valor : t.valor), 0)
     const empresa = todos.filter((t) => ehEmpresa(t))
     const pessoal = todos.filter((t) => !ehEmpresa(t))
@@ -342,7 +348,7 @@ function FaturasDoCartao({
       { id: "empresa", titulo: "Empresa", itens: empresa, total: total(empresa), classe: "text-amber-300" },
       { id: "pessoal", titulo: "Pessoal", itens: pessoal, total: total(pessoal), classe: "text-sky-300" },
     ].filter((x) => x.itens.length > 0)
-  }, [itens.data])
+  }, [visiveis])
 
   // As ações da lista avisam com "Desfazer" (o marco é guardado antes de a ação começar)
   async function executar(promessa: Promise<unknown>, sucesso: string, marco: number | null = marcoAtual.current) {
@@ -533,7 +539,7 @@ function FaturasDoCartao({
         <Card className="border-destructive/40">
           <CardContent className="py-6 text-sm text-destructive">{(fatura.error ?? itens.error)?.message}</CardContent>
         </Card>
-      ) : grupos.length === 0 ? (
+      ) : (itens.data?.length ?? 0) === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <div className="flex size-10 items-center justify-center rounded-xl bg-muted">
@@ -544,7 +550,12 @@ function FaturasDoCartao({
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {(agrupar ? secoes : [{ id: "tudo", titulo: "", itens: itens.data ?? [], total: 0, classe: "" }]).map((sec) => {
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, original, categoria ou valor" className="h-9 pl-9" />
+          </div>
+          {busca.trim() && visiveis.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Nada encontrado nesta fatura.</p>}
+          {(agrupar ? secoes : [{ id: "tudo", titulo: "", itens: visiveis, total: 0, classe: "" }]).map((sec) => {
             const aberta = !fechadas.has(sec.id)
             const dias = agrupar ? porDia(sec.itens) : grupos
             return (

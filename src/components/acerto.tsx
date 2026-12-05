@@ -1,4 +1,5 @@
 // Peças do Acerto de contas usadas em mais de uma tela (fatura, registro, página do acerto).
+import { NomeTransacao, combinaTransacao } from "@/components/Pecas"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { PencilIcon, SearchIcon } from "lucide-react"
@@ -35,7 +36,7 @@ import {
 } from "@/lib/emprestimos"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
-import { ehEntrada, nomeDe, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
+import { ehEntrada, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 export const CLASSE_TEXTAREA =
@@ -647,7 +648,7 @@ function FormVincular({ emp, onFechar }: { emp: Emprestimo; onFechar: () => void
   const q = chaveNome(busca)
   const alvo = emp.valor
   const lista = (candidatos.data ?? [])
-    .filter((t) => !q || chaveNome(`${nomeDe(t)} ${t.descricao} ${t.valor.toFixed(2).replace(".", ",")}`).includes(q))
+    .filter((t) => !q || combinaTransacao(busca, t, t.valor, chaveNome))
     .sort((a, b) => Math.abs(a.valor - alvo) - Math.abs(b.valor - alvo))
     .slice(0, 60)
   const conta = (id: string | null) => contas.data?.find((c) => c.id === id)?.nome ?? "cartão"
@@ -723,7 +724,7 @@ function FormVincular({ emp, onFechar }: { emp: Emprestimo; onFechar: () => void
                 className={cn("flex w-full min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs", m && "border-sky-500/60 bg-sky-500/10")}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block leading-snug break-words">{nomeDe(t)}</span>
+                  <NomeTransacao t={t} className="leading-snug" />
                   <span className="mt-0.5 block text-[11px] text-muted-foreground">
                     {dataCurta(t.data)} · {conta(t.conta_id)}
                   </span>

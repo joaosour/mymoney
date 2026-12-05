@@ -27,7 +27,7 @@ export function resultadoDoPedido(r: ResumoPedido) {
 
 export function ResumoFinanceiro({ r }: { r: ResumoPedido }) {
   const { valor, final } = resultadoDoPedido(r)
-  const recuperado = r.reembolso + r.aReceber + r.vendas + (final ? 0 : r.previstoRestante) - r.prejuizo
+  const recuperado = r.reembolso + r.aReceber + r.vendas + (final ? 0 : r.previstoRestante)
   const semPagamento = r.pago === 0
   return (
     <div className="grid gap-2 text-xs">
@@ -43,7 +43,6 @@ export function ResumoFinanceiro({ r }: { r: ResumoPedido }) {
         )}
         {r.vendas > 0 && <Linha rotulo={`Vendido (${r.vendidos})`} valor={r.vendas} classe="text-green-400" />}
         {!final && r.previstoRestante > 0 && <Linha rotulo={`Ainda por vender/trocar (${r.restantes}, previsto)`} valor={r.previstoRestante} classe="text-blue-300" />}
-        {r.prejuizo > 0 && <Linha rotulo="Prejuízo registrado (abatido)" valor={-r.prejuizo} classe="text-red-300" />}
       </div>
       {semPagamento ? (
         <p className="rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">Ligue as transações pagas (compra, frete) a este pedido para ver o resultado.</p>
@@ -67,6 +66,16 @@ export function ResumoFinanceiro({ r }: { r: ResumoPedido }) {
         <p className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
           <CheckCircle2Icon className="size-4 shrink-0" /> {final ? "Resultado do pedido" : "Resultado previsto"}: {valor > 0.5 ? `lucro de ${formatarMoeda(valor)}` : "empate"}
         </p>
+      )}
+      {/* Prejuízo registrado: perda à parte (não mexe no que ainda se espera receber) */}
+      {r.prejuizo > 0 && (
+        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
+          <span className="text-red-200">
+            Perda registrada (à parte)
+            <span className="block text-[10px] leading-tight opacity-80">Não abate do resultado nem do que falta receber; conta no lucro real do painel.</span>
+          </span>
+          <span className="shrink-0 font-medium text-red-300 tabular-nums">− {formatarMoeda(r.prejuizo)}</span>
+        </div>
       )}
     </div>
   )

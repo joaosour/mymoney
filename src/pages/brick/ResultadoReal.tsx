@@ -24,8 +24,8 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
     return { itens: doPeriodo, aRepor: soma((s) => s === "pendente"), ignorado: soma((s) => s === "ignorado"), corrigido: soma((s) => s === "corrigido"), permitido: soma((s) => s === "permitido") }
   }, [transacoes.data, periodo])
   const listaPrejuizos = (prejuizos.data ?? []).filter((p) => noPeriodo(periodo, p.data))
-  // O que saiu da empresa para uso pessoal e não voltou (corrigido já voltou; permitido é autorizado e fica à parte)
-  const saidinhas = uso.aRepor + uso.ignorado
+  // O que saiu da empresa para uso pessoal e não voltou: a repor, ignorado e permitido (só o corrigido já voltou)
+  const saidinhas = uso.aRepor + uso.ignorado + uso.permitido
   const lucroReal = lucroBruto - prejuizo - saidinhas
 
   return (
@@ -49,13 +49,13 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
           </button>
           <button type="button" onClick={() => setAberto("pessoal")} className="flex items-center justify-between gap-2 rounded-md text-left hover:bg-muted/40">
             <dt className="flex items-center gap-1 text-muted-foreground">
-              <UserIcon className="size-3.5" /> Uso pessoal da empresa (a repor + ignorado)
+              <UserIcon className="size-3.5" /> Uso pessoal da empresa (a repor + ignorado + permitido)
             </dt>
             <dd className={cn("tabular-nums", saidinhas > 0 && "text-amber-300")}>− {formatarMoeda(saidinhas)}</dd>
           </button>
         </dl>
         <p className="text-[11px] text-muted-foreground">
-          Já corrigido {formatarMoeda(uso.corrigido)} · permitido {formatarMoeda(uso.permitido)} (fora da conta). Toque numa linha para ver a lista.
+          Já corrigido (voltou para a empresa): {formatarMoeda(uso.corrigido)}, fora da conta. Toque numa linha para ver a lista.
         </p>
       </Card>
 
@@ -65,7 +65,7 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
             ? {
                 titulo: "Uso pessoal da empresa",
                 subtitulo: "Saídas da empresa usadas para uso pessoal, por data",
-                explicacao: <>A repor, ignorado, corrigido e permitido. Só “a repor” e “ignorado” abatem do lucro real.</>,
+                explicacao: <>A repor, ignorado, permitido e corrigido. Só o “corrigido” (que já voltou) não abate do lucro real.</>,
                 linhas: [
                   { rotulo: "A repor", valor: uso.aRepor },
                   { rotulo: "Ignorado", valor: uso.ignorado },

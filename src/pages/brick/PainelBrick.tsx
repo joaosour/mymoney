@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 import { ResultadoReal } from "./ResultadoReal"
+import { DetalheCard, type QualCard } from "./DetalheCard"
 import { SaldoCompras } from "./SaldoCompras"
 
 const nomeMesCurto = (mes: string) =>
@@ -59,6 +60,11 @@ export function numerosDoPeriodo(produtos: ProdutoCompleto[], periodo: Periodo, 
     lucro: soma((x) => x.lucroTotal) + avLucro - prejuizo,
     qtdComprados: comprados.length,
     investido: comprados.reduce((a, p) => a + (p.custo_total ?? 0), 0),
+    // Registros por trás dos números (para o detalhe de cada card)
+    listaVendidos: vendidos,
+    listaAvulsas: avulsas,
+    listaPrejuizos: prejuizos,
+    listaComprados: comprados,
   }
 }
 const numerosDoMes = (produtos: ProdutoCompleto[], mes: string, extras?: Extras) => numerosDoPeriodo(produtos, { modo: "um", meses: [mes] }, extras)
@@ -83,9 +89,15 @@ function mesesDoGrafico(periodo: Periodo, produtos: ProdutoCompleto[]) {
   return meses
 }
 
-function Indicador({ titulo, valor, linhas, icon: Icon, classe }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string }) {
+function Indicador({ titulo, valor, linhas, icon: Icon, classe, onClick }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string; onClick?: () => void }) {
   return (
-    <Card className="min-w-0 gap-1 px-3 py-3 sm:px-4">
+    <Card
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => onClick && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
+      className={cn("min-w-0 gap-1 px-3 py-3 sm:px-4", onClick && "cursor-pointer transition-colors hover:bg-muted/40 active:scale-[0.99]")}
+    >
       <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">{titulo}</span> <Icon className="size-4 shrink-0" />
       </p>
@@ -95,6 +107,7 @@ function Indicador({ titulo, valor, linhas, icon: Icon, classe }: { titulo: stri
           {l}
         </p>
       ))}
+      {onClick && <p className="text-[10px] text-primary/80">Toque para ver os registros</p>}
     </Card>
   )
 }
@@ -104,6 +117,8 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
   const [listaMetas, setListaMetas] = useState(false)
+  // Card aberto (detalhe com os registros por trás do número)
+  const [detalhe, setDetalhe] = useState<QualCard | null>(null)
   const avulsas = useVendasAvulsas()
   const prejuizos = usePrejuizos()
   const extras = useMemo<Extras>(() => ({ avulsas: avulsas.data ?? [], prejuizos: prejuizos.data ?? [] }), [avulsas.data, prejuizos.data])
@@ -178,6 +193,16 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
       </Card>
 
       <ResultadoReal periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />
+      <DetalheCard
+        qual={detalhe}
+        periodo={descricaoDoPeriodo(periodo)}
+        vendidos={m.listaVendidos}
+        avulsas={m.listaAvulsas}
+        prejuizos={m.listaPrejuizos}
+        comprados={m.listaComprados}
+        estoque={produtos.filter((p) => emEstoque(p.status))}
+        onFechar={() => setDetalhe(null)}
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <Indicador
@@ -185,6 +210,7 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           valor={formatarMoeda(m.faturamento)}
           icon={CircleDollarSignIcon}
           linhas={[`Aparelhos ${formatarMoeda(m.faturamentoAparelhos)}`, `Adicionais ${formatarMoeda(m.faturamentoAdicionais)}`]}
+          onClick={() => setDetalhe("faturamento")}
         />
         <Indicador
           titulo="Lucro"
@@ -192,24 +218,35 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           icon={TrendingUpIcon}
           classe={m.lucro > 0 ? "text-emerald-400" : undefined}
           linhas={[`Aparelhos ${formatarMoeda(m.lucroAparelhos)}`, `Adicionais ${formatarMoeda(m.lucroAdicionais)}`]}
+          onClick={() => setDetalhe("lucro")}
         />
         <Indicador
           titulo={`Vendidos no ${rotuloPeriodo}`}
           valor={`${m.qtdAparelhos} aparelho${m.qtdAparelhos === 1 ? "" : "s"}`}
           icon={PackageIcon}
           linhas={[`${m.qtdAdicionais} adicional(is)`, m.faturamento > 0 ? `Margem ${((m.lucro / m.faturamento) * 100).toFixed(1)}%` : "—"]}
+          onClick={() => setDetalhe("vendidos")}
         />
         <Indicador
           titulo={`Investido no ${rotuloPeriodo}`}
           valor={formatarMoeda(m.investido)}
           icon={BoxIcon}
           linhas={[`Custo total de ${m.qtdComprados} comprado(s) em ${descricaoDoPeriodo(periodo)}`, "Inclui custos adicionais e devolvidos"]}
+          onClick={() => setDetalhe("investido")}
         />
       </div>
 
 
-      <Card className="min-w-0 gap-1.5 px-3.5 py-3 sm:px-4">
-        <p className="text-sm font-medium">Estoque agora</p>
+      <Card
+        role="button"
+        tabIndex={0}
+        onClick={() => setDetalhe("estoque")}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setDetalhe("estoque"))}
+        className="min-w-0 cursor-pointer gap-1.5 px-3.5 py-3 transition-colors hover:bg-muted/40 sm:px-4"
+      >
+        <p className="flex items-center justify-between gap-2 text-sm font-medium">
+          Estoque agora <span className="text-[10px] font-normal text-primary/80">Toque para ver</span>
+        </p>
         <p className="text-xs text-muted-foreground">Disponíveis, reservados e em consignação ({estoque.qtd} aparelho{estoque.qtd === 1 ? "" : "s"}). Devolvidos e vendidos ficam fora.</p>
         <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
           <div className="min-w-0">

@@ -1,8 +1,11 @@
 // Situação de pagamento da fatura (paga ou não) e as ações: pagar (cria o lançamento
 // na conta) ou vincular um lançamento que já existe (ex.: importado do extrato).
+import { combinaTransacao } from "@/components/Pecas"
+import { chaveNome } from "@/lib/categorias"
+import { Input } from "@/components/ui/input"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { CheckCircle2Icon, ChevronDownIcon, CircleAlertIcon, ClockIcon, Link2Icon, Undo2Icon, WalletIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronDownIcon, CircleAlertIcon, ClockIcon, Link2Icon, Undo2Icon, WalletIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -440,6 +443,8 @@ function VincularDialog({
   onFechar: () => void
 }) {
   const candidatos = useCandidatos(fatura, aberto)
+  const [busca, setBusca] = useState("")
+  const listaCandidatos = (candidatos.data ?? []).filter((t) => combinaTransacao(busca, t, t.valor, chaveNome))
   const contas = useContas()
   const [confirmando, setConfirmando] = useState<Transacao | null>(null)
   const invalidar = useInvalidar()
@@ -473,7 +478,12 @@ function VincularDialog({
           </p>
         ) : (
           <ul className="grid min-w-0 grid-cols-1 gap-1.5">
-            {candidatos.data!.map((t) => {
+            <li className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, original ou valor" className="h-9 pl-9" />
+            </li>
+            {busca.trim() && listaCandidatos.length === 0 && <li className="py-3 text-center text-sm text-muted-foreground">Nada encontrado.</li>}
+            {listaCandidatos.map((t) => {
               const conta = contas.data?.find((c) => c.id === t.conta_id)
               const exato = Math.abs(t.valor - restante) < 0.01
               const { tipo, detalhe } = partesDaDescricao(t)
