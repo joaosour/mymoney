@@ -2,6 +2,18 @@
   {
     "hash": "",
     "data": "2026-12-05",
+    "titulo": "Brick: cards do painel com os registros, lucro real e prejuízo separado; busca por valor nas telas antigas",
+    "itens": [
+      "Painel: Faturamento, Lucro, Vendidos, Investido e Estoque abrem a lista dos registros por trás do número",
+      "Lucro real desconta também o uso pessoal \"permitido\" (só o corrigido fica fora)",
+      "Prejuízo registrado no pedido vira perda separada (não abate do resultado nem do a receber)",
+      "Lançamentos e Faturas: busca por nome, original, categoria ou valor",
+      "Acerto (vincular registro) e fatura (vincular pagamento): mesma busca, com o original em letra pequena"
+    ]
+  },
+  {
+    "hash": "a61956c",
+    "data": "2026-12-05",
     "titulo": "Busca em faturas e lançamentos, detalhe dos cards do Brick e prejuízo à parte",
     "itens": [
       "Busca por nome personalizado, original, categoria ou valor na fatura, nos lançamentos, no vincular pagamento da fatura e no vincular do Acerto",
