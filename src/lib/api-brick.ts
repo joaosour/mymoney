@@ -331,6 +331,15 @@ export async function removerArquivo(a: ArquivoBrick) {
 // ---------------------------------------------------------------------------
 // Venda
 
+/** Só as colunas da tabela (tira id e o que a tela junta: arquivos, adicionais) para gravar de volta */
+function soColunas(p: ProdutoBrick) {
+  const { id: _id, arquivos: _a, adicionais: _ad, ...campos } = p as ProdutoBrick & { arquivos?: unknown; adicionais?: unknown }
+  void _id
+  void _a
+  void _ad
+  return campos
+}
+
 export type AdicionalNaVenda = { item: ItemEstoque; quantidade: number; custo_unitario: number; preco_venda_unitario: number }
 export type CamposVenda = Pick<
   ProdutoBrick,
@@ -379,9 +388,7 @@ export async function registrarVenda(produto: ProdutoBrick, venda: CamposVenda, 
   async function desfazer() {
     if (inseridos.length) await db().from("venda_adicionais").delete().in("id", inseridos)
     for (const b of baixas) await db().from("estoque_adicionais").update({ quantidade_estoque: b.antes }).eq("id", b.id)
-    const { id: _id, ...campos } = antes
-    void _id
-    await db().from("produtos").update(campos).eq("id", produto.id)
+    await db().from("produtos").update(soColunas(antes)).eq("id", produto.id)
   }
   return desfazer
 }
@@ -391,10 +398,60 @@ export async function editarVenda(produto: ProdutoBrick, venda: CamposVenda) {
   const antes = { ...produto }
   await atualizarProduto(produto.id, { ...venda, lucro: n(venda.preco_venda_final) - n(produto.custo_total) })
   return async () => {
-    const { id: _id, ...campos } = antes
-    void _id
-    await db().from("produtos").update(campos).eq("id", produto.id)
+    await db().from("produtos").update(soColunas(antes)).eq("id", produto.id)
   }
+}
+
+/**
+ * Venda registrada com o aparelho errado: passa a venda (valor, data, comprador, pagamento,
+ * adicionais, pagamentos ligados e dinheiro da carteira) para o aparelho certo, sem refazer o
+ * cadastro. O lucro é recalculado com o custo do aparelho novo; o antigo volta ao estoque como
+ * disponível. Devolve como desfazer.
+ */
+export async function trocarAparelhoDaVenda(antigo: ProdutoBrick, novo: ProdutoBrick) {
+  if (antigo.id === novo.id) throw new Error("Escolha um aparelho diferente")
+  const camposVenda = {
+    preco_venda_final: antigo.preco_venda_final,
+    data_venda: antigo.data_venda,
+    obsvenda: antigo.obsvenda,
+    comprador: antigo.comprador,
+    comprador_contato: antigo.comprador_contato,
+    comprador_endereco: antigo.comprador_endereco,
+    forma_pagamento: antigo.forma_pagamento,
+  }
+  const antesAntigo = { ...antigo }
+  const antesNovo = { ...novo }
+  // 1) O aparelho certo vira o vendido
+  await atualizarProduto(novo.id, { ...camposVenda, status: "vendido", lucro: n(antigo.preco_venda_final) - n(novo.custo_total) })
+  try {
+    // 2) Adicionais, pagamentos e carteira da venda passam para ele
+    checar(await db().from("venda_adicionais").update({ produto_id: novo.id }).eq("produto_id", antigo.id))
+    await tentar(db().from("brick_pagamentos").update({ produto_id: novo.id }).eq("produto_id", antigo.id).eq("tipo", "venda"))
+    await tentar(db().from("brick_carteira").update({ produto_id: novo.id }).eq("produto_id", antigo.id).eq("tipo", "venda"))
+    // 3) O aparelho errado volta ao estoque, sem os dados da venda
+    await atualizarProduto(antigo.id, {
+      status: "disponivel",
+      preco_venda_final: null,
+      lucro: null,
+      data_venda: null,
+      obsvenda: null,
+      comprador: null,
+      comprador_contato: null,
+      comprador_endereco: null,
+      forma_pagamento: null,
+    })
+  } catch (e) {
+    await desfazer().catch(() => undefined)
+    throw e
+  }
+  async function desfazer() {
+    await db().from("venda_adicionais").update({ produto_id: antigo.id }).eq("produto_id", novo.id)
+    await db().from("brick_pagamentos").update({ produto_id: antigo.id }).eq("produto_id", novo.id).eq("tipo", "venda")
+    await db().from("brick_carteira").update({ produto_id: antigo.id }).eq("produto_id", novo.id).eq("tipo", "venda")
+    await db().from("produtos").update(soColunas(antesAntigo)).eq("id", antigo.id)
+    await db().from("produtos").update(soColunas(antesNovo)).eq("id", novo.id)
+  }
+  return desfazer
 }
 
 /** Desfaz a venda: produto volta para disponível; adicionais voltam ao estoque */

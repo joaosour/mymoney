@@ -19,19 +19,191 @@ export function rolarParaTopo(suave = false) {
 export function acompanharTeclado() {
   const vv = window.visualViewport
   if (!vv) return () => {}
+  const html = document.documentElement
+  let ultimo = ""
   const medir = () => {
     const altura = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
-    document.documentElement.style.setProperty("--teclado", `${altura}px`)
-    // Altura da área visível: com o teclado aberto, os modais cabem inteiros acima dele
-    document.documentElement.style.setProperty("--vv-altura", `${Math.round(vv.height)}px`)
+    const topo = Math.max(0, Math.round(vv.offsetTop))
+    const visivel = Math.round(vv.height)
+    const chave = `${altura}:${topo}:${visivel}`
+    if (chave === ultimo) return
+    ultimo = chave
+    html.style.setProperty("--teclado", `${altura}px`)
+    // Área visível de verdade (acima do teclado): os modais são posicionados por ela, a partir
+    // do TOPO dela. Não depende de window.innerHeight, que o iPhone instalado às vezes informa
+    // errado (era isso que fazia a barra Cancelar/Salvar ficar ora colada, ora longe do teclado).
+    html.style.setProperty("--vv-topo", `${topo}px`)
+    html.style.setProperty("--vv-altura", `${visivel}px`)
+    html.classList.toggle("teclado-aberto", tecladoAberto())
+  }
+  // O teclado abre/fecha animando: mede a cada quadro por um tempo depois de um foco mudar,
+  // para a posição final não depender de qual evento o iOS mandou por último.
+  let quadro = 0
+  let ate = 0
+  const seguir = () => {
+    medir()
+    if (performance.now() < ate) quadro = requestAnimationFrame(seguir)
+    else quadro = 0
+  }
+  const acompanhar = () => {
+    ate = performance.now() + 900
+    if (!quadro) quadro = requestAnimationFrame(seguir)
+  }
+  // Teclado fechou (sem outro campo focado): o iPhone às vezes deixa a página deslocada
+  const aoSairDoCampo = () => {
+    acompanhar()
+    setTimeout(() => {
+      const foco = document.activeElement as HTMLElement | null
+      if (foco?.matches?.("input, textarea, [contenteditable]")) return
+      if (!tecladoAberto() && window.scrollY !== 0) window.scrollTo(0, 0)
+    }, 350)
   }
   medir()
-  vv.addEventListener("resize", medir)
+  vv.addEventListener("resize", acompanhar)
   vv.addEventListener("scroll", medir)
+  window.addEventListener("resize", acompanhar)
+  document.addEventListener("focusin", acompanhar)
+  document.addEventListener("focusout", aoSairDoCampo)
   return () => {
-    vv.removeEventListener("resize", medir)
+    cancelAnimationFrame(quadro)
+    vv.removeEventListener("resize", acompanhar)
     vv.removeEventListener("scroll", medir)
+    window.removeEventListener("resize", acompanhar)
+    document.removeEventListener("focusin", acompanhar)
+    document.removeEventListener("focusout", aoSairDoCampo)
   }
+}
+
+/** Campos de digitação (onde o Enter leva ao próximo) */
+const SELETOR_DIGITAVEL =
+  'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]):not([aria-hidden=true]):not([tabindex="-1"]), textarea:not([aria-hidden=true])'
+
+function visivel(el: HTMLElement) {
+  if (el.closest("[hidden], [inert]")) return false
+  const r = el.getBoundingClientRect()
+  return r.width > 0 && r.height > 0
+}
+
+/** Próximo campo de digitação depois de `el` (no mesmo formulário/modal), ou null */
+function proximoCampo(el: HTMLElement): HTMLElement | null {
+  const escopo = el.closest<HTMLElement>("[data-slot=dialog-content], [role=dialog], form") ?? document.body
+  const campos = Array.from(escopo.querySelectorAll<HTMLElement>(SELETOR_DIGITAVEL)).filter(
+    (c) => !(c as HTMLInputElement).disabled && !(c as HTMLInputElement).readOnly && visivel(c),
+  )
+  const i = campos.indexOf(el)
+  return i >= 0 ? (campos[i + 1] ?? null) : null
+}
+
+/**
+ * Enter num campo leva ao próximo campo do formulário (o teclado continua aberto). No último
+ * campo, o Enter faz o que já fazia (ex.: "Adicionar à lista"). Campos com Enter próprio
+ * (que chamam preventDefault) não são tocados. A tecla do teclado do iPhone vira "seguinte".
+ */
+export function enterVaiParaOProximo() {
+  const aoTeclar = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || e.defaultPrevented || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    const el = e.target as HTMLElement | null
+    if (!el || el.tagName !== "INPUT" || !el.matches(SELETOR_DIGITAVEL)) return
+    // Lista de sugestões aberta (combobox): o Enter é dela
+    if (el.getAttribute("aria-expanded") === "true") return
+    const prox = proximoCampo(el)
+    if (!prox) return
+    e.preventDefault()
+    prox.focus({ preventScroll: false })
+    if (prox instanceof HTMLInputElement && /^(text|search|tel|url|email|password|)$/.test(prox.type)) {
+      try {
+        const fim = prox.value.length
+        prox.setSelectionRange(fim, fim)
+      } catch {
+        /* alguns tipos não aceitam seleção */
+      }
+    }
+  }
+  const aoFocar = (e: FocusEvent) => {
+    const el = e.target as HTMLElement | null
+    if (!el || el.tagName !== "INPUT" || !el.matches(SELETOR_DIGITAVEL)) return
+    if (el.hasAttribute("enterkeyhint") && el.dataset.enterAuto !== "1") return
+    el.dataset.enterAuto = "1"
+    el.setAttribute("enterkeyhint", proximoCampo(el) ? "next" : "done")
+  }
+  document.addEventListener("keydown", aoTeclar)
+  document.addEventListener("focusin", aoFocar)
+  return () => {
+    document.removeEventListener("keydown", aoTeclar)
+    document.removeEventListener("focusin", aoFocar)
+  }
+}
+
+/**
+ * Sair do app com o teclado aberto e voltar: o iPhone tira o foco do campo (e o teclado fecha).
+ * Guarda o campo ao sair e devolve o foco a ele ao voltar. Onde o sistema deixa, o teclado
+ * reabre sozinho; onde não deixa, o campo continua marcado e um toque nele reabre.
+ */
+export function manterTecladoAoVoltar() {
+  let campo: HTMLElement | null = null
+  let selecao: [number, number] | null = null
+  const aoSair = () => {
+    const el = document.activeElement as HTMLElement | null
+    if (el && el.matches(SELETOR_DIGITAVEL) && tecladoAberto()) {
+      campo = el
+      const inp = el as HTMLInputElement
+      try {
+        selecao = inp.selectionStart != null && inp.selectionEnd != null ? [inp.selectionStart, inp.selectionEnd] : null
+      } catch {
+        selecao = null
+      }
+    }
+  }
+  const aoVoltar = () => {
+    if (document.visibilityState !== "visible" || !campo) return
+    const el = campo
+    campo = null
+    if (!el.isConnected) return
+    const devolver = () => {
+      if (!el.isConnected || (document.activeElement === el && tecladoAberto())) return
+      el.focus({ preventScroll: true })
+      if (selecao) {
+        try {
+          ;(el as HTMLInputElement).setSelectionRange(selecao[0], selecao[1])
+        } catch {
+          /* tipo sem seleção */
+        }
+      }
+    }
+    devolver()
+    // O iOS às vezes só aceita o foco depois de terminar de mostrar o app
+    setTimeout(devolver, 120)
+    setTimeout(devolver, 450)
+  }
+  // "blur" da janela vem antes do iOS tirar o foco do campo: é a hora de guardar
+  window.addEventListener("blur", aoSair)
+  document.addEventListener("visibilitychange", aoSair, { capture: true })
+  window.addEventListener("pagehide", aoSair)
+  document.addEventListener("visibilitychange", aoVoltar)
+  window.addEventListener("pageshow", aoVoltar)
+  window.addEventListener("focus", aoVoltar)
+  return () => {
+    window.removeEventListener("blur", aoSair)
+    document.removeEventListener("visibilitychange", aoSair, { capture: true })
+    window.removeEventListener("pagehide", aoSair)
+    document.removeEventListener("visibilitychange", aoVoltar)
+    window.removeEventListener("pageshow", aoVoltar)
+    window.removeEventListener("focus", aoVoltar)
+  }
+}
+
+/** Formulários: barra Cancelar/Salvar flutuando acima do teclado (padrão) ou no fim do formulário */
+export type PosicaoAcoes = "flutuante" | "no-fim"
+export const CHAVE_POSICAO_ACOES = "mymoney:acoes-formulario"
+export function lerPosicaoAcoes(): PosicaoAcoes {
+  try {
+    return localStorage.getItem(CHAVE_POSICAO_ACOES) === "no-fim" ? "no-fim" : "flutuante"
+  } catch {
+    return "flutuante"
+  }
+}
+export function aplicarPosicaoAcoes(p: PosicaoAcoes = lerPosicaoAcoes()) {
+  document.documentElement.classList.toggle("acoes-no-fim", p === "no-fim")
 }
 
 /** O teclado (virtual) está aberto? A área visível encolhe quando ele aparece. */

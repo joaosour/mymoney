@@ -1,0 +1,254 @@
+// Venda do Brick → transação do recebimento: abre um formulário já preenchido (conta do Mercado
+// Pago, Empresa, hora de 30 min atrás, descrição com o aparelho...) e, ao salvar, cria a receita e
+// liga à venda (brick_pagamentos). O que vem preenchido é ajustável em Configurações → Brick.
+import { useMemo, useState } from "react"
+import { CheckCircle2Icon, ClockIcon } from "lucide-react"
+import { toast } from "sonner"
+
+import { BancoLogo } from "@/components/BancoLogo"
+import { CampoHora, horaValida } from "@/components/CampoHora"
+import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
+import { MoneyInput } from "@/components/MoneyInput"
+import { AvisoBloqueio } from "@/components/Pecas"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useInvalidarTudo, type ProdutoBrick } from "@/lib/api-brick"
+import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, type ConfigVendaTransacao } from "@/lib/api-extrato"
+import { useContas } from "@/lib/api-lancamentos"
+import { ligarTransacao } from "@/lib/api-pedidos"
+import { hojeISO, somarDias } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
+import { comHora } from "@/lib/hora"
+import { supabase } from "@/lib/supabase"
+import type { Conta, Entidade, Transacao } from "@/lib/tipos"
+import { cn } from "@/lib/utils"
+
+export type VendaParaTransacao = { produto: ProdutoBrick; valor: number; data: string }
+
+/** Próximo dia útil (pula sábado e domingo) */
+export function proximoDiaUtil(iso: string) {
+  let d = somarDias(iso, 1)
+  for (;;) {
+    const dia = new Date(`${d}T12:00:00`).getDay()
+    if (dia !== 0 && dia !== 6) return d
+    d = somarDias(d, 1)
+  }
+}
+
+/** Hora de agora menos `min` minutos (não volta para o dia anterior) */
+function horaMenos(min: number) {
+  const d = new Date(Date.now() - min * 60_000)
+  if (d.toDateString() !== new Date().toDateString()) return "00:00"
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+}
+
+/** Conta padrão: a escolhida em Configurações; senão a do Mercado Pago; senão a primeira da empresa */
+export function contaPadraoDaVenda(contas: Conta[], cfg: ConfigVendaTransacao) {
+  return (
+    contas.find((c) => c.id === cfg.contaId) ??
+    contas.find((c) => c.banco === "mercadopago" || /mercado\s*pago/i.test(c.nome)) ??
+    contas.find((c) => c.entidade_padrao === "empresa") ??
+    contas[0] ??
+    null
+  )
+}
+
+export function descricaoDaVenda(modelo: string, p: ProdutoBrick, valor: number) {
+  return (modelo || VENDA_TRANSACAO_PADRAO.descricao)
+    .replace(/\{produto\}/g, p.produto ?? "aparelho")
+    .replace(/\{comprador\}/g, p.comprador ?? "")
+    .replace(/\{valor\}/g, formatarMoeda(valor))
+    .replace(/\s+·\s*$/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+}
+
+export function TransacaoDaVendaDialog({ venda, onFechar }: { venda: VendaParaTransacao | null; onFechar: () => void }) {
+  return (
+    <Dialog open={!!venda} onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+        {venda && <Form key={venda.produto.id} venda={venda} onFechar={onFechar} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => void }) {
+  const config = useConfiguracoes()
+  const cfg = useMemo(() => ({ ...VENDA_TRANSACAO_PADRAO, ...(config.data?.vendaTransacao ?? {}) }), [config.data])
+  const contas = useContas()
+  const invalidar = useInvalidarTudo()
+  const lista = contas.data ?? []
+  const padrao = contaPadraoDaVenda(lista, cfg)
+  const [contaId, setContaId] = useState<string | null>(padrao?.id ?? null)
+  const contaEfetiva = contaId ?? padrao?.id ?? null
+  const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(cfg.situacao)
+  const [valor, setValor] = useState<number | null>(venda.valor || null)
+  const [data, setData] = useState(venda.data || hojeISO())
+  const [hora, setHora] = useState(venda.data === hojeISO() ? horaMenos(cfg.minutosAntes) : "")
+  const [descricao, setDescricao] = useState(() => descricaoDaVenda(cfg.descricao, venda.produto, venda.valor))
+  const [categoriaId, setCategoriaId] = useState<string | null>(cfg.categoriaId)
+  const [entidade, setEntidade] = useState<Entidade>(cfg.entidade)
+  const [etiquetas, setEtiquetas] = useState<string[]>(cfg.etiquetas)
+  const [salvando, setSalvando] = useState(false)
+
+  function escolherSituacao(s: "pago" | "pendente") {
+    setSituacao(s)
+    // Cartão/pagamento que só cai no dia útil seguinte: previsto já vai para lá
+    if (s === "pendente" && cfg.previstoProximoDiaUtil && data === (venda.data || hojeISO())) setData(proximoDiaUtil(data))
+    if (s === "pago" && data !== (venda.data || hojeISO()) && data === proximoDiaUtil(venda.data || hojeISO())) setData(venda.data || hojeISO())
+  }
+
+  const motivos = [
+    !situacao && "escolha se o dinheiro já caiu (concluído) ou ainda vai cair (previsto)",
+    !contaEfetiva && "escolha a conta",
+    !(valor && valor > 0) && "informe o valor",
+    !data && "informe a data",
+    !descricao.trim() && "informe a descrição",
+    hora && !horaValida(hora) && "hora inválida",
+  ]
+
+  async function salvar() {
+    if (!supabase || motivos.some(Boolean) || !contaEfetiva || !valor || !situacao) return
+    setSalvando(true)
+    try {
+      const linha = comHora(
+        {
+          natureza: "receita",
+          descricao: descricao.trim(),
+          valor,
+          data,
+          status: situacao,
+          conta_id: contaEfetiva,
+          categoria_id: categoriaId,
+          entidade,
+          etiquetas,
+          observacao: `Venda Brick #${venda.produto.id}${venda.produto.comprador ? ` · ${venda.produto.comprador}` : ""}`,
+        },
+        horaValida(hora),
+      )
+      const r = await supabase.from("transacoes").insert(linha).select("*").single()
+      if (r.error) throw new Error(r.error.message)
+      const criada = { ...(r.data as Transacao), valor: Number((r.data as Transacao).valor) }
+      try {
+        await ligarTransacao({ produtoId: venda.produto.id }, "venda", criada, valor)
+      } catch (e) {
+        // Sem a ligação a transação fica sozinha: avisa, mas não apaga o que foi lançado
+        toast.warning("Transação lançada, mas não foi ligada à venda", { description: (e as Error).message })
+      }
+      await invalidar()
+      toast.success("Transação da venda lançada", {
+        description: `${descricao.trim()} · ${formatarMoeda(valor)} · ${situacao === "pago" ? "concluída" : "prevista"}`,
+        action: {
+          label: "Desfazer",
+          onClick: () =>
+            void (async () => {
+              await supabase!.from("brick_pagamentos").delete().eq("transacao_id", criada.id)
+              await supabase!.from("transacoes").delete().eq("id", criada.id)
+              await invalidar()
+            })(),
+        },
+      })
+      onFechar()
+    } catch (e) {
+      toast.error("Não foi possível lançar a transação", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Transação da venda</DialogTitle>
+        <DialogDescription>
+          {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: fica ligada à venda.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid min-w-0 gap-4">
+        {/* A pergunta principal: já caiu ou ainda vai cair? */}
+        <div className="grid gap-2">
+          <Label>O dinheiro já caiu?</Label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => escolherSituacao("pago")}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-xl border px-3 py-3 text-sm font-medium text-muted-foreground",
+                situacao === "pago" && "border-emerald-500/60 bg-emerald-500/15 text-emerald-300",
+              )}
+            >
+              <CheckCircle2Icon className="size-5" /> Concluído
+              <span className="text-[11px] font-normal">já está na conta</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => escolherSituacao("pendente")}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-xl border px-3 py-3 text-sm font-medium text-muted-foreground",
+                situacao === "pendente" && "border-amber-500/60 bg-amber-500/15 text-amber-300",
+              )}
+            >
+              <ClockIcon className="size-5" /> Previsto
+              <span className="text-[11px] font-normal">cai depois (ex.: cartão)</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-2">
+          <Label>Conta</Label>
+          <ToggleGroup type="single" variant="outline" value={contaEfetiva ?? ""} onValueChange={(v) => v && setContaId(v)} className="w-full flex-wrap">
+            {lista.map((c) => (
+              <ToggleGroupItem key={c.id} value={c.id} className="flex-1 gap-1.5">
+                <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tv-valor">Valor</Label>
+            <MoneyInput id="tv-valor" value={valor} onValueChange={setValor} />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tv-data">Data</Label>
+            <Input id="tv-data" type="date" value={data} onChange={(e) => setData(e.target.value)} className="min-w-0" />
+          </div>
+        </div>
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="tv-hora">Hora</Label>
+          <CampoHora id="tv-hora" value={hora} onChange={setHora} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="tv-desc">Descrição</Label>
+          <Input id="tv-desc" value={descricao} onChange={(e) => setDescricao(e.target.value)} autoComplete="off" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>De quem</Label>
+          <CampoEntidade valor={entidade} onChange={setEntidade} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Categoria</Label>
+          <CampoCategoria tipo="receita" valor={categoriaId} onChange={setCategoriaId} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Etiquetas</Label>
+          <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onFechar}>
+          Agora não
+        </Button>
+        <Button disabled={motivos.some(Boolean) || salvando} onClick={() => void salvar()}>
+          {salvando ? "Salvando..." : "Salvar transação"}
+        </Button>
+      </DialogFooter>
+      <AvisoBloqueio motivos={motivos} />
+    </>
+  )
+}

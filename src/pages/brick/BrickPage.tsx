@@ -10,9 +10,13 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { STATUS_BRICK, emEstoque, podeVender, useProdutosBrick, type ProdutoBrick, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
+import { STATUS_BRICK, emEstoque, podeVender, totaisDaVenda, trocarAparelhoDaVenda, useInvalidarBrick, useProdutosBrick, type ProdutoBrick, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
+import { toast } from "sonner"
+import { perguntar } from "@/components/Pergunta"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { EscolherProdutos } from "./EscolherProdutos"
 import { chaveNome } from "@/lib/categorias"
-import { dataCurta } from "@/lib/datas"
+import { dataCurta, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
 import { cn } from "@/lib/utils"
@@ -47,7 +51,34 @@ export function BrickPage() {
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
   const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
+  // Venda registrada com o aparelho errado: escolher o aparelho certo
+  const [trocando, setTrocando] = useState<ProdutoCompleto | null>(null)
+  const invalidar = useInvalidarBrick()
   const lista = produtos.data ?? []
+
+  async function trocarAparelho(antigo: ProdutoCompleto, novoId: number) {
+    const novo = lista.find((p) => p.id === novoId)
+    if (!novo) return
+    const venda = antigo.preco_venda_final ?? 0
+    const ok = await perguntar({
+      titulo: "Trocar o aparelho desta venda?",
+      descricao: `A venda de ${formatarMoeda(venda)}${antigo.comprador ? ` para ${antigo.comprador}` : ""} passa de “${antigo.produto}” para “${novo.produto}”. Lucro do aparelho: ${formatarMoeda(venda - (antigo.custo_total ?? 0))} → ${formatarMoeda(venda - (novo.custo_total ?? 0))}. “${antigo.produto}” volta para o estoque como disponível.`,
+      sim: "Trocar aparelho",
+      nao: "Cancelar",
+    })
+    if (!ok) return
+    try {
+      const desfazer = await trocarAparelhoDaVenda(antigo, novo)
+      await invalidar()
+      setTrocando(null)
+      toast.success("Aparelho da venda trocado", {
+        description: `${antigo.produto} → ${novo.produto}`,
+        action: { label: "Desfazer", onClick: () => void desfazer().then(() => invalidar()) },
+      })
+    } catch (e) {
+      toast.error("Não foi possível trocar o aparelho", { description: (e as Error).message })
+    }
+  }
 
   return (
     <>
@@ -110,7 +141,12 @@ export function BrickPage() {
       ) : aba === "painel" ? (
         <PainelBrick produtos={lista} />
       ) : aba === "vendas" ? (
-        <HistoricoBrick produtos={lista} onEditarVenda={(p) => setVendaDialog({ produto: p })} />
+        <HistoricoBrick
+          produtos={lista}
+          onEditarVenda={(p) => setVendaDialog({ produto: p })}
+          onTrocarAparelho={setTrocando}
+          onLancarTransacao={(p) => abrirTransacaoDaVenda({ produto: p, valor: totaisDaVenda(p).valorTotal, data: (p.data_venda ?? "").slice(0, 10) || hojeISO() })}
+        />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
@@ -146,7 +182,21 @@ export function BrickPage() {
         onFechar={() => setProdutoDialog(null)}
         onVenderAgora={(p) => setVendaDialog({ produto: p })}
       />
-      <VendaDialog aberto={!!vendaDialog} produto={vendaDialog?.produto ?? null} onFechar={() => setVendaDialog(null)} />
+      <EscolherProdutos
+        aberto={!!trocando}
+        unico
+        titulo="Trocar o aparelho da venda"
+        descricao={trocando ? `Venda de ${formatarMoeda(trocando.preco_venda_final ?? 0)}${trocando.comprador ? ` para ${trocando.comprador}` : ""}, registrada em “${trocando.produto}”. Escolha o aparelho certo: o resto da venda continua igual.` : ""}
+        produtos={lista.filter((p) => podeVender(p.status) && p.id !== trocando?.id)}
+        onConfirmar={([id]) => (trocando ? trocarAparelho(trocando, id) : undefined)}
+        onFechar={() => setTrocando(null)}
+      />
+      <VendaDialog
+        aberto={!!vendaDialog}
+        produto={vendaDialog?.produto ?? null}
+        onTrocarAparelho={(p) => setTrocando(lista.find((x) => x.id === p.id) ?? null)}
+        onFechar={() => setVendaDialog(null)}
+      />
       <PedidoDialog
         aberto={!!pedidoDialog}
         pedidoId={pedidoDialog?.id ?? null}

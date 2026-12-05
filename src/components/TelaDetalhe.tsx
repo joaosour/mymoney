@@ -14,6 +14,7 @@ import {
 import { BancoLogo } from "@/components/BancoLogo"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { lerPosicaoAcoes } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 /**
@@ -60,6 +61,8 @@ export function TelaDetalhe({
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
   const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
+  // Barra de ações flutuando embaixo (padrão) ou no fim do conteúdo (Configurações → Preferências)
+  const acoesNoFim = lerPosicaoAcoes() === "no-fim"
 
   function pedirParaSair() {
     if (sujo) setConfirmar("sair")
@@ -71,17 +74,37 @@ export function TelaDetalhe({
     else onBloqueioChange(!bloqueado)
   }
 
+  const rodapeEl = !bloqueado && (
+          <footer data-acoes className={cn("flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(var(--seguro-baixo)+0.75rem)]", acoesNoFim && "mt-4 px-0 pb-2")}>
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={alternarCadeado}
+                  aria-label="Travar edição"
+                  title="Travar edição"
+                  className="border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                >
+                  <LockOpenIcon />
+                </Button>
+                {rodape}
+              </>
+          </footer>
+  )
+
   return (
     <>
       <Dialog open={aberto} onOpenChange={(o) => !o && pedirParaSair()}>
         <DialogContent
           showCloseButton={false}
+          data-tela-cheia
           className={cn(
             "flex flex-col gap-0 overflow-hidden p-0",
             // celular: tela cheia
-            "inset-0 top-0 h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none pb-0",
+            // (presa na área visível: com o teclado aberto, a barra de baixo fica logo acima dele)
+            "inset-x-0 top-[var(--vv-topo,0px)] bottom-auto h-[var(--vv-altura,100dvh)] max-h-none max-w-none translate-x-0 translate-y-0 rounded-none pb-0",
             // desktop: painel central
-            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+            "sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
           {/* Cabeçalho: Voltar e ações em cima; título em largura total; de onde → para onde */}
@@ -148,25 +171,10 @@ export function TelaDetalhe({
               )}
             </div>
             {depois && <div className="mt-4 grid gap-4">{depois}</div>}
+            {acoesNoFim && rodapeEl}
           </div>
 
-          {!bloqueado && (
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
-              <>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={alternarCadeado}
-                  aria-label="Travar edição"
-                  title="Travar edição"
-                  className="border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
-                >
-                  <LockOpenIcon />
-                </Button>
-                {rodape}
-              </>
-          </footer>
-          )}
+          {!acoesNoFim && rodapeEl}
         </DialogContent>
       </Dialog>
 

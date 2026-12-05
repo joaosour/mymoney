@@ -158,7 +158,8 @@ export async function salvarPagamentos(dono: Dono, tipo: "venda" | "compra", lin
   const validas = linhas.filter((l) => l.valor > 0)
   const dinheiro = r2(validas.filter((l) => l.metodo === "dinheiro").reduce((a, l) => a + l.valor, 0))
   await trocarMovimento(dono, tipo, dinheiro, data, descricao)
-  await tentar(db().from("brick_pagamentos").delete().eq(k, v).eq("tipo", tipo))
+  // As transações ligadas (extrato/cartão) continuam: só sai o detalhe "como foi pago"
+  await tentar(db().from("brick_pagamentos").delete().eq(k, v).eq("tipo", tipo).is("transacao_id", null))
   if (validas.length) await tentar(db().from("brick_pagamentos").insert(validas.map((l) => ({ ...col, tipo, metodo: l.metodo, valor: l.valor, data }))))
 }
 
@@ -167,5 +168,5 @@ export async function removerPagamentos(dono: Dono, tipo: "venda" | "compra") {
   const k = Object.keys(col)[0]
   const v = Object.values(col)[0] as number
   await tentar(db().from("brick_carteira").delete().eq(k, v).eq("tipo", tipo))
-  await tentar(db().from("brick_pagamentos").delete().eq(k, v).eq("tipo", tipo))
+  await tentar(db().from("brick_pagamentos").delete().eq(k, v).eq("tipo", tipo).is("transacao_id", null))
 }

@@ -51,7 +51,11 @@ export function HoraDialog({ item, onFechar }: { item: Transacao; onFechar: () =
           autoFocus
           value={hora}
           onChange={setHora}
-          onKeyDown={(e) => e.key === "Enter" && valida && salvar(valida)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return
+            e.preventDefault()
+            if (valida) salvar(valida)
+          }}
           enterKeyHint="done"
           className="h-14 text-center text-3xl"
         />

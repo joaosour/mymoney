@@ -5,6 +5,11 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
   {
     area: "Geral",
     itens: [
+      "Formulários no celular ocupam a tela toda (do topo ao teclado) e a barra Cancelar/Salvar fica logo acima do teclado; opção de deixar os botões no fim do formulário",
+      "Enter em cada campo vai para o próximo; o teclado continua aberto ao sair e voltar para o app; atalho +1h na hora",
+      "Fechar um formulário volta para o mesmo ponto da lista (não pula para o topo)",
+      "Buscas encontram por valor, data e descrição original ou personalizada",
+      "Atalhos do app instalado: abrir em /?rapido=conta ou /?rapido=cartao abre a adição rápida (use no app Atalhos do iPhone)",
       "Modo do app Tudo / Só pessoal / Só empresa, na faixa do topo de todas as telas (empresa = marcado como Empresa ou iPhone)",
       "Funciona como app no iPhone (PWA): ícone, tela cheia e áreas do relógio e da barra de baixo respeitadas",
       "Cabeçalho e filtros fixos ao rolar; tocar de novo na aba atual volta ao topo",
@@ -131,6 +136,22 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Lembretes com notificação no iPhone (app instalado) em registros, faturas e acertos",
       "Notificações automáticas: resumo do dia, saldo de cada banco, atrasados, previstos/recorrentes e faturas (Mais → Notificações)",
       "Tocar na notificação abre um painel: abrir, confirmar, lembrar de novo ou parar os avisos do registro",
+    ],
+  },
+  {
+    area: "Reserva financeira",
+    rota: "/reserva",
+    itens: [
+      "Quanto está guardado (caixinhas, poupança, investimento), meta em meses de gasto ou valor fixo e progresso",
+      "Guardar, resgatar e rendimento; ligar os “dinheiro reservado/resgatado” do extrato dos bancos",
+    ],
+  },
+  {
+    area: "Flash (benefício)",
+    rota: "/flash",
+    itens: [
+      "Saldo do Flash como conta: recarga, crédito do benefício, gasto e resgate",
+      "Pix para a Flash Tecnologia no extrato dos bancos aparecem para ligar (viram transferência com espelho na conta Flash)",
     ],
   },
   {

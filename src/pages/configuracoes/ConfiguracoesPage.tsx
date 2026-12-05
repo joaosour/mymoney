@@ -80,6 +80,7 @@ import {
 } from "@/lib/api-config"
 import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
+import { PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -1128,6 +1129,15 @@ function SecaoPreferencias() {
             <RaioBuscaConfig />
           </CardContent>
         </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Botões Cancelar / Salvar dos formulários</CardTitle>
+            <p className="text-xs text-muted-foreground">Flutuante: a barra fica sempre visível, logo acima do teclado. No fim: os botões ficam depois do último campo (role até eles).</p>
+          </CardHeader>
+          <CardContent>
+            <PosicaoAcoesConfig />
+          </CardContent>
+        </Card>
         <ConfigTelaInicial />
         <Card className="gap-3">
           <CardHeader>
@@ -1145,6 +1155,15 @@ function SecaoPreferencias() {
           </CardHeader>
           <CardContent>
             <AgrupamentoBrickConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Brick: transação da venda</CardTitle>
+            <p className="text-xs text-muted-foreground">O que já vem preenchido ao lançar o recebimento de uma venda (depois de registrar a venda).</p>
+          </CardHeader>
+          <CardContent>
+            <VendaTransacaoConfig />
           </CardContent>
         </Card>
       </GrupoConfig>

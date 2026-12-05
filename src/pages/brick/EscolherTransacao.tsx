@@ -35,7 +35,7 @@ export function EscolherTransacao(props: Props) {
   const { aberto, titulo, descricao, onFechar } = props
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="flex max-h-tela flex-col gap-3 overflow-hidden sm:max-w-md">
+      <DialogContent className="flex flex-col gap-3 overflow-hidden sm:max-h-tela sm:max-w-md">
         <DialogHeader className="sr-only">
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descricao ?? "Escolha uma transação"}</DialogDescription>

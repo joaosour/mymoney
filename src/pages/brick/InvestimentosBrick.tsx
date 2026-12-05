@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { STATUS_BRICK, atualizarProduto, emEstoque, useInvalidarBrick, useInvalidarTudo, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
 import { calcularInvestimentos, agruparCompras, ehSaida, lancarCorrecaoUsoPessoal, marcarUsoPessoal, ocultarDosInvestimentos, useInvestimentos, type Compra, type Investimento } from "@/lib/brick-investimentos"
 import { chaveNome } from "@/lib/categorias"
-import { dataCurta } from "@/lib/datas"
+import { dataCurta, dataLonga } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -311,14 +311,15 @@ function CartaoInvestimento({
 
       {/* Atalhos sem expandir: gasto pessoal feito com o dinheiro da empresa, ou algo que não é investimento */}
       {inv.produtos.length === 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t px-3 py-2">
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void marcar(() => marcarUsoPessoal(ids, "pendente"), "Marcado como uso pessoal")}>
+        // Os três sempre na mesma linha: dividem a largura e o texto quebra dentro do botão se precisar
+        <div className="grid grid-cols-[1fr_1fr_1.25fr] gap-1 border-t px-2 py-1.5">
+          <Button size="sm" variant="outline" className="h-auto min-h-7 min-w-0 gap-1 px-1.5 py-1 text-[11px] leading-tight whitespace-normal [&_svg]:size-3.5" onClick={() => void marcar(() => marcarUsoPessoal(ids, "pendente"), "Marcado como uso pessoal")}>
             <UserIcon /> Uso pessoal
           </Button>
-          <Button size="sm" variant="outline" className="h-7 text-xs text-blue-300" onClick={() => void marcar(() => marcarUsoPessoal(ids, "permitido"), "Marcado como uso pessoal permitido")}>
+          <Button size="sm" variant="outline" className="h-auto min-h-7 min-w-0 gap-1 px-1.5 py-1 text-[11px] leading-tight whitespace-normal text-blue-300 [&_svg]:size-3.5" onClick={() => void marcar(() => marcarUsoPessoal(ids, "permitido"), "Marcado como uso pessoal permitido")}>
             <UserIcon /> Permitido
           </Button>
-          <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => void marcar(() => ocultarDosInvestimentos(ids, true), "Escondido dos investimentos")}>
+          <Button size="sm" variant="outline" className="h-auto min-h-7 min-w-0 gap-1 border-dashed px-1.5 py-1 text-[11px] leading-tight whitespace-normal text-muted-foreground [&_svg]:size-3.5" onClick={() => void marcar(() => ocultarDosInvestimentos(ids, true), "Escondido dos investimentos")}>
             <EyeOffIcon /> Não é investimento
           </Button>
         </div>
@@ -393,12 +394,43 @@ function CartaoInvestimento({
         aberto={ligando}
         titulo="Ligar aparelhos à compra"
         descricao={`${nomeDe(t)} · ${formatarMoeda(inv.valor)}. Escolha os aparelhos comprados nesta transação.`}
+        cabecalho={<CabecalhoCompra t={t} valor={inv.valor} parcelas={inv.compra.parcelas.length} />}
         produtos={livres}
         onConfirmar={ligar}
         onFechar={() => setLigando(false)}
       />
       {ver && <DetalheTransacao item={ver} onFechar={() => setVer(null)} />}
     </Card>
+  )
+}
+
+/** Para quem foi o Pix, tirado da descrição do extrato ("Transferência enviada pelo Pix - FULANO - ...") */
+function destinatarioPix(desc: string) {
+  const m = desc.match(/pix\s*-\s*(.+?)\s+-\s/i) ?? desc.match(/pix\s*-\s*(.+)$/i)
+  return m?.[1]?.trim() || null
+}
+
+/** Topo da tela de ligar aparelhos: o valor da compra, para quem foi e quando */
+function CabecalhoCompra({ t, valor, parcelas }: { t: Transacao; valor: number; parcelas: number }) {
+  const para = t.cartao_id ? null : destinatarioPix(t.descricao)
+  const personalizado = !!t.apelido?.trim() && t.apelido.trim() !== t.descricao
+  return (
+    <div className="grid min-w-0 gap-1 rounded-xl border bg-muted/40 px-3 py-2.5 text-xs">
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <span className="text-lg font-semibold tabular-nums">{formatarMoeda(valor)}</span>
+        <span className="text-muted-foreground">{t.cartao_id ? `no cartão${parcelas > 1 ? ` · ${parcelas}x` : ""}` : "Pix / conta"}</span>
+      </p>
+      <p className="min-w-0 break-words">
+        <span className="text-muted-foreground">{t.cartao_id ? "Compra: " : "Para: "}</span>
+        <strong className="font-medium">{para ?? nomeDe(t)}</strong>
+      </p>
+      <p>
+        <span className="text-muted-foreground">Data: </span>
+        {dataLonga(t.data)}
+        {t.hora ? ` às ${t.hora.slice(0, 5)}` : ""}
+      </p>
+      {(personalizado || para) && <p className="truncate text-[10px] text-muted-foreground">{personalizado ? `${nomeDe(t)} · ${t.descricao}` : t.descricao}</p>}
+    </div>
   )
 }
 

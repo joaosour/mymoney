@@ -1,27 +1,41 @@
 [
   {
     "hash": "",
-    "data": "2026-12-04",
-    "titulo": "Brick completo: investimentos, pedidos de fornecedor, filtro de período e estoque único",
+    "data": "2026-12-05",
+    "titulo": "Formulários no iPhone, venda ↔ transação, trocar aparelho, Reserva, Flash e mover entre bancos",
     "itens": [
-      "A aba Empresa (iPhones) foi unida ao Brick: um estoque só (os aparelhos antigos foram copiados para o estoque do Brick)",
-      "Investimentos: transações da empresa com barra de progresso (vendido, em estoque, devolvido), quanto já voltou e filtro Pendentes/Quitados; vários aparelhos por transação",
-      "Ligar aparelho e transação pelos dois lados; aparelhos sem transação ligada ficam listados",
-      "Pedidos de fornecedor: histórico, cadastro e edição, aparelhos do pedido, devolução ao fornecedor, transações ligadas (compra, frete, outros custos, reembolso) e criação de transação dentro do pedido",
-      "Resultado do pedido com aviso de prejuízo (juros do cartão e frete que o fornecedor não devolve)",
-      "Painel: saldo para compras, filtro por mês (atual por padrão), vários meses ou todos os períodos, e gráfico com valores (não filtra mais ao tocar)",
-      "Carteira (dinheiro vivo): entrada, depósito na conta e extrato; pagamento dividido (Pix/cartão/dinheiro) em compras e vendas, nunca negativa",
-      "Uso pessoal via empresa (a repor, corrigido, ignorado) e uso pessoal permitido, com totais e lista por data; lucro real do período",
-      "Em troca (com data prevista e cobertura do saldo/estoque), prejuízos (defeito na compra, ressarcimento ao cliente) e transação por aparelho do pedido",
-      "Álbum de fotos e documentos dentro do app (zoom, setas); localização atual num toque; excluir aparelho (com espera de 5 s se já vendido)",
-      "Vendas e Investimentos com filtro de período, agrupamento (data, pagamento, cartão/Pix, fornecedor) e busca em tudo; itens avulsos no estoque e na venda",
-      "Configurações: ordem dos botões da barra e do Mais; agrupamento padrão do Brick",
-      "Migração: supabase/migrations/20261204000300_brick_carteira_troca_prejuizo.sql",
-      "Migração: supabase/migrations/20261204000200_brick_investimentos_pedidos.sql"
+      "Formulários ocupam a tela do topo ao teclado; barra Cancelar/Salvar sempre logo acima do teclado (posição pelo visualViewport)",
+      "Opção em Configurações: botões Cancelar/Salvar flutuantes ou no fim do formulário",
+      "Enter vai para o próximo campo; teclado continua aberto ao sair e voltar para o app; atalho +1h na hora",
+      "Fechar um formulário mantém a rolagem da lista (ex.: depois de ligar um aparelho)",
+      "Brick: trocar o aparelho de uma venda sem refazer; lista de vendas reorganizada",
+      "Venda → transação do recebimento já preenchida (concluído/previsto, próximo dia útil) e receita → venda; padrões configuráveis",
+      "Ligar aparelhos: cabeçalho com valor, destinatário e data do Pix; busca por valor e data; botões de investimento numa linha",
+      "Mover registro para outro banco ajustando o saldo das duas contas (pedidos em paralelo)",
+      "Novas telas Reserva financeira e Flash, com ligação automática dos registros do extrato",
+      "Manifesto do app com id, categorias e atalhos; /?rapido=conta abre a adição rápida"
     ]
   },
   {
-    "hash": "",
+    "hash": "78f0af7",
+    "data": "2026-12-04",
+    "titulo": "ajustes na largura e responsidade",
+    "itens": []
+  },
+  {
+    "hash": "34fe105",
+    "data": "2026-12-04",
+    "titulo": "mais melhorias tips copilot",
+    "itens": []
+  },
+  {
+    "hash": "7f2fdf0",
+    "data": "2026-12-04",
+    "titulo": "novas melhorias varias copilot",
+    "itens": []
+  },
+  {
+    "hash": "6de4e7c",
     "data": "2026-12-03",
     "titulo": "Brick com dados reais: cadastro de produtos, vendas, histórico, devolução e painel de faturamento",
     "itens": [

@@ -54,7 +54,10 @@ import {
   somarMeses,
 } from "@/lib/datas";
 import { formatarMoeda } from "@/lib/format";
-import type { Conta, Entidade } from "@/lib/tipos";
+import type { Conta, Entidade, Transacao } from "@/lib/tipos";
+import { perguntar } from "@/components/Pergunta";
+import { abrirVendaDaTransacao } from "@/components/VendaGlobal";
+import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 const SEM_CATEGORIA = "__nenhuma__";
@@ -282,13 +285,30 @@ function LancamentoForm({
   async function salvar() {
     try {
       if (paraSalvar.length === 0) return;
-      const n = await criar.mutateAsync({
+      const { n, ids } = await criar.mutateAsync({
         conta,
         rascunhos: paraSalvar,
         contas: contas ?? [],
       });
       toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo");
       onOpenChange(false);
+      // Uma receita da empresa (ex.: Pix de cliente): pode ser venda do Brick → registrar já ligada
+      const unico = paraSalvar.length === 1 && n === 1 ? paraSalvar[0] : null;
+      if (unico && unico.natureza === "receita" && unico.entidade === "empresa" && ids[0] && supabase) {
+        setTimeout(() => {
+          void perguntar({
+            titulo: "É uma venda do Brick?",
+            descricao: `${unico.descricao} · ${formatarMoeda(unico.valor)}. Registrar a venda do aparelho já ligada a esta receita.`,
+            sim: "Registrar venda",
+            nao: "Não é",
+            destaque: "nao",
+          }).then(async (sim) => {
+            if (!sim) return;
+            const { data } = await supabase!.from("transacoes").select("*").eq("id", ids[0]).single();
+            if (data) abrirVendaDaTransacao({ ...(data as Transacao), valor: Number((data as Transacao).valor) });
+          });
+        }, 250);
+      }
     } catch (e) {
       toast.error("Não foi possível salvar", {
         description: (e as Error).message,

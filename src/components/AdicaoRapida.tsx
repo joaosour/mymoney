@@ -643,7 +643,7 @@ export function AdicaoRapida({
           if (i && Math.hypot(t.clientX - i.x, t.clientY - i.y) > 10) return
           if (!tecladoAberto()) focarPasso()
         }}
-        className="max-h-[calc(100svh-env(safe-area-inset-top)-0.5rem)] gap-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-md"
+        className="gap-3 pb-[calc(var(--seguro-baixo)+0.75rem)] sm:max-w-md"
       >
         {/* Topo: modo e ações */}
         <div className="flex items-center gap-2">

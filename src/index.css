@@ -468,3 +468,47 @@ html.tela-ios-3 body {
     }
   }
 }
+
+/* ---------- Formulários (modais) no celular ----------
+   A folha é presa na área visível de verdade (--vv-topo / --vv-altura, medidas em rolagem.ts),
+   e não na janela: com o teclado aberto ela fica inteira acima dele. */
+:root {
+  /* Espaço da barrinha de baixo do iPhone; com o teclado aberto não precisa */
+  --seguro-baixo: env(safe-area-inset-bottom);
+}
+html.teclado-aberto {
+  --seguro-baixo: 0px;
+}
+@media (max-width: 639.98px) {
+  /* Formulário (tem campo de digitar): ocupa a altura toda, do topo (abaixo do relógio) até o
+     teclado ou a base da tela. Os campos começam no topo e a barra Cancelar/Salvar fica na base. */
+  [data-slot="dialog-content"]:not([data-tela-cheia]):has(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([aria-hidden="true"]), textarea) {
+    top: calc(var(--vv-topo, 0px) + env(safe-area-inset-top) + 0.5rem);
+    height: calc(var(--vv-altura, 100dvh) - env(safe-area-inset-top) - 0.5rem);
+    max-height: none;
+    translate: none;
+    display: flex;
+    flex-direction: column;
+    align-content: start;
+  }
+  /* Em coluna, os blocos não encolhem (senão se sobrepõem); só a área que rola por dentro encolhe */
+  [data-slot="dialog-content"]:not([data-tela-cheia]):has(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([aria-hidden="true"]), textarea) > :not(.flex-1):not(.min-h-0) {
+    flex-shrink: 0;
+  }
+  /* Barra de ações flutuante: empurrada para a base da folha (logo acima do teclado) */
+  [data-slot="dialog-content"]:not([data-tela-cheia]) > [data-slot="dialog-footer"] {
+    margin-top: auto;
+  }
+  /* Opção "no fim do formulário" (Configurações → Preferências): a barra entra no fluxo,
+     logo depois do último campo, e rola junto com o resto */
+  html.acoes-no-fim [data-slot="dialog-footer"] {
+    position: static;
+    margin-top: 0;
+  }
+  html.acoes-no-fim [data-slot="dialog-content"]:not([data-tela-cheia]) > [data-slot="dialog-footer"] {
+    margin-top: 0;
+  }
+  html.acoes-no-fim [data-tela-cheia] footer[data-acoes] {
+    position: static;
+  }
+}

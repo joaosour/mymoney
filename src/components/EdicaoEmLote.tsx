@@ -280,7 +280,11 @@ export function EdicaoEmLoteDialog({
                             onChange={(v) => setCada((x) => ({ ...x, [t.id]: { ...x[t.id], hora: v } }))}
                             onCompleto={() => proximaHora(t.id)}
                             enterKeyHint="next"
-                            onKeyDown={(e) => e.key === "Enter" && proximaHora(t.id)}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return
+                              e.preventDefault()
+                              proximaHora(t.id)
+                            }}
                             className="h-9"
                           />
                         ) : (

@@ -3,7 +3,9 @@ import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } fr
 import { toast } from "sonner"
 import { formatarHora, temColunaHora } from "@/lib/hora"
 import { useNavigate } from "react-router"
-import { ReceiptTextIcon } from "lucide-react"
+import { ArrowLeftRightIcon, ReceiptTextIcon, ShoppingBagIcon } from "lucide-react"
+import { MoverContaDialog } from "@/components/MoverConta"
+import { abrirVendaDaTransacao } from "@/components/VendaGlobal"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
@@ -94,6 +96,7 @@ export function DetalheLancamento({
   const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && !!form.data
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const fluxo = useFluxo(item, conta)
+  const [movendo, setMovendo] = useState(false)
 
   async function salvar() {
     if (!valido) return
@@ -176,6 +179,25 @@ export function DetalheLancamento({
       }}
       onFechar={onFechar}
       acoesTopo={
+        <>
+        {item.conta_id && item.natureza !== "pagamento_fatura" && (
+          <Button variant="outline" size="sm" title="Mover para outro banco" onClick={() => setMovendo(true)}>
+            <ArrowLeftRightIcon /> Mover
+          </Button>
+        )}
+        {item.natureza === "receita" && item.entidade === "empresa" && (
+          <Button
+            variant="outline"
+            size="sm"
+            title="Registrar a venda do Brick ligada a esta receita"
+            onClick={() => {
+              onFechar()
+              abrirVendaDaTransacao(item)
+            }}
+          >
+            <ShoppingBagIcon /> Venda
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -186,6 +208,7 @@ export function DetalheLancamento({
         >
           <ReceiptTextIcon /> Extrato
         </Button>
+        </>
       }
       rodape={
         <>
@@ -319,6 +342,7 @@ export function DetalheLancamento({
         <InfoDetalhe rotulo="Registrado em">{dataLonga(item.criado_em.slice(0, 10))}</InfoDetalhe>
       </div>
       <HistoricoAlteracoes registroId={item.id} />
+      <MoverContaDialog item={item} aberto={movendo} onFechar={() => setMovendo(false)} onMovido={onFechar} />
     </TelaDetalhe>
   )
 }

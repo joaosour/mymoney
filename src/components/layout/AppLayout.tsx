@@ -17,11 +17,12 @@ import { verificarColunaHora } from "@/lib/hora"
 import { supabaseConfigurado } from "@/lib/supabase"
 import { useNavegacao } from "@/lib/useNavegacao"
 import { AlbumGlobal } from "@/components/Album"
+import { VendaGlobal } from "@/components/VendaGlobal"
 import type { ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
-import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, ID_ROLAGEM, rolarParaTopo } from "@/lib/rolagem"
+import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -131,6 +132,10 @@ export function AppLayout() {
   useEffect(() => acompanharTeclado(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
+  // Enter num campo vai para o próximo campo do formulário
+  useEffect(() => enterVaiParaOProximo(), [])
+  // Sair do app com o teclado aberto e voltar: devolve o foco ao campo
+  useEffect(() => manterTecladoAoVoltar(), [])
   // iPhone instalado: mede sozinho a faixa que o sistema deixa embaixo e estende a tela até a borda
   useEffect(() => compensarFaixaDoIphone(), [])
   // Ajuste fino manual (Configurações → Preferências), somado à medição automática
@@ -235,6 +240,7 @@ export function AppLayout() {
       <OfertaSaldoReal />
       <Perguntas />
       <AlbumGlobal />
+      <VendaGlobal />
       <PainelLembrete />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>

@@ -1,7 +1,7 @@
 // Registrar (ou editar) a venda de um aparelho do Brick, com adicionais do estoque.
 // Pagamento por enquanto é texto (como no Brick); a ligação com o extrato vem depois.
 import { useState, type ReactNode } from "react"
-import { FileTextIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftRightIcon, FileTextIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -16,7 +16,10 @@ import { avisarFeito } from "@/lib/avisoAcao"
 import { AvisoBloqueio } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
-import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { ligarTransacao, usePagamentosBrick } from "@/lib/api-pedidos"
+import { VENDA_TRANSACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import type { Transacao } from "@/lib/tipos"
 import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
 import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
 import {
@@ -35,11 +38,25 @@ import { hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-export function VendaDialog({ aberto, produto, onFechar }: { aberto: boolean; produto: ProdutoBrick | null; onFechar: () => void }) {
+export function VendaDialog({
+  aberto,
+  produto,
+  transacao,
+  onTrocarAparelho,
+  onFechar,
+}: {
+  aberto: boolean
+  produto: ProdutoBrick | null
+  /** Venda a partir de uma receita já lançada (ex.: Pix recebido): valor/data dela e fica ligada */
+  transacao?: Transacao | null
+  /** Editando uma venda: trocar só o aparelho (abre a escolha do aparelho certo) */
+  onTrocarAparelho?: (p: ProdutoBrick) => void
+  onFechar: () => void
+}) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
-        {aberto && <FormVenda key={produto?.id ?? "escolher"} inicial={produto} onFechar={onFechar} />}
+        {aberto && <FormVenda key={produto?.id ?? transacao?.id ?? "escolher"} inicial={produto} transacao={transacao ?? null} onTrocarAparelho={onTrocarAparelho} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
   )
@@ -63,15 +80,26 @@ function Linha({ rotulo, valor, destaque }: { rotulo: string; valor: string; des
   )
 }
 
-function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFechar: () => void }) {
+function FormVenda({
+  inicial,
+  transacao,
+  onTrocarAparelho,
+  onFechar,
+}: {
+  inicial: ProdutoBrick | null
+  transacao: Transacao | null
+  onTrocarAparelho?: (p: ProdutoBrick) => void
+  onFechar: () => void
+}) {
+  const config = useConfiguracoes()
   const produtos = useProdutosBrick()
   const estoque = useEstoqueAdicionais()
   const invalidar = useInvalidarBrick()
   const editando = inicial?.status === "vendido"
   const [produtoId, setProdutoId] = useState<number | null>(inicial?.id ?? null)
   const produto = produtos.data?.find((p) => p.id === produtoId) ?? (inicial && inicial.id === produtoId ? { ...inicial, arquivos: [], adicionais: [] } : null)
-  const [valor, setValor] = useState<number | null>(inicial?.preco_venda_final ?? inicial?.preco_venda ?? null)
-  const [data, setData] = useState(inicial?.data_venda?.slice(0, 10) ?? hojeISO())
+  const [valor, setValor] = useState<number | null>(inicial?.preco_venda_final ?? inicial?.preco_venda ?? transacao?.valor ?? null)
+  const [data, setData] = useState(inicial?.data_venda?.slice(0, 10) ?? transacao?.data ?? hojeISO())
   const [obs, setObs] = useState(inicial?.obsvenda ?? "")
   const [comprador, setComprador] = useState(inicial?.comprador ?? "")
   const [compradorContato, setCompradorContato] = useState(inicial?.comprador_contato ?? "")
@@ -87,7 +115,8 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
   // Edição: traz como a venda foi paga (uma vez, quando os pagamentos chegam)
   if (editando && !carregouPag && pagamentosSalvos.data) {
     setCarregouPag(true)
-    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === inicial!.id && p.tipo === "venda" && p.metodo).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
+    // (as transações ligadas à venda ficam de fora: não são "como foi pago", são o lançamento)
+    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === inicial!.id && p.tipo === "venda" && p.metodo && !p.transacao_id).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
   }
 
   const disponiveis = (produtos.data ?? []).filter((p) => podeVender(p.status))
@@ -144,6 +173,14 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
           await removerPagamentos({ produtoId: produto.id }, "venda")
         }
       }
+      // Veio de uma receita: a venda fica ligada a ela
+      if (transacao && !editando) {
+        try {
+          await ligarTransacao({ produtoId: produto.id }, "venda", transacao, transacao.valor)
+        } catch (e) {
+          toast.warning("Venda registrada, mas não foi ligada à transação", { description: (e as Error).message })
+        }
+      }
       await invalidar()
       avisarFeito({
         mensagem: editando ? "Venda atualizada" : "Venda registrada",
@@ -156,6 +193,24 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
         desfazer,
       })
       onFechar()
+      // Venda nova sem transação: pergunta se quer lançar a do recebimento (já preenchida)
+      const cfg = { ...VENDA_TRANSACAO_PADRAO, ...(config.data?.vendaTransacao ?? {}) }
+      if (!editando && !transacao && cfg.perguntar) {
+        // O que não foi em dinheiro (dinheiro vai para a carteira, não para a conta)
+        const naoDinheiro = linhasPag.filter((l) => l.metodo !== "dinheiro" && l.valor > 0).reduce((a, l) => a + l.valor, 0)
+        const sugerido = linhasPag.some((l) => l.valor > 0) ? naoDinheiro : totalVenda
+        if (sugerido > 0) {
+          const vendido = { ...produto, ...campos, status: "vendido" }
+          setTimeout(() => {
+            void perguntar({
+              titulo: "Lançar a transação da venda?",
+              descricao: `${formatarMoeda(sugerido)} de ${produto.produto ?? "aparelho"}. Abre o formulário já preenchido (conta, hora, descrição) para conferir e salvar.`,
+              sim: "Lançar transação",
+              nao: "Agora não",
+            }).then((sim) => sim && abrirTransacaoDaVenda({ produto: vendido, valor: sugerido, data }))
+          }, 250)
+        }
+      }
     } catch (e) {
       toast.error("Não foi possível salvar a venda", { description: (e as Error).message })
     } finally {
@@ -182,7 +237,13 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
     <>
       <DialogHeader>
         <DialogTitle>{editando ? "Editar venda" : "Registrar venda"}</DialogTitle>
-        <DialogDescription>{editando ? "Os adicionais já lançados continuam como estão." : "Produto em estoque que foi vendido."}</DialogDescription>
+        <DialogDescription>
+          {editando
+            ? "Os adicionais já lançados continuam como estão."
+            : transacao
+              ? `A partir de “${transacao.apelido?.trim() || transacao.descricao}” (${formatarMoeda(transacao.valor)}): escolha o aparelho. A venda fica ligada a essa transação.`
+              : "Produto em estoque que foi vendido."}
+        </DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-4">
         <Secao titulo="Produto">
@@ -223,6 +284,20 @@ function FormVenda({ inicial, onFechar }: { inicial: ProdutoBrick | null; onFech
               )}
               <Linha rotulo="Preço previsto" valor={formatarMoeda(produto.preco_venda ?? 0)} />
               <Linha rotulo="Custo total" valor={formatarMoeda(custoTotal)} />
+              {editando && onTrocarAparelho && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  onClick={() => {
+                    onFechar()
+                    onTrocarAparelho(inicial!)
+                  }}
+                >
+                  <ArrowLeftRightIcon /> Trocar aparelho (registrei no errado)
+                </Button>
+              )}
             </div>
           )}
         </Secao>

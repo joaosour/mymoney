@@ -292,7 +292,11 @@ export function EditarReal({ item, onFechar }: { item: ItemConferencia; onFechar
               autoFocus
               value={valorAbs}
               onValueChange={setValorAbs}
-              onKeyDown={(e) => e.key === "Enter" && valor !== null && void salvar(valor)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return
+                e.preventDefault()
+                if (valor !== null) void salvar(valor)
+              }}
               enterKeyHint="done"
               className="h-12 text-lg"
             />

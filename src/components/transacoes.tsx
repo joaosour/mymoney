@@ -288,10 +288,11 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
       <Dialog open={!!conteudo} onOpenChange={(o) => !o && fechar()}>
         <DialogContent
           showCloseButton={false}
+          data-tela-cheia
           className={cn(
             "flex flex-col gap-0 overflow-hidden p-0",
-            "inset-0 top-0 h-auto max-h-none max-w-none translate-x-0 translate-y-0 rounded-none pb-0",
-            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+            "inset-x-0 top-[var(--vv-topo,0px)] bottom-auto h-[var(--vv-altura,100dvh)] max-h-none max-w-none translate-x-0 translate-y-0 rounded-none pb-0",
+            "sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:max-h-tela sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
           )}
         >
           <header className="flex items-center gap-2 border-b px-2 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sm:pt-2">

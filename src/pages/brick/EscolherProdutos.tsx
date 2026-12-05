@@ -1,12 +1,12 @@
 // Escolher vários aparelhos do estoque para ligar a uma transação de compra.
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { CheckIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { STATUS_BRICK, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
-import { chaveNome } from "@/lib/categorias"
+import { combinaBuscaVarios, textosDaData } from "@/lib/buscaValor"
 import { AvisoBloqueio } from "@/components/Pecas"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -16,6 +16,7 @@ export function EscolherProdutos({
   aberto,
   titulo,
   descricao,
+  cabecalho,
   produtos,
   unico,
   onConfirmar,
@@ -24,6 +25,8 @@ export function EscolherProdutos({
   aberto: boolean
   titulo: string
   descricao: string
+  /** Bloco no topo (ex.: o Pix da compra: valor, para quem e quando) */
+  cabecalho?: ReactNode
   /** Aparelhos que podem ser escolhidos */
   produtos: ProdutoCompleto[]
   /** Escolher só um aparelho */
@@ -33,8 +36,8 @@ export function EscolherProdutos({
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="flex max-h-tela flex-col gap-3 overflow-hidden sm:max-w-md">
-        {aberto && <Corpo titulo={titulo} descricao={descricao} produtos={produtos} unico={unico} onConfirmar={onConfirmar} onFechar={onFechar} />}
+      <DialogContent className="flex flex-col gap-3 overflow-hidden sm:max-h-tela sm:max-w-md">
+        {aberto && <Corpo titulo={titulo} descricao={descricao} cabecalho={cabecalho} produtos={produtos} unico={unico} onConfirmar={onConfirmar} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
   )
@@ -43,6 +46,7 @@ export function EscolherProdutos({
 function Corpo({
   titulo,
   descricao,
+  cabecalho,
   produtos,
   unico,
   onConfirmar,
@@ -50,6 +54,7 @@ function Corpo({
 }: {
   titulo: string
   descricao: string
+  cabecalho?: ReactNode
   produtos: ProdutoCompleto[]
   unico?: boolean
   onConfirmar: (ids: number[]) => Promise<void> | void
@@ -59,8 +64,14 @@ function Corpo({
   const [marcados, setMarcados] = useState<number[]>([])
   const [salvando, setSalvando] = useState(false)
   const lista = useMemo(() => {
-    const q = chaveNome(busca)
-    return produtos.filter((p) => !q || chaveNome([p.produto, p.obsprod, p.obsprod2, p.categoria].filter(Boolean).join(" ")).includes(q))
+    // Nome, IMEI/serial, categoria, fornecedor, data da compra e valores (custo, preço previsto e de venda)
+    return produtos.filter((p) =>
+      combinaBuscaVarios(
+        busca,
+        [p.produto, p.obsprod, p.obsprod2, p.categoria, p.negociante, p.comprador, textosDaData(p.dtcompra), textosDaData(p.data_venda)],
+        [p.custo_total, p.custo, p.preco_venda, p.preco_venda_final],
+      ),
+    )
   }, [produtos, busca])
   const alternar = (id: number) => setMarcados((l) => (l.includes(id) ? l.filter((x) => x !== id) : unico ? [id] : [...l, id]))
   const custo = produtos.filter((p) => marcados.includes(p.id)).reduce((a, p) => a + (p.custo_total ?? 0), 0)
@@ -69,11 +80,12 @@ function Corpo({
     <>
       <DialogHeader>
         <DialogTitle>{titulo}</DialogTitle>
-        <DialogDescription>{descricao}</DialogDescription>
+        <DialogDescription className={cabecalho ? "sr-only" : undefined}>{descricao}</DialogDescription>
       </DialogHeader>
+      {cabecalho}
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar aparelho..." className="pl-9" />
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Aparelho, IMEI, valor (ex.: 1650) ou data" className="pl-9" />
       </div>
       <div className="-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
         {lista.length === 0 ? (

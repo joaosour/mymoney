@@ -171,7 +171,60 @@ export type Configuracoes = {
   origemRecentes: OrigemRecentes
   /** Saldos informados (visto no app do banco): por conta e por fatura */
   saldosReais: SaldosReais
+  /** Brick: transação do recebimento lançada ao registrar uma venda (o que vem preenchido) */
+  vendaTransacao: ConfigVendaTransacao
+  /** Reserva financeira: conta(s) da reserva e a meta */
+  reserva: ConfigReserva
+  /** Flash (benefício): conta do saldo Flash e como reconhecer os Pix */
+  flash: ConfigFlash
 }
+
+export type ConfigVendaTransacao = {
+  /** Perguntar ao salvar uma venda se quer lançar a transação */
+  perguntar: boolean
+  /** Conta que recebe (vazio = a do Mercado Pago, se houver) */
+  contaId: string | null
+  /** Hora = agora menos estes minutos */
+  minutosAntes: number
+  /** Descrição: {produto}, {comprador} e {valor} são trocados pelos dados da venda */
+  descricao: string
+  categoriaId: string | null
+  etiquetas: string[]
+  entidade: "pessoal" | "empresa"
+  /** Situação que já vem marcada (null = perguntar sempre) */
+  situacao: "pago" | "pendente" | null
+  /** Previsto: a data vai para o próximo dia útil */
+  previstoProximoDiaUtil: boolean
+}
+export const VENDA_TRANSACAO_PADRAO: ConfigVendaTransacao = {
+  perguntar: true,
+  contaId: null,
+  minutosAntes: 30,
+  descricao: "Venda {produto}",
+  categoriaId: null,
+  etiquetas: ["iPhone"],
+  entidade: "empresa",
+  situacao: null,
+  previstoProximoDiaUtil: true,
+}
+
+export type ConfigReserva = {
+  /** Contas que são a reserva (caixinhas); vazio = contas do tipo poupança/investimento */
+  contas: string[]
+  /** Meta: valor fixo (R$) ou meses de gastos */
+  metaModo: "valor" | "meses"
+  metaValor: number
+  metaMeses: number
+}
+export const RESERVA_PADRAO: ConfigReserva = { contas: [], metaModo: "meses", metaValor: 0, metaMeses: 6 }
+
+export type ConfigFlash = {
+  /** Conta que guarda o saldo do Flash */
+  contaId: string | null
+  /** Texto que aparece no extrato dos bancos nos Pix para/da Flash */
+  reconhecer: string
+}
+export const FLASH_PADRAO: ConfigFlash = { contaId: null, reconhecer: "flash tecnologia" }
 
 export type SaldoReal = { valor: number; em: string }
 export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<string, SaldoReal> }
@@ -180,7 +233,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] } }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] }, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       return {
@@ -198,6 +251,9 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
         agrupamentoBrick: { vendas: "data", investimentos: "data", ...((mapa.get("agrupamento_brick") as Partial<Configuracoes["agrupamentoBrick"]> | undefined) ?? {}) },
         navegacaoOrdem: { principal: [], mais: [], ...((mapa.get("navegacao_ordem") as Partial<Configuracoes["navegacaoOrdem"]> | undefined) ?? {}) },
+        vendaTransacao: { ...VENDA_TRANSACAO_PADRAO, ...((mapa.get("venda_transacao") as Partial<ConfigVendaTransacao> | undefined) ?? {}) },
+        reserva: { ...RESERVA_PADRAO, ...((mapa.get("reserva") as Partial<ConfigReserva> | undefined) ?? {}) },
+        flash: { ...FLASH_PADRAO, ...((mapa.get("flash") as Partial<ConfigFlash> | undefined) ?? {}) },
         tempoDesfazer: Number(mapa.get("tempo_desfazer") ?? 5) || 5,
         tempoSomar: Number(mapa.get("tempo_somar") ?? 12) || 12,
         voltarPrevisto: {

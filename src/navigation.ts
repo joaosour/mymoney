@@ -1,5 +1,7 @@
 import {
   BellRingIcon,
+  PiggyBankIcon,
+  ZapIcon,
   BellIcon,
   ScaleIcon,
   BotMessageSquareIcon,
@@ -41,6 +43,8 @@ export const navegacaoMais: ItemNavegacao[] = [
   { to: "/classificar", label: "Classificar registros", icon: TagsIcon },
   { to: "/brick", label: "Brick (iPhones)", icon: BoxesIcon },
   { to: "/acerto", label: "Acerto de contas", icon: HandCoinsIcon },
+  { to: "/reserva", label: "Reserva financeira", icon: PiggyBankIcon },
+  { to: "/flash", label: "Flash (benefício)", icon: ZapIcon },
   { to: "/recorrencias", label: "Recorrências", icon: RepeatIcon },
   { to: "/configuracoes", label: "Configurações", icon: SettingsIcon },
   { to: "/pendencias", label: "Pendências", icon: BellRingIcon },

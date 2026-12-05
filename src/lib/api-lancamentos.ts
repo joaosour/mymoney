@@ -237,7 +237,7 @@ export function useCriarLancamentos() {
       for (const l of linhas)
         if (l.status === "pago" && l.data <= hoje && l.conta_id)
           avisarLancado({ tipo: "conta", contaId: l.conta_id, delta: valorComSinal(l.natureza, l.valor), descricao: l.descricao })
-      return linhas.length
+      return { n: linhas.length, ids: (criados ?? []).map((c) => c.id as string) }
     },
     onSuccess: invalidar,
   })

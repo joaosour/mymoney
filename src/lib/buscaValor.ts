@@ -32,3 +32,22 @@ export function combinaBusca(busca: string, texto: string, valor: number) {
   // "153" acha 153,00 e 153,29; "153,2" ou "153,29" acha o valor exato
   return num.inteiro ? Math.floor(v) === num.n : Math.abs(v - num.n) < 0.005
 }
+
+/** Jeitos de escrever uma data para a busca achar: "03/12/2026 03/12 2026-12-03" */
+export function textosDaData(iso: string | null | undefined) {
+  if (!iso) return ""
+  const d = iso.slice(0, 10)
+  const m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return ""
+  return `${m[3]}/${m[2]}/${m[1]} ${m[3]}/${m[2]} ${d}`
+}
+
+/** Busca em vários textos e vários valores ao mesmo tempo (nome, descrição, data, custo, venda...) */
+export function combinaBuscaVarios(busca: string, textos: (string | null | undefined)[], valores: (number | null | undefined)[]) {
+  const q = busca.trim()
+  if (!q) return true
+  const texto = textos.filter(Boolean).join(" ")
+  const nums = valores.filter((v): v is number => v != null && Number.isFinite(Number(v))).map(Number)
+  if (!nums.length) return normalizar(texto).includes(normalizar(q))
+  return nums.some((v) => combinaBusca(q, texto, v))
+}

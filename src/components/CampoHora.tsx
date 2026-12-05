@@ -35,7 +35,7 @@ export function CampoHora({
   onChange: (texto: string) => void
   /** Chamado quando a hora fica completa (4 dígitos válidos), ex.: para ir ao próximo */
   onCompleto?: (hora: string) => void
-  /** Botões embaixo: Agora, −30min, −1h, −2h, −3h, Nenhum (padrão: ligados) */
+  /** Botões embaixo: Agora, −30min, −1h, −2h, −3h, Nenhum, +1h (padrão: ligados) */
   atalhos?: boolean
   /** "Nenhum": em vez de só limpar o campo (quem chama decide o que "sem hora" significa) */
   onNenhum?: () => void
@@ -47,6 +47,13 @@ export function CampoHora({
       ultimoAtalho.current = null
       if (onNenhum) onNenhum()
       else onChange("")
+      return
+    }
+    // +1h: soma à hora que está no campo (ou à de agora, se vazio)
+    if (min < 0) {
+      const nova = horaMenosDe(horaValida(value) ?? horaMenos(0), min)
+      ultimoAtalho.current = null
+      onChange(nova)
       return
     }
     const base = min > 0 && ultimoAtalho.current !== null && ultimoAtalho.current === value ? value : null
@@ -95,6 +102,21 @@ export function CampoHora({
           </button>
         ))}
       </div>
+      {/* Abaixo da lista: avançar a hora */}
+      <div className="flex flex-wrap gap-1">
+        {ATALHOS_MAIS.map(([rotulo, min]) => (
+          <button
+            key={rotulo}
+            type="button"
+            // não tira o foco do campo (o teclado continua aberto)
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => aplicarAtalho(min)}
+            className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted-foreground tabular-nums hover:bg-muted/50 active:bg-muted"
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -107,11 +129,13 @@ const ATALHOS: [string, number | null][] = [
   ["−3h", 180],
   ["Nenhum", null],
 ]
+/** Depois da lista: avança 1h a partir da hora do campo (toque de novo para mais 1h) */
+const ATALHOS_MAIS: [string, number | null][] = [["+1h", -60]]
 
-/** "HH:MM" menos `min` minutos; não passa para o dia anterior (para em 00:00) */
+/** "HH:MM" menos `min` minutos (negativo = mais); fica dentro do dia (00:00 a 23:59) */
 function horaMenosDe(hora: string, min: number) {
   const [h, m] = hora.split(":").map(Number)
-  const total = Math.max(0, h * 60 + m - min)
+  const total = Math.min(23 * 60 + 59, Math.max(0, h * 60 + m - min))
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
 }
 
