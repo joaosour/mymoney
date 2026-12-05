@@ -1141,8 +1141,8 @@ function SecaoPreferencias() {
         <ConfigTelaInicial />
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Ordem dos botões</CardTitle>
-            <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 4) e a ordem de cada botão no “Mais”.</p>
+            <CardTitle className="text-sm font-medium">Ordem e nomes dos botões</CardTitle>
+            <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 4), a ordem no “Mais” e o nome de cada tela.</p>
           </CardHeader>
           <CardContent>
             <OrdemNavegacaoConfig />

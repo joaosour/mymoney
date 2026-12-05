@@ -9,6 +9,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Enter em cada campo vai para o próximo; o teclado continua aberto ao sair e voltar para o app; atalho +1h na hora",
       "Fechar um formulário volta para o mesmo ponto da lista (não pula para o topo)",
       "Buscas encontram por valor, data e descrição original ou personalizada",
+      "Subtelas (formulários, opções) com tom próprio e fundo escurecido; a segunda subtela por cima ganha outro tom",
+      "Renomear as telas (barra, “Mais” e título) em Configurações → Ordem e nomes dos botões",
       "Atalhos do app instalado: abrir em /?rapido=conta ou /?rapido=cartao abre a adição rápida (use no app Atalhos do iPhone)",
       "Modo do app Tudo / Só pessoal / Só empresa, na faixa do topo de todas as telas (empresa = marcado como Empresa ou iPhone)",
       "Funciona como app no iPhone (PWA): ícone, tela cheia e áreas do relógio e da barra de baixo respeitadas",
@@ -147,13 +149,25 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     ],
   },
   {
+    area: "Orçamento",
+    rota: "/orcamento",
+    itens: [
+      "Quanto prevê gastar por categoria no mês (todo mês ou só um mês), preenchível com a média dos últimos 3 meses",
+      "Gasto de cada categoria (contas, cartões e Flash), quantos lançamentos, previstos, se passou e quanto falta; toque para ver os lançamentos",
+    ],
+  },
+  {
     area: "Flash (benefício)",
     rota: "/flash",
     itens: [
-      "Saldo do Flash como conta: recarga, crédito do benefício, gasto e resgate",
-      "Pix para a Flash Tecnologia no extrato dos bancos aparecem para ligar (viram transferência com espelho na conta Flash)",
+      "Três saldos como contas (Refeição/Alimentação, Premiação, Home office): gasto desconta do saldo, não vira fatura",
+      "Crédito do mês (VR, Home office e premiação de uma vez); Pix da premiação para o banco; adicionar saldo ao Home office",
+      "Converter o VR em Pix: quanto saiu do VR, quanto caiu no banco e a taxa; liga ao Pix que já veio no extrato",
+      "Pagar conta pelo Home office completando com transferência do banco, e ligando ao previsto já lançado",
+      "Pix para/da Flash Tecnologia no extrato aparecem para ligar (saída → Home office; entrada → Premiação)",
     ],
   },
+
   {
     area: "Projeção",
     rota: "/projecao",

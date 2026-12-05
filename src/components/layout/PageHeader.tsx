@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ChevronDownIcon } from "lucide-react"
 
+import { useLocation } from "react-router"
+
 import { FaixaModo } from "@/components/Modo"
+import { useNomeDaTela } from "@/lib/useNavegacao"
 import { useOcultarDescricoes } from "@/lib/descricoes"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +25,9 @@ export function PageHeader({
   /** Filtros que também ficam fixos (abas, mês, busca...) */
   children?: ReactNode
 }) {
+  // Nome personalizado da tela (Configurações → Ordem e nomes dos botões) vale também no título
+  const { pathname } = useLocation()
+  const nomeProprio = useNomeDaTela(pathname)
   const sentinela = useRef<HTMLDivElement>(null)
   const [ocultas, setOcultas] = useOcultarDescricoes()
   const [rolado, setRolado] = useState(false)
@@ -60,7 +66,7 @@ export function PageHeader({
                 "inline-flex max-w-full items-center gap-1.5 text-left text-2xl leading-tight font-semibold tracking-tight break-words",
               )}
             >
-              {titulo}
+              {nomeProprio ?? titulo}
               {descricao && (
                 <ChevronDownIcon
                   className={cn("size-4 shrink-0 text-muted-foreground/60 transition-transform", !ocultas && "rotate-180")}

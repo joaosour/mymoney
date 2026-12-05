@@ -512,3 +512,36 @@ html.teclado-aberto {
     position: static;
   }
 }
+
+/* ---------- Subtelas (formulários, opções, listas que abrem por cima) ----------
+   Cada nível ganha um tom próprio (levemente azulado e mais claro que a tela de baixo) e o
+   fundo atrás escurece, para ficar claro em que tela você está. Dentro da subtela, os blocos
+   (card/muted) sobem um degrau para continuarem separados do fundo dela. */
+.dark {
+  --popover: oklch(0.23 0.018 258);
+}
+.dark :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="alert-dialog-content"]):not([data-tela-cheia]) {
+  --card: oklch(0.265 0.018 258);
+  --muted: oklch(0.295 0.02 258);
+  --secondary: oklch(0.295 0.02 258);
+  --accent: oklch(0.31 0.02 258);
+  --border: oklch(1 0 0 / 14%);
+}
+/* Segunda subtela aberta por cima de outra (ex.: escolher a categoria dentro do formulário) */
+.dark :is([data-slot="dialog-content"], [data-slot="sheet-content"]) ~ :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="alert-dialog-content"]) {
+  --popover: oklch(0.28 0.03 250);
+  --card: oklch(0.315 0.03 250);
+  --muted: oklch(0.345 0.03 250);
+  --secondary: oklch(0.345 0.03 250);
+  --accent: oklch(0.36 0.03 250);
+  background-color: var(--popover);
+  box-shadow: 0 -1px 0 0 oklch(0.65 0.12 250 / 35%);
+}
+/* Fundo escurecido de uma subtela por cima de outra: mais forte */
+:is([data-slot="dialog-content"], [data-slot="sheet-content"]) ~ :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) {
+  background-color: rgb(0 0 0 / 0.65);
+}
+/* Menus e listas suspensas: mesmo tom das subtelas, com borda visível */
+.dark :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"]) {
+  --accent: oklch(0.32 0.025 258);
+}

@@ -38,6 +38,7 @@ const PendenciasPage = lazy(() => import("@/pages/pendencias/PendenciasPage").th
 const NotificacoesPage = lazy(() => import("@/pages/notificacoes/NotificacoesPage").then((m) => ({ default: m.NotificacoesPage })))
 const AcertoPage = lazy(() => import("@/pages/acerto/AcertoPage").then((m) => ({ default: m.AcertoPage })))
 const ReservaPage = lazy(() => import("@/pages/carteiras/ReservaPage").then((m) => ({ default: m.ReservaPage })))
+const OrcamentoPage = lazy(() => import("@/pages/orcamento/OrcamentoPage").then((m) => ({ default: m.OrcamentoPage })))
 const FlashPage = lazy(() => import("@/pages/carteiras/FlashPage").then((m) => ({ default: m.FlashPage })))
 const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
 
@@ -71,6 +72,7 @@ export default function App() {
               <Route path="acerto" element={<AcertoPage />} />
               <Route path="reserva" element={<ReservaPage />} />
               <Route path="flash" element={<FlashPage />} />
+              <Route path="orcamento" element={<OrcamentoPage />} />
               <Route path="notificacoes" element={<NotificacoesPage />} />
               <Route path="assistente" element={<AssistentePage />} />
             </Route>

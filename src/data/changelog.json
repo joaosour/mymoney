@@ -2,6 +2,19 @@
   {
     "hash": "",
     "data": "2026-12-05",
+    "titulo": "Orçamento do mês, Flash com três saldos, subtelas com tom próprio e renomear telas",
+    "itens": [
+      "Nova tela Orçamento: previsto por categoria (todo mês ou só um mês, ou média dos últimos 3 meses), gasto de contas, cartões e Flash, quantos lançamentos, previstos, quanto falta ou quanto passou",
+      "Flash: saldos de Refeição, Premiação e Home office como contas (gasto desconta do saldo, não vira fatura); crédito do mês; Pix da premiação para o banco; adicionar saldo ao Home office",
+      "Converter VR em Pix: valor que saiu, valor que caiu e a taxa como despesa; liga ao Pix que já veio no extrato",
+      "Pagar conta pelo Home office completando com transferência do banco e ligando ao previsto já lançado",
+      "Subtelas com tom próprio, fundo escurecido e tom diferente para a segunda subtela por cima",
+      "Renomear as telas (barra, Mais e título) em Configurações; lista Ordem dos botões cabe na largura"
+    ]
+  },
+  {
+    "hash": "93d52ea",
+    "data": "2026-12-05",
     "titulo": "Saldo do banco: soma automática dos lançamentos, com Desfazer",
     "itens": [
       "Lançamento concluído (até hoje) em conta/fatura que batia com o banco soma sozinho no saldo informado do banco, com aviso e Desfazer",

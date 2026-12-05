@@ -7,8 +7,9 @@ import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
 export const MAX_BARRA = 4
 
 /** Aplica a ordem salva: o que não estiver em nenhuma lista fica no fim do "Mais" */
-export function aplicarOrdemNavegacao(ordem?: { principal?: string[]; mais?: string[] } | null) {
-  const todos = [...navegacao, ...navegacaoMais]
+export function aplicarOrdemNavegacao(ordem?: { principal?: string[]; mais?: string[] } | null, nomes?: Record<string, string> | null) {
+  // Nome personalizado (Configurações → Ordem e nomes dos botões)
+  const todos = [...navegacao, ...navegacaoMais].map((i) => (nomes?.[i.to]?.trim() ? { ...i, label: nomes[i.to].trim() } : i))
   const porRota = new Map(todos.map((i) => [i.to, i]))
   const principalSalvo = (ordem?.principal ?? []).filter((r) => porRota.has(r)).slice(0, MAX_BARRA)
   const principal = principalSalvo.length ? principalSalvo.map((r) => porRota.get(r)!) : navegacao
@@ -21,6 +22,14 @@ export function aplicarOrdemNavegacao(ordem?: { principal?: string[]; mais?: str
 }
 
 export function useNavegacao() {
-  const ordem = useConfiguracoes().data?.navegacaoOrdem
-  return useMemo(() => aplicarOrdemNavegacao(ordem), [ordem])
+  const cfg = useConfiguracoes().data
+  const ordem = cfg?.navegacaoOrdem
+  const nomes = cfg?.navegacaoNomes
+  return useMemo(() => aplicarOrdemNavegacao(ordem, nomes), [ordem, nomes])
+}
+
+/** Nome personalizado da tela desta rota (ou null) */
+export function useNomeDaTela(rota: string) {
+  const nomes = useConfiguracoes().data?.navegacaoNomes
+  return nomes?.[rota]?.trim() || null
 }

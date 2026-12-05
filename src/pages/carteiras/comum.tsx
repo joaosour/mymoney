@@ -155,11 +155,11 @@ export function ListaMovimentos({ itens, contas, carregando, vazio }: { itens: T
   if (carregando) return <Skeleton className="h-40 rounded-xl" />
   if (!itens?.length) return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{vazio}</p>
   return (
-    <ul className="grid divide-y rounded-xl border bg-card">
+    <ul className="grid min-w-0 divide-y rounded-xl border bg-card">
       {itens.map((t) => {
         const entra = ehEntrada(t.natureza)
         return (
-          <li key={t.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+          <li key={t.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5 text-sm">
             {entra ? <ArrowDownLeftIcon className="size-4 shrink-0 text-emerald-400" /> : <ArrowUpRightIcon className="size-4 shrink-0 text-rose-400" />}
             <span className="min-w-0 flex-1">
               <span className="block truncate">{nomeDe(t)}</span>
@@ -187,27 +187,33 @@ export function ListaCandidatos({
   itens,
   contas,
   destino,
+  destinoPara,
   descricaoEspelho,
   titulo,
 }: {
   itens: Transacao[] | undefined
   contas: Conta[]
   destino: Conta | null
+  /** Destino conforme o registro (ex.: saída do banco → Home office; entrada → Premiação) */
+  destinoPara?: (t: Transacao) => Conta | null
   descricaoEspelho?: (t: Transacao) => string
   titulo: string
 }) {
   const invalidar = useInvalidarCarteira()
   const [ocupado, setOcupado] = useState<string | null>(null)
-  if (!itens?.length || !destino) return null
+  const alvo = (t: Transacao) => destinoPara?.(t) ?? destino
+  if (!itens?.length || (!destino && !destinoPara)) return null
   const banco = (id: string | null) => contas.find((c) => c.id === id)
 
   async function converter(t: Transacao) {
+    const d = alvo(t)
+    if (!d) return
     setOcupado(t.id)
     try {
-      const desfazer = await converterEmTransferencia(t, destino!, descricaoEspelho?.(t))
+      const desfazer = await converterEmTransferencia(t, d, descricaoEspelho?.(t))
       await invalidar()
       toast.success("Ligado", {
-        description: `${nomeDe(t)} · ${formatarMoeda(t.valor)} agora conta em ${destino!.nome}`,
+        description: `${nomeDe(t)} · ${formatarMoeda(t.valor)} agora conta em ${d.nome}`,
         action: { label: "Desfazer", onClick: () => void desfazer().then(invalidar) },
       })
     } catch (e) {
@@ -218,18 +224,19 @@ export function ListaCandidatos({
   }
 
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 gap-2">
       <p className="text-sm font-medium">{titulo}</p>
-      <ul className="grid divide-y rounded-xl border border-amber-500/30 bg-amber-500/5">
+      <ul className="grid min-w-0 divide-y rounded-xl border border-amber-500/30 bg-amber-500/5">
         {itens.map((t) => {
           const c = banco(t.conta_id)
           return (
-            <li key={t.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+            <li key={t.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5 text-sm">
               <BancoLogo banco={c?.banco} tamanho="sm" className="size-5 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{nomeDe(t)}</span>
                 <span className="block text-[11px] text-muted-foreground">
                   {dataCurta(t.data)} · {c?.nome} · {t.natureza === "despesa" ? "saiu do banco" : "entrou no banco"}
+                  {alvo(t) ? ` → ${alvo(t)!.nome}` : ""}
                 </span>
               </span>
               <span className="shrink-0 text-right">
@@ -255,6 +262,8 @@ export type TipoMovimento = {
   descricao: string
   /** Pede categoria (receita/despesa simples) */
   categoria?: "receita" | "despesa"
+  /** Categoria que já vem marcada */
+  categoriaPadrao?: string | null
 }
 
 /** Formulário de movimento (guardar, resgatar, recarga, gasto...) */
@@ -288,7 +297,7 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
   const [data, setData] = useState(hojeISO())
   const [hora, setHora] = useState(horaAgora().slice(0, 5))
   const [descricao, setDescricao] = useState(tipo.descricao)
-  const [categoriaId, setCategoriaId] = useState<string | null>(null)
+  const [categoriaId, setCategoriaId] = useState<string | null>(tipo.categoriaPadrao ?? null)
   const [salvando, setSalvando] = useState(false)
   const ok = !!valor && valor > 0 && !!data && !!descricao.trim() && (!precisaBanco || !!bancoId) && (!hora || !!horaValida(hora))
 
