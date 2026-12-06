@@ -366,7 +366,9 @@ function FormProduto({
     }
   }
 
-  const statusOpcoes = (Object.keys(STATUS_BRICK) as StatusBrick[]).filter((s) => s !== "vendido")
+  // Cadastro novo: "Vendido" é uma opção também; ao salvar, abre a venda deste produto (que pergunta
+  // se lança a transação no extrato) — o produto só vira vendido quando a venda é registrada.
+  const statusOpcoes = (Object.keys(STATUS_BRICK) as StatusBrick[]).filter((s) => s !== "vendido" || !editar)
 
   return (
     <>
@@ -466,16 +468,30 @@ function FormProduto({
                 <button
                   key={s}
                   type="button"
-                  onClick={() => set("status", s)}
+                  aria-pressed={s === "vendido" ? venderAgora : !venderAgora && form.status === s}
+                  onClick={() => {
+                    if (s === "vendido") {
+                      setVenderAgora(true)
+                      set("status", "disponivel")
+                    } else {
+                      setVenderAgora(false)
+                      set("status", s)
+                    }
+                  }}
                   className={cn(
                     "rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground",
-                    form.status === s && "border-solid border-primary bg-primary text-primary-foreground",
+                    (s === "vendido" ? venderAgora : !venderAgora && form.status === s) && "border-solid border-primary bg-primary text-primary-foreground",
                   )}
                 >
                   {STATUS_BRICK[s].rotulo}
                 </button>
               ))}
             </div>
+          )}
+          {venderAgora && (
+            <p className="text-xs text-muted-foreground">
+              Ao salvar, abre a venda deste produto. Depois de registrar a venda, o app pergunta se quer lançar a transação no extrato.
+            </p>
           )}
           {saiu && (
             <div className={cn("grid gap-2 rounded-lg border p-2.5", emTroca ? "border-amber-400/40 bg-amber-400/5" : "border-red-500/40 bg-red-600/5")}>
@@ -574,7 +590,13 @@ function FormProduto({
               Registrar venda agora
               <span className="block text-xs text-muted-foreground">Depois de salvar, abre a tela de venda deste produto.</span>
             </span>
-            <Switch checked={venderAgora} onCheckedChange={setVenderAgora} />
+            <Switch
+              checked={venderAgora}
+              onCheckedChange={(v) => {
+                setVenderAgora(v)
+                if (v) set("status", "disponivel")
+              }}
+            />
           </label>
         )}
       </div>

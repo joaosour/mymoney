@@ -30,6 +30,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Barra de baixo com até 6 botões além do “Mais” e legenda configurável quando falta espaço (…, ponto, letra pequena, sem legenda)",
       "Folha “Mais” e telas de baixo aproveitam a tela até a borda",
       "Campo com o cursor sempre visível acima do teclado e da barra Cancelar/Salvar (o formulário rola sozinho até ele)",
+      "Cadastro de produto: situação “Vendido” — ao salvar, abre a venda do produto (e depois a pergunta de lançar a transação no extrato)",
       "Barras de ações dos formulários: texto longo quebra em duas linhas e diminui dentro do botão, sem vazar nem mudar o tamanho",
       "Botão de colar nos formulários: “Colar” flutuante ao tocar no campo e/ou ícone fixo dentro dele; junta com um espaço ao texto que já existe (valores são substituídos)",
       "Engrenagem nas áreas personalizáveis (Início, Extrato, Lançamentos, Faturas, Brick, Classificar e “Mais”) abre ali mesmo as opções daquela área",
