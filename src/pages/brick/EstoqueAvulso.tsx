@@ -5,7 +5,7 @@ import { MinusIcon, PencilIcon, PlusIcon, ShoppingBagIcon, Trash2Icon } from "lu
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -141,7 +141,6 @@ function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | 
           </div>
         </div>
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter className="flex-row flex-wrap">
         {item && (
           <Button variant="ghost" className="mr-auto text-destructive" onClick={() => onExcluir(item)}>
@@ -152,7 +151,7 @@ function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | 
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void salvarItemEstoque({ id: item?.id, nome: nome.trim(), custo: custo ?? 0, preco_venda: preco ?? 0, quantidade_estoque: qtd })
@@ -222,13 +221,12 @@ function FormVenda({ item, onFechar }: { item: ItemEstoque; onFechar: () => void
           Total {formatarMoeda(total)} · lucro {formatarMoeda(lucro)}
         </p>
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void (async () => {

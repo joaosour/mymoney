@@ -511,6 +511,11 @@ html.teclado-aberto {
   html.acoes-no-fim [data-tela-cheia] footer[data-acoes] {
     position: static;
   }
+  /* Opção "só com o teclado fechado": enquanto digita, a barra some e a folha usa o espaço todo */
+  html.acoes-sem-teclado.teclado-aberto [data-slot="dialog-footer"],
+  html.acoes-sem-teclado.teclado-aberto footer[data-acoes] {
+    display: none;
+  }
 }
 
 /* ---------- Subtelas (formulários, opções, listas que abrem por cima) ----------

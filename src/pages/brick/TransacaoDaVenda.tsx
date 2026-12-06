@@ -9,7 +9,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { CampoHora, horaValida } from "@/components/CampoHora"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -202,8 +202,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
           <Label>Conta</Label>
           <ToggleGroup type="single" variant="outline" value={contaEfetiva ?? ""} onValueChange={(v) => v && setContaId(v)} className="w-full flex-wrap">
             {lista.map((c) => (
-              <ToggleGroupItem key={c.id} value={c.id} className="flex-1 gap-1.5">
-                <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+              <ToggleGroupItem key={c.id} value={c.id} className="min-w-0 shrink grow basis-[calc(50%-0.25rem)] justify-start gap-1.5">
+                <BancoLogo banco={c.banco} tamanho="sm" className="size-5 shrink-0" />
+                <span className="min-w-0 truncate">{c.nome}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -244,11 +245,10 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
         <Button variant="outline" onClick={onFechar}>
           Agora não
         </Button>
-        <Button disabled={motivos.some(Boolean) || salvando} onClick={() => void salvar()}>
+        <Button disabled={salvando} onClickCapture={barrarSe(motivos)} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : "Salvar transação"}
         </Button>
       </DialogFooter>
-      <AvisoBloqueio motivos={motivos} />
     </>
   )
 }

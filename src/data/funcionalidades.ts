@@ -5,7 +5,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
   {
     area: "Geral",
     itens: [
-      "Formulários no celular ocupam a tela toda (do topo ao teclado) e a barra Cancelar/Salvar fica logo acima do teclado; opção de deixar os botões no fim do formulário",
+      "Formulários no celular ocupam a tela toda (do topo ao teclado) e a barra Cancelar/Salvar fica logo acima do teclado; opção de deixar os botões no fim do formulário e de mostrar a barra só com o teclado fechado",
       "Enter em cada campo vai para o próximo; o teclado continua aberto ao sair e voltar para o app; atalho +1h na hora",
       "Fechar um formulário volta para o mesmo ponto da lista (não pula para o topo)",
       "Buscas encontram por valor, data e descrição original ou personalizada",
@@ -110,6 +110,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     area: "Brick",
     rota: "/brick",
     itens: [
+      "Apagar uma transação ligada ao Brick mostra a venda ligada (aparelho, valor, comprador, pagamento, adicionais) e pergunta: só apagar a transação, desfazer a venda guardando os dados ou desfazer limpando os dados; o Desfazer refaz tudo",
+      "Botões de salvar não ficam travados: ao tocar com algo faltando, um aviso lista o que falta",
       "Painel por período: um mês (sempre começa no atual), vários meses ou todos os períodos; meta de lucro, faturamento e lucro (aparelhos e adicionais), vendidos, investido e estoque",
       "Gráfico do painel com os valores de faturamento e lucro em cada mês (só mostra, não filtra)",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",

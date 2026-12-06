@@ -202,8 +202,19 @@ export function lerPosicaoAcoes(): PosicaoAcoes {
     return "flutuante"
   }
 }
-export function aplicarPosicaoAcoes(p: PosicaoAcoes = lerPosicaoAcoes()) {
+export function aplicarPosicaoAcoes(p: PosicaoAcoes = lerPosicaoAcoes(), esconder: boolean = lerEsconderComTeclado()) {
   document.documentElement.classList.toggle("acoes-no-fim", p === "no-fim")
+  document.documentElement.classList.toggle("acoes-sem-teclado", esconder)
+}
+
+/** Barra Cancelar/Salvar só aparece com o teclado fechado (Configurações → Preferências) */
+export const CHAVE_ACOES_TECLADO = "mymoney:acoes-teclado"
+export function lerEsconderComTeclado() {
+  try {
+    return localStorage.getItem(CHAVE_ACOES_TECLADO) === "esconder"
+  } catch {
+    return false
+  }
 }
 
 /** O teclado (virtual) está aberto? A área visível encolhe quando ele aparece. */

@@ -71,6 +71,7 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "./DetalheLancamento"
 import { LancamentoDialog } from "./LancamentoDialog"
 import { PagarFaturaDialog } from "./PagarFaturaDialog"
+import { ehCancelamento } from "@/components/ExclusaoBrick"
 
 type Filtro = "todos" | "receitas" | "despesas" | "previstos"
 
@@ -410,7 +411,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                         .mutateAsync({ item: alvo, escopo: escopoAlvo })
                         .then((n) => avisarComDesfazer(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído", marco)),
                     )
-                    .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                    .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
                 }
                 setExcluindo(null)
               }}

@@ -23,6 +23,7 @@ import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
 import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
+import { DecisoesBrick } from "@/components/ExclusaoBrick"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -241,6 +242,7 @@ export function AppLayout() {
       <AvisoPendencias />
       <OfertaSaldoReal />
       <Perguntas />
+      <DecisoesBrick />
       <AlbumGlobal />
       <VendaGlobal />
       <PainelLembrete />

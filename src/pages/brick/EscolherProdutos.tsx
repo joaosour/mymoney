@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { STATUS_BRICK, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
 import { combinaBuscaVarios, textosDaData } from "@/lib/buscaValor"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -125,7 +125,7 @@ function Corpo({
           Cancelar
         </Button>
         <Button
-          disabled={!marcados.length || salvando}
+          disabled={salvando} onClickCapture={barrarSe([!marcados.length && "marque pelo menos um aparelho para ligar"])}
           onClick={() => {
             setSalvando(true)
             void Promise.resolve(onConfirmar(marcados)).finally(() => setSalvando(false))
@@ -134,7 +134,6 @@ function Corpo({
           Ligar
         </Button>
       </DialogFooter>
-      <AvisoBloqueio motivos={[!marcados.length && "Marque pelo menos um aparelho para ligar"]} />
     </>
   )
 }

@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -79,13 +79,12 @@ function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFec
           <Input id="co-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
         </div>
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void lancar(compras.flatMap((c) => c.parcelas.map((x) => x.id)), total, { contaOrigemId: de, contaEmpresaId: para, data })

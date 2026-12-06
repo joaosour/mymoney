@@ -7,7 +7,7 @@ import { Link } from "react-router"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -122,13 +122,12 @@ function EntradaCarteira({ onFechar }: { onFechar: () => void }) {
         </div>
         <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="De onde veio (opcional)" />
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void lancarCarteira({ data, valor: valor!, tipo: "entrada", descricao: descricao.trim() || "Entrada de dinheiro" })
@@ -197,13 +196,12 @@ function DepositoCarteira({ saldo, onFechar }: { saldo: number; onFechar: () => 
           </Select>
         </div>
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void depositarNaConta({ valor: valor!, data, contaId: conta })

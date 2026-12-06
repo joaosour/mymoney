@@ -39,7 +39,7 @@ export async function reverter(r: Registro) {
   } else {
     const res = await db().from(r.tabela).insert(r.antes)
     if (res.error) throw new Error(res.error.message)
-    if (r.tabela === "transacoes") await religarBrick([r.registro_id])
+    if (r.tabela === "transacoes") await transacaoRecriada(r.registro_id)
   }
 }
 
@@ -57,33 +57,22 @@ export async function desfazerDesde(marco: number) {
   return lista.length
 }
 
-// Pagamentos do Brick ligados a transações que foram excluídas (a ligação impede excluir).
-// brick_pagamentos não entra no histórico, então a ligação é lembrada aqui para o Desfazer.
-const vinculosBrick = new Map<string, number[]>()
+// O que precisa ser refeito quando transações excluídas voltam (ex.: a ligação com o Brick, que
+// não entra no histórico). Roda quando TODAS as transações do grupo foram recriadas.
+const aoRecriar = new Map<string, { faltam: Set<string>; fn: () => Promise<void> }>()
 
-/**
- * Antes de excluir transações: solta os pagamentos do Brick ligados a elas (o pagamento
- * continua no Brick, só sem a transação). Devolve quantos foram soltos.
- */
-export async function soltarDoBrick(ids: string[]): Promise<number> {
-  if (!ids.length) return 0
-  const r = await db().from("brick_pagamentos").select("id, transacao_id").in("transacao_id", ids)
-  if (r.error || !r.data?.length) return 0 // sem a tabela do Brick: nada a soltar
-  const linhas = r.data as { id: number; transacao_id: string }[]
-  const u = await db().from("brick_pagamentos").update({ transacao_id: null }).in("id", linhas.map((l) => l.id))
-  if (u.error) throw new Error(u.error.message)
-  for (const l of linhas) vinculosBrick.set(l.transacao_id, [...(vinculosBrick.get(l.transacao_id) ?? []), l.id])
-  return linhas.length
+export function aoRecriarTransacoes(ids: string[], fn: () => Promise<void>) {
+  if (!ids.length) return
+  const grupo = { faltam: new Set(ids), fn }
+  for (const id of ids) aoRecriar.set(id, grupo)
 }
 
-/** Depois de recriar transações excluídas: liga de volta os pagamentos do Brick. */
-async function religarBrick(transacoes: string[]) {
-  for (const t of transacoes) {
-    const pags = vinculosBrick.get(t)
-    if (!pags) continue
-    await db().from("brick_pagamentos").update({ transacao_id: t }).in("id", pags)
-    vinculosBrick.delete(t)
-  }
+async function transacaoRecriada(id: string) {
+  const grupo = aoRecriar.get(id)
+  if (!grupo) return
+  aoRecriar.delete(id)
+  grupo.faltam.delete(id)
+  if (!grupo.faltam.size) await grupo.fn()
 }
 
 /** Recarrega todas as telas depois de desfazer. */

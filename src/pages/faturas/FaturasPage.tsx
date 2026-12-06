@@ -64,6 +64,7 @@ import { ImportarFaturaDialog } from "./ImportarFaturaDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
+import { ehCancelamento } from "@/components/ExclusaoBrick"
 
 const CHAVE_CARTAO = "mymoney:cartao"
 
@@ -356,6 +357,7 @@ function FaturasDoCartao({
       await promessa
       avisarComDesfazer(sucesso, marco)
     } catch (e) {
+      if (ehCancelamento(e)) return
       toast.error("Não foi possível concluir", { description: (e as Error).message })
     }
   }

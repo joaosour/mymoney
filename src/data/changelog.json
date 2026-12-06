@@ -2,6 +2,30 @@
   {
     "hash": "",
     "data": "2026-12-06",
+    "titulo": "Apagar transação ligada ao Brick pergunta o que fazer com a venda; avisos de pendência no lugar de botões travados",
+    "itens": [
+      "Excluir uma transação ligada ao Brick mostra a venda ligada (aparelho, serial, valor, custo, lucro, comprador, pagamento, adicionais) e pergunta: só apagar a transação (a venda continua), desfazer a venda guardando os dados (volta a Disponível com valor, comprador e pagamento) ou desfazer limpando os dados. Desfazer a venda tira o dinheiro da carteira e devolve os adicionais ao estoque. O Desfazer da exclusão (e restaurar em Excluídos) refaz o Brick. Vale para todos os jeitos de excluir; cancelar não mostra erro.",
+      "Formulários do Brick: o botão de salvar não fica mais travado; ao tocar com algo faltando, um aviso lista o que falta. O texto de alerta que ficava escondido atrás da barra de botões saiu.",
+      "Registrar venda: o aparelho escolhido não se desmarca mais ao preencher os outros campos; com um só aparelho em estoque ele já vem escolhido; a lista abre abaixo do campo.",
+      "Transação da venda: botões dos bancos em duas colunas, com o nome cabendo.",
+      "Configurações: opção de mostrar a barra Cancelar/Salvar só com o teclado fechado."
+    ]
+  },
+  {
+    "hash": "73e80a2",
+    "data": "2026-12-06",
+    "titulo": "Apagar transação ligada ao Brick pergunta o que fazer com a venda; avisos de pendência no lugar de botões travados",
+    "itens": [
+      "Excluir uma transação ligada ao Brick mostra a venda ligada (aparelho, serial, valor, custo, lucro, comprador, pagamento, adicionais) e pergunta: só apagar a transação (a venda continua), desfazer a venda guardando os dados (volta a Disponível com valor, comprador e pagamento) ou desfazer limpando os dados. Desfazer a venda tira o dinheiro da carteira e devolve os adicionais ao estoque. O Desfazer da exclusão (e restaurar em Excluídos) refaz o Brick. Vale para todos os jeitos de excluir; cancelar não mostra erro.",
+      "Formulários do Brick: o botão de salvar não fica mais travado; ao tocar com algo faltando, um aviso lista o que falta. O texto de alerta que ficava escondido atrás da barra de botões saiu.",
+      "Registrar venda: o aparelho escolhido não se desmarca mais ao preencher os outros campos; com um só aparelho em estoque ele já vem escolhido; a lista abre abaixo do campo.",
+      "Transação da venda: botões dos bancos em duas colunas, com o nome cabendo.",
+      "Configurações: opção de mostrar a barra Cancelar/Salvar só com o teclado fechado."
+    ]
+  },
+  {
+    "hash": "c9e728f",
+    "data": "2026-12-06",
     "titulo": "Excluir lançamento ligado ao Brick não dá mais erro",
     "itens": [
       "A transação ligada a um pagamento do Brick não podia ser excluída (chave estrangeira",

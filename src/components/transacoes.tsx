@@ -30,6 +30,7 @@ import { formatarMoeda } from "@/lib/format"
 import { ehEntrada, ehTransferencia, nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
+import { ehCancelamento } from "@/components/ExclusaoBrick"
 // As telas de detalhe só carregam quando alguém toca numa transação (o Início abre mais leve)
 const DetalheItemFatura = lazy(() => import("@/pages/faturas/DetalheItemFatura").then((m) => ({ default: m.DetalheItemFatura })))
 const DetalheLancamento = lazy(() => import("@/pages/lancamentos/DetalheLancamento").then((m) => ({ default: m.DetalheLancamento })))
@@ -208,7 +209,7 @@ export function DetalheTransacao({ item, onFechar }: { item: Transacao; onFechar
                   avisarComDesfazer("Excluído", marco)
                   onFechar()
                 })
-                .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
             }}
           >
             Excluir

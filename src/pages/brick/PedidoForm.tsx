@@ -5,7 +5,7 @@ import { PackagePlusIcon, PlusIcon, Trash2Icon, Undo2Icon, LinkIcon, Unlink2Icon
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio, NomeTransacao } from "@/components/Pecas"
+import { barrarSe, NomeTransacao } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -504,8 +504,6 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
           <CampoTextoLongo aria-label="Observação" value={form.observacao} onChange={(e) => set("observacao", e.target.value)} />
         </Secao>
       </div>
-
-      <AvisoBloqueio motivos={motivosSalvar} />
       <DialogFooter className="flex-row flex-wrap items-center">
         {pedido && (
           <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={() => void excluir()}>
@@ -515,7 +513,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         <Button variant="outline" onClick={() => void sair()}>
           {pedido ? "Fechar" : "Cancelar"}
         </Button>
-        <Button disabled={motivosSalvar.some(Boolean) || salvando} onClick={() => void salvar()}>
+        <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : pedido ? "Salvar alterações" : "Cadastrar pedido"}
         </Button>
       </DialogFooter>
@@ -620,12 +618,11 @@ function DevolverItemDialog({ item, onFechar, onConfirmar }: { item: PedidoItem 
             {tipo === "reembolso" ? "Depois, ligue o reembolso do fornecedor em “Transações do pedido”: o app calcula o prejuízo." : "Em troca, a compra continua a pagar. O app mostra se o saldo ou o estoque cobrem o valor até o novo chegar."}
           </p>
         </div>
-        <AvisoBloqueio motivos={motivos} />
         <DialogFooter>
           <Button variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button disabled={motivos.some(Boolean)} onClick={() => void onConfirmar({ data, motivo: motivo.trim(), tipo, trocaPrevista: tipo === "troca" && prevista ? prevista : null })}>
+          <Button onClickCapture={barrarSe(motivos)} onClick={() => void onConfirmar({ data, motivo: motivo.trim(), tipo, trocaPrevista: tipo === "troca" && prevista ? prevista : null })}>
             {tipo === "troca" ? "Marcar em troca" : "Devolver"}
           </Button>
         </DialogFooter>

@@ -10,26 +10,41 @@ import { Switch } from "@/components/ui/switch"
 import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ConfigVendaTransacao } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { gravarPreferencia } from "@/lib/preferencias"
-import { aplicarPosicaoAcoes, CHAVE_POSICAO_ACOES, lerPosicaoAcoes, type PosicaoAcoes } from "@/lib/rolagem"
+import { aplicarPosicaoAcoes, CHAVE_ACOES_TECLADO, CHAVE_POSICAO_ACOES, lerEsconderComTeclado, lerPosicaoAcoes, type PosicaoAcoes } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 const chip = (ativo: boolean) => cn("rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground", ativo && "border-primary bg-primary text-primary-foreground")
 
 export function PosicaoAcoesConfig() {
   const [pos, setPos] = useState<PosicaoAcoes>(() => lerPosicaoAcoes())
+  const [esconder, setEsconder] = useState(() => lerEsconderComTeclado())
   const escolher = (p: PosicaoAcoes) => {
     setPos(p)
     gravarPreferencia(CHAVE_POSICAO_ACOES, p === "flutuante" ? null : p)
-    aplicarPosicaoAcoes(p)
+    aplicarPosicaoAcoes(p, esconder)
+  }
+  const mudarEsconder = (v: boolean) => {
+    setEsconder(v)
+    gravarPreferencia(CHAVE_ACOES_TECLADO, v ? "esconder" : null)
+    aplicarPosicaoAcoes(pos, v)
   }
   return (
-    <div className="flex flex-wrap gap-1">
-      <button type="button" className={chip(pos === "flutuante")} onClick={() => escolher("flutuante")}>
-        Flutuante (acima do teclado)
-      </button>
-      <button type="button" className={chip(pos === "no-fim")} onClick={() => escolher("no-fim")}>
-        No fim do formulário
-      </button>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-1">
+        <button type="button" className={chip(pos === "flutuante")} onClick={() => escolher("flutuante")}>
+          Flutuante (acima do teclado)
+        </button>
+        <button type="button" className={chip(pos === "no-fim")} onClick={() => escolher("no-fim")}>
+          No fim do formulário
+        </button>
+      </div>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Só com o teclado fechado
+          <span className="block text-[11px] text-muted-foreground">Enquanto digita, a barra some e sobra mais espaço. Feche o teclado para ver Cancelar/Salvar.</span>
+        </span>
+        <Switch checked={esconder} onCheckedChange={mudarEsconder} />
+      </label>
     </div>
   )
 }

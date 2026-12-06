@@ -21,7 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { normalizar, SELECT_COM_FATURA } from "@/lib/api-movimentos"
 import { dataCurta } from "@/lib/datas"
-import { recarregarTudo, reverter, soltarDoBrick } from "@/lib/desfazer"
+import { recarregarTudo, reverter } from "@/lib/desfazer"
+import { ehCancelamento, excluirComBrick } from "@/components/ExclusaoBrick"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import type { Transacao } from "@/lib/tipos"
@@ -185,9 +186,10 @@ export function AtividadePage() {
                                 titulo: "Desfazer este cadastro?",
                                 texto: `O registro “${t.apelido ?? t.descricao}” (${formatarMoeda(t.valor)}) será excluído. Dá para restaurar depois na aba Excluídos.`,
                                 acao: async () => {
-                                  await soltarDoBrick([t.id])
-                                  const r = await db().from("transacoes").delete().eq("id", t.id)
-                                  if (r.error) throw new Error(r.error.message)
+                                  await excluirComBrick([t.id], async () => {
+                                    const r = await db().from("transacoes").delete().eq("id", t.id)
+                                    if (r.error) throw new Error(r.error.message)
+                                  })
                                 },
                               })
                             }
@@ -287,7 +289,7 @@ export function AtividadePage() {
                 c.acao()
                   .then(() => recarregarTudo())
                   .then(() => toast.success("Feito"))
-                  .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
+                  .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível desfazer", { description: e.message }))
               }}
             >
               Confirmar

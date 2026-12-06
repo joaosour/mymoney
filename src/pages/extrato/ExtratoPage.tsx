@@ -72,6 +72,7 @@ import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { compararRecentes, formatarHora } from "@/lib/hora"
+import { ehCancelamento } from "@/components/ExclusaoBrick"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
 type Periodo = "mes" | "ano" | "tudo"
@@ -642,7 +643,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
                   excluir
                     .mutateAsync({ item: excluindo, escopo: "este" })
                     .then(() => toast.success("Movimento excluído"))
-                    .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                    .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
                 }
                 setExcluindo(null)
               }}

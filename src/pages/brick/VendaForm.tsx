@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { avisarFeito } from "@/lib/avisoAcao"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
 import { ligarTransacao, usePagamentosBrick } from "@/lib/api-pedidos"
@@ -120,6 +120,13 @@ function FormVenda({
   }
 
   const disponiveis = (produtos.data ?? []).filter((p) => podeVender(p.status))
+  // Só um aparelho em estoque: já vem escolhido
+  const [autoEscolheu, setAutoEscolheu] = useState(false)
+  if (!inicial && !autoEscolheu && produtoId == null && disponiveis.length === 1) {
+    setAutoEscolheu(true)
+    setProdutoId(disponiveis[0].id)
+    if (valor == null) setValor(disponiveis[0].preco_venda)
+  }
   const custoTotal = produto?.custo_total ?? 0
   const lucroAparelho = (valor ?? 0) - custoTotal
   const lucroAdic = adicionais.reduce((a, x) => a + (x.preco_venda_unitario - x.custo_unitario) * x.quantidade, 0)
@@ -249,6 +256,9 @@ function FormVenda({
         <Secao titulo="Produto">
           {!inicial && (
             <Select value={produtoId ? String(produtoId) : ""} onValueChange={(v) => {
+              // O iPhone (preenchimento automático dos outros campos) às vezes "limpa" a lista
+              // escondida do seletor: valor vazio não desmarca o aparelho escolhido
+              if (!v) return
               setProdutoId(Number(v))
               const p = disponiveis.find((x) => String(x.id) === v)
               if (p) setValor(p.preco_venda)
@@ -256,7 +266,7 @@ function FormVenda({
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={produtos.isLoading ? "Carregando..." : disponiveis.length ? "Escolha o aparelho" : "Nenhum aparelho em estoque"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper">
                 {disponiveis.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.produto} · {STATUS_BRICK[p.status as StatusBrick]?.rotulo}
@@ -377,11 +387,11 @@ function FormVenda({
                 {a.quantidade > a.item.quantidade_estoque && <p className="text-[11px] text-rose-400">Mais do que tem no estoque.</p>}
               </div>
             ))}
-            <Select value="" onValueChange={adicionar}>
+            <Select value="" onValueChange={(v) => v && adicionar(v)}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={estoque.isLoading ? "Carregando..." : "Adicionar item (carregador, cabo...)"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper">
                 {(estoque.data ?? [])
                   .filter((i) => i.quantidade_estoque > 0 && !adicionais.some((a) => a.item.id === i.id))
                   .map((i) => (
@@ -406,11 +416,10 @@ function FormVenda({
         <Button variant="outline" onClick={() => void sair()}>
           Cancelar
         </Button>
-        <Button disabled={motivosSalvar.some(Boolean) || salvando} onClick={() => void salvar()}>
+        <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : editando ? "Salvar venda" : "Registrar venda"}
         </Button>
       </DialogFooter>
-      <AvisoBloqueio motivos={motivosSalvar} />
     </>
   )
 }

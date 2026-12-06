@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase"
 import { aplicarPreferencias } from "@/lib/preferencias"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora } from "@/lib/hora"
+import { aplicarPosicaoAcoes } from "@/lib/rolagem"
 import type { Cartao, Conta } from "@/lib/tipos"
 
 function db() {
@@ -262,6 +263,7 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
       if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
+      aplicarPosicaoAcoes() // posição/visibilidade da barra dos formulários pode ter vindo de outro aparelho
       return {
         dataInicio: (mapa.get("data_inicio") as string) ?? "2026-10-01",
         titular: (mapa.get("titular") as string | null) ?? null,

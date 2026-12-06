@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { avisarComDesfazer, marcoSeguro, recarregarTudo, soltarDoBrick } from "@/lib/desfazer"
+import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
+import { ehCancelamento, excluirComBrick } from "@/components/ExclusaoBrick"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
@@ -288,9 +289,16 @@ export function BarraSelecao({
                 try {
                   if (!supabase) throw new Error("Supabase não configurado")
                   const marco = await marcoSeguro()
-                  const brick = await soltarDoBrick(selecionados.map((t) => t.id))
-                  const r = await supabase.from("transacoes").delete().in("id", selecionados.map((t) => t.id))
-                  if (!r.error) {
+                  const db = supabase
+                  const brick = await excluirComBrick(
+                    selecionados.map((t) => t.id),
+                    async () => {
+                      const r = await db.from("transacoes").delete().in("id", selecionados.map((t) => t.id))
+                      if (r.error) throw new Error(r.error.message)
+                    },
+                    { avisar: false },
+                  )
+                  {
                     await recalcularFaturasDe(selecionados)
                     await atualizarQuitacaoDe(selecionados)
                     // Confirmados nas contas: oferece tirar do saldo do banco (uma oferta por conta)
@@ -302,16 +310,16 @@ export function BarraSelecao({
                       `${selecionados.length} registro(s) excluído(s)`,
                     )
                   }
-                  if (r.error) throw new Error(r.error.message)
                   await recarregarTudo()
                   avisarComDesfazer(
                     `${n} registro${n === 1 ? "" : "s"} excluído${n === 1 ? "" : "s"}`,
                     marco,
-                    brick ? "Estava ligado ao Brick: o pagamento continua lá, sem a transação." : undefined,
+                    brick ?? undefined,
                   )
                   setConfirmarExcluir(false)
                   selecao.sair()
                 } catch (e) {
+                  if (ehCancelamento(e)) return setConfirmarExcluir(false)
                   toast.error("Não foi possível excluir", { description: (e as Error).message })
                 } finally {
                   setExcluindo(false)

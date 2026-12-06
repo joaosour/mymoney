@@ -6,7 +6,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -60,13 +60,12 @@ function Form({ onFechar, pedidoId, produtoId, tipoInicial, titulo }: { onFechar
         </div>
         <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="O que aconteceu (opcional)" />
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={motivos.some(Boolean) || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void salvarPrejuizo({ produto_id: produtoId ?? null, pedido_id: pedidoId ?? null, tipo, valor: valor!, data, motivo: motivo.trim() || null })

@@ -7,7 +7,7 @@ import { CreditCardIcon, LandmarkIcon, LinkIcon, PlusIcon, Unlink2Icon } from "l
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
-import { AvisoBloqueio, NomeTransacao } from "@/components/Pecas"
+import { barrarSe, NomeTransacao } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -201,7 +201,6 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
   const padrao = `${rotuloDoTipo(tipo)} pedido #${pedido.id}${pedido.fornecedor_nome ? ` · ${pedido.fornecedor_nome}` : ""}`
   const entrada = TIPOS_NO_PEDIDO.find((t) => t.tipo === tipo)?.entrada
   const motivos = [!valor || valor <= 0 ? "informe o valor" : null, !ehDataValida(data) ? "data inválida" : null, !conta ? "escolha a conta" : null]
-  const valido = motivos.every((m) => !m)
 
   return (
     <>
@@ -254,13 +253,12 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
         </div>
         <p className="text-xs text-muted-foreground">Para compra no cartão, use “Ligar pagamentos” com a compra que já está na fatura.</p>
       </div>
-      <AvisoBloqueio motivos={motivos} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={!valido || salvando}
+          disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
             void criarTransacaoNoPedido(pedido, { tipo, valor: valor!, data, contaId: conta, descricao: descricao.trim() || padrao })

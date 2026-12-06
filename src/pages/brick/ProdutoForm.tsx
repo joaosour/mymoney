@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
-import { AvisoBloqueio } from "@/components/Pecas"
+import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { salvarPagamentos, useCarteira, valorNaCarteira, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
 import { usePagamentosBrick } from "@/lib/api-pedidos"
@@ -196,7 +196,6 @@ function FormProduto({
     saiu && !form.devolucao_motivo.trim() && "informe o motivo da devolução/troca",
     ...motivosDoPagamento(linhasPag, custoTotal, limiteDinheiro),
   ]
-  const valido = motivosSalvar.every((m) => !m)
 
   const campos = (): CamposProduto => ({
     produto: form.produto.trim(),
@@ -579,7 +578,6 @@ function FormProduto({
           </label>
         )}
       </div>
-      <AvisoBloqueio motivos={motivosSalvar} />
       <DialogFooter className="flex-wrap">
         {editar && (
           <Button variant="ghost" className="mr-auto text-destructive" disabled={salvando} onClick={() => void excluir()}>
@@ -595,11 +593,11 @@ function FormProduto({
           </Button>
         )}
         {!editar && !venderAgora && (
-          <Button variant="outline" disabled={!valido || salvando} onClick={() => void salvar("limpar")}>
+          <Button variant="outline" disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar("limpar")}>
             Salvar e limpar
           </Button>
         )}
-        <Button disabled={!valido || salvando} onClick={() => void salvar("fechar")}>
+        <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar("fechar")}>
           {salvando ? "Salvando..." : venderAgora ? "Salvar e vender" : "Salvar"}
         </Button>
       </DialogFooter>
