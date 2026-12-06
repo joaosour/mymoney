@@ -5,6 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { hojeISO } from "@/lib/datas"
 import { comHora, horaAgora, temColunaTroca, temEmprestimos } from "@/lib/hora"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
+import { toast } from "sonner"
+
+import { antesDeReverter } from "@/lib/desfazer"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, type Conta, type Entidade } from "@/lib/tipos"
 
@@ -267,6 +270,49 @@ export async function criarEmprestimo(
 
 export async function atualizarEmprestimo(id: string, campos: Partial<Omit<Emprestimo, "id" | "criado_em">>) {
   checar(await db().from("emprestimos").update(campos).eq("id", id))
+}
+
+// Empréstimos apagados porque o lançamento de origem foi excluído: guardados para o "Desfazer"
+// (a tabela de empréstimos não entra no histórico). Ao desfazer, o empréstimo volta antes dos
+// registros que apontam para ele.
+const apagadosJunto = new Map<string, Record<string, unknown>>()
+antesDeReverter(async (antes) => {
+  const id = antes.emprestimo_id as string | undefined
+  const linha = id ? apagadosJunto.get(id) : undefined
+  if (!id || !linha) return
+  apagadosJunto.delete(id)
+  const { error } = await db().from("emprestimos").insert(linha)
+  if (error && !/duplicate/i.test(error.message)) throw new Error(error.message)
+})
+
+/**
+ * Depois de excluir lançamentos: o empréstimo que ficou sem nenhum registro de origem não tem
+ * mais motivo (não houve empréstimo). Apaga o empréstimo e a volta prevista (ainda não confirmada).
+ * Devolve quantos foram apagados.
+ */
+export async function apagarEmprestimosSemOrigem(ids: (string | null | undefined)[]) {
+  if (!temEmprestimos()) return 0
+  let n = 0
+  for (const id of new Set(ids.filter(Boolean) as string[])) {
+    const { data: origens } = checar(await db().from("transacoes").select("id").eq("emprestimo_id", id).eq("emprestimo_papel", "origem").limit(1))
+    if (origens?.length) continue
+    const { data: linha } = checar(await db().from("emprestimos").select("*").eq("id", id).maybeSingle())
+    if (!linha) continue
+    // Volta prevista (pendente) sai junto; devolução já confirmada continua, só sem a ligação
+    checar(await db().from("transacoes").delete().eq("emprestimo_id", id).eq("emprestimo_papel", "devolucao").eq("status", "pendente"))
+    apagadosJunto.set(id, linha as Record<string, unknown>)
+    checar(await db().from("emprestimos").delete().eq("id", id))
+    n++
+  }
+  return n
+}
+
+/** Aviso de que o empréstimo saiu junto (o "Desfazer" da exclusão traz os dois de volta) */
+export function avisarEmprestimosApagados(n: number) {
+  if (!n) return
+  toast.info(n > 1 ? `${n} empréstimos saíram do Acerto de contas` : "O empréstimo saiu do Acerto de contas", {
+    description: "O lançamento que o originou foi excluído. O “Desfazer” da exclusão traz os dois de volta.",
+  })
 }
 
 /** Exclui o empréstimo; os registros continuam, só deixam de estar ligados */

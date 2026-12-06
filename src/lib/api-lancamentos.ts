@@ -7,7 +7,7 @@ import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
-import { atualizarQuitacaoDe, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, salvarMeta, tirarPagamento, type NivelAcerto } from "@/lib/emprestimos"
+import { apagarEmprestimosSemOrigem, atualizarQuitacaoDe, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, salvarMeta, tirarPagamento, type NivelAcerto } from "@/lib/emprestimos"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
@@ -355,11 +355,15 @@ export function useExcluirLancamento() {
             avisarLancado({ tipo: "conta", contaId: t.conta_id, delta: -valorComSinal(t.natureza, t.valor), descricao: `Excluído: ${t.apelido || t.descricao}` })
         // Era pagamento de fatura: a fatura deixa de estar paga (se não houver outro pagamento)
         await recalcularSituacaoFatura(item.fatura_paga_id)
+        // Era a origem de um empréstimo: sem lançamento, não há empréstimo (sai do Acerto de contas)
+        avisarEmprestimosApagados(await apagarEmprestimosSemOrigem(itens.filter((t) => t.emprestimo_papel === "origem").map((t) => t.emprestimo_id)))
         // Era parte de um empréstimo (ex.: a volta prevista): atualiza quanto falta
         await atualizarQuitacaoDe([item])
         return 1
       }
-      const serie = checar(await db().from("transacoes").select("id").eq("recorrencia_id", item.recorrencia_id).gte("data", item.data)) as { id: string }[]
+      const serie = checar(
+        await db().from("transacoes").select("id, emprestimo_id, emprestimo_papel").eq("recorrencia_id", item.recorrencia_id).gte("data", item.data),
+      ) as { id: string; emprestimo_id: string | null; emprestimo_papel: string | null }[]
       let apagadas = 0
       await excluirComBrick(
         serie.map((t) => t.id),
@@ -375,6 +379,7 @@ export function useExcluirLancamento() {
           apagadas = rows?.length ?? 0
         },
       )
+      avisarEmprestimosApagados(await apagarEmprestimosSemOrigem(serie.filter((t) => t.emprestimo_papel === "origem").map((t) => t.emprestimo_id)))
       return apagadas
     },
     onSuccess: invalidar,

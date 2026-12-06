@@ -30,6 +30,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Barra de baixo com até 6 botões além do “Mais” e legenda configurável quando falta espaço (…, ponto, letra pequena, sem legenda)",
       "Folha “Mais” e telas de baixo aproveitam a tela até a borda",
       "Campo com o cursor sempre visível acima do teclado e da barra Cancelar/Salvar (o formulário rola sozinho até ele)",
+      "Excluir o lançamento que originou um empréstimo apaga o empréstimo do Acerto de contas (e a volta prevista); o Desfazer traz tudo de volta",
       "Cadastro de produto: “Lançar a compra no extrato” — ao salvar, abre a transação da compra já preenchida e liga ao aparelho",
       "Lançamentos: dentro do dia, ordenados pela hora (mais tarde em cima)",
       "Lançamentos: previstos com faixa e fundo próprios (atrasados em âmbar) para achar de relance o que falta confirmar",

@@ -28,9 +28,17 @@ export async function marcoHistorico(): Promise<number> {
   return (data?.[0]?.id as number | undefined) ?? 0
 }
 
+// Antes de voltar um registro: deixa pronto o que ele precisa e não está no histórico
+// (ex.: o empréstimo do Acerto de contas apagado junto com o lançamento que o originou)
+const preparos: ((antes: Record<string, unknown>) => Promise<void>)[] = []
+export function antesDeReverter(fn: (antes: Record<string, unknown>) => Promise<void>) {
+  preparos.push(fn)
+}
+
 /** Volta um registro do histórico (alteração ou exclusão). */
 export async function reverter(r: Registro) {
   if (!r.antes) return
+  for (const f of preparos) await f(r.antes)
   if (r.operacao === "UPDATE") {
     const campos = r.campos_alterados?.length ? r.campos_alterados : Object.keys(r.antes)
     const volta = Object.fromEntries(campos.filter((c) => c !== "atualizado_em").map((c) => [c, r.antes![c]]))

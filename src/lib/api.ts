@@ -7,7 +7,8 @@ import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
-import { comHora, horaAgora } from "@/lib/hora"
+import { comHora, horaAgora, temEmprestimos } from "@/lib/hora"
+import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados } from "@/lib/emprestimos"
 import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
 
@@ -566,9 +567,17 @@ export function useExcluirTransacao() {
   const invalidar = useInvalidarFaturas()
   return useMutation({
     mutationFn: async (id: string) => {
+      // Origem de um empréstimo? (sem ela, o empréstimo sai do Acerto de contas)
+      const antes = temEmprestimos()
+        ? ((await db().from("transacoes").select("emprestimo_id, emprestimo_papel").eq("id", id).maybeSingle()).data as {
+            emprestimo_id: string | null
+            emprestimo_papel: string | null
+          } | null)
+        : null
       await excluirComBrick([id], async () => {
         checar(await db().from("transacoes").delete().eq("id", id))
       })
+      if (antes?.emprestimo_papel === "origem") avisarEmprestimosApagados(await apagarEmprestimosSemOrigem([antes.emprestimo_id]))
     },
     onSuccess: invalidar,
   })
