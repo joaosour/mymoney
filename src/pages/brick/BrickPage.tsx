@@ -3,7 +3,7 @@
 // de fornecedor. Dados reais de public.produtos, public.pedidos e das transações do MyMoney.
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
-import { ChevronDownIcon, FileTextIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon } from "lucide-react"
+import { ChevronDownIcon, FileTextIcon, LayoutDashboardIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -46,6 +46,7 @@ export function BrickPage() {
   const [params] = useSearchParams()
   const abaDaUrl = ABAS.find(([v]) => v === params.get("aba"))?.[0]
   const [aba, setAba] = useState<Aba>(abaDaUrl ?? "painel")
+  const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
   const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
@@ -93,6 +94,11 @@ export function BrickPage() {
               </Button>
             ) : (
               <>
+                {aba === "painel" && !organizando && (
+                  <Button size="icon-sm" variant="outline" className="size-8" onClick={() => setOrganizando(true)} aria-label="Organizar o painel" title="Organizar o painel">
+                    <LayoutDashboardIcon />
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => setVendaDialog({ produto: null })}>
                   <ShoppingBagIcon /> Vender
                 </Button>
@@ -139,7 +145,7 @@ export function BrickPage() {
           <CardContent className="py-6 text-sm text-destructive">Não foi possível carregar o Brick: {produtos.error.message}</CardContent>
         </Card>
       ) : aba === "painel" ? (
-        <PainelBrick produtos={lista} />
+        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} />
       ) : aba === "vendas" ? (
         <HistoricoBrick
           produtos={lista}

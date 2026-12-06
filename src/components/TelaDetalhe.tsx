@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { ArrowLeftIcon, ArrowRightIcon, LockIcon, LockOpenIcon } from "lucide-react"
 
 import {
@@ -18,8 +18,8 @@ import { lerPosicaoAcoes } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 /**
- * Tela de visualização de um registro. Abre travada (cadeado fechado); tocar no cadeado
- * libera a edição. Sair ou travar de novo com alterações pede confirmação para descartar.
+ * Tela de visualização de um registro. Abre travada (cadeado fechado); tocar na faixa do topo
+ * (ou no cadeado) libera a edição. Sair ou travar de novo com alterações pede confirmação para descartar.
  * Ocupa a tela toda no celular e vira um painel central no desktop.
  */
 export function TelaDetalhe({
@@ -60,7 +60,6 @@ export function TelaDetalhe({
   fluxo?: { de: LadoFluxo; para: LadoFluxo }
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
-  const ultimoToque = useRef<{ t: number; x: number; y: number } | null>(null)
   // Barra de ações flutuando embaixo (padrão) ou no fim do conteúdo (Configurações → Preferências)
   const acoesNoFim = lerPosicaoAcoes() === "no-fim"
 
@@ -132,44 +131,35 @@ export function TelaDetalhe({
             )}
           </header>
 
-          {bloqueado && (
-            <button
-              type="button"
-              onClick={() => onBloqueioChange(false)}
-              className="flex items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/70 active:bg-muted"
-            >
-              <LockIcon className="size-3 shrink-0" />
-              <span>
-                Somente leitura. <strong className="font-medium text-foreground">Toque aqui</strong> ou dê dois toques na tela para editar.
-              </span>
-            </button>
-          )}
+          {/* Faixa do modo: fica nos dois estados com a mesma altura, para o formulário não pular
+              ao liberar a edição. Liberar só por aqui (ou pelo cadeado). */}
+          <button
+            type="button"
+            onClick={() => (bloqueado ? onBloqueioChange(false) : alternarCadeado())}
+            className={cn(
+              "flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-left text-xs transition-colors",
+              bloqueado ? "bg-muted/40 text-muted-foreground hover:bg-muted/70 active:bg-muted" : "bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/15",
+            )}
+          >
+            {bloqueado ? <LockIcon className="size-3 shrink-0" /> : <LockOpenIcon className="size-3 shrink-0" />}
+            <span className="truncate">
+              {bloqueado ? (
+                <>
+                  Somente leitura. <strong className="font-medium text-foreground">Toque aqui</strong> para editar.
+                </>
+              ) : (
+                <>
+                  Editando. <strong className="font-medium">Toque aqui</strong> para travar de novo.
+                </>
+              )}
+            </span>
+          </button>
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4">
             {/* fieldset desabilitado trava todos os campos de uma vez */}
-            <div className="relative">
-              <fieldset disabled={bloqueado} className="grid min-w-0 grid-cols-1 gap-4 disabled:opacity-90">
-                {children}
-              </fieldset>
-              {/* Travado: uma camada por cima recebe os dois toques (campos desabilitados não recebem eventos).
-                  Rolar continua funcionando por baixo dela. */}
-              {bloqueado && (
-                <div
-                  aria-hidden
-                  className="absolute inset-0 z-10"
-                  onDoubleClick={() => onBloqueioChange(false)}
-                  onPointerUp={(e) => {
-                    if (e.pointerType === "mouse") return
-                    const agora = Date.now()
-                    const ultimo = ultimoToque.current
-                    if (ultimo && agora - ultimo.t < 350 && Math.hypot(e.clientX - ultimo.x, e.clientY - ultimo.y) < 40) {
-                      ultimoToque.current = null
-                      onBloqueioChange(false)
-                    } else ultimoToque.current = { t: agora, x: e.clientX, y: e.clientY }
-                  }}
-                />
-              )}
-            </div>
+            <fieldset disabled={bloqueado} className="grid min-w-0 grid-cols-1 gap-4">
+              {children}
+            </fieldset>
             {depois && <div className="mt-4 grid gap-4">{depois}</div>}
             {acoesNoFim && rodapeEl}
           </div>

@@ -1,10 +1,10 @@
-// Ordem personalizada da barra de baixo (até 4 itens) e do "Mais" (Configurações → App e aparelho).
+// Ordem personalizada da barra de baixo (até 6 itens além do "Mais") e do "Mais" (Configurações → App e aparelho).
 import { useMemo } from "react"
 
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
 
-export const MAX_BARRA = 4
+export const MAX_BARRA = 6
 
 /** Aplica a ordem salva: o que não estiver em nenhuma lista fica no fim do "Mais" */
 export function aplicarOrdemNavegacao(ordem?: { principal?: string[]; mais?: string[] } | null, nomes?: Record<string, string> | null) {

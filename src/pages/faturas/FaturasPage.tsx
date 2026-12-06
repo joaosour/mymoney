@@ -65,6 +65,7 @@ import { gravarPreferencia } from "@/lib/preferencias"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { ItemFatura, type AcaoItem } from "./ItemFatura"
 import { ehCancelamento } from "@/components/ExclusaoBrick"
+import { useAcoesDeslize } from "@/components/AcoesDeslize"
 
 const CHAVE_CARTAO = "mymoney:cartao"
 
@@ -368,6 +369,13 @@ function FaturasDoCartao({
     void marcoSeguro().then((m) => (marcoAtual.current = m))
   }, [itens.data])
 
+  // Deslizar um registro: ações de cada lado em Configurações → Deslizar registros
+  const deslize = useAcoesDeslize("faturas", {
+    onExcluir: (t) => aoAcionar("excluir", t),
+    onEditar: (t) => aoAcionar("editar", t),
+    onMoverFatura: (t, delta) => aoAcionar(delta > 0 ? "mover-seguinte" : "mover-anterior", t),
+  })
+
   function aoAcionar(acao: AcaoItem, item: Transacao) {
     // No modo seleção, tocar marca/desmarca
     if (selecao.ativo && acao === "abrir") return selecao.alternar(item.id)
@@ -595,6 +603,7 @@ function FaturasDoCartao({
                               item={item}
                               onAcao={aoAcionar}
                               marcado={selecao.ativo ? selecao.ids.has(item.id) : undefined}
+                              deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(item)}
                             />
                           ))}
                         </ul>
@@ -609,6 +618,7 @@ function FaturasDoCartao({
 
       <CompraDialog open={compraAberta} onOpenChange={setCompraAberta} cartao={cartao} competenciaVista={competencia} />
       <CartaoDialog cartao={cartao} open={editandoCartao} onOpenChange={setEditandoCartao} />
+      {deslize.dialogos}
       <EstornoDialog origem={estornando} cartao={cartao} onClose={() => setEstornando(null)} />
 
       {detalhe && (

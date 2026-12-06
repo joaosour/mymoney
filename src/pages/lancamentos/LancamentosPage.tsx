@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { combinaTransacao } from "@/components/Pecas"
 import { chaveNome } from "@/lib/categorias"
 import { Input } from "@/components/ui/input"
@@ -72,6 +72,8 @@ import { DetalheLancamento } from "./DetalheLancamento"
 import { LancamentoDialog } from "./LancamentoDialog"
 import { PagarFaturaDialog } from "./PagarFaturaDialog"
 import { ehCancelamento } from "@/components/ExclusaoBrick"
+import { Deslizavel } from "@/components/Deslizavel"
+import { useAcoesDeslize } from "@/components/AcoesDeslize"
 
 type Filtro = "todos" | "receitas" | "despesas" | "previstos"
 
@@ -129,6 +131,15 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
   const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  // Deslizar um registro: ações de cada lado em Configurações → Deslizar registros
+  const deslize = useAcoesDeslize("lancamentos", {
+    onExcluir: (t) => {
+      setEscopoExclusao("este")
+      setExcluindo(t)
+    },
+    onEditar: (t) => setDetalhe({ item: t, editar: true }),
+    onSituacao: (t) => void alternarStatus(t),
+  })
   const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
   const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
 
@@ -334,6 +345,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                           setEscopoExclusao("este")
                           setExcluindo(m.item)
                         }}
+                        deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(m.item)}
                       />
                     ),
                   )}
@@ -354,6 +366,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
 
       <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contas={contas} />
 
+      {deslize.dialogos}
       {detalhe && (
         <DetalheLancamento
           key={detalhe.item.id}
@@ -443,6 +456,7 @@ function LinhaLancamento({
   onEditar,
   onExcluir,
   marcado,
+  deslizar,
 }: {
   item: Transacao
   marcado?: boolean
@@ -450,6 +464,8 @@ function LinhaLancamento({
   onAlternarStatus: () => void
   onEditar: () => void
   onExcluir: () => void
+  /** Ações ao deslizar (fora do modo seleção) */
+  deslizar?: Omit<ComponentProps<typeof Deslizavel>, "children">
 }) {
   const receita = ehEntrada(item.natureza)
   const transferencia = ehTransferencia(item.natureza)
@@ -463,7 +479,9 @@ function LinhaLancamento({
 
   return (
     // Tocar no card abre a tela de detalhe (travada); o selo de situação e o menu têm ação própria
-    <li
+    <li>
+    <Deslizavel onAcao={() => undefined} {...deslizar}>
+    <div
       {...pressionar}
       role="button"
       tabIndex={0}
@@ -581,6 +599,8 @@ function LinhaLancamento({
         </DropdownMenu>
         <LembreteDoRegistroDialog item={lembrete ? item : null} url="/lancamentos" onFechar={() => setLembrete(false)} />
       </div>
+    </div>
+    </Deslizavel>
     </li>
   )
 }

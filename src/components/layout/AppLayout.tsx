@@ -24,6 +24,8 @@ import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
 import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
 import { DecisoesBrick } from "@/components/ExclusaoBrick"
+import { ConteudoBotaoBarra, classeBotaoBarra } from "@/components/layout/BotaoBarra"
+import { useModoLegenda } from "@/lib/legendaBarra"
 
 /** Enquanto a tela carrega: esboço embaçado no lugar do conteúdo. */
 function CarregandoTela() {
@@ -91,6 +93,7 @@ export function AppLayout() {
   const pagina = useOutlet()
   const [maisAberto, setMaisAberto] = useState(false)
   const { principal: navegacao, mais: navegacaoMais } = useNavegacao()
+  const modoLegenda = useModoLegenda()
   const emMais = navegacaoMais.some((n) => location.pathname.startsWith(n.to))
 
   // Tela nova sempre abre no topo
@@ -205,34 +208,22 @@ export function AppLayout() {
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}
       {/* Encostada na borda de baixo: usa o espaço da barra do iPhone (home indicator) */}
-      <nav className="z-40 flex shrink-0 justify-around gap-1 border-t bg-card px-2 pt-1.5 pb-[max(calc(env(safe-area-inset-bottom)-12px),6px)] md:hidden">
-        {navegacao.map(({ to, label, icon: Icon }) => (
+      <nav className={cn("z-40 flex shrink-0 justify-around border-t bg-card pt-1.5 pb-[max(calc(env(safe-area-inset-bottom)-12px),6px)] md:hidden", navegacao.length > 4 ? "gap-0.5 px-1" : "gap-1 px-2")}>
+        {navegacao.map(({ to, label, icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === "/"}
+            title={label}
+            aria-label={label}
             onClick={aoTocarAba(to, location.pathname)}
-            className={({ isActive }) =>
-              cn(
-                "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95",
-                isActive && "bg-accent text-foreground",
-              )
-            }
+            className={({ isActive }) => classeBotaoBarra(navegacao.length + 1, isActive, modoLegenda)}
           >
-            <Icon className="size-6" />
-            {label}
+            <ConteudoBotaoBarra icon={icon} label={label} modo={modoLegenda} total={navegacao.length + 1} />
           </NavLink>
         ))}
-        <button
-          type="button"
-          onClick={() => setMaisAberto(true)}
-          className={cn(
-            "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95",
-            emMais && "bg-accent text-foreground",
-          )}
-        >
-          <EllipsisIcon className="size-6" />
-          Mais
+        <button type="button" aria-label="Mais" onClick={() => setMaisAberto(true)} className={classeBotaoBarra(navegacao.length + 1, emMais, modoLegenda)}>
+          <ConteudoBotaoBarra icon={EllipsisIcon} label="Mais" modo={modoLegenda} total={navegacao.length + 1} />
         </button>
       </nav>
 
@@ -248,13 +239,14 @@ export function AppLayout() {
       <PainelLembrete />
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
-        <SheetContent side="bottom" className="max-h-[85svh] rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        {/* A grade rola até a borda de baixo (o espaço da barrinha do iPhone fica dentro dela, sem faixa vazia) */}
+        <SheetContent side="bottom" className="max-h-[85svh] gap-2 rounded-t-2xl pb-0">
           <SheetHeader>
             <SheetTitle>Mais</SheetTitle>
             <SheetDescription className="sr-only">Outras áreas do app</SheetDescription>
           </SheetHeader>
           {/* Grade de botões quadrados (ícone em cima, nome embaixo) */}
-          <nav className="grid grid-cols-3 gap-2 overflow-y-auto px-4 sm:grid-cols-4">
+          <nav className="grid min-h-0 grid-cols-3 gap-2 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:grid-cols-4">
             {navegacaoMais.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

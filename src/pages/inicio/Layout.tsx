@@ -1,6 +1,6 @@
-// Organização da tela de Início: ordem, tamanho, blocos ocultos e containers (vários blocos
-// juntos, em abas). Salva nas configurações do app (vale em todos os aparelhos) e no aparelho
-// (abre já organizado).
+// Organização de telas em blocos (Início e painel do Brick): ordem, tamanho, blocos ocultos e
+// containers (vários blocos juntos, em abas). Salva nas configurações do app (vale em todos os
+// aparelhos) e no aparelho (abre já organizado). Cada tela descreve seus blocos num SpecLayout.
 import { useEffect, useState, type ReactNode } from "react"
 import {
   ArrowDownIcon,
@@ -51,15 +51,27 @@ export const NOMES_BLOCO: Record<IdBloco, string> = {
 }
 
 type Largura = "inteira" | "metade"
-type ItemBloco = { tipo?: "bloco"; id: IdBloco; largura: Largura; oculto: boolean }
-type ItemGrupo = { tipo: "grupo"; id: string; titulo: string; blocos: IdBloco[]; largura: Largura; oculto: boolean }
-type ItemLayout = ItemBloco | ItemGrupo
+export type ItemBloco = { tipo?: "bloco"; id: string; largura: Largura; oculto: boolean }
+export type ItemGrupo = { tipo: "grupo"; id: string; titulo: string; blocos: string[]; largura: Largura; oculto: boolean }
+export type ItemLayout = ItemBloco | ItemGrupo
 type Salvo = { versao: 2; itens: ItemLayout[] }
 
-const ehGrupo = (i: ItemLayout): i is ItemGrupo => i.tipo === "grupo"
-const bloco = (id: IdBloco): ItemBloco => ({ id, largura: "inteira", oculto: false })
+/** O que cada tela organizável informa: nomes dos blocos, ordem/organização padrão e onde salvar */
+export type SpecLayout = {
+  /** Chave nas configurações do app (ex.: layout_inicio) */
+  chave: string
+  /** Campo de useConfiguracoes() que traz o salvo */
+  campo: "layoutInicio" | "layoutBrick"
+  /** Cópia no aparelho */
+  local: string
+  nomes: Record<string, string>
+  padrao: ItemLayout[]
+  /** Formato antigo (lista sem containers) — só o Início tinha */
+  migrarAntigo?: (antigos: ItemBloco[]) => ItemLayout[]
+}
 
-const ORDEM_PADRAO: IdBloco[] = ["indicadores", "contas", "alertas", "meses", "cartoes", "proximos", "categorias", "iphone", "recentes"]
+const ehGrupo = (i: ItemLayout): i is ItemGrupo => i.tipo === "grupo"
+export const bloco = (id: string, largura: Largura = "inteira"): ItemBloco => ({ id, largura, oculto: false })
 
 /** Padrão: movimentações recentes e próximos dias juntos num container */
 const GRUPO_PADRAO: ItemGrupo = {
@@ -81,93 +93,114 @@ export const LAYOUT_PADRAO: ItemLayout[] = [
   bloco("iphone"),
 ]
 
-const CHAVE_LOCAL = "mymoney:layout-inicio"
-
-/**
- * Junta o salvo com o padrão: blocos novos entram no fim; desconhecidos e repetidos saem.
- * O formato antigo (lista sem containers) ganha o container padrão de movimentações.
- */
-function normalizar(salvo: unknown): ItemLayout[] {
-  let itens: ItemLayout[]
-  if (Array.isArray(salvo)) {
-    // Formato antigo: põe recentes + próximos no container, no lugar do primeiro deles
-    const antigos = (salvo as ItemBloco[]).filter((i) => i && i.id in NOMES_BLOCO)
+export const SPEC_INICIO: SpecLayout = {
+  chave: "layout_inicio",
+  campo: "layoutInicio",
+  local: "mymoney:layout-inicio",
+  nomes: NOMES_BLOCO,
+  padrao: LAYOUT_PADRAO,
+  // Formato antigo: põe recentes + próximos no container, no lugar do primeiro deles
+  migrarAntigo: (antigos) => {
     const k = antigos.findIndex((i) => i.id === "recentes" || i.id === "proximos")
     const resto = antigos.filter((i) => i.id !== "recentes" && i.id !== "proximos")
-    itens = k < 0 ? resto : [...resto.slice(0, k), GRUPO_PADRAO, ...resto.slice(k)]
+    return k < 0 ? resto : [...resto.slice(0, k), GRUPO_PADRAO, ...resto.slice(k)]
+  },
+}
+
+/** Ordem de todos os blocos que aparecem no padrão (blocos novos entram no fim) */
+const idsDoPadrao = (spec: SpecLayout) => spec.padrao.flatMap((i) => (ehGrupo(i) ? i.blocos : [i.id]))
+
+/** Junta o salvo com o padrão: blocos novos entram no fim; desconhecidos e repetidos saem. */
+function normalizar(spec: SpecLayout, salvo: unknown): ItemLayout[] {
+  let itens: ItemLayout[]
+  if (Array.isArray(salvo)) {
+    const antigos = (salvo as ItemBloco[]).filter((i) => i && i.id in spec.nomes)
+    itens = spec.migrarAntigo ? spec.migrarAntigo(antigos) : antigos
   } else if (salvo && typeof salvo === "object" && (salvo as Salvo).versao === 2) {
     itens = (salvo as Salvo).itens
-  } else return LAYOUT_PADRAO
+  } else return spec.padrao
 
-  const vistos = new Set<IdBloco>()
+  const vistos = new Set<string>()
   const limpos: ItemLayout[] = []
   for (const i of itens) {
     if (!i) continue
     if (ehGrupo(i)) {
-      const blocos = (i.blocos ?? []).filter((b) => b in NOMES_BLOCO && !vistos.has(b))
+      const blocos = (i.blocos ?? []).filter((b) => b in spec.nomes && !vistos.has(b))
       blocos.forEach((b) => vistos.add(b))
       limpos.push({ ...i, titulo: i.titulo || "Container", blocos })
-    } else if (i.id in NOMES_BLOCO && !vistos.has(i.id)) {
+    } else if (i.id in spec.nomes && !vistos.has(i.id)) {
       vistos.add(i.id)
       limpos.push(i)
     }
   }
-  for (const id of ORDEM_PADRAO) if (!vistos.has(id)) limpos.push(bloco(id))
+  // Bloco que não estava no salvo: entra com o tamanho do padrão
+  const padraoDe = new Map(spec.padrao.filter((i): i is ItemBloco => !ehGrupo(i)).map((i) => [i.id, i]))
+  for (const id of [...idsDoPadrao(spec), ...Object.keys(spec.nomes)]) if (!vistos.has(id)) (vistos.add(id), limpos.push(padraoDe.get(id) ?? bloco(id)))
   return limpos
 }
 
-function lerLocal(): ItemLayout[] | null {
+function lerLocal(spec: SpecLayout): ItemLayout[] | null {
   try {
-    const v = localStorage.getItem(CHAVE_LOCAL)
-    return v ? normalizar(JSON.parse(v)) : null
+    const v = localStorage.getItem(spec.local)
+    return v ? normalizar(spec, JSON.parse(v)) : null
   } catch {
     return null
   }
 }
 
-export function useLayoutInicio() {
+export function useLayout(spec: SpecLayout) {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
-  const [layout, setLayout] = useState<ItemLayout[]>(() => lerLocal() ?? LAYOUT_PADRAO)
+  const [layout, setLayout] = useState<ItemLayout[]>(() => lerLocal(spec) ?? spec.padrao)
 
   // O que está nas configurações vale ao abrir (ex.: organizado em outro aparelho)
-  const doBanco = config.data?.layoutInicio
+  const doBanco = config.data?.[spec.campo]
   useEffect(() => {
     if (!doBanco) return
-    const n = normalizar(doBanco)
+    const n = normalizar(spec, doBanco)
     setLayout(n)
     try {
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify({ versao: 2, itens: n }))
+      localStorage.setItem(spec.local, JSON.stringify({ versao: 2, itens: n }))
     } catch {
       /* sem armazenamento local */
     }
-  }, [doBanco])
+  }, [doBanco, spec])
 
   const gravar = (novo: ItemLayout[]) => {
     const valor: Salvo = { versao: 2, itens: novo }
     setLayout(novo)
     try {
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(valor))
+      localStorage.setItem(spec.local, JSON.stringify(valor))
     } catch {
       /* sem armazenamento local */
     }
-    salvar.mutate({ chave: "layout_inicio", valor })
+    salvar.mutate({ chave: spec.chave, valor })
   }
   return { layout, gravar }
 }
 
+export const useLayoutInicio = () => useLayout(SPEC_INICIO)
+
+/** Tela de Início organizável */
+export function LayoutInicio(props: { blocos: Record<IdBloco, ReactNode>; organizando: boolean; onConcluir: () => void }) {
+  return <LayoutBlocos spec={SPEC_INICIO} {...props} />
+}
+
 /** Desenha os blocos e containers na ordem e tamanho escolhidos; no modo organizar, mostra os controles. */
-export function LayoutInicio({
+export function LayoutBlocos({
+  spec,
   blocos,
   organizando,
   onConcluir,
 }: {
-  blocos: Record<IdBloco, ReactNode>
+  spec: SpecLayout
+  blocos: Record<string, ReactNode>
   organizando: boolean
   onConcluir: () => void
 }) {
-  const { layout, gravar } = useLayoutInicio()
+  const { layout, gravar } = useLayout(spec)
   const [movendo, setMovendo] = useState<string | null>(null)
+  const NOMES_BLOCO = spec.nomes
 
   const nomeDe = (i: ItemLayout) => (ehGrupo(i) ? i.titulo : NOMES_BLOCO[i.id])
   const mover = (id: string, delta: number) => {
@@ -185,7 +218,7 @@ export function LayoutInicio({
     gravar([...resto.slice(0, k), item, ...resto.slice(k)])
     setMovendo(null)
   }
-  const alterar = (id: string, mudanca: Partial<{ largura: Largura; oculto: boolean; titulo: string; blocos: IdBloco[] }>) =>
+  const alterar = (id: string, mudanca: Partial<{ largura: Largura; oculto: boolean; titulo: string; blocos: string[] }>) =>
     gravar(layout.map((x) => (x.id === id ? ({ ...x, ...mudanca } as ItemLayout) : x)))
 
   // ---- Containers ----
@@ -194,22 +227,22 @@ export function LayoutInicio({
     gravar([g, ...layout])
     toast.success("Container criado no topo", { description: "Dê um nome e use “Pôr no container” nos blocos." })
   }
-  const porNoGrupo = (id: IdBloco, grupoId: string) =>
+  const porNoGrupo = (id: string, grupoId: string) =>
     gravar(
       layout
         .filter((x) => x.id !== id)
         .map((x) => (x.id === grupoId && ehGrupo(x) ? { ...x, blocos: [...x.blocos, id] } : x)),
     )
-  const tirarDoGrupo = (grupoId: string, id: IdBloco) => {
+  const tirarDoGrupo = (grupoId: string, id: string) => {
     const k = layout.findIndex((x) => x.id === grupoId)
     const novo = layout.map((x) => (x.id === grupoId && ehGrupo(x) ? { ...x, blocos: x.blocos.filter((b) => b !== id) } : x))
     gravar([...novo.slice(0, k + 1), bloco(id), ...novo.slice(k + 1)])
   }
   const desfazerGrupo = (g: ItemGrupo) => {
     const k = layout.findIndex((x) => x.id === g.id)
-    gravar([...layout.slice(0, k), ...g.blocos.map(bloco), ...layout.slice(k + 1)])
+    gravar([...layout.slice(0, k), ...g.blocos.map((b) => bloco(b)), ...layout.slice(k + 1)])
   }
-  const moverNoGrupo = (g: ItemGrupo, id: IdBloco, delta: number) => {
+  const moverNoGrupo = (g: ItemGrupo, id: string, delta: number) => {
     const l = [...g.blocos]
     const i = l.indexOf(id)
     const j = i + delta
@@ -240,7 +273,7 @@ export function LayoutInicio({
               size="sm"
               variant="ghost"
               onClick={() => {
-                gravar(LAYOUT_PADRAO)
+                gravar(spec.padrao)
                 toast.success("Organização padrão restaurada")
               }}
             >
@@ -366,7 +399,7 @@ export function LayoutInicio({
             </div>
           )}
           <div className={cn("min-w-0", organizando && "pointer-events-none opacity-80")}>
-            {ehGrupo(x) ? <Container grupo={x} blocos={blocos} /> : blocos[x.id]}
+            {ehGrupo(x) ? <Container grupo={x} blocos={blocos} nomes={NOMES_BLOCO} /> : blocos[x.id]}
           </div>
         </div>
       ))}
@@ -386,9 +419,10 @@ export function LayoutInicio({
 }
 
 /** Vários blocos num só lugar, trocando por abas. */
-function Container({ grupo, blocos }: { grupo: ItemGrupo; blocos: Record<IdBloco, ReactNode> }) {
+function Container({ grupo, blocos, nomes }: { grupo: ItemGrupo; blocos: Record<string, ReactNode>; nomes: Record<string, string> }) {
+  const NOMES_BLOCO = nomes
   const disponiveis = grupo.blocos.filter((b) => blocos[b])
-  const [ativo, setAtivo] = useState<IdBloco | null>(null)
+  const [ativo, setAtivo] = useState<string | null>(null)
   const atual = ativo && disponiveis.includes(ativo) ? ativo : disponiveis[0]
   if (!atual) return <div className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">{grupo.titulo}: container vazio</div>
   return (

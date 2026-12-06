@@ -2,17 +2,35 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Apagar transação ligada ao Brick pergunta o que fazer com a venda; avisos de pendência no lugar de botões travados",
+    "titulo": "Deslizar registros com até 4 ações de cada lado por tela; barra de baixo com mais botões e legenda configurável; painel do Brick organizável",
     "itens": [
-      "Excluir uma transação ligada ao Brick mostra a venda ligada (aparelho, serial, valor, custo, lucro, comprador, pagamento, adicionais) e pergunta: só apagar a transação (a venda continua), desfazer a venda guardando os dados (volta a Disponível com valor, comprador e pagamento) ou desfazer limpando os dados. Desfazer a venda tira o dinheiro da carteira e devolve os adicionais ao estoque. O Desfazer da exclusão (e restaurar em Excluídos) refaz o Brick. Vale para todos os jeitos de excluir; cancelar não mostra erro.",
-      "Formulários do Brick: o botão de salvar não fica mais travado; ao tocar com algo faltando, um aviso lista o que falta. O texto de alerta que ficava escondido atrás da barra de botões saiu.",
-      "Registrar venda: o aparelho escolhido não se desmarca mais ao preencher os outros campos; com um só aparelho em estoque ele já vem escolhido; a lista abre abaixo do campo.",
-      "Transação da venda: botões dos bancos em duas colunas, com o nome cabendo.",
-      "Configurações: opção de mostrar a barra Cancelar/Salvar só com o teclado fechado."
+      "Deslizar no Extrato, Lançamentos e Faturas: deslize curto mostra os botões (largura do conteúdo), deslize longo faz a 1ª ação com destaque no botão",
+      "Novas ações: data, nome, valor, banco, editar, previsto/concluído, mover de fatura (cada tela só oferece o que faz sentido)",
+      "Configurações → Deslizar registros: por tela, ordem, trocar de lado, adicionar/tirar, prévia, deslize longo liga/desliga",
+      "Detalhe travado: só a faixa do topo libera a edição (sem dois toques) e o formulário não pula ao liberar",
+      "Nome personalizado vazio não quebra em duas linhas",
+      "Barra de baixo: até 6 botões além do Mais; legenda com …, ponto, letra pequena ou sem legenda",
+      "Folha Mais vai até a borda de baixo, sem faixa cinza",
+      "Painel do Brick organizável como a tela inicial"
     ]
   },
   {
-    "hash": "73e80a2",
+    "hash": "2899146",
+    "data": "2026-12-06",
+    "titulo": "Deslizar registros com até 4 ações de cada lado por tela; barra de baixo com mais botões e legenda configurável; painel do Brick organizável",
+    "itens": [
+      "Deslizar no Extrato, Lançamentos e Faturas: deslize curto mostra os botões (largura do conteúdo), deslize longo faz a 1ª ação com destaque no botão",
+      "Novas ações: data, nome, valor, banco, editar, previsto/concluído, mover de fatura (cada tela só oferece o que faz sentido)",
+      "Configurações → Deslizar registros: por tela, ordem, trocar de lado, adicionar/tirar, prévia, deslize longo liga/desliga",
+      "Detalhe travado: só a faixa do topo libera a edição (sem dois toques) e o formulário não pula ao liberar",
+      "Nome personalizado vazio não quebra em duas linhas",
+      "Barra de baixo: até 6 botões além do Mais; legenda com …, ponto, letra pequena ou sem legenda",
+      "Folha Mais vai até a borda de baixo, sem faixa cinza",
+      "Painel do Brick organizável como a tela inicial"
+    ]
+  },
+  {
+    "hash": "53bee3a",
     "data": "2026-12-06",
     "titulo": "Apagar transação ligada ao Brick pergunta o que fazer com a venda; avisos de pendência no lugar de botões travados",
     "itens": [

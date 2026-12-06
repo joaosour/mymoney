@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
+
+import { Deslizavel } from "@/components/Deslizavel"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -43,11 +45,14 @@ export function ItemFatura({
   item,
   onAcao,
   marcado,
+  deslizar,
 }: {
   item: Transacao
   onAcao: (acao: AcaoItem, item: Transacao) => void
   /** Modo seleção (undefined = fora dele) */
   marcado?: boolean
+  /** Ações ao deslizar (fora do modo seleção) */
+  deslizar?: Omit<ComponentProps<typeof Deslizavel>, "children">
 }) {
   const estorno = item.natureza === "estorno"
   const empresa = item.entidade === "empresa"
@@ -57,7 +62,9 @@ export function ItemFatura({
   const pressionar = usePressionar(() => setMenu(true))
 
   return (
-    <li {...pressionar} className="pressionavel flex items-center gap-1 pr-2">
+    <li>
+    <Deslizavel onAcao={() => undefined} {...deslizar}>
+    <div {...pressionar} className="pressionavel flex items-center gap-1 pr-2">
       {/* Tocar no card abre a tela de detalhe (travada) */}
       <button
         type="button"
@@ -167,6 +174,8 @@ export function ItemFatura({
         </DropdownMenuContent>
       </DropdownMenu>
       <LembreteDoRegistroDialog item={lembrete ? item : null} url="/faturas" onFechar={() => setLembrete(false)} />
+    </div>
+    </Deslizavel>
     </li>
   )
 }

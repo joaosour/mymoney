@@ -1,10 +1,12 @@
 // Configurações: ordem dos botões (barra de baixo e "Mais") e agrupamento padrão do Brick.
 import { useState } from "react"
-import { ArrowDownIcon, ArrowLeftRightIcon, ArrowUpIcon, CheckIcon, PencilIcon, RotateCcwIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowLeftRightIcon, ArrowUpIcon, CheckIcon, EllipsisIcon, PencilIcon, RotateCcwIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useConfiguracoes, useSalvarConfiguracao } from "@/lib/api-extrato"
+import { ConteudoBotaoBarra, classeBotaoBarra } from "@/components/layout/BotaoBarra"
+import { MODOS_LEGENDA, gravarModoLegenda, useModoLegenda } from "@/lib/legendaBarra"
 import { MAX_BARRA, aplicarOrdemNavegacao } from "@/lib/useNavegacao"
 import { cn } from "@/lib/utils"
 import { navegacao, navegacaoMais, type ItemNavegacao } from "@/navigation"
@@ -14,6 +16,7 @@ export function OrdemNavegacaoConfig() {
   const salvar = useSalvarConfiguracao()
   const nomes = config.data?.navegacaoNomes ?? {}
   const { principal, mais } = aplicarOrdemNavegacao(config.data?.navegacaoOrdem, nomes)
+  const modoLegenda = useModoLegenda()
   const [renomeando, setRenomeando] = useState<string | null>(null)
   const [texto, setTexto] = useState("")
   const nomeOriginal = (to: string) => [...navegacao, ...navegacaoMais].find((i) => i.to === to)?.label ?? to
@@ -89,8 +92,38 @@ export function OrdemNavegacaoConfig() {
     )
   }
 
+  const total = principal.length + 1
   return (
     <div className="grid min-w-0 gap-3">
+      {/* Como a barra vai ficar (com o modo de legenda escolhido) */}
+      <div className="grid min-w-0 gap-1.5">
+        <p className="text-xs font-medium text-muted-foreground">Prévia da barra</p>
+        <div className={cn("flex min-w-0 justify-around rounded-xl border bg-card py-1.5", principal.length > 4 ? "gap-0.5 px-1" : "gap-1 px-2")}>
+          {principal.map((item, i) => (
+            <span key={item.to} className={classeBotaoBarra(total, i === 0, modoLegenda)}>
+              <ConteudoBotaoBarra icon={item.icon} label={item.label} modo={modoLegenda} total={total} />
+            </span>
+          ))}
+          <span className={classeBotaoBarra(total, false, modoLegenda)}>
+            <ConteudoBotaoBarra icon={EllipsisIcon} label="Mais" modo={modoLegenda} total={total} />
+          </span>
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-1.5">
+        <p className="text-xs font-medium text-muted-foreground">Legenda dos botões (quando falta espaço)</p>
+        <div className="flex flex-wrap gap-1">
+          {MODOS_LEGENDA.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => gravarModoLegenda(m.id)}
+              className={cn("rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground", modoLegenda === m.id && "border-solid border-primary bg-primary text-primary-foreground")}
+            >
+              {m.rotulo}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid min-w-0 gap-1.5">
         <p className="text-xs font-medium text-muted-foreground">Barra de baixo ({principal.length}/{MAX_BARRA}) · no desktop, topo da barra lateral</p>
         <ul className="grid min-w-0 gap-1.5">

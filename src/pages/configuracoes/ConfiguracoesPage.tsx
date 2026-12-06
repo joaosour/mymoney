@@ -7,7 +7,8 @@ import { ConfigBotoesSalvar, ConfigTelaInicial, ConfigConfirmarPrevisto, ConfigD
 import { supabase } from "@/lib/supabase"
 import { useQueryClient } from "@tanstack/react-query"
 import { Switch } from "@/components/ui/switch"
-import { DESLIZAR_PADRAO, FILTROS_EXTRATO, ordemFiltros, type AcaoDeslizar } from "@/lib/api-extrato"
+import { FILTROS_EXTRATO, ordemFiltros } from "@/lib/api-extrato"
+import { DeslizarConfig } from "./ConfigDeslizar"
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { RAIOS } from "@/components/mapa/LocalTransacao"
 import { useState } from "react"
@@ -1064,8 +1065,8 @@ function SecaoPreferencias() {
         </Card>
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Deslizar registros (Extrato)</CardTitle>
-            <p className="text-xs text-muted-foreground">O que acontece ao deslizar um registro do extrato para cada lado.</p>
+            <CardTitle className="text-sm font-medium">Deslizar registros</CardTitle>
+            <p className="text-xs text-muted-foreground">Extrato, Lançamentos e Faturas: até 4 ações de cada lado, na ordem que quiser. Deslize curto mostra os botões; deslize longo faz a 1ª.</p>
           </CardHeader>
           <CardContent>
             <DeslizarConfig />
@@ -1142,7 +1143,7 @@ function SecaoPreferencias() {
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Ordem e nomes dos botões</CardTitle>
-            <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 4), a ordem no “Mais” e o nome de cada tela.</p>
+            <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 6, além do “Mais”), a ordem no “Mais”, o nome de cada tela e como a legenda aparece quando falta espaço.</p>
           </CardHeader>
           <CardContent>
             <OrdemNavegacaoConfig />
@@ -1291,50 +1292,6 @@ function OrigemRecentesConfig() {
         >
           {r}
         </button>
-      ))}
-    </div>
-  )
-}
-
-function DeslizarConfig() {
-  const config = useConfiguracoes()
-  const salvar = useSalvarConfiguracao()
-  const atual = config.data?.deslizar ?? DESLIZAR_PADRAO
-  const ACOES: [AcaoDeslizar, string][] = [
-    ["hora", "Definir hora"],
-    ["categoria", "Categoria"],
-    ["entidade", "Pessoal ↔ Empresa"],
-    ["excluir", "Excluir"],
-    ["nada", "Nada"],
-  ]
-  const gravar = (lado: "esquerda" | "direita", acao: AcaoDeslizar) =>
-    salvar
-      .mutateAsync({ chave: "deslizar_extrato", valor: { ...atual, [lado]: acao } })
-      .then(() => toast.success("Preferência salva"))
-      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
-  return (
-    <div className="grid gap-3">
-      {(
-        [
-          ["esquerda", "Deslizar para a esquerda ←"],
-          ["direita", "Deslizar para a direita →"],
-        ] as const
-      ).map(([lado, rotulo]) => (
-        <div key={lado} className="grid gap-1.5">
-          <p className="text-sm">{rotulo}</p>
-          <div className="flex flex-wrap gap-1">
-            {ACOES.map(([a, r]) => (
-              <button
-                key={a}
-                type="button"
-                onClick={() => gravar(lado, a)}
-                className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium text-muted-foreground", atual[lado] === a && "border-primary bg-primary text-primary-foreground")}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        </div>
       ))}
     </div>
   )

@@ -392,7 +392,7 @@ function CompraForm({
           <Input
             id="apelido"
             autoComplete="off"
-            placeholder="Opcional: como você quer ver na lista"
+            placeholder="Opcional: como quer ver na lista"
             value={apelido}
             onChange={(e) => setApelido(e.target.value)}
           />

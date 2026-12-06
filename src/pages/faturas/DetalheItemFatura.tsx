@@ -194,7 +194,7 @@ export function DetalheItemFatura({
           <Label htmlFor="det-apelido">Nome personalizado</Label>
           <CampoTextoLongo
             id="det-apelido"
-            placeholder="Opcional: como você quer ver esta compra"
+            placeholder="Opcional: como quer ver na lista"
             value={form.apelido}
             onChange={(e) => set("apelido", e.target.value)}
           />

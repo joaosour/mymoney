@@ -1,7 +1,7 @@
 // Painel do Brick: faturamento, lucro, quantidade vendida, investimento, estoque e meta do período.
 // O período é um mês (o atual por padrão), vários meses ou todos. A meta é comparada com o LUCRO
 // (aparelhos + adicionais), como no Brick original.
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { BoxIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -17,6 +17,7 @@ import { usePrejuizos, type Prejuizo } from "@/lib/api-prejuizos"
 import { hojeISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { LayoutBlocos, bloco, type SpecLayout } from "@/pages/inicio/Layout"
 
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 import { ResultadoReal } from "./ResultadoReal"
@@ -112,7 +113,36 @@ function Indicador({ titulo, valor, linhas, icon: Icon, classe, onClick }: { tit
   )
 }
 
-export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
+/** Blocos do painel que dá para reorganizar (como na tela de Início) */
+export const SPEC_BRICK: SpecLayout = {
+  chave: "layout_brick",
+  campo: "layoutBrick",
+  local: "mymoney:layout-brick",
+  nomes: {
+    saldo: "Saldo para compras",
+    meta: "Meta de lucro",
+    resultado: "Lucro real",
+    faturamento: "Faturamento",
+    lucro: "Lucro",
+    vendidos: "Vendidos",
+    investido: "Investido",
+    estoque: "Estoque agora",
+    grafico: "Gráfico dos meses",
+  },
+  padrao: [
+    bloco("saldo"),
+    bloco("meta"),
+    bloco("resultado"),
+    bloco("faturamento", "metade"),
+    bloco("lucro", "metade"),
+    bloco("vendidos", "metade"),
+    bloco("investido", "metade"),
+    bloco("estoque"),
+    bloco("grafico"),
+  ],
+}
+
+export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void }) {
   const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
@@ -148,13 +178,10 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
   const maior = Math.max(1, ...grafico.map((s) => Math.max(s.faturamento, s.meta)))
   const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
 
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-3">
-      <FiltroPeriodo periodo={periodo} onChange={setPeriodo} />
-
-      <SaldoCompras />
-
-      {/* Meta (comparada com o lucro); em vários meses, a soma das metas */}
+  const blocos: Record<string, ReactNode> = {
+    saldo: <SaldoCompras />,
+    // Meta (comparada com o lucro); em vários meses, a soma das metas
+    meta: (
       <Card className="min-w-0 gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -191,28 +218,19 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
         )}
       </Card>
-
-      <ResultadoReal periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />
-      <DetalheCard
-        qual={detalhe}
-        periodo={descricaoDoPeriodo(periodo)}
-        vendidos={m.listaVendidos}
-        avulsas={m.listaAvulsas}
-        prejuizos={m.listaPrejuizos}
-        comprados={m.listaComprados}
-        estoque={produtos.filter((p) => emEstoque(p.status))}
-        onFechar={() => setDetalhe(null)}
-      />
-
-      <div className="grid grid-cols-2 gap-3">
-        <Indicador
+    ),
+    resultado: <ResultadoReal periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />,
+    faturamento: (
+      <Indicador
           titulo="Faturamento"
           valor={formatarMoeda(m.faturamento)}
           icon={CircleDollarSignIcon}
           linhas={[`Aparelhos ${formatarMoeda(m.faturamentoAparelhos)}`, `Adicionais ${formatarMoeda(m.faturamentoAdicionais)}`]}
           onClick={() => setDetalhe("faturamento")}
         />
-        <Indicador
+    ),
+    lucro: (
+      <Indicador
           titulo="Lucro"
           valor={formatarMoeda(m.lucro)}
           icon={TrendingUpIcon}
@@ -220,23 +238,26 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           linhas={[`Aparelhos ${formatarMoeda(m.lucroAparelhos)}`, `Adicionais ${formatarMoeda(m.lucroAdicionais)}`]}
           onClick={() => setDetalhe("lucro")}
         />
-        <Indicador
+    ),
+    vendidos: (
+      <Indicador
           titulo={`Vendidos no ${rotuloPeriodo}`}
           valor={`${m.qtdAparelhos} aparelho${m.qtdAparelhos === 1 ? "" : "s"}`}
           icon={PackageIcon}
           linhas={[`${m.qtdAdicionais} adicional(is)`, m.faturamento > 0 ? `Margem ${((m.lucro / m.faturamento) * 100).toFixed(1)}%` : "—"]}
           onClick={() => setDetalhe("vendidos")}
         />
-        <Indicador
+    ),
+    investido: (
+      <Indicador
           titulo={`Investido no ${rotuloPeriodo}`}
           valor={formatarMoeda(m.investido)}
           icon={BoxIcon}
           linhas={[`Custo total de ${m.qtdComprados} comprado(s) em ${descricaoDoPeriodo(periodo)}`, "Inclui custos adicionais e devolvidos"]}
           onClick={() => setDetalhe("investido")}
         />
-      </div>
-
-
+    ),
+    estoque: (
       <Card
         role="button"
         tabIndex={0}
@@ -263,8 +284,9 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
           </div>
         </div>
       </Card>
-
-      {/* Faturamento (barra), lucro (parte verde) e meta (traço), com os valores; só mostra, não filtra */}
+    ),
+    // Faturamento (barra), lucro (parte verde) e meta (traço), com os valores; só mostra, não filtra
+    grafico: (
       <Card className="gap-2 px-4 py-3">
         <p className="text-sm font-medium">{mesesGrafico.length > 6 ? `${mesesGrafico.length} meses` : "Últimos 6 meses"}</p>
         <div className="overflow-x-auto pb-1">
@@ -299,6 +321,23 @@ export function PainelBrick({ produtos }: { produtos: ProdutoCompleto[] }) {
         </div>
         <p className="text-[11px] text-muted-foreground">Barra e número em cima: faturamento · verde e número embaixo: lucro · traço: meta. Meses do período escolhido ficam destacados.</p>
       </Card>
+    ),
+  }
+
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <FiltroPeriodo periodo={periodo} onChange={setPeriodo} />
+      <LayoutBlocos spec={SPEC_BRICK} blocos={blocos} organizando={organizando} onConcluir={() => onConcluirOrganizar?.()} />
+      <DetalheCard
+        qual={detalhe}
+        periodo={descricaoDoPeriodo(periodo)}
+        vendidos={m.listaVendidos}
+        avulsas={m.listaAvulsas}
+        prejuizos={m.listaPrejuizos}
+        comprados={m.listaComprados}
+        estoque={produtos.filter((p) => emEstoque(p.status))}
+        onFechar={() => setDetalhe(null)}
+      />
 
       <MetaDialog aberto={editandoMeta} mes={umMes ?? primeiroDiaDoMes(hojeISO())} valorAtual={metaMes?.meta ?? null} onFechar={() => setEditandoMeta(false)} />
       <ListaMetasDialog aberto={listaMetas} onFechar={() => setListaMetas(false)} />

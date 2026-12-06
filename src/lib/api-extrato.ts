@@ -126,6 +126,9 @@ export type Configuracoes = {
   ocultarDescricoes: boolean
   /** Organização da tela de Início (ordem, tamanho, ocultos) */
   layoutInicio: unknown
+  layoutBrick: unknown
+  /** Deslizar por tela (lib/deslizar.ts) */
+  deslizarPaginas: unknown
   /** Aparência dos bancos: sigla ou logo (e qual site) */
   bancosVisual: Record<string, { modo: "sigla" | "logo"; dominio?: string }>
   /** Logos escolhidos: texto da descrição → site da marca */
@@ -260,7 +263,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, layoutBrick: null, deslizarPaginas: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       aplicarPosicaoAcoes() // posição/visibilidade da barra dos formulários pode ter vindo de outro aparelho
@@ -272,6 +275,8 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         abrirLancamento: mapa.get("abrir_lancamento") === true,
         ocultarDescricoes: mapa.get("ocultar_descricoes") === true,
         layoutInicio: mapa.get("layout_inicio") ?? null,
+        layoutBrick: mapa.get("layout_brick") ?? null,
+        deslizarPaginas: mapa.get("deslizar_paginas") ?? null,
         regrasLogo: (mapa.get("logos_regras") as Configuracoes["regrasLogo"] | undefined) ?? [],
         bancosVisual: (mapa.get("bancos_visual") as Configuracoes["bancosVisual"] | undefined) ?? {},
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",

@@ -231,7 +231,7 @@ export function DetalheLancamento({
         <Label htmlFor="detl-apelido">Nome personalizado</Label>
         <CampoTextoLongo
           id="detl-apelido"
-          placeholder="Opcional: como você quer ver este lançamento"
+          placeholder="Opcional: como quer ver na lista"
           value={form.apelido}
           onChange={(e) => set("apelido", e.target.value)}
         />

@@ -58,15 +58,10 @@ import { useRaizesDeCategoria } from "@/lib/api"
 import { temColunaHora, temColunaTroca } from "@/lib/hora"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ChevronDownIcon } from "lucide-react"
-import { Deslizavel, type LadoDeslize } from "@/components/Deslizavel"
-import { CategoriaDialog, HoraDialog } from "@/components/AcoesRapidasRegistro"
-import { DESLIZAR_PADRAO, type AcaoDeslizar, type ConfigDeslizar } from "@/lib/api-extrato"
-import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
-import { prepararTeclado } from "@/lib/rolagem"
-import { supabase } from "@/lib/supabase"
-import { useQueryClient } from "@tanstack/react-query"
-import { BriefcaseIcon, ClockIcon, TagsIcon, Trash2Icon } from "lucide-react"
-import type { ReactNode } from "react"
+import { Deslizavel } from "@/components/Deslizavel"
+import { useAcoesDeslize } from "@/components/AcoesDeslize"
+import { ClockIcon, TagsIcon } from "lucide-react"
+import type { ComponentProps, ReactNode } from "react"
 import { EditarReal } from "../conferencia/ConferenciaPage"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
@@ -133,32 +128,18 @@ function Extrato({ contas }: { contas: Conta[] }) {
   const [importando, setImportando] = useState(false)
   const [nova, setNova] = useState(false)
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
+  const [editarDetalhe, setEditarDetalhe] = useState(false)
   const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
-  // Deslizar um registro: hora, categoria, pessoal/empresa ou excluir (Configurações → Preferências)
-  const configDeslizar = useConfiguracoes().data?.deslizar ?? DESLIZAR_PADRAO
-  const [horaDe, setHoraDe] = useState<Transacao | null>(null)
-  const [categoriaDe, setCategoriaDe] = useState<Transacao | null>(null)
-  const qcDeslizar = useQueryClient()
-  function acaoDeslizar(t: Transacao, acao: AcaoDeslizar) {
-    if (acao === "hora") {
-      // Já pega o teclado dentro do toque (no iPhone ele só abre assim)
-      prepararTeclado()
-      setHoraDe(t)
-    } else if (acao === "categoria") setCategoriaDe(t)
-    else if (acao === "excluir") setExcluindo(t)
-    else if (acao === "entidade") {
-      const nova = t.entidade === "empresa" ? "pessoal" : "empresa"
-      void (async () => {
-        if (!supabase) return
-        const marco = await marcoSeguro()
-        const { error } = await supabase.from("transacoes").update({ entidade: nova }).eq("id", t.id)
-        if (error) return toast.error("Não foi possível alterar", { description: error.message })
-        await qcDeslizar.invalidateQueries({ queryKey: ["lancamentos"] })
-        avisarComDesfazer(nova === "empresa" ? "Marcado como empresa" : "Marcado como pessoal", marco)
-      })()
-    }
-  }
+  // Deslizar um registro: ações de cada lado em Configurações → Deslizar registros
+  const deslize = useAcoesDeslize("extrato", {
+    onExcluir: (t) => setExcluindo(t),
+    onEditar: (t) => {
+      setEditarDetalhe(true)
+      setDetalhe(t)
+    },
+  })
+
   const excluir = useExcluirLancamento()
 
   const setContaId = (id: string | null) => {
@@ -564,15 +545,18 @@ function Extrato({ contas }: { contas: Conta[] }) {
                         t={t}
                         conta={contaDoItem(t)}
                         mostrarConta={!contaId}
-                        onAbrir={() => (selecao.ativo ? selecao.alternar(t.id) : setDetalhe(t))}
+                        onAbrir={() => {
+                          if (selecao.ativo) return selecao.alternar(t.id)
+                          setEditarDetalhe(false)
+                          setDetalhe(t)
+                        }}
                         marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
                         destacado={destaque === t.id}
                         onIcone={() => {
                           if (!selecao.ativo) selecao.iniciar()
                           selecao.alternar(t.id)
                         }}
-                        deslizar={selecao.ativo ? undefined : configDeslizar}
-                        onDeslizar={(lado) => acaoDeslizar(t, configDeslizar[lado])}
+                        deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(t)}
                       />
                     ))}
                   </ul>
@@ -609,23 +593,13 @@ function Extrato({ contas }: { contas: Conta[] }) {
           key={detalhe.id}
           item={detalhe}
           conta={contaDoItem(detalhe)}
-          editarAoAbrir={false}
+          editarAoAbrir={editarDetalhe}
           onFechar={() => setDetalhe(null)}
           onExcluir={(t) => setExcluindo(t)}
         />
       )}
 
-      {horaDe && <HoraDialog item={horaDe} onFechar={() => setHoraDe(null)} />}
-      {categoriaDe && (
-        <CategoriaDialog
-          item={categoriaDe}
-          onFechar={() => setCategoriaDe(null)}
-          onReabrir={() => {
-            const t = categoriaDe
-            setTimeout(() => setCategoriaDe(t), 50)
-          }}
-        />
-      )}
+      {deslize.dialogos}
 
       <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>
@@ -676,17 +650,8 @@ function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
   )
 }
 
-const VISUAL_ACAO: Record<AcaoDeslizar, { icone: ReactNode; classe: string } | null> = {
-  hora: { icone: <ClockIcon className="size-5" />, classe: "bg-sky-600 text-white" },
-  categoria: { icone: <TagsIcon className="size-5" />, classe: "bg-violet-600 text-white" },
-  entidade: { icone: <BriefcaseIcon className="size-5" />, classe: "bg-amber-600 text-white" },
-  excluir: { icone: <Trash2Icon className="size-5" />, classe: "bg-rose-600 text-white" },
-  nada: null,
-}
-
 function LinhaExtrato({
   deslizar,
-  onDeslizar,
   onIcone,
   destacado,
   t,
@@ -704,8 +669,7 @@ function LinhaExtrato({
   /** Toque no ícone: começa a seleção de vários com este marcado */
   onIcone?: () => void
   /** Ações ao deslizar (fora do modo seleção) */
-  deslizar?: ConfigDeslizar
-  onDeslizar?: (lado: LadoDeslize) => void
+  deslizar?: Omit<ComponentProps<typeof Deslizavel>, "children">
 }) {
   const entrada = ehEntrada(t.natureza)
   const transf = ehTransferencia(t.natureza)
@@ -715,11 +679,7 @@ function LinhaExtrato({
   const rotuloCategoria = t.categoria?.nome ? (raiz && raiz.nome !== t.categoria.nome ? `${raiz.nome} › ${t.categoria.nome}` : t.categoria.nome) : "Sem categoria"
   return (
     <li id={`lanc-${t.id}`} className={cn(destacado && "bg-amber-500/15 ring-1 ring-amber-500/50 ring-inset")}>
-      <Deslizavel
-        esquerda={deslizar ? VISUAL_ACAO[deslizar.esquerda] : null}
-        direita={deslizar ? VISUAL_ACAO[deslizar.direita] : null}
-        onAcao={(lado) => onDeslizar?.(lado)}
-      >
+      <Deslizavel onAcao={() => undefined} {...deslizar}>
       <button
         type="button"
         onClick={onAbrir}
