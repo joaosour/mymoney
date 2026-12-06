@@ -3,14 +3,17 @@
 // prevista e diz se conta nos gastos (empréstimo a alguém não conta; compra da empresa paga com
 // conta pessoal conta).
 import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 import { ArrowRightIcon, CalendarClockIcon, HandCoinsIcon, UnlinkIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { FORA, NovoEmprestimoDialog, PrevisaoDialog, SituacaoBadge } from "@/components/acerto"
+import { FORA, NivelBadge, NovoEmprestimoDialog, PrevisaoDialog, SituacaoBadge } from "@/components/acerto"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
+import { useCartoes } from "@/lib/api"
 import { useContas } from "@/lib/api-lancamentos"
+import { supabase } from "@/lib/supabase"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { dataCurta } from "@/lib/datas"
 import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
@@ -32,7 +35,21 @@ export function EmprestimoRegistro({ item }: { item: Transacao }) {
   if (!temEmprestimos()) return null
 
   const emp = emprestimos.data?.find((e) => e.id === empId)
-  const conta = contas.data?.find((c) => c.id === item.conta_id)
+  const cartoes = useCartoes()
+  // Compra no cartão: quem recebe de volta é a conta que paga a fatura
+  const cartao = cartoes.data?.find((c) => c.id === item.cartao_id)
+  const conta = contas.data?.find((c) => c.id === (item.conta_id ?? cartao?.conta_pagamento_id))
+  // Compra parcelada: todas as parcelas (para a pessoa dever a compra inteira)
+  const parcelas = useQuery({
+    queryKey: ["lancamentos", "parcelas-do-grupo", item.parcelamento_id],
+    enabled: !!supabase && !!item.parcelamento_id,
+    queryFn: async () => {
+      const r = await supabase!.from("transacoes").select("id, valor, emprestimo_id").eq("parcelamento_id", item.parcelamento_id!)
+      if (r.error) throw new Error(r.error.message)
+      const livres = (r.data as { id: string; valor: number; emprestimo_id: string | null }[]).filter((t) => !t.emprestimo_id || t.id === item.id)
+      return { ids: livres.map((t) => t.id), total: Math.round(livres.reduce((a, t) => a + Number(t.valor), 0) * 100) / 100 }
+    },
+  })
   const entra = ehEntrada(item.natureza) || item.natureza === "estorno"
   const ligado = !!empId
   // Troca antiga (marcada antes do Acerto de contas), ainda sem empréstimo
@@ -119,8 +136,10 @@ export function EmprestimoRegistro({ item }: { item: Transacao }) {
               {emp.devedor} deve ao {emp.credor}: <strong className="tabular-nums">{formatarMoeda(emp.valor)}</strong>
               {emp.status === "pendente" && <span className="text-amber-300"> · falta {formatarMoeda(emp.falta)}</span>}
             </span>
+            {emp.status === "pendente" && <NivelBadge nivel={emp.nivel} />}
             <SituacaoBadge status={emp.status} />
           </div>
+          {emp.previsao && emp.status === "pendente" && <p className="text-muted-foreground">Previsão de pagamento: {dataCurta(emp.previsao)}</p>}
           {previstas.map((m) => (
             <p key={m.id} className="flex items-center gap-1.5 text-muted-foreground">
               <CalendarClockIcon className="size-3.5 text-sky-300" />
@@ -157,6 +176,7 @@ export function EmprestimoRegistro({ item }: { item: Transacao }) {
         titulo="Empréstimo / troca"
         explicacao={`${nomeDe(item)} · ${formatarMoeda(item.valor)}. ${entra ? "Entrou dinheiro: quem emprestou?" : "Saiu dinheiro: quem vai devolver?"}`}
         ligar={[item.id]}
+        parcelas={parcelas.data}
         registro={{ entidade: item.entidade, contaNosGastos: false }}
         onCriado={(e) => setEmpId(e.id)}
         inicial={{

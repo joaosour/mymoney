@@ -144,7 +144,9 @@ export function AppLayout() {
     document.documentElement.style.setProperty("--ajuste-barra", `${ajusteBarra}px`)
   }, [ajusteBarra])
   // Horário das transações: só usa se a coluna já existir no banco
-  useEffect(() => void verificarColunaHora(), [])
+  // Depois de conferir, desenha de novo (a tela aberta direto no link já pode usar o que existe)
+  const [, setColunasConferidas] = useState(false)
+  useEffect(() => void verificarColunaHora().then(() => setColunasConferidas(true)), [])
 
   useEffect(() => {
     const id = setTimeout(preCarregarAbas, 600)

@@ -1,7 +1,7 @@
 // Peças do Acerto de contas usadas em mais de uma tela (fatura, registro, página do acerto).
 import { NomeTransacao, combinaTransacao } from "@/components/Pecas"
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -25,17 +25,22 @@ import {
   marcarForaDosGastos,
   preverDevolucao,
   criarEmprestimo,
+  NIVEIS,
   registrarDevolucao,
+  salvarMeta,
   saldoDaConta,
   useInvalidarAcerto,
   vincularRegistros,
   type Emprestimo,
   type EmprestimoCompleto,
+  type MetaAcerto,
+  type NivelAcerto,
   type NovoEmprestimo,
   type SituacaoEmprestimo,
 } from "@/lib/emprestimos"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
+import { acharCarteira } from "@/components/TrocaRegistro"
 import { ehEntrada, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -55,6 +60,35 @@ export function SituacaoBadge({ status }: { status: SituacaoEmprestimo }) {
     ignorado: ["Ignorado", "border-border bg-muted text-muted-foreground"],
   }[status]
   return <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", v[1])}>{v[0]}</span>
+}
+
+/** Letra do nível (A, B, C, D) com a cor dele */
+export function NivelBadge({ nivel, className }: { nivel: NivelAcerto; className?: string }) {
+  const n = NIVEIS.find((x) => x.id === nivel)!
+  return (
+    <span title={n.rotulo} className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold", n.cor, className)}>
+      {nivel}
+    </span>
+  )
+}
+
+/** Escolher o nível (A, B, C, D) */
+export function EscolherNivel({ valor, onMudar }: { valor: NivelAcerto; onMudar: (n: NivelAcerto) => void }) {
+  return (
+    <div className="grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5">
+      {NIVEIS.map((n) => (
+        <button
+          key={n.id}
+          type="button"
+          onClick={() => onMudar(n.id)}
+          className={cn("grid min-w-0 justify-items-center gap-0.5 rounded-lg border px-1 py-1.5 text-[11px] text-muted-foreground", valor === n.id && n.cor)}
+        >
+          <strong className="text-sm">{n.id}</strong>
+          <span className="w-full truncate text-center">{n.curto}</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 /** Observação do empréstimo (como pretendo pagar): grava ao sair do campo */
@@ -155,9 +189,10 @@ export function NovoEmprestimoDialog({
   onCriado,
   editar,
   registro,
+  parcelas,
 }: {
   aberto: boolean
-  inicial: Partial<NovoEmprestimo>
+  inicial: Partial<NovoEmprestimo> & { nivel?: NivelAcerto; previsao?: string | null }
   /** Registros que originaram o empréstimo */
   ligar?: string[]
   titulo?: string
@@ -165,9 +200,11 @@ export function NovoEmprestimoDialog({
   onFechar: () => void
   onCriado?: (e: Emprestimo) => void
   /** Editar um empréstimo que já existe */
-  editar?: Emprestimo
+  editar?: EmprestimoEditavel
   /** Registro que originou (para "conta nos gastos?" e a entidade da volta prevista) */
   registro?: { entidade: Entidade; contaNosGastos: boolean }
+  /** Compra parcelada: todas as parcelas (para levar a compra inteira) */
+  parcelas?: { ids: string[]; total: number } | null
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
@@ -182,6 +219,7 @@ export function NovoEmprestimoDialog({
             onCriado={onCriado}
             editar={editar}
             registro={registro}
+            parcelas={parcelas}
           />
         )}
       </DialogContent>
@@ -189,29 +227,39 @@ export function NovoEmprestimoDialog({
   )
 }
 
+type EmprestimoEditavel = Emprestimo & { nivel?: NivelAcerto; previsao?: string | null }
+
 function FormEmprestimo({
   inicial,
-  ligar,
+  ligar: ligarRegistro,
   titulo,
   explicacao,
   onFechar,
   onCriado,
   editar,
   registro,
+  parcelas,
 }: {
-  inicial: Partial<NovoEmprestimo>
+  inicial: Partial<NovoEmprestimo> & { nivel?: NivelAcerto; previsao?: string | null }
   ligar?: string[]
   titulo: string
   explicacao?: string
   onFechar: () => void
   onCriado?: (e: Emprestimo) => void
-  editar?: Emprestimo
+  editar?: EmprestimoEditavel
   registro?: { entidade: Entidade; contaNosGastos: boolean }
+  parcelas?: { ids: string[]; total: number } | null
 }) {
   const contas = useContas()
   const invalidar = useInvalidarAcerto()
   const [descricao, setDescricao] = useState(inicial.descricao ?? "")
-  const [valor, setValor] = useState<number | null>(inicial.valor ?? null)
+  // Compra parcelada: leva a compra inteira (todas as parcelas) ou só esta parcela
+  const temParcelas = !editar && !!parcelas && parcelas.ids.length > 1
+  const [todasParcelas, setTodasParcelas] = useState(temParcelas)
+  const ligar = temParcelas && todasParcelas ? parcelas!.ids : ligarRegistro
+  const [valor, setValor] = useState<number | null>(temParcelas ? parcelas!.total : (inicial.valor ?? null))
+  const [nivel, setNivel] = useState<NivelAcerto>(inicial.nivel ?? "A")
+  const [previsao, setPrevisao] = useState(inicial.previsao ?? "")
   const [data, setData] = useState(inicial.data ?? hojeISO())
   const [credor, setCredor] = useState({ conta: inicial.credor_conta_id ?? (inicial.credor ? FORA : ""), nome: inicial.credor ?? "" })
   const [devedor, setDevedor] = useState({ conta: inicial.devedor_conta_id ?? (inicial.devedor ? FORA : ""), nome: inicial.devedor ?? "" })
@@ -221,7 +269,7 @@ function FormEmprestimo({
   const [contaNosGastos, setContaNosGastos] = useState(registro?.contaNosGastos ?? false)
   // Lançar a volta prevista (quando a pessoa vai pagar)
   const [prever, setPrever] = useState(false)
-  const [dataPrevista, setDataPrevista] = useState(somarDias(hojeISO(), 30))
+  const dataPrevista = previsao
   const contaVoltaPadrao = credor.conta && credor.conta !== FORA ? credor.conta : devedor.conta && devedor.conta !== FORA ? devedor.conta : ""
   const [contaVolta, setContaVolta] = useState("")
   const contaPrevista = contaVolta || contaVoltaPadrao
@@ -234,6 +282,7 @@ function FormEmprestimo({
     credor.nome.trim() !== "" &&
     devedor.nome.trim() !== "" &&
     (credor.conta !== devedor.conta || credor.conta === FORA) &&
+    (!previsao || ehDataValida(previsao)) &&
     (!prever || (ehDataValida(dataPrevista) && !!contaPrevista))
 
   async function salvar() {
@@ -249,8 +298,12 @@ function FormEmprestimo({
         devedor_conta_id: devedor.conta && devedor.conta !== FORA ? devedor.conta : null,
         observacao: observacao.trim() || null,
       }
+      const meta: MetaAcerto = { nivel: nivel === "D" ? undefined : nivel, previsao: previsao || null }
       if (editar) {
-        await atualizarEmprestimo(editar.id, campos)
+        const nivelAntes = editar.nivel ?? (editar.status === "ignorado" ? "D" : "A")
+        const status: SituacaoEmprestimo = nivel === "D" ? "ignorado" : editar.status === "ignorado" ? "pendente" : editar.status
+        await atualizarEmprestimo(editar.id, { ...campos, status })
+        await salvarMeta(editar.id, meta)
         await atualizarQuitacao(editar.id)
         await invalidar()
         avisarFeito({
@@ -267,15 +320,19 @@ function FormEmprestimo({
               credor_conta_id: editar.credor_conta_id,
               devedor_conta_id: editar.devedor_conta_id,
               observacao: editar.observacao,
-            }).then(() => atualizarQuitacao(editar.id)),
+              status: editar.status,
+            })
+              .then(() => salvarMeta(editar.id, { nivel: nivelAntes === "D" ? undefined : nivelAntes, previsao: editar.previsao ?? null }))
+              .then(() => atualizarQuitacao(editar.id)),
         })
         onFechar()
         return
       }
       const emp = await criarEmprestimo(
-        { ...campos, fatura_id: inicial.fatura_id ?? null },
+        { ...campos, fatura_id: inicial.fatura_id ?? null, ...(nivel === "D" ? { status: "ignorado" as const } : {}) },
         ligar?.length ? { ids: ligar, papel: "origem" } : null,
       )
+      if (meta.nivel || meta.previsao) await salvarMeta(emp.id, meta)
       // Fora dos gastos (troca) ou não
       if (ligar?.length) await marcarForaDosGastos(ligar, !contaNosGastos)
       const previstos = prever ? await preverDevolucao(emp, { valor: valor!, data: dataPrevista, contaId: contaPrevista, entidade: registro?.entidade }) : []
@@ -283,7 +340,9 @@ function FormEmprestimo({
       avisarFeito({
         mensagem: "Registrado no Acerto de contas",
         linhas: [
-          `${emp.devedor} deve ${formatarMoeda(emp.valor)} ao ${emp.credor}`,
+          `${emp.devedor} deve ${formatarMoeda(emp.valor)} ao ${emp.credor} · nível ${nivel}`,
+          ...(previsao && !prever ? [`Previsão de pagamento: ${dataCurta(previsao)}`] : []),
+          ...(ligar && ligar.length > 1 ? [`${ligar.length} parcelas ligadas`] : []),
           ...(ligar?.length ? [contaNosGastos ? "O registro continua nos gastos" : "O registro saiu dos gastos (é empréstimo)"] : []),
           ...(previstos.length
             ? [`${euDevo ? "Pagamento" : "Recebimento"} previsto em ${dataCurta(dataPrevista)} no ${contas.data?.find((c) => c.id === contaPrevista)?.nome ?? "conta"}`]
@@ -316,6 +375,23 @@ function FormEmprestimo({
           <Label htmlFor="emp-desc">Descrição</Label>
           <Input id="emp-desc" value={descricao} onChange={(e) => setDescricao(e.target.value)} />
         </div>
+        {temParcelas && (
+          <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+            <span className="min-w-0">
+              Compra inteira ({parcelas!.ids.length} parcelas)
+              <span className="block text-xs text-muted-foreground">
+                Ligado: a pessoa deve as {parcelas!.ids.length} parcelas ({formatarMoeda(parcelas!.total)}). Desligado: só esta parcela.
+              </span>
+            </span>
+            <Switch
+              checked={todasParcelas}
+              onCheckedChange={(v) => {
+                setTodasParcelas(v)
+                setValor(v ? parcelas!.total : (inicial.valor ?? null))
+              }}
+            />
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="emp-valor">Valor</Label>
@@ -328,6 +404,22 @@ function FormEmprestimo({
         </div>
         <CampoParte rotulo="Quem emprestou (vai receber)" contaId={credor.conta} nome={credor.nome} contas={contas.data ?? []} onMudar={(conta, nome) => setCredor({ conta, nome })} />
         <CampoParte rotulo="Quem deve (vai devolver)" contaId={devedor.conta} nome={devedor.nome} contas={contas.data ?? []} onMudar={(conta, nome) => setDevedor({ conta, nome })} />
+        <div className="grid gap-1.5">
+          <Label>Nível</Label>
+          <EscolherNivel valor={nivel} onMudar={setNivel} />
+          <p className="text-[11px] text-muted-foreground">{NIVEIS.find((n) => n.id === nivel)!.rotulo}</p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="emp-prev">Previsão de pagamento (opcional)</Label>
+          <div className="flex gap-2">
+            <Input id="emp-prev" type="date" value={previsao} onChange={(e) => setPrevisao(e.target.value)} className="min-w-0 flex-1" />
+            {previsao && (
+              <Button type="button" variant="outline" onClick={() => setPrevisao("")}>
+                Sem data
+              </Button>
+            )}
+          </div>
+        </div>
         <div className="grid gap-1.5">
           <Label htmlFor="emp-obs">Observação: como pretendo pagar</Label>
           <textarea id="emp-obs" className={CLASSE_TEXTAREA} value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: Pix do Mercado Pago quando vender o próximo iPhone" />
@@ -343,23 +435,19 @@ function FormEmprestimo({
             <Switch checked={contaNosGastos} onCheckedChange={setContaNosGastos} />
           </label>
         ) : null}
-        {!editar && (
+        {!editar && !!previsao && (
           <div className="grid gap-2 rounded-lg border p-3">
             <label className="flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0">
-                Lançar quando vai {euDevo ? "pagar" : "voltar"}
+                Também lançar {euDevo ? "a despesa prevista" : "a receita prevista"}
                 <span className="block text-xs text-muted-foreground">
-                  Cria {euDevo ? "a despesa prevista" : "a receita prevista"} ligada a este empréstimo. Ao confirmar, o empréstimo é quitado.
+                  Cria o lançamento previsto em {dataCurta(previsao)}, ligado a este empréstimo. Ao confirmar, o empréstimo é quitado.
                 </span>
               </span>
               <Switch checked={prever} onCheckedChange={setPrever} />
             </label>
             {prever && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="emp-prev-data">Data prevista</Label>
-                  <Input id="emp-prev-data" type="date" value={dataPrevista} onChange={(e) => setDataPrevista(e.target.value)} />
-                </div>
+              <div className="grid gap-3">
                 <div className="grid gap-1.5">
                   <Label>{euDevo ? "Sai da conta" : "Entra na conta"}</Label>
                   <Select value={contaPrevista} onValueChange={setContaVolta}>
@@ -498,7 +586,26 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
   const [data, setData] = useState(hojeISO())
   const [de, setDe] = useState(emp.devedor_conta_id ?? FORA)
   const [para, setPara] = useState(emp.credor_conta_id ?? FORA)
+  const qc = useQueryClient()
+  const [forma, setForma] = useState<string | null>(null)
+  const [detalhe, setDetalhe] = useState("")
   const [salvando, setSalvando] = useState(false)
+  const carteira = acharCarteira(contas.data)
+  const euRecebo = !emp.devedor_conta_id
+  /** Banco que recebe um Pix: o credor, se for banco de verdade (não Flash/carteira); senão o primeiro banco */
+  const bancoPix = () => {
+    const ehBanco = (c?: Conta) => !!c && c.banco !== "flash" && !/flash/i.test(c.nome) && c.id !== carteira?.id
+    const credor = contas.data?.find((c) => c.id === emp.credor_conta_id)
+    if (ehBanco(credor)) return credor!.id
+    return (contas.data?.find((c) => ehBanco(c) && /nubank/i.test(c.nome)) ?? contas.data?.find((c) => ehBanco(c)))?.id ?? FORA
+  }
+  function escolherForma(f: string) {
+    setForma(f)
+    // Recebendo de uma pessoa: o dinheiro vai para a carteira; Pix/transferência, para um banco
+    if (!euRecebo) return
+    if (f === "Dinheiro" && carteira) setPara(carteira.id)
+    else if (f === "Pix" || f === "Transferência") setPara(bancoPix())
+  }
   const contaDe = contas.data?.find((c) => c.id === de)
   const saldo = useQuery({
     queryKey: ["lancamentos", "saldo-na-data", de, data],
@@ -512,7 +619,8 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
   async function salvar() {
     setSalvando(true)
     try {
-      const r = await registrarDevolucao(emp, { valor: valor!, data, deContaId: de === FORA ? null : de, paraContaId: para === FORA ? null : para })
+      const formaTexto = [forma, detalhe.trim()].filter(Boolean).join(" · ") || null
+      const r = await registrarDevolucao(emp, { valor: valor!, data, deContaId: de === FORA ? null : de, paraContaId: para === FORA ? null : para, forma: formaTexto })
       await invalidar()
       const nome = (id: string) => contas.data?.find((c) => c.id === id)?.nome ?? "fora do app"
       const quitou = valor! >= falta - 0.005
@@ -565,6 +673,44 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
             <Label htmlFor="dev-data">Data</Label>
             <Input id="dev-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Como foi pago</Label>
+          <div className="grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5">
+            {["Pix", "Dinheiro", "Transferência", "Outro"].map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => escolherForma(f)}
+                className={cn("min-w-0 truncate rounded-lg border px-1 py-1.5 text-xs text-muted-foreground", forma === f && "border-primary bg-primary/10 text-foreground")}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+          <Input value={detalhe} onChange={(e) => setDetalhe(e.target.value)} placeholder="Detalhe (opcional). Ex.: Pix da conta da minha mãe" />
+          {forma === "Dinheiro" && euRecebo && !carteira && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-300">
+              <span className="min-w-0 flex-1">Você ainda não tem a conta Carteira (dinheiro).</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const r = await supabase!
+                    .from("contas")
+                    .insert({ nome: "Carteira (dinheiro)", banco: "dinheiro", tipo: "corrente", saldo_inicial: 0, data_saldo_inicial: somarDias(data, -1), entidade_padrao: "pessoal" })
+                    .select("id")
+                    .single()
+                  if (r.error) return void toast.error("Não foi possível criar", { description: r.error.message })
+                  await qc.invalidateQueries({ queryKey: ["contas"] })
+                  setPara(r.data.id as string)
+                }}
+              >
+                Criar Carteira
+              </Button>
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">

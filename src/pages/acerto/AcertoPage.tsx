@@ -18,6 +18,7 @@ import { toast } from "sonner";
 
 import {
   DevolucaoDialog,
+  NivelBadge,
   NovoEmprestimoDialog,
   ObservacaoEmprestimo,
   PrevisaoDialog,
@@ -38,10 +39,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { perguntar } from "@/components/Pergunta";
 import { useContas } from "@/lib/api-lancamentos";
-import { dataCurta } from "@/lib/datas";
+import { dataCurta, hojeISO } from "@/lib/datas";
 import {
+  NIVEIS,
   atualizarEmprestimo,
   atualizarQuitacao,
+  definirNivel,
+  euDevo,
   desvincularRegistro,
   excluirEmprestimo,
   trazerTrocasParaOAcerto,
@@ -49,6 +53,7 @@ import {
   useInvalidarAcerto,
   useTrocasForaDoAcerto,
   type EmprestimoCompleto,
+  type NivelAcerto,
   type SituacaoEmprestimo,
 } from "@/lib/emprestimos";
 import { formatarMoeda } from "@/lib/format";
@@ -60,15 +65,21 @@ import { supabase } from "@/lib/supabase";
 import { ehEntrada, nomeDe } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
-const ABAS: [SituacaoEmprestimo, string][] = [
-  ["pendente", "Pendentes"],
-  ["quitado", "Quitados"],
-  ["ignorado", "Ignorados"],
-];
+/** O que a lista mostra: em aberto (A, B, C), um nível só, ou os quitados */
+type Filtro = "aberto" | NivelAcerto | "quitado";
+
+/** Ordem na lista em aberto: nível, depois previsão mais próxima (sem previsão por último) */
+function ordenar(a: EmprestimoCompleto, b: EmprestimoCompleto) {
+  if (a.nivel !== b.nivel) return a.nivel < b.nivel ? -1 : 1;
+  if (a.previsao && b.previsao) return a.previsao < b.previsao ? -1 : 1;
+  if (a.previsao) return -1;
+  if (b.previsao) return 1;
+  return a.data < b.data ? 1 : -1;
+}
 
 export function AcertoPage() {
   const emprestimos = useEmprestimos();
-  const [aba, setAba] = useState<SituacaoEmprestimo>("pendente");
+  const [filtro, setFiltro] = useState<Filtro>("aberto");
   const [novo, setNovo] = useState(false);
   const [devolvendo, setDevolvendo] = useState<EmprestimoCompleto | null>(null);
   const [vinculando, setVinculando] = useState<EmprestimoCompleto | null>(null);
@@ -105,14 +116,40 @@ export function AcertoPage() {
   }
 
   const todos = emprestimos.data ?? [];
-  const lista = todos.filter((e) => e.status === aba);
+  const abertos = todos.filter((e) => e.status === "pendente");
+  const lista = (
+    filtro === "aberto"
+      ? abertos
+      : filtro === "quitado"
+        ? todos.filter((e) => e.status === "quitado")
+        : filtro === "D"
+          ? todos.filter((e) => e.status === "ignorado")
+          : abertos.filter((e) => e.nivel === filtro)
+  ).sort(ordenar);
+  // Totais de cada nível (o que falta): a receber e a pagar separados
+  const totais = useMemo(() => {
+    const t = Object.fromEntries(
+      NIVEIS.map((n) => [n.id, { receber: 0, pagar: 0, n: 0 }]),
+    ) as Record<NivelAcerto, { receber: number; pagar: number; n: number }>;
+    for (const e of todos) {
+      if (e.status === "quitado") continue;
+      const falta = e.status === "ignorado" ? Math.max(0, e.valor - e.devolvido) : e.falta;
+      const x = t[e.nivel];
+      x.n++;
+      if (euDevo(e)) x.pagar += falta;
+      else x.receber += falta;
+    }
+    return t;
+  }, [todos]);
+  const totalReceber = totais.A.receber + totais.B.receber + totais.C.receber;
+  const totalPagar = totais.A.pagar + totais.B.pagar + totais.C.pagar;
   // Pendentes somados por par (quem deve → a quem)
   const pares = useMemo(() => {
     const m = new Map<
       string,
       { devedor: string; credor: string; falta: number; n: number }
     >();
-    for (const e of todos.filter((x) => x.status === "pendente")) {
+    for (const e of todos.filter((x) => x.status === "pendente" && euDevo(x) === false)) {
       const k = `${e.devedor}→${e.credor}`;
       const atual = m.get(k) ?? {
         devedor: e.devedor,
@@ -151,9 +188,68 @@ export function AcertoPage() {
         <Skeleton className="h-64 rounded-xl" />
       ) : (
         <div className="grid min-w-0 gap-3">
+          <Card className="gap-3 px-3 py-3">
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-xs text-muted-foreground">
+                A receber (A + B + C)
+                <strong className="ml-1.5 text-base text-foreground tabular-nums">
+                  {formatarMoeda(totalReceber)}
+                </strong>
+              </p>
+              {totalPagar > 0.005 && (
+                <p className="text-xs text-muted-foreground">
+                  A pagar{" "}
+                  <strong className="text-rose-300 tabular-nums">
+                    {formatarMoeda(totalPagar)}
+                  </strong>
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+              {NIVEIS.map((n) => {
+                const t = totais[n.id];
+                const ativo = filtro === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => setFiltro(ativo ? "aberto" : n.id)}
+                    aria-pressed={ativo}
+                    className={cn(
+                      "grid min-w-0 gap-0.5 rounded-lg border px-2.5 py-2 text-left",
+                      ativo && n.cor,
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs">
+                      <NivelBadge nivel={n.id} />
+                      <span className="min-w-0 truncate text-muted-foreground">
+                        {n.curto}
+                      </span>
+                      <span className="ml-auto text-[11px] text-muted-foreground">
+                        {t.n}
+                      </span>
+                    </span>
+                    <strong
+                      className={cn(
+                        "text-sm tabular-nums",
+                        n.id === "D" && "text-muted-foreground",
+                      )}
+                    >
+                      {formatarMoeda(t.receber)}
+                    </strong>
+                    {t.pagar > 0.005 && (
+                      <span className="text-[11px] text-rose-300 tabular-nums">
+                        a pagar {formatarMoeda(t.pagar)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
           {pares.length > 0 ? (
             <Card className="gap-2 px-4 py-3">
-              <p className="text-xs text-muted-foreground">Em aberto</p>
+              <p className="text-xs text-muted-foreground">Por pessoa (em aberto)</p>
               <ul className="grid gap-1.5">
                 {pares.map((p) => (
                   <li
@@ -202,42 +298,66 @@ export function AcertoPage() {
           )}
 
           <div className="flex gap-1">
-            {ABAS.map(([v, r]) => {
-              const n = todos.filter((e) => e.status === v).length;
-              return (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setAba(v)}
-                  className={cn(
-                    "flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium text-muted-foreground",
-                    aba === v && "border-primary bg-primary text-primary-foreground",
-                  )}
-                >
-                  {r} ({n})
-                </button>
-              );
-            })}
+            {(
+              [
+                ["aberto", `Em aberto (${abertos.length})`],
+                ["quitado", `Quitados (${todos.filter((e) => e.status === "quitado").length})`],
+              ] as const
+            ).map(([v, r]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setFiltro(v)}
+                className={cn(
+                  "flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium text-muted-foreground",
+                  (filtro === v || (v === "aberto" && ["A", "B", "C", "D"].includes(filtro))) &&
+                    "border-primary bg-primary text-primary-foreground",
+                )}
+              >
+                {r}
+              </button>
+            ))}
           </div>
+          {["A", "B", "C", "D"].includes(filtro) && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <NivelBadge nivel={filtro as NivelAcerto} />
+              Só o nível {filtro}: {NIVEIS.find((n) => n.id === filtro)!.rotulo.toLowerCase()}.
+              <button type="button" className="underline" onClick={() => setFiltro("aberto")}>
+                Ver todos
+              </button>
+            </p>
+          )}
 
           {lista.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              {aba === "pendente"
-                ? "Nenhum empréstimo pendente. Marque um registro como “Valor emprestado” ou registre pelo resumo do pagamento de uma fatura."
-                : aba === "quitado"
+              {filtro === "aberto"
+                ? "Nada em aberto. Marque um registro como “Empréstimo / troca” ou registre pelo resumo do pagamento de uma fatura."
+                : filtro === "quitado"
                   ? "Nenhum quitado ainda."
-                  : "Nenhum ignorado. Use para valores que você usou e sabe que não vai devolver."}
+                  : filtro === "D"
+                    ? "Nenhum ignorado. Use para valores que provavelmente não vão voltar."
+                    : `Nada no nível ${filtro}.`}
             </p>
           ) : (
-            lista.map((e) => (
+            lista.map((e, i) => (
+              <div key={e.id} className="grid min-w-0 gap-2">
+                {filtro === "aberto" && lista[i - 1]?.nivel !== e.nivel && (
+                  <p className="mt-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    <NivelBadge nivel={e.nivel} />
+                    {NIVEIS.find((n) => n.id === e.nivel)!.rotulo}
+                    <span className="ml-auto tabular-nums">
+                      {formatarMoeda(totais[e.nivel].receber)}
+                    </span>
+                  </p>
+                )}
               <CartaoEmprestimo
-                key={e.id}
                 emp={e}
                 onDevolver={() => setDevolvendo(e)}
                 onVincular={() => setVinculando(e)}
                 onPrever={() => setPrevendo(e)}
                 onEditar={() => setEditando(e)}
               />
+              </div>
             ))
           )}
         </div>
@@ -339,10 +459,28 @@ function CartaoEmprestimo({
           aria-expanded={aberto}
           className="flex min-w-0 items-center gap-2 text-left"
         >
-          <HandCoinsIcon className="size-4 shrink-0 text-sky-300" />
+          {emp.status === "quitado" ? (
+            <HandCoinsIcon className="size-4 shrink-0 text-emerald-300" />
+          ) : (
+            <NivelBadge nivel={emp.nivel} />
+          )}
           <span className="min-w-0 flex-1">
             <span className="block text-sm leading-snug font-medium break-words">
               {emp.descricao}
+            </span>
+            <span className="block text-[11px] text-muted-foreground">
+              {euDevo(emp) ? `Você deve a ${emp.credor}` : `${emp.devedor} deve`}
+              {emp.previsao && emp.status === "pendente" && (
+                <span
+                  className={cn(
+                    "ml-1.5",
+                    emp.previsao < hojeISO() ? "text-rose-300" : "text-sky-300",
+                  )}
+                >
+                  · {emp.previsao < hojeISO() ? "previsão passou" : "previsto"}{" "}
+                  {dataCurta(emp.previsao)}
+                </span>
+              )}
             </span>
             <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
               <span>
@@ -406,19 +544,26 @@ function CartaoEmprestimo({
                       Marcar como quitado
                     </DropdownMenuItem>
                   )}
-                  {emp.status !== "ignorado" && (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        void mudarSituacao(
-                          "ignorado",
-                          "Ignorado: não vai ser devolvido",
-                        )
-                      }
-                    >
-                      Ignorar (não vou devolver)
-                    </DropdownMenuItem>
-                  )}
-                  {emp.status !== "pendente" && (
+                  {emp.status !== "quitado" &&
+                    NIVEIS.filter((n) => n.id !== emp.nivel).map((n) => (
+                      <DropdownMenuItem
+                        key={n.id}
+                        onSelect={() => {
+                          let desfazerNivel: (() => Promise<unknown>) | undefined;
+                          void acao(
+                            async () => {
+                              desfazerNivel = await definirNivel(emp, n.id);
+                            },
+                            `Nível ${n.id}: ${n.curto}`,
+                            [emp.descricao],
+                            () => desfazerNivel?.() ?? Promise.resolve(),
+                          );
+                        }}
+                      >
+                        <NivelBadge nivel={n.id} className="size-4 text-[10px]" /> Nível {n.id}: {n.curto}
+                      </DropdownMenuItem>
+                    ))}
+                  {emp.status === "quitado" && (
                     <DropdownMenuItem
                       onSelect={() =>
                         void mudarSituacao("pendente", "Reaberto")
@@ -444,6 +589,8 @@ function CartaoEmprestimo({
                         movimentos: _m,
                         devolvido: _d,
                         falta: _f,
+                        nivel: _n,
+                        previsao: _p,
                         ...linha
                       } = emp;
                       void acao(

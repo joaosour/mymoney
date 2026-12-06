@@ -19,6 +19,7 @@ export const BANCOS: InfoBanco[] = [
   { id: "c6", nome: "C6 Bank", cor: "#242424", texto: "#FFFFFF", sigla: "C6" },
   { id: "bb", nome: "Banco do Brasil", cor: "#FCFC30", texto: "#003DA5", sigla: "BB" },
   { id: "caixa", nome: "Caixa", cor: "#005CA9", texto: "#FFFFFF", sigla: "CX" },
+  { id: "flash", nome: "Flash", cor: "#FE2C55", texto: "#FFFFFF", sigla: "f" },
   { id: "outro", nome: "Outro", cor: "#3F3F46", texto: "#FFFFFF", sigla: "?" },
 ]
 

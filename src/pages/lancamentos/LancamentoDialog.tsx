@@ -347,16 +347,17 @@ function LancamentoForm({
                   contas.find((c) => c.id === v)?.entidade_padrao ?? "pessoal",
                 );
               }}
-              className="w-full"
+              className="w-full flex-wrap"
             >
+              {/* Muitas contas: quebram em linhas (2 por linha), sem passar da largura */}
               {contas.map((c) => (
                 <ToggleGroupItem
                   key={c.id}
                   value={c.id}
-                  className="flex-1 gap-2"
+                  className="min-w-0 shrink grow basis-[calc(50%-0.25rem)] justify-start gap-2"
                 >
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5" />{" "}
-                  {c.nome}
+                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5 shrink-0" />
+                  <span className="min-w-0 truncate">{c.nome}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -422,13 +423,14 @@ function LancamentoForm({
                 placeholder="0,00"
               />
             </div>
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-2">
               <Label htmlFor="lanc-data">Data</Label>
               <Input
                 id="lanc-data"
                 type="date"
                 value={data}
                 onChange={(e) => setData(e.target.value)}
+                className="min-w-0"
               />
             </div>
           </div>

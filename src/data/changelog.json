@@ -2,6 +2,20 @@
   {
     "hash": "",
     "data": "2026-12-05",
+    "titulo": "Acerto de contas por nível (A/B/C/D), previsão de pagamento e outra pessoa usando cartão ou Flash",
+    "itens": [
+      "Acerto de contas com níveis: A certeza, B talvez, C sem pressa, D ignorado, com o total de cada nível (a receber e a pagar) e filtro ao tocar",
+      "Previsão de pagamento em cada acerto (opcional); a lista em aberto vem por nível e previsão, e avisa quando a data passou",
+      "Devolução diz como foi pago (Pix, dinheiro, transferência, outro): dinheiro entra na Carteira (cria a conta se precisar), Pix vai para o banco",
+      "Compra no cartão de outra pessoa: o padrão é a conta que paga a fatura, e a compra parcelada leva todas as parcelas",
+      "Flash: no gasto, \"Outra pessoa usou\" com nome, nível e previsão (vai para o Acerto e fica fora dos gastos)",
+      "Novos lançamentos: os botões das contas quebram em linhas e não saem mais da tela; logo do Flash",
+      "Acerto aberto direto pelo link não mostra mais o aviso de migração por engano"
+    ]
+  },
+  {
+    "hash": "c08c053",
+    "data": "2026-12-05",
     "titulo": "Orçamento do mês, Flash com três saldos, subtelas com tom próprio e renomear telas",
     "itens": [
       "Nova tela Orçamento: previsto por categoria (todo mês ou só um mês, ou média dos últimos 3 meses), gasto de contas, cartões e Flash, quantos lançamentos, previstos, quanto falta ou quanto passou",

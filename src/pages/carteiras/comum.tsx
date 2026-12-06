@@ -21,7 +21,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
-import { saldoDaConta } from "@/lib/emprestimos"
+import { EscolherNivel } from "@/components/acerto"
+import { Switch } from "@/components/ui/switch"
+import { criarEmprestimo, excluirEmprestimo, marcarForaDosGastos, salvarMeta, saldoDaConta, useInvalidarAcerto, type NivelAcerto } from "@/lib/emprestimos"
+import { temEmprestimos } from "@/lib/hora"
 import { formatarMoeda } from "@/lib/format"
 import { comHora, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
@@ -264,6 +267,8 @@ export type TipoMovimento = {
   categoria?: "receita" | "despesa"
   /** Categoria que já vem marcada */
   categoriaPadrao?: string | null
+  /** Gasto: oferece "outra pessoa usou" (vai para o Acerto de contas) */
+  outraPessoa?: boolean
 }
 
 /** Formulário de movimento (guardar, resgatar, recarga, gasto...) */
@@ -299,7 +304,15 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
   const [descricao, setDescricao] = useState(tipo.descricao)
   const [categoriaId, setCategoriaId] = useState<string | null>(tipo.categoriaPadrao ?? null)
   const [salvando, setSalvando] = useState(false)
-  const ok = !!valor && valor > 0 && !!data && !!descricao.trim() && (!precisaBanco || !!bancoId) && (!hora || !!horaValida(hora))
+  // Outra pessoa usou o cartão: o gasto sai do saldo, mas vai para o Acerto de contas
+  const invalidarAcerto = useInvalidarAcerto()
+  const podeOutra = !!tipo.outraPessoa && temEmprestimos()
+  const [outra, setOutra] = useState(false)
+  const [pessoa, setPessoa] = useState("")
+  const [nivel, setNivel] = useState<NivelAcerto>("A")
+  const [previsao, setPrevisao] = useState("")
+  const ok =
+    !!valor && valor > 0 && !!data && !!descricao.trim() && (!precisaBanco || !!bancoId) && (!hora || !!horaValida(hora)) && (!outra || !!pessoa.trim())
 
   const linhas = useMemo(() => {
     if (!valor) return []
@@ -322,9 +335,41 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
       const r = await supabase.from("transacoes").insert(linhas).select("id")
       if (r.error) throw new Error(r.error.message)
       const ids = (r.data as { id: string }[]).map((x) => x.id)
+      let empId: string | null = null
+      if (podeOutra && outra) {
+        const emp = await criarEmprestimo(
+          {
+            descricao: `${pessoa.trim()}: ${descricao.trim()}`,
+            valor: valor!,
+            data,
+            credor: especial.nome,
+            credor_conta_id: especial.id,
+            devedor: pessoa.trim(),
+            devedor_conta_id: null,
+            ...(nivel === "D" ? { status: "ignorado" as const } : {}),
+          },
+          { ids, papel: "origem" },
+        )
+        empId = emp.id
+        // Não é gasto seu: fica fora dos gastos e do orçamento
+        await marcarForaDosGastos(ids, true)
+        if (nivel !== "A" && nivel !== "D") await salvarMeta(emp.id, { nivel, previsao: previsao || null })
+        else if (previsao) await salvarMeta(emp.id, { previsao })
+        await invalidarAcerto()
+      }
       await invalidar()
       toast.success(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, {
-        action: { label: "Desfazer", onClick: () => void supabase!.from("transacoes").delete().in("id", ids).then(() => invalidar()) },
+        description: empId ? `${pessoa.trim()} vai devolver: está no Acerto de contas (nível ${nivel})` : undefined,
+        action: {
+          label: "Desfazer",
+          onClick: () =>
+            void (async () => {
+              if (empId) await excluirEmprestimo(empId)
+              await supabase!.from("transacoes").delete().in("id", ids)
+              await invalidar()
+              await invalidarAcerto()
+            })(),
+        },
       })
       onFechar()
     } catch (e) {
@@ -383,6 +428,33 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
           <div className="grid gap-1.5">
             <Label>Categoria</Label>
             <CampoCategoria tipo={tipo.categoria} valor={categoriaId} onChange={setCategoriaId} />
+          </div>
+        )}
+        {podeOutra && (
+          <div className="grid gap-3 rounded-lg border p-3">
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0">
+                Outra pessoa usou
+                <span className="block text-xs text-muted-foreground">Ela vai te devolver: vai para o Acerto de contas e não conta nos seus gastos.</span>
+              </span>
+              <Switch checked={outra} onCheckedChange={setOutra} />
+            </label>
+            {outra && (
+              <>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="mov-pessoa">Quem usou</Label>
+                  <Input id="mov-pessoa" value={pessoa} onChange={(e) => setPessoa(e.target.value)} placeholder="Ex.: Mãe" autoComplete="off" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>Nível</Label>
+                  <EscolherNivel valor={nivel} onMudar={setNivel} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="mov-prev">Previsão de pagamento (opcional)</Label>
+                  <Input id="mov-prev" type="date" value={previsao} onChange={(e) => setPrevisao(e.target.value)} className="min-w-0" />
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

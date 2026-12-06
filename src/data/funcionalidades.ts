@@ -128,7 +128,11 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     rota: "/acerto",
     itens: [
       "Empréstimos entre as próprias contas (empresa x pessoal) ou com outras pessoas: quem deve a quem, valor, devolvido e quanto falta",
-      "Pendentes, quitados e ignorados (valores que não vão ser devolvidos)",
+      "Níveis: A (certeza que vou receber), B (talvez), C (sem pressa), D (ignorado), com o total de cada um; tocar no nível filtra a lista; em aberto, separados por nível e previsão",
+      "Previsão de pagamento (só a data, opcional) em cada acerto; avisa quando passou",
+      "Devolução: como foi pago (Pix, dinheiro, transferência, outro) e um detalhe; dinheiro entra na Carteira (cria a conta se não existir), Pix no banco",
+      "Compra no cartão usada por outra pessoa: nos detalhes, “Empréstimo / troca” com nome, nível e previsão; compra parcelada leva todas as parcelas",
+      "Flash: no gasto, “Outra pessoa usou” (ex.: mãe no VR) manda para o Acerto, fora dos gastos e do orçamento",
       "Observação de como pretendo pagar; rastro dos registros ligados (origem e devoluções) com data, hora, conta e categoria",
       "Registrar devolução (cria a transferência e quita sozinho) ou vincular um registro que já existe",
       "“Empréstimo / troca” (um botão só) no cadastro e nos detalhes de qualquer registro: quem deve (conta sua ou uma pessoa, ex.: fornecedor) e se conta nos gastos",

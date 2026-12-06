@@ -109,11 +109,11 @@ export function FlashPage() {
 
   const acoes: Record<CarteiraFlash, { rotulo: string; icone: typeof ZapIcon; onClick: () => void }[]> = {
     refeicao: [
-      { rotulo: "Gasto", icone: ShoppingCartIcon, onClick: () => abrirMov("refeicao", { id: "gasto-vr", rotulo: "Gasto no VR", de: "especial", para: null, descricao: "Supermercado", categoria: "despesa", categoriaPadrao: catMercado }) },
+      { rotulo: "Gasto", icone: ShoppingCartIcon, onClick: () => abrirMov("refeicao", { id: "gasto-vr", rotulo: "Gasto no VR", de: "especial", para: null, descricao: "Supermercado", categoria: "despesa", categoriaPadrao: catMercado, outraPessoa: true }) },
       { rotulo: "Converter em Pix", icone: RepeatIcon, onClick: () => setConverter(true) },
     ],
     premiacao: [
-      { rotulo: "Gasto", icone: ShoppingCartIcon, onClick: () => abrirMov("premiacao", { id: "gasto-pr", rotulo: "Gasto da premiação", de: "especial", para: null, descricao: "", categoria: "despesa" }) },
+      { rotulo: "Gasto", icone: ShoppingCartIcon, onClick: () => abrirMov("premiacao", { id: "gasto-pr", rotulo: "Gasto da premiação", de: "especial", para: null, descricao: "", categoria: "despesa", outraPessoa: true }) },
       { rotulo: "Pix para banco", icone: ArrowUpFromLineIcon, onClick: () => abrirMov("premiacao", { id: "pix-pr", rotulo: "Premiação → banco (Pix)", de: "especial", para: "banco", descricao: "Pix da premiação Flash" }) },
     ],
     homeoffice: [

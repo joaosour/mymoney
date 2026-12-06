@@ -104,4 +104,5 @@ export const DOMINIO_DO_BANCO: Record<string, string> = {
   c6: "c6bank.com.br",
   bb: "bb.com.br",
   caixa: "caixa.gov.br",
+  flash: "flashapp.com.br",
 }

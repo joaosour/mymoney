@@ -75,7 +75,7 @@ export const DESCRICOES = {
   novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
   atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
   conferencia: "O saldo que você vê no banco ao lado do que o app calcula, para achar o que falta lançar. Toque no cartão para abrir o extrato ou a fatura.",
-  acerto: "Quem está devendo para quem: empréstimos entre suas contas (empresa x pessoal) ou com outras pessoas. Pendentes, quitados e ignorados, com os registros ligados.",
+  acerto: "Quem está devendo para quem: empréstimos entre suas contas (empresa x pessoal) ou com outras pessoas. Separado por nível (A certeza, B talvez, C sem pressa, D ignorado), com previsão de pagamento e os registros ligados.",
   notificacoes: "Lembretes e avisos no celular: resumo do dia, saldo dos bancos, atrasados, previstos e faturas.",
   pendencias: "Contas e receitas previstas que já venceram ou vencem hoje: pague, ajuste o valor ou adie.",
 } as const

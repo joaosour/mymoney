@@ -44,6 +44,10 @@ export type MovimentoEmprestimo = {
 }
 
 export type EmprestimoCompleto = Emprestimo & {
+  /** A (certeza), B (talvez), C (sem pressa), D (ignorado = status "ignorado") */
+  nivel: NivelAcerto
+  /** Previsão de pagamento (só a data, sem lançar nada) */
+  previsao: string | null
   movimentos: MovimentoEmprestimo[]
   /** Quanto já voltou (devoluções confirmadas) */
   devolvido: number
@@ -93,10 +97,69 @@ function calcularDevolvido(movs: MovimentoEmprestimo[]) {
   return r2(Math.max(entradas, saidas))
 }
 
-function completar(e: Emprestimo, movs: MovimentoEmprestimo[]): EmprestimoCompleto {
+function completar(e: Emprestimo, movs: MovimentoEmprestimo[], meta: MetaAcerto = {}): EmprestimoCompleto {
   const devolvido = calcularDevolvido(movs)
   const falta = e.status === "quitado" ? 0 : Math.max(0, r2(e.valor - devolvido))
-  return { ...e, movimentos: movs, devolvido, falta }
+  const nivel: NivelAcerto = e.status === "ignorado" ? "D" : (meta.nivel ?? "A")
+  return { ...e, nivel, previsao: meta.previsao ?? null, movimentos: movs, devolvido, falta }
+}
+
+// ---------------------------------------------------------------------------
+// Níveis do acerto e previsão de pagamento
+// Ficam na configuração "acerto_niveis" ({ [id do empréstimo]: { nivel, previsao } }), sem precisar
+// de migração. O nível D é o próprio status "ignorado" (não é guardado aqui).
+
+export type NivelAcerto = "A" | "B" | "C" | "D"
+export type MetaAcerto = { nivel?: "A" | "B" | "C"; previsao?: string | null }
+
+export const NIVEIS: { id: NivelAcerto; rotulo: string; curto: string; cor: string }[] = [
+  { id: "A", rotulo: "Certeza que vou receber", curto: "Certeza", cor: "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" },
+  { id: "B", rotulo: "Talvez vou receber", curto: "Talvez", cor: "border-amber-500/50 bg-amber-500/15 text-amber-300" },
+  { id: "C", rotulo: "Sem pressa para receber", curto: "Sem pressa", cor: "border-sky-500/50 bg-sky-500/15 text-sky-300" },
+  { id: "D", rotulo: "Ignorado (provavelmente não vou receber)", curto: "Ignorado", cor: "border-border bg-muted text-muted-foreground" },
+]
+
+const CHAVE_META = "acerto_niveis"
+
+async function lerMetas(): Promise<Record<string, MetaAcerto>> {
+  const { data, error } = await db().from("configuracoes").select("valor").eq("chave", CHAVE_META).maybeSingle()
+  if (error) return {}
+  return (data?.valor as Record<string, MetaAcerto> | null) ?? {}
+}
+
+/** Grava nível/previsão de um empréstimo (lê o atual antes, para não apagar os outros) */
+export async function salvarMeta(id: string, m: MetaAcerto) {
+  const todas = await lerMetas()
+  const nova: MetaAcerto = { ...todas[id], ...m }
+  if (!nova.nivel || nova.nivel === "A") delete nova.nivel
+  if (!nova.previsao) delete nova.previsao
+  if (Object.keys(nova).length) todas[id] = nova
+  else delete todas[id]
+  checar(await db().from("configuracoes").upsert({ chave: CHAVE_META, valor: todas, atualizado_em: new Date().toISOString() }))
+}
+
+/** Quem deve sou eu (uma conta minha deve a alguém de fora)? Senão, é dinheiro a receber. */
+export const euDevo = (e: Pick<Emprestimo, "credor_conta_id" | "devedor_conta_id">) => !e.credor_conta_id && !!e.devedor_conta_id
+
+/**
+ * Muda o nível: D vira "ignorado"; A/B/C voltam a pendente (e recalcula a quitação).
+ * Devolve como desfazer.
+ */
+export async function definirNivel(emp: EmprestimoCompleto, nivel: NivelAcerto) {
+  const antes = { status: emp.status, nivel: emp.nivel === "D" ? undefined : emp.nivel }
+  if (nivel === "D") {
+    await atualizarEmprestimo(emp.id, { status: "ignorado" })
+  } else {
+    if (emp.status === "ignorado") {
+      await atualizarEmprestimo(emp.id, { status: "pendente" })
+      await atualizarQuitacao(emp.id)
+    }
+    await salvarMeta(emp.id, { nivel })
+  }
+  return async () => {
+    await atualizarEmprestimo(emp.id, { status: antes.status })
+    await salvarMeta(emp.id, { nivel: antes.nivel as MetaAcerto["nivel"] })
+  }
 }
 
 const SELECT_MOV =
@@ -115,16 +178,17 @@ export function useEmprestimos() {
     queryKey: ["emprestimos"],
     enabled: !!supabase && temEmprestimos(),
     queryFn: async () => {
-      const [{ data: emps, error }, { data: movs, error: e2 }] = await Promise.all([
+      const [{ data: emps, error }, { data: movs, error: e2 }, metas] = await Promise.all([
         db().from("emprestimos").select("*").order("data", { ascending: false }).order("criado_em", { ascending: false }),
         db().from("transacoes").select(SELECT_MOV).not("emprestimo_id", "is", null).order("data").limit(5000),
+        lerMetas(),
       ])
       if (error) throw new Error(error.message)
       if (e2) throw new Error(e2.message)
       const porEmp = new Map<string, MovimentoEmprestimo[]>()
       for (const t of (movs ?? []).map((x) => normalizarMov(x as unknown as Record<string, unknown>)))
         porEmp.set(t.emprestimo_id, [...(porEmp.get(t.emprestimo_id) ?? []), t])
-      return (emps ?? []).map((e) => completar(normalizarEmp(e), porEmp.get(e.id as string) ?? []))
+      return (emps ?? []).map((e) => completar(normalizarEmp(e), porEmp.get(e.id as string) ?? [], metas[e.id as string]))
     },
   })
 }
@@ -336,14 +400,14 @@ export async function moverDinheiro({
 /** Registra uma devolução (cria os registros ligados ao empréstimo e atualiza a quitação) */
 export async function registrarDevolucao(
   emp: Emprestimo,
-  { valor, data, deContaId, paraContaId }: { valor: number; data: string; deContaId: string | null; paraContaId: string | null },
+  { valor, data, deContaId, paraContaId, forma }: { valor: number; data: string; deContaId: string | null; paraContaId: string | null; forma?: string | null },
 ) {
   const r = await moverDinheiro({
     deContaId,
     paraContaId,
     valor,
     data,
-    descricao: `Devolução: ${emp.descricao}`,
+    descricao: forma ? `Devolução (${forma}): ${emp.descricao}` : `Devolução: ${emp.descricao}`,
     emprestimo: { id: emp.id, papel: "devolucao" },
   })
   await atualizarQuitacao(emp.id)
