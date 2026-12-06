@@ -362,3 +362,80 @@ export function aplicarModoTelaIos(modo: ModoTelaIos = lerModoTelaIos()) {
     travaRolagem = () => window.removeEventListener("scroll", voltar)
   }
 }
+
+/**
+ * Campo com o cursor nunca fica escondido atrás do teclado (nem da barra Cancelar/Salvar que
+ * flutua acima dele): ao focar, quando o teclado termina de abrir e enquanto digita (textarea
+ * que cresce), rola a área do formulário só o necessário para o campo aparecer na parte livre.
+ */
+export function manterCampoVisivel() {
+  const MARGEM = 12
+  const campoAtivo = () => {
+    const el = document.activeElement as HTMLElement | null
+    if (!el || el.getAttribute("aria-hidden") === "true") return null
+    return el.matches("input, textarea, [contenteditable=true], [contenteditable='']") ? el : null
+  }
+  const rolavel = (el: HTMLElement) => {
+    const s = getComputedStyle(el)
+    return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1
+  }
+  const ajustar = () => {
+    const el = campoAtivo()
+    const vv = window.visualViewport
+    if (!el || !vv || !tecladoAberto()) return
+    let baixo = vv.offsetTop + vv.height - MARGEM
+    const topo = vv.offsetTop + MARGEM
+    // Barras Cancelar/Salvar acima do teclado: tapam o campo se ficam fora da área que rola com
+    // ele (ou presas nela). Barra "no fim do formulário" rola junto e não conta.
+    let area: HTMLElement | null = el.parentElement
+    while (area && !rolavel(area)) area = area.parentElement
+    document.querySelectorAll<HTMLElement>('[data-slot="dialog-footer"], footer[data-acoes]').forEach((b) => {
+      if (b.contains(el)) return
+      const r = b.getBoundingClientRect()
+      if (!r.height || r.top >= baixo || r.top <= topo) return
+      const pos = getComputedStyle(b).position
+      const rolaJunto = area?.contains(b) && pos !== "sticky" && pos !== "fixed" && pos !== "absolute"
+      if (!rolaJunto) baixo = Math.min(baixo, r.top - MARGEM)
+    })
+    const r = el.getBoundingClientRect()
+    let delta = 0
+    if (r.bottom > baixo) delta = r.bottom - baixo
+    // Campo mais alto que o espaço livre (ex.: observação longa): mostra o começo dele
+    if (r.top - delta < topo) delta = r.top - topo
+    if (Math.abs(delta) < 2) return
+    for (let p = el.parentElement; p && Math.abs(delta) >= 2; p = p.parentElement) {
+      if (!rolavel(p)) continue
+      const antes = p.scrollTop
+      p.scrollTop = antes + delta
+      delta -= p.scrollTop - antes
+    }
+  }
+  let timers: number[] = []
+  const agendar = () => {
+    timers.forEach(clearTimeout)
+    // O teclado abre animando: confere algumas vezes até ele parar
+    timers = [60, 300, 600].map((ms) => window.setTimeout(ajustar, ms))
+  }
+  let quadro = 0
+  const aoMudarTela = () => {
+    if (!quadro) quadro = requestAnimationFrame(() => ((quadro = 0), ajustar()))
+  }
+  const aoDigitar = (e: Event) => {
+    if (e.target === document.activeElement && (e.target as HTMLElement).tagName === "TEXTAREA") aoMudarTela()
+  }
+  document.addEventListener("focusin", agendar)
+  document.addEventListener("input", aoDigitar)
+  // Teclado abrindo/fechando: a folha se ajusta à área visível depois; confere de novo em seguida
+  const aoRedimensionar = () => {
+    aoMudarTela()
+    agendar()
+  }
+  window.visualViewport?.addEventListener("resize", aoRedimensionar)
+  return () => {
+    timers.forEach(clearTimeout)
+    cancelAnimationFrame(quadro)
+    document.removeEventListener("focusin", agendar)
+    document.removeEventListener("input", aoDigitar)
+    window.visualViewport?.removeEventListener("resize", aoRedimensionar)
+  }
+}

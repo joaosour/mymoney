@@ -22,7 +22,7 @@ import type { ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
-import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
+import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterCampoVisivel, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
 import { DecisoesBrick } from "@/components/ExclusaoBrick"
 import { ConteudoBotaoBarra, classeBotaoBarra } from "@/components/layout/BotaoBarra"
 import { useModoLegenda } from "@/lib/legendaBarra"
@@ -134,6 +134,7 @@ export function AppLayout() {
 
   // Altura do teclado para os modais subirem junto
   useEffect(() => acompanharTeclado(), [])
+  useEffect(() => manterCampoVisivel(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
   // Enter num campo vai para o próximo campo do formulário

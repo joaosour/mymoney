@@ -29,6 +29,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "iPhone instalado: ajuste da barra de baixo e “Medir a tela” em Configurações",
       "Barra de baixo com até 6 botões além do “Mais” e legenda configurável quando falta espaço (…, ponto, letra pequena, sem legenda)",
       "Folha “Mais” e telas de baixo aproveitam a tela até a borda",
+      "Campo com o cursor sempre visível acima do teclado e da barra Cancelar/Salvar (o formulário rola sozinho até ele)",
       "Indicador de carregamento no topo; modais saem de baixo da tela no celular",
       "Logos reais de lojas e bancos (iFood, 99, RecargaPay, Apple...) reconhecidos pela descrição; escolher outro logo vale para os próximos registros",
       "Ícone por categoria (galeria) quando não há logo",
