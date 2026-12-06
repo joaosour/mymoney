@@ -1,6 +1,6 @@
 // Registrar (ou editar) a venda de um aparelho do Brick, com adicionais do estoque.
 // Pagamento por enquanto é texto (como no Brick); a ligação com o extrato vem depois.
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { ArrowLeftRightIcon, FileTextIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -18,7 +18,7 @@ import { abrirAlbum } from "@/components/Album"
 import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
 import { ligarTransacao, usePagamentosBrick } from "@/lib/api-pedidos"
 import { VENDA_TRANSACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
-import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { abrirTransacaoDaVenda, prepararTransacaoDaVenda } from "@/components/VendaGlobal"
 import type { Transacao } from "@/lib/tipos"
 import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
 import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
@@ -53,6 +53,10 @@ export function VendaDialog({
   onTrocarAparelho?: (p: ProdutoBrick) => void
   onFechar: () => void
 }) {
+  // A transação da venda abre logo depois de salvar: já deixa o formulário dela baixado
+  useEffect(() => {
+    if (aberto) prepararTransacaoDaVenda()
+  }, [aberto])
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>

@@ -2,14 +2,31 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Campo com o cursor fica sempre visível acima do teclado",
+    "titulo": "Botões de colar nos formulários, engrenagem de configurações em cada área e correção da tela preta ao lançar a transação da venda",
     "itens": [
-      "Ao focar, quando o teclado termina de abrir e enquanto digita numa observação que cresce, o formulário rola só o necessário",
-      "Considera a barra Cancelar/Salvar flutuante (nos formulários e nas telas de detalhe); a barra \"no fim do formulário\" rola junto e não conta"
+      "Tela preta: o formulário da transação da venda (baixado só na hora) não existia mais no servidor depois de uma versão nova e, fora da proteção de erro, derrubava o app",
+      "Partes globais agora ficam protegidas (um erro mostra aviso e o resto do app continua)",
+      "Parte de versão antiga: o app recarrega sozinho; a transação da venda pendente volta aberta e preenchida",
+      "O formulário da transação já é baixado ao abrir a venda",
+      "Colar: botão \"Colar\" flutuante ao tocar no campo e ícone fixo dentro do campo (sem mudar o tamanho); junta com espaço ao texto existente, substitui em campos de valor; opções em Configurações",
+      "Engrenagem no cabeçalho do Início, Extrato, Lançamentos, Faturas, Brick, Classificar e no \"Mais\" abre ali mesmo as opções da área; pode ser desligada em Configurações"
     ]
   },
   {
-    "hash": "7cad77d",
+    "hash": "5d4fe40",
+    "data": "2026-12-06",
+    "titulo": "Botões de colar nos formulários, engrenagem de configurações em cada área e correção da tela preta ao lançar a transação da venda",
+    "itens": [
+      "Tela preta: o formulário da transação da venda (baixado só na hora) não existia mais no servidor depois de uma versão nova e, fora da proteção de erro, derrubava o app",
+      "Partes globais agora ficam protegidas (um erro mostra aviso e o resto do app continua)",
+      "Parte de versão antiga: o app recarrega sozinho; a transação da venda pendente volta aberta e preenchida",
+      "O formulário da transação já é baixado ao abrir a venda",
+      "Colar: botão \"Colar\" flutuante ao tocar no campo e ícone fixo dentro do campo (sem mudar o tamanho); junta com espaço ao texto existente, substitui em campos de valor; opções em Configurações",
+      "Engrenagem no cabeçalho do Início, Extrato, Lançamentos, Faturas, Brick, Classificar e no \"Mais\" abre ali mesmo as opções da área; pode ser desligada em Configurações"
+    ]
+  },
+  {
+    "hash": "08f063a",
     "data": "2026-12-06",
     "titulo": "Campo com o cursor fica sempre visível acima do teclado",
     "itens": [

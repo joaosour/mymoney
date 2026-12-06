@@ -7,11 +7,37 @@ import { lazy, Suspense, useSyncExternalStore } from "react"
 import type { Transacao } from "@/lib/tipos"
 import type { VendaParaTransacao } from "@/pages/brick/TransacaoDaVenda"
 
-const TransacaoDaVendaDialog = lazy(() => import("@/pages/brick/TransacaoDaVenda").then((m) => ({ default: m.TransacaoDaVendaDialog })))
+const carregarTransacaoDaVenda = () => import("@/pages/brick/TransacaoDaVenda")
+const TransacaoDaVendaDialog = lazy(() => carregarTransacaoDaVenda().then((m) => ({ default: m.TransacaoDaVendaDialog })))
+
+/** Baixa o formulário da transação antes (ex.: ao abrir a venda), para abrir na hora depois */
+export function prepararTransacaoDaVenda() {
+  void carregarTransacaoDaVenda().catch(() => undefined)
+}
+
+// A transação da venda que está aberta fica guardada: se o app precisar recarregar (versão nova)
+// no meio do caminho, o formulário volta aberto, já preenchido, em vez de a venda ficar sem ela.
+const CHAVE_PENDENTE = "mymoney:transacao-da-venda-pendente"
+function lerPendente(): VendaParaTransacao | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CHAVE_PENDENTE) ?? "null") as VendaParaTransacao | null
+    return v?.produto?.id ? v : null
+  } catch {
+    return null
+  }
+}
+function guardarPendente(v: VendaParaTransacao | null) {
+  try {
+    if (v) sessionStorage.setItem(CHAVE_PENDENTE, JSON.stringify(v))
+    else sessionStorage.removeItem(CHAVE_PENDENTE)
+  } catch {
+    /* sem armazenamento */
+  }
+}
 const VendaDialog = lazy(() => import("@/pages/brick/VendaForm").then((m) => ({ default: m.VendaDialog })))
 
 type Estado = { transacaoDaVenda: VendaParaTransacao | null; vendaDaTransacao: Transacao | null }
-let estado: Estado = { transacaoDaVenda: null, vendaDaTransacao: null }
+let estado: Estado = { transacaoDaVenda: lerPendente(), vendaDaTransacao: null }
 const ouvintes = new Set<() => void>()
 const mudar = (e: Partial<Estado>) => {
   estado = { ...estado, ...e }
@@ -19,6 +45,7 @@ const mudar = (e: Partial<Estado>) => {
 }
 
 export function abrirTransacaoDaVenda(v: VendaParaTransacao) {
+  guardarPendente(v)
   mudar({ transacaoDaVenda: v })
 }
 export function abrirVendaDaTransacao(t: Transacao) {
@@ -36,7 +63,7 @@ export function VendaGlobal() {
   if (!e.transacaoDaVenda && !e.vendaDaTransacao) return null
   return (
     <Suspense fallback={null}>
-      {e.transacaoDaVenda && <TransacaoDaVendaDialog venda={e.transacaoDaVenda} onFechar={() => mudar({ transacaoDaVenda: null })} />}
+      {e.transacaoDaVenda && <TransacaoDaVendaDialog venda={e.transacaoDaVenda} onFechar={() => (guardarPendente(null), mudar({ transacaoDaVenda: null }))} />}
       {e.vendaDaTransacao && <VendaDialog aberto produto={null} transacao={e.vendaDaTransacao} onFechar={() => mudar({ vendaDaTransacao: null })} />}
     </Suspense>
   )

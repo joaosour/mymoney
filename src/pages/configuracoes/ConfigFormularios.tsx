@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ConfigVendaTransacao } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
+import { gravarConfigColar, useConfigColar } from "@/lib/colar"
+import { gravarAtalhoConfig, useAtalhoConfig } from "@/lib/configArea"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { aplicarPosicaoAcoes, CHAVE_ACOES_TECLADO, CHAVE_POSICAO_ACOES, lerEsconderComTeclado, lerPosicaoAcoes, type PosicaoAcoes } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
@@ -144,5 +146,48 @@ export function VendaTransacaoConfig() {
         <CampoEtiquetas valor={cfg.etiquetas} onChange={(v) => mudar({ etiquetas: v })} />
       </div>
     </div>
+  )
+}
+
+/** Botões de colar nos campos de texto dos formulários */
+export function ColarConfig() {
+  const cfg = useConfigColar()
+  return (
+    <div className="grid gap-3">
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Botão “Colar” ao tocar no campo
+          <span className="block text-[11px] text-muted-foreground">Aparece logo acima do campo que você tocou, sem mexer no formulário. Some ao sair do campo.</span>
+        </span>
+        <Switch checked={cfg.flutuante} onCheckedChange={(v) => gravarConfigColar({ ...cfg, flutuante: v })} />
+      </label>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Ícone de colar fixo dentro do campo
+          <span className="block text-[11px] text-muted-foreground">Na ponta direita de cada campo de texto, por dentro (o campo não muda de tamanho). Um toque já cola.</span>
+        </span>
+        <Switch checked={cfg.fixo} onCheckedChange={(v) => gravarConfigColar({ ...cfg, fixo: v })} />
+      </label>
+      <p className="text-[11px] text-muted-foreground">
+        Se o campo já tem texto, o que foi copiado entra depois dele, com um espaço. Campos de valor são substituídos. No iPhone, o aparelho pode pedir
+        para você tocar em “Colar” para permitir.
+      </p>
+    </div>
+  )
+}
+
+/** Engrenagem nas telas que têm personalização */
+export function AtalhoConfigConfig() {
+  const mostrar = useAtalhoConfig()
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>
+        Mostrar o botão de configurações nas áreas
+        <span className="block text-[11px] text-muted-foreground">
+          Uma engrenagem no topo do Início, Extrato, Lançamentos, Faturas, Brick, Classificar e no “Mais” abre ali mesmo as opções daquela área.
+        </span>
+      </span>
+      <Switch checked={mostrar} onCheckedChange={gravarAtalhoConfig} />
+    </label>
   )
 }

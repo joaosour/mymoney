@@ -4,7 +4,9 @@ import { ChevronDownIcon } from "lucide-react"
 
 import { useLocation } from "react-router"
 
+import { BotaoConfigArea } from "@/components/BotaoConfigArea"
 import { FaixaModo } from "@/components/Modo"
+import { AREA_POR_ROTA } from "@/lib/configArea"
 import { useNomeDaTela } from "@/lib/useNavegacao"
 import { useOcultarDescricoes } from "@/lib/descricoes"
 import { cn } from "@/lib/utils"
@@ -55,7 +57,7 @@ export function PageHeader({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {/* Título sempre inteiro (sem reticências): os botões extras ficam no menu ⋮.
               Tocar no título mostra/oculta as descrições de todas as telas. */}
-          <h1 className="min-w-0">
+          <h1 className="flex min-w-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setOcultas(!ocultas)}
@@ -73,6 +75,8 @@ export function PageHeader({
                 />
               )}
             </button>
+            {/* Engrenagem: abre ali mesmo as opções desta tela (Configurações → App e aparelho) */}
+            {AREA_POR_ROTA[pathname] && <BotaoConfigArea area={AREA_POR_ROTA[pathname]} className="-my-1" />}
           </h1>
           {acoes && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{acoes}</div>}
         </div>

@@ -5,6 +5,8 @@ import { EllipsisIcon, WalletIcon } from "lucide-react"
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ProtecaoErro } from "@/components/ProtecaoErro"
+import { BotaoConfigArea } from "@/components/BotaoConfigArea"
+import { BotoesColar } from "@/components/BotoesColar"
 import { AberturaRapida } from "@/components/AberturaRapida"
 import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
 import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
@@ -228,22 +230,26 @@ export function AppLayout() {
         </button>
       </nav>
 
-      <AberturaRapida />
+      {/* Montados por cima de tudo: um erro aqui não derruba o app (era a tela preta) */}
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><AberturaRapida /></ProtecaoErro>
       <IndicadorCarregamento />
       <EmbacadoAoCarregar />
-      <AvisoPendencias />
-      <OfertaSaldoReal />
-      <Perguntas />
-      <DecisoesBrick />
-      <AlbumGlobal />
-      <VendaGlobal />
-      <PainelLembrete />
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><AvisoPendencias /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><OfertaSaldoReal /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><Perguntas /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><DecisoesBrick /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><AlbumGlobal /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><VendaGlobal /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><PainelLembrete /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><BotoesColar /></ProtecaoErro>
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         {/* A grade rola até a borda de baixo (o espaço da barrinha do iPhone fica dentro dela, sem faixa vazia) */}
         <SheetContent side="bottom" className="max-h-[85svh] gap-2 rounded-t-2xl pb-0">
           <SheetHeader>
-            <SheetTitle>Mais</SheetTitle>
+            <SheetTitle className="flex items-center gap-1">
+              Mais <BotaoConfigArea area="navegacao" className="-my-1" />
+            </SheetTitle>
             <SheetDescription className="sr-only">Outras áreas do app</SheetDescription>
           </SheetHeader>
           {/* Grade de botões quadrados (ícone em cima, nome embaixo) */}

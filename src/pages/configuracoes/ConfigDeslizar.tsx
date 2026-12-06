@@ -27,10 +27,10 @@ const TITULO_LADO: Record<Lado, { titulo: string; sub: string }> = {
   direita: { titulo: "Deslizar para a direita →", sub: "Os botões aparecem à esquerda da linha" },
 }
 
-export function DeslizarConfig() {
+export function DeslizarConfig({ paginaInicial = "extrato" }: { paginaInicial?: PaginaDeslize } = {}) {
   const cfg = useConfigDeslize()
   const salvar = useSalvarConfiguracao()
-  const [pagina, setPagina] = useState<PaginaDeslize>("extrato")
+  const [pagina, setPagina] = useState<PaginaDeslize>(paginaInicial)
   const lados = cfg.paginas[pagina]
   const permitidas = PAGINAS_DESLIZE[pagina].acoes
   const livres = permitidas.filter((a) => !lados.esquerda.includes(a) && !lados.direita.includes(a))

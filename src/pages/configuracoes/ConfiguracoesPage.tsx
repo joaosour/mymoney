@@ -81,7 +81,7 @@ import {
 } from "@/lib/api-config"
 import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
-import { PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
+import { AtalhoConfigConfig, ColarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -984,7 +984,7 @@ function PerfilForm({
 function SecaoPreferencias() {
   return (
     <div className="grid gap-3">
-      <GrupoConfig id="lancar" titulo="Lançar e confirmar" descricao="Adição rápida, previstos, datas e botões de salvar">
+      <GrupoConfig id="lancar" titulo="Lançar e confirmar" descricao="Adição rápida, previstos, datas, botões de salvar e de colar">
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Adição rápida</CardTitle>
@@ -1022,6 +1022,15 @@ function SecaoPreferencias() {
           </CardContent>
         </Card>
         <ConfigBotoesSalvar />
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Botão de colar</CardTitle>
+            <p className="text-xs text-muted-foreground">Nos campos de texto dos formulários (compra, venda, aparelho, lançamentos...): um “Colar” ao tocar no campo e/ou um ícone fixo dentro dele.</p>
+          </CardHeader>
+          <CardContent>
+            <ColarConfig />
+          </CardContent>
+        </Card>
       </GrupoConfig>
       <GrupoConfig id="avisos" titulo="Avisos e Início" descricao="Tempo dos avisos, faixa de alertas e movimentações recentes">
         <Card className="gap-3">
@@ -1095,7 +1104,7 @@ function SecaoPreferencias() {
           </CardContent>
         </Card>
       </GrupoConfig>
-      <GrupoConfig id="app" titulo="App e aparelho" descricao="Modo geral, barra do iPhone e busca de lugares">
+      <GrupoConfig id="app" titulo="App e aparelho" descricao="Modo geral, barra do iPhone, busca de lugares e atalho de configurações">
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>
@@ -1140,6 +1149,15 @@ function SecaoPreferencias() {
           </CardContent>
         </Card>
         <ConfigTelaInicial />
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Atalho de configurações</CardTitle>
+            <p className="text-xs text-muted-foreground">Botão de engrenagem nas áreas que dá para personalizar, para ver e mudar as opções sem sair da tela.</p>
+          </CardHeader>
+          <CardContent>
+            <AtalhoConfigConfig />
+          </CardContent>
+        </Card>
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Ordem e nomes dos botões</CardTitle>
@@ -1266,7 +1284,7 @@ function UnificarDialog({
   )
 }
 
-function OrigemRecentesConfig() {
+export function OrigemRecentesConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
   const atual = config.data?.origemRecentes ?? "conta"
@@ -1444,7 +1462,7 @@ function RaioBuscaConfig() {
   )
 }
 
-function TempoAplicarConfig() {
+export function TempoAplicarConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
   const atual = config.data?.tempoAplicar ?? 2.5
@@ -1469,7 +1487,7 @@ function TempoAplicarConfig() {
   )
 }
 
-function FecharTecladoConfig() {
+export function FecharTecladoConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
   const ligado = config.data?.fecharTecladoCategoria ?? true
@@ -1492,7 +1510,7 @@ function FecharTecladoConfig() {
   )
 }
 
-function OrdemFiltrosConfig() {
+export function OrdemFiltrosConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
   const ordem = config.data?.ordemFiltrosExtrato ?? ordemFiltros(null)
