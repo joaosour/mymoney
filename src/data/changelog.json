@@ -1,6 +1,17 @@
 [
   {
     "hash": "",
+    "data": "2026-12-06",
+    "titulo": "Excluir lançamento ligado ao Brick não dá mais erro",
+    "itens": [
+      "A transação ligada a um pagamento do Brick não podia ser excluída (chave estrangeira",
+      "brick_pagamentos_transacao_id_fkey). Agora o pagamento é solto da transação antes de excluir:",
+      "continua no Brick, só sem a transação. O Desfazer (e restaurar em Excluídos) liga de volta.",
+      "Vale para excluir na seleção, no formulário, na série recorrente, nas faturas e na Atividade."
+    ]
+  },
+  {
+    "hash": "61c8e22",
     "data": "2026-12-05",
     "titulo": "Acerto de contas por nível (A/B/C/D), previsão de pagamento e outra pessoa usando cartão ou Flash",
     "itens": [

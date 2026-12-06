@@ -11,7 +11,7 @@ import { atualizarQuitacaoDe, criarEmprestimo, marcarForaDosGastos, preverDevolu
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
-import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
+import { desfazerDesde, marcoSeguro, soltarDoBrick } from "@/lib/desfazer"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
@@ -308,6 +308,7 @@ export function useExcluirLancamento() {
             return 1
           }
         }
+        await soltarDoBrick([item.id])
         checar(await db().from("transacoes").delete().eq("id", item.id))
         // Confirmado na conta: oferece tirar do saldo informado do banco (se estava batendo)
         if (item.status === "pago" && item.conta_id && item.data <= hojeISO())
@@ -318,6 +319,8 @@ export function useExcluirLancamento() {
         await atualizarQuitacaoDe([item])
         return 1
       }
+      const serie = checar(await db().from("transacoes").select("id").eq("recorrencia_id", item.recorrencia_id).gte("data", item.data)) as { id: string }[]
+      await soltarDoBrick(serie.map((t) => t.id))
       const rows = checar(
         await db()
           .from("transacoes")

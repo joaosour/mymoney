@@ -9,6 +9,7 @@ import { avisarLancado } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
+import { soltarDoBrick } from "@/lib/desfazer"
 
 function db() {
   if (!supabase) throw new Error("Supabase não configurado (.env.local)")
@@ -565,6 +566,7 @@ export function useExcluirTransacao() {
   const invalidar = useInvalidarFaturas()
   return useMutation({
     mutationFn: async (id: string) => {
+      await soltarDoBrick([id])
       checar(await db().from("transacoes").delete().eq("id", id))
     },
     onSuccess: invalidar,

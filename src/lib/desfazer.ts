@@ -39,6 +39,7 @@ export async function reverter(r: Registro) {
   } else {
     const res = await db().from(r.tabela).insert(r.antes)
     if (res.error) throw new Error(res.error.message)
+    if (r.tabela === "transacoes") await religarBrick([r.registro_id])
   }
 }
 
@@ -54,6 +55,35 @@ export async function desfazerDesde(marco: number) {
   // Exclusões de parcelas etc.: recria primeiro o que foi apagado por último
   for (const r of lista) await reverter(r)
   return lista.length
+}
+
+// Pagamentos do Brick ligados a transações que foram excluídas (a ligação impede excluir).
+// brick_pagamentos não entra no histórico, então a ligação é lembrada aqui para o Desfazer.
+const vinculosBrick = new Map<string, number[]>()
+
+/**
+ * Antes de excluir transações: solta os pagamentos do Brick ligados a elas (o pagamento
+ * continua no Brick, só sem a transação). Devolve quantos foram soltos.
+ */
+export async function soltarDoBrick(ids: string[]): Promise<number> {
+  if (!ids.length) return 0
+  const r = await db().from("brick_pagamentos").select("id, transacao_id").in("transacao_id", ids)
+  if (r.error || !r.data?.length) return 0 // sem a tabela do Brick: nada a soltar
+  const linhas = r.data as { id: number; transacao_id: string }[]
+  const u = await db().from("brick_pagamentos").update({ transacao_id: null }).in("id", linhas.map((l) => l.id))
+  if (u.error) throw new Error(u.error.message)
+  for (const l of linhas) vinculosBrick.set(l.transacao_id, [...(vinculosBrick.get(l.transacao_id) ?? []), l.id])
+  return linhas.length
+}
+
+/** Depois de recriar transações excluídas: liga de volta os pagamentos do Brick. */
+async function religarBrick(transacoes: string[]) {
+  for (const t of transacoes) {
+    const pags = vinculosBrick.get(t)
+    if (!pags) continue
+    await db().from("brick_pagamentos").update({ transacao_id: t }).in("id", pags)
+    vinculosBrick.delete(t)
+  }
 }
 
 /** Recarrega todas as telas depois de desfazer. */

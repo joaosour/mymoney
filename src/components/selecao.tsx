@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
+import { avisarComDesfazer, marcoSeguro, recarregarTudo, soltarDoBrick } from "@/lib/desfazer"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
@@ -288,6 +288,7 @@ export function BarraSelecao({
                 try {
                   if (!supabase) throw new Error("Supabase não configurado")
                   const marco = await marcoSeguro()
+                  const brick = await soltarDoBrick(selecionados.map((t) => t.id))
                   const r = await supabase.from("transacoes").delete().in("id", selecionados.map((t) => t.id))
                   if (!r.error) {
                     await recalcularFaturasDe(selecionados)
@@ -303,7 +304,11 @@ export function BarraSelecao({
                   }
                   if (r.error) throw new Error(r.error.message)
                   await recarregarTudo()
-                  avisarComDesfazer(`${n} registro${n === 1 ? "" : "s"} excluído${n === 1 ? "" : "s"}`, marco)
+                  avisarComDesfazer(
+                    `${n} registro${n === 1 ? "" : "s"} excluído${n === 1 ? "" : "s"}`,
+                    marco,
+                    brick ? "Estava ligado ao Brick: o pagamento continua lá, sem a transação." : undefined,
+                  )
                   setConfirmarExcluir(false)
                   selecao.sair()
                 } catch (e) {
