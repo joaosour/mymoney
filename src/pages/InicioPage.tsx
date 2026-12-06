@@ -97,11 +97,12 @@ export function InicioPage() {
         acoes={
           !organizando && (
             <>
-              <Button variant="outline" size="icon" onClick={() => setOrganizando(true)} aria-label="Organizar a tela" title="Organizar a tela">
+              <Button variant="outline" size="icon" className="size-7" onClick={() => setOrganizando(true)} aria-label="Organizar a tela" title="Organizar a tela">
                 <LayoutDashboardIcon />
               </Button>
               <Button
                 size="sm"
+                className="px-2"
                 onClick={() => {
                   prepararTeclado()
                   setRapido(true)
@@ -1364,7 +1365,7 @@ function ChaveAbrirRapida() {
   }
   return (
     <label
-      className="flex h-8 items-center gap-1.5 rounded-lg border px-2 text-[11px] leading-tight text-muted-foreground"
+      className="flex h-8 shrink-0 items-center gap-1 rounded-lg border px-1.5 text-[11px] leading-tight text-muted-foreground"
       title="Abrir a adição rápida junto com o app"
     >
       <span className="text-right">
@@ -1372,7 +1373,7 @@ function ChaveAbrirRapida() {
         <br />
         com o app
       </span>
-      <Switch checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
+      <Switch size="sm" checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
     </label>
   )
 }

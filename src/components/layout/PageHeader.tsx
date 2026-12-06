@@ -54,10 +54,10 @@ export function PageHeader({
       >
         {/* Modo do app: sempre aqui, no mesmo lugar */}
         <FaixaModo />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
           {/* Título sempre inteiro (sem reticências): os botões extras ficam no menu ⋮.
               Tocar no título mostra/oculta as descrições de todas as telas. */}
-          <h1 className="flex min-w-0 items-center gap-1">
+          <h1 className="flex min-w-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => setOcultas(!ocultas)}
@@ -78,7 +78,7 @@ export function PageHeader({
             {/* Engrenagem: abre ali mesmo as opções desta tela (Configurações → App e aparelho) */}
             {AREA_POR_ROTA[pathname] && <BotaoConfigArea area={AREA_POR_ROTA[pathname]} className="-my-1" />}
           </h1>
-          {acoes && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{acoes}</div>}
+          {acoes && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">{acoes}</div>}
         </div>
         {/* Descrição embaixo da linha do título e dos botões, na largura toda */}
         {descricao && !ocultas && <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{descricao}</p>}

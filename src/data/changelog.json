@@ -2,18 +2,17 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Botões de colar nos formulários, engrenagem de configurações em cada área e correção da tela preta ao lançar a transação da venda",
-    "itens": [
-      "Tela preta: o formulário da transação da venda (baixado só na hora) não existia mais no servidor depois de uma versão nova e, fora da proteção de erro, derrubava o app",
-      "Partes globais agora ficam protegidas (um erro mostra aviso e o resto do app continua)",
-      "Parte de versão antiga: o app recarrega sozinho; a transação da venda pendente volta aberta e preenchida",
-      "O formulário da transação já é baixado ao abrir a venda",
-      "Colar: botão \"Colar\" flutuante ao tocar no campo e ícone fixo dentro do campo (sem mudar o tamanho); junta com espaço ao texto existente, substitui em campos de valor; opções em Configurações",
-      "Engrenagem no cabeçalho do Início, Extrato, Lançamentos, Faturas, Brick, Classificar e no \"Mais\" abre ali mesmo as opções da área; pode ser desligada em Configurações"
-    ]
+    "titulo": "Início: botões do topo (organizar, Rápido, abrir com o app) na mesma linha do título no celular",
+    "itens": []
   },
   {
-    "hash": "5d4fe40",
+    "hash": "93cd238",
+    "data": "2026-12-06",
+    "titulo": "Início: botões do topo (organizar, Rápido, abrir com o app) na mesma linha do título no celular",
+    "itens": []
+  },
+  {
+    "hash": "efb3a51",
     "data": "2026-12-06",
     "titulo": "Botões de colar nos formulários, engrenagem de configurações em cada área e correção da tela preta ao lançar a transação da venda",
     "itens": [
