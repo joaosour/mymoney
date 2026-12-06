@@ -2,11 +2,17 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Início: botões do topo (organizar, Rápido, abrir com o app) na mesma linha do título no celular",
+    "titulo": "Barras de ações: texto dos botões sempre dentro do botão (quebra a linha e diminui a letra quando não cabe)",
     "itens": []
   },
   {
-    "hash": "93cd238",
+    "hash": "d68823e",
+    "data": "2026-12-06",
+    "titulo": "Barras de ações: texto dos botões sempre dentro do botão (quebra a linha e diminui a letra quando não cabe)",
+    "itens": []
+  },
+  {
+    "hash": "9355a67",
     "data": "2026-12-06",
     "titulo": "Início: botões do topo (organizar, Rápido, abrir com o app) na mesma linha do título no celular",
     "itens": []

@@ -24,6 +24,7 @@ import type { ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
 import { PainelLembrete } from "@/components/PainelLembrete"
+import { ajustarTextoDosBotoes } from "@/lib/botoesAcoes"
 import { acompanharTeclado, compensarFaixaDoIphone, destravarTeclado, enterVaiParaOProximo, ID_ROLAGEM, manterCampoVisivel, manterTecladoAoVoltar, rolarParaTopo } from "@/lib/rolagem"
 import { DecisoesBrick } from "@/components/ExclusaoBrick"
 import { ConteudoBotaoBarra, classeBotaoBarra } from "@/components/layout/BotaoBarra"
@@ -137,6 +138,8 @@ export function AppLayout() {
   // Altura do teclado para os modais subirem junto
   useEffect(() => acompanharTeclado(), [])
   useEffect(() => manterCampoVisivel(), [])
+  // Barras de ações: texto longo quebra e diminui dentro do botão (sem vazar)
+  useEffect(() => ajustarTextoDosBotoes(), [])
   // iPhone: tocar num campo que já tem o foco (sem teclado) abre o teclado
   useEffect(() => destravarTeclado(), [])
   // Enter num campo vai para o próximo campo do formulário
