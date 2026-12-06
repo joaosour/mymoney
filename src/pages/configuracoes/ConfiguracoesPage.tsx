@@ -81,7 +81,7 @@ import {
 } from "@/lib/api-config"
 import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
-import { AtalhoConfigConfig, ColarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
+import { AtalhoConfigConfig, ColarConfig, ImportarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -1029,6 +1029,15 @@ function SecaoPreferencias() {
           </CardHeader>
           <CardContent>
             <ColarConfig />
+          </CardContent>
+        </Card>
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Importar arquivo</CardTitle>
+            <p className="text-xs text-muted-foreground">Extrato em OFX, CSV ou PDF (Extrato → Importar): o que fazer com o que já está lançado no app.</p>
+          </CardHeader>
+          <CardContent>
+            <ImportarConfig />
           </CardContent>
         </Card>
       </GrupoConfig>

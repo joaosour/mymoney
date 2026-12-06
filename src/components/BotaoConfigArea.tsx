@@ -17,12 +17,13 @@ const TITULOS: Record<AreaConfig, string> = {
   classificar: "Configurações da classificação",
   navegacao: "Barra de baixo e “Mais”",
   formularios: "Formulários",
+  importar: "Configurações da importação",
 }
 
-export function BotaoConfigArea({ area, className }: { area: AreaConfig; className?: string }) {
+export function BotaoConfigArea({ area, className, sempre }: { area: AreaConfig; className?: string; /** Mostra mesmo com o atalho desligado */ sempre?: boolean }) {
   const mostrar = useAtalhoConfig()
   const [aberto, setAberto] = useState(false)
-  if (!mostrar) return null
+  if (!mostrar && !sempre) return null
   return (
     <>
       <button

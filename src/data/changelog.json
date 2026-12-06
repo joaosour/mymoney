@@ -2,15 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Excluir o lançamento de origem apaga o empréstimo do Acerto de contas (com Desfazer)",
+    "titulo": "Importação de extrato: OFX, registros já lançados (mesmo valor e data) desmarcados, marcar todos/por dia, configurações na tela e barra de ações",
     "itens": [
-      "Sem nenhum registro de origem, o empréstimo e a volta prevista (pendente) saem junto; a",
-      "devolução já confirmada continua, só sem a ligação. O Desfazer da exclusão recria o",
-      "empréstimo antes dos registros que apontam para ele."
+      "Lê OFX/QFX de conta (SGML e XML, Windows-1252/UTF-8); banco pelo código; conta existente quando não reconhece",
+      "Mostra o registro do app com mesmo valor e data (desmarca por padrão) e o de 1 dia de diferença em letra pequena; filtro \"Já lançados\"",
+      "Marcar/desmarcar todos, seletor do dia, contador",
+      "Configurações → Importar arquivo e engrenagem na tela de importação",
+      "Barra de ações das telas de importação (extrato e fatura) reposicionada"
     ]
   },
   {
-    "hash": "b31d937",
+    "hash": "1969f8b",
+    "data": "2026-12-06",
+    "titulo": "Importação de extrato: OFX, registros já lançados (mesmo valor e data) desmarcados, marcar todos/por dia, configurações na tela e barra de ações",
+    "itens": [
+      "Lê OFX/QFX de conta (SGML e XML, Windows-1252/UTF-8); banco pelo código; conta existente quando não reconhece",
+      "Mostra o registro do app com mesmo valor e data (desmarca por padrão) e o de 1 dia de diferença em letra pequena; filtro \"Já lançados\"",
+      "Marcar/desmarcar todos, seletor do dia, contador",
+      "Configurações → Importar arquivo e engrenagem na tela de importação",
+      "Barra de ações das telas de importação (extrato e fatura) reposicionada"
+    ]
+  },
+  {
+    "hash": "887c4fb",
     "data": "2026-12-06",
     "titulo": "Excluir o lançamento de origem apaga o empréstimo do Acerto de contas (com Desfazer)",
     "itens": [

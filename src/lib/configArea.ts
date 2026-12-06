@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react"
 
 import { gravarPreferencia } from "@/lib/preferencias"
 
-export type AreaConfig = "inicio" | "extrato" | "lancamentos" | "faturas" | "brick" | "classificar" | "navegacao" | "formularios"
+export type AreaConfig = "inicio" | "extrato" | "lancamentos" | "faturas" | "brick" | "classificar" | "navegacao" | "formularios" | "importar"
 
 /** Telas que têm opções próprias (o cabeçalho mostra a engrenagem sozinho) */
 export const AREA_POR_ROTA: Record<string, AreaConfig> = {

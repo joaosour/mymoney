@@ -366,7 +366,7 @@ export async function buscarExistentesDaConta(contaId: string, inicio: string, f
     checar(
       await db()
         .from("transacoes")
-        .select("id, data, valor, natureza, descricao, id_externo, status")
+        .select("id, data, valor, natureza, descricao, apelido, id_externo, status")
         .eq("conta_id", contaId)
         .gte("data", somarDias(inicio, -7))
         .lte("data", somarDias(fim, 7)),
@@ -376,6 +376,7 @@ export async function buscarExistentesDaConta(contaId: string, inicio: string, f
     data: r.data as string,
     valor: valorComSinal(r.natureza as string, Number(r.valor)),
     descricao: r.descricao as string,
+    apelido: (r.apelido as string | null) ?? null,
     id_externo: (r.id_externo as string | null) ?? null,
     status: r.status as "pago" | "pendente",
     natureza: r.natureza as string,

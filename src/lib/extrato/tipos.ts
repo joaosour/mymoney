@@ -26,7 +26,7 @@ export type MovimentoBruto = {
 
 export type MetaExtrato = {
   banco: string
-  formato: "csv" | "pdf"
+  formato: "csv" | "pdf" | "ofx"
   arquivo: string
   titular: string | null
   periodo: { inicio: string; fim: string } | null
@@ -59,6 +59,11 @@ export type MovimentoImportado = MovimentoBruto & {
   previstoId: string | null
   previstoDescricao: string | null
   duplicada: boolean
+  /**
+   * Registro já lançado no app com o mesmo valor e data igual (dias 0) ou com 1 dia de diferença
+   * (nome diferente: lançado à mão). Com dias 0, provavelmente é a mesma transação.
+   */
+  parecido: { id: string; descricao: string; data: string; dias: number } | null
   antesDoInicio: boolean
   avisos: string[]
 }

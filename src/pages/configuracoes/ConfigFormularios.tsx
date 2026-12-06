@@ -11,6 +11,7 @@ import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type C
 import { useContas } from "@/lib/api-lancamentos"
 import { gravarConfigColar, useConfigColar } from "@/lib/colar"
 import { gravarAtalhoConfig, useAtalhoConfig } from "@/lib/configArea"
+import { gravarConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { aplicarPosicaoAcoes, CHAVE_ACOES_TECLADO, CHAVE_POSICAO_ACOES, lerEsconderComTeclado, lerPosicaoAcoes, type PosicaoAcoes } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
@@ -177,6 +178,34 @@ export function ColarConfig() {
 }
 
 /** Engrenagem nas telas que têm personalização */
+/** Importação de arquivo: o que já parece lançado vem desmarcado (ver lib/importarConfig) */
+export function ImportarConfig() {
+  const cfg = useConfigImportar()
+  return (
+    <div className="grid gap-3">
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Desmarcar o que já parece lançado
+          <span className="block text-[11px] text-muted-foreground">
+            Movimento do arquivo com o mesmo valor e a mesma data de um registro que você já lançou (mesmo com outro nome) vem desmarcado, para não
+            duplicar. O registro parecido aparece embaixo dele e dá para marcar de volta.
+          </span>
+        </span>
+        <Switch checked={cfg.desmarcarParecidos} onCheckedChange={(v) => gravarConfigImportar({ ...cfg, desmarcarParecidos: v })} />
+      </label>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>
+          Mostrar parecidos com 1 dia de diferença
+          <span className="block text-[11px] text-muted-foreground">
+            Mesmo valor, mas no dia anterior ou seguinte: aparece em letra pequena, só como aviso (continua marcado para importar).
+          </span>
+        </span>
+        <Switch checked={cfg.mostrarProximos} onCheckedChange={(v) => gravarConfigImportar({ ...cfg, mostrarProximos: v })} />
+      </label>
+    </div>
+  )
+}
+
 export function AtalhoConfigConfig() {
   const mostrar = useAtalhoConfig()
   return (

@@ -8,7 +8,7 @@ import type { AreaConfig } from "@/lib/configArea"
 import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
 import { DeslizarConfig } from "./ConfigDeslizar"
-import { AtalhoConfigConfig, ColarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
+import { AtalhoConfigConfig, ColarConfig, ImportarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
 import { FecharTecladoConfig, OrdemFiltrosConfig, OrigemRecentesConfig, TempoAplicarConfig } from "./ConfiguracoesPage"
 
 function Bloco({ titulo, descricao, children }: { titulo: string; descricao?: string; children: ReactNode }) {
@@ -111,6 +111,12 @@ export function ConfigDaArea({ area }: { area: AreaConfig }) {
             <AtalhoConfigConfig />
           </Bloco>
         </>
+      )
+    case "importar":
+      return (
+        <Bloco titulo="Importar arquivo" descricao="Extrato em OFX, CSV ou PDF: o que fazer com o que já está lançado.">
+          <ImportarConfig />
+        </Bloco>
       )
     case "formularios":
       return (

@@ -20,7 +20,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -571,20 +570,18 @@ function RevisaoItens({
         </div>
       </div>
 
-      <DialogFooter className="flex-row items-center justify-between gap-3 border-t p-4 sm:justify-between">
-        <Button variant="ghost" onClick={onVoltar}>
+      <footer data-acoes className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-popover px-4 pt-3 pb-[calc(var(--seguro-baixo,0px)+0.75rem)]">
+        <p className="w-full truncate text-xs text-muted-foreground">
+          <span className="font-medium text-foreground tabular-nums">{stats.incluidas}</span> itens · {formatarMoeda(stats.total)}
+          {stats.futuras > 0 && ` · + ${stats.futuras} parcelas futuras`}
+        </p>
+        <Button variant="outline" onClick={onVoltar}>
           Outro arquivo
         </Button>
-        <div className="flex items-center gap-3">
-          <div className="hidden text-right text-xs text-muted-foreground sm:block">
-            <p className="font-medium text-foreground tabular-nums">{formatarMoeda(stats.total)}</p>
-            {stats.futuras > 0 && <p>+ {stats.futuras} parcelas futuras</p>}
-          </div>
-          <Button onClick={onImportar} disabled={salvando || stats.incluidas === 0}>
-            {salvando ? "Importando..." : `Importar ${stats.incluidas} itens`}
-          </Button>
-        </div>
-      </DialogFooter>
+        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || stats.incluidas === 0}>
+          {salvando ? "Importando..." : `Importar ${stats.incluidas} itens`}
+        </Button>
+      </footer>
     </>
   )
 }

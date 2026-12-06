@@ -20,6 +20,8 @@ export type Existente = {
   /** Com sinal: + entrada, − saída */
   valor: number
   descricao: string
+  /** Nome que você deu ao registro (quando há) */
+  apelido?: string | null
   id_externo: string | null
   status: "pago" | "pendente"
   natureza: string
@@ -80,6 +82,8 @@ export function analisarExtrato(
     titular: string | null
     dataInicio: string
     existentes: Existente[]
+    /** Desmarca o que já parece lançado no app (mesmo valor e mesma data). Padrão: sim */
+    desmarcarParecidos?: boolean
   },
 ) {
   const { conta, contas, cartoes, dataInicio } = opcoes
@@ -98,18 +102,21 @@ export function analisarExtrato(
   const idsExistentes = new Set(opcoes.existentes.map((e) => e.id_externo).filter(Boolean))
   // Por data|valor, os textos ainda livres. O CSV e o PDF do mesmo banco cortam a descrição em pontos
   // diferentes, então basta um texto começar com o outro.
-  const porDataValor = new Map<string, string[]>()
+  const porDataValor = new Map<string, { texto: string; id: string }[]>()
   for (const e of opcoes.existentes) {
     const k = `${e.data}|${e.valor.toFixed(2)}`
-    porDataValor.set(k, [...(porDataValor.get(k) ?? []), chaveTexto(e.descricao)])
+    porDataValor.set(k, [...(porDataValor.get(k) ?? []), { texto: chaveTexto(e.descricao), id: e.id }])
   }
+  // Registros do app já "usados" por um movimento do arquivo (duplicado, previsto confirmado, parecido)
+  const usados = new Set<string>()
   const consumirIgual = (data: string, valor: number, titulo: string) => {
     const lista = porDataValor.get(`${data}|${valor.toFixed(2)}`)
     if (!lista?.length) return false
     const t = chaveTexto(titulo)
     const parecido = (e: string) => e === t || (Math.min(e.length, t.length) >= 6 && (e.startsWith(t) || t.startsWith(e)))
-    const i = lista.findIndex(parecido)
+    const i = lista.findIndex((e) => parecido(e.texto))
     if (i < 0) return false
+    usados.add(lista[i].id)
     lista.splice(i, 1)
     return true
   }
@@ -165,8 +172,11 @@ export function analisarExtrato(
 
     // Duplicado?
     let duplicada = false
-    if (m.idExterno && idsExistentes.has(m.idExterno)) duplicada = true
-    else if (consumirIgual(m.data, m.valor, titulo)) duplicada = true
+    if (m.idExterno && idsExistentes.has(m.idExterno)) {
+      duplicada = true
+      const e = opcoes.existentes.find((x) => x.id_externo === m.idExterno)
+      if (e) usados.add(e.id)
+    } else if (consumirIgual(m.data, m.valor, titulo)) duplicada = true
     if (duplicada) avisos.push("Já existe na conta (importado antes): desmarcado para não duplicar.")
 
     // Conciliação: confirma um lançamento previsto de mesmo valor e data próxima
@@ -177,6 +187,7 @@ export function analisarExtrato(
       const k = previstosLivres.findIndex((p) => igual(p.valor, m.valor) && dias(p.data, m.data) <= 7)
       if (k >= 0) {
         previstoId = previstosLivres[k].id
+        usados.add(previstoId)
         previstoDescricao = previstosLivres[k].descricao
         avisos.push(`Confirma o previsto “${previstoDescricao}” de ${previstosLivres[k].data.split("-").reverse().join("/")} em vez de criar outro.`)
         previstosLivres.splice(k, 1)
@@ -199,10 +210,33 @@ export function analisarExtrato(
       previstoId,
       previstoDescricao,
       duplicada,
+      parecido: null,
       antesDoInicio,
       avisos,
     }
   })
+
+  // ---------- Já lançado à mão? ----------
+  // Registro confirmado do app com o mesmo valor: primeiro os de mesma data (provavelmente a mesma
+  // transação, lançada com outro nome), depois os com 1 dia de diferença (pouco provável: só avisa).
+  // Cada registro do app serve a um movimento só (duas compras iguais no dia continuam duas).
+  const desmarcar = opcoes.desmarcarParecidos ?? true
+  const candidatos = opcoes.existentes.filter((e) => e.status === "pago")
+  const diasEntre = (a: string, b: string) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 86400000)
+  for (const dias of [0, 1]) {
+    for (const m of movimentos) {
+      if (m.duplicada || m.previstoId || m.parecido || m.antesDoInicio) continue
+      const e = candidatos.find((x) => !usados.has(x.id) && igual(x.valor, m.valor) && diasEntre(x.data, m.data) === dias)
+      if (!e) continue
+      usados.add(e.id)
+      const nome = e.apelido || e.descricao
+      m.parecido = { id: e.id, descricao: nome, data: e.data, dias }
+      if (dias === 0) {
+        if (desmarcar) m.incluir = false
+        m.avisos.push(`Parece já lançado: “${nome}”, mesmo valor e mesma data.${desmarcar ? " Desmarcado para não duplicar." : ""}`)
+      }
+    }
+  }
 
   // ---------- Conferências ----------
   const conferencias: Conferencia[] = []

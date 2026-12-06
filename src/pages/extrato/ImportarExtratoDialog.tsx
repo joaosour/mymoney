@@ -1,10 +1,14 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   AlertTriangleIcon,
   ArrowLeftRightIcon,
   CheckCircle2Icon,
+  CheckIcon,
+  MinusIcon,
+  CheckCheckIcon,
   ChevronDownIcon,
+  CopyCheckIcon,
   CreditCardIcon,
   FileTextIcon,
   TagIcon,
@@ -13,6 +17,7 @@ import {
 import { toast } from "sonner"
 
 import { BancoLogo, useNomeBanco } from "@/components/BancoLogo"
+import { BotaoConfigArea } from "@/components/BotaoConfigArea"
 import { CampoBanco, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Badge } from "@/components/ui/badge"
@@ -21,7 +26,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -57,6 +61,7 @@ import {
   type TipoMovimento,
 } from "@/lib/extrato"
 import { formatarMoeda } from "@/lib/format"
+import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import type { Cartao, Categoria, Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -129,6 +134,7 @@ function Importador({
       titular: config.data?.titular ?? null,
       dataInicio,
       existentes,
+      desmarcarParecidos: lerConfigImportar().desmarcarParecidos,
     })
     const sugerirSaldo =
       analise.saldoInicioPeriodo != null && periodo.inicio >= dataInicio && conta.data_saldo_inicial > periodo.inicio
@@ -186,14 +192,14 @@ function Importador({
               <UploadIcon className="size-5" />
             </div>
             <div>
-              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher extrato (.csv ou .pdf)"}</p>
+              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher extrato (.ofx, .csv ou .pdf)"}</p>
               <p className="mt-1 text-sm text-muted-foreground">ou arraste o arquivo para cá</p>
             </div>
           </button>
           <input
             ref={inputRef}
             type="file"
-            accept=".csv,.pdf,text/csv,application/pdf"
+            accept=".ofx,.qfx,.csv,.pdf,text/csv,application/pdf,application/x-ofx"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0]
@@ -211,6 +217,7 @@ function Importador({
       <NovaContaDoExtrato
         leitura={leitura}
         dataInicio={dataInicio}
+        contas={contas}
         onVoltar={() => {
           setLeitura(null)
           setCriandoConta(false)
@@ -269,11 +276,14 @@ function Importador({
 function NovaContaDoExtrato({
   leitura,
   dataInicio,
+  contas,
   onVoltar,
   onCriada,
 }: {
   leitura: LeituraExtrato
   dataInicio: string
+  /** Contas que já existem: o arquivo pode ser de uma delas (ex.: OFX sem o banco reconhecido) */
+  contas: Conta[]
   onVoltar: () => void
   onCriada: (c: Conta) => void
 }) {
@@ -315,7 +325,20 @@ function NovaContaDoExtrato({
           {meta.arquivo} · {leitura.movimentos.length} movimentos. Ainda não há uma conta {nomeBanco} no app.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid flex-1 gap-4 overflow-y-auto p-5">
+      <div className="grid flex-1 auto-rows-max gap-4 overflow-y-auto p-5">
+        {contas.length > 0 && (
+          <div className="grid gap-2 rounded-xl border p-3">
+            <Label>Este arquivo é de uma conta que já existe?</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {contas.map((c) => (
+                <Button key={c.id} type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => onCriada(c)}>
+                  <BancoLogo banco={c.banco} tamanho="sm" className="size-4" /> {c.nome}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Toque na conta para importar nela. Ou cadastre uma conta nova abaixo.</p>
+          </div>
+        )}
         <div className="grid grid-cols-[1fr_10rem] gap-3">
           <div className="grid gap-2">
             <Label htmlFor="nc-nome">Nome da conta</Label>
@@ -347,21 +370,24 @@ function NovaContaDoExtrato({
             : "Este arquivo não informa o saldo: preencha o saldo real da conta no começo da data."}
         </p>
       </div>
-      <DialogFooter className="border-t p-4">
+      <footer data-acoes className={RODAPE}>
         <Button variant="outline" onClick={onVoltar}>
           Outro arquivo
         </Button>
-        <Button onClick={() => void enviar()} disabled={!nome.trim() || !data || criar.isPending}>
+        <Button className="min-w-0 flex-1" onClick={() => void enviar()} disabled={!nome.trim() || !data || criar.isPending}>
           {criar.isPending ? "Salvando..." : "Cadastrar e continuar"}
         </Button>
-      </DialogFooter>
+      </footer>
     </>
   )
 }
 
 // ---------------- Revisão ----------------
 
-type Filtro = "todos" | "receitas" | "despesas" | "transferencias" | "faturas" | "iphone" | "avisos" | "fora"
+type Filtro = "todos" | "receitas" | "despesas" | "transferencias" | "faturas" | "iphone" | "avisos" | "lancados" | "fora"
+
+/** Barra de ações das telas de importação: colada embaixo, sem as margens do rodapé padrão dos modais */
+const RODAPE = "flex shrink-0 items-center gap-2 border-t bg-popover px-4 pt-3 pb-[calc(var(--seguro-baixo,0px)+0.75rem)]"
 
 const ROTULO: Record<TipoMovimento, { texto: string; classe: string }> = {
   receita: { texto: "Receita", classe: "text-emerald-400" },
@@ -394,6 +420,18 @@ function RevisaoExtrato({
   const { meta } = leitura
   const [filtro, setFiltro] = useState<Filtro>("todos")
   const [aberto, setAberto] = useState<string | null>(null)
+  // Configurações da importação (engrenagem no topo): mudar "desmarcar o que já parece lançado"
+  // vale na hora para os movimentos que têm um registro igual (mesmo valor e data)
+  const cfg = useConfigImportar()
+  const desmarcarAntes = useRef(cfg.desmarcarParecidos)
+  useEffect(() => {
+    if (desmarcarAntes.current === cfg.desmarcarParecidos) return
+    desmarcarAntes.current = cfg.desmarcarParecidos
+    setRevisao({
+      ...revisao,
+      movimentos: movimentos.map((m) => (m.parecido?.dias === 0 && !m.antesDoInicio ? { ...m, incluir: !cfg.desmarcarParecidos } : m)),
+    })
+  }, [cfg.desmarcarParecidos, movimentos, revisao, setRevisao])
 
   function alterar(chaves: string[], campos: Partial<MovimentoImportado>) {
     const set = new Set(chaves)
@@ -414,6 +452,8 @@ function RevisaoExtrato({
         return m.etiquetas.includes("iPhone")
       case "avisos":
         return m.avisos.length > 0
+      case "lancados":
+        return m.parecido?.dias === 0
       case "fora":
         return !m.incluir
       default:
@@ -435,6 +475,7 @@ function RevisaoExtrato({
       antes: movimentos.filter((m) => m.antesDoInicio).length,
       conciliados: inc.filter((m) => m.previstoId).length,
       avisos: movimentos.filter((m) => m.avisos.length).length,
+      lancados: movimentos.filter((m) => m.parecido?.dias === 0).length,
       fora: movimentos.filter((m) => !m.incluir).length,
       somaIncluida: inc.reduce((a, m) => a + m.valor, 0),
     }
@@ -463,6 +504,14 @@ function RevisaoExtrato({
       ? [{ ok: false, texto: `Este arquivo já foi importado ${revisao.anteriores.length}x nesta conta (último em ${dataCurta(revisao.anteriores[0].slice(0, 10))})` }]
       : []),
     ...(stats.duplicados ? [{ ok: true, texto: `${stats.duplicados} movimento(s) já existiam e ficaram de fora` }] : []),
+    ...(stats.lancados
+      ? [
+          {
+            ok: true,
+            texto: `${stats.lancados} movimento(s) parecem já lançados (mesmo valor e data)${cfg.desmarcarParecidos ? ": vieram desmarcados" : ""}`,
+          },
+        ]
+      : []),
     ...(esperado != null && meta.saldoFinal != null
       ? [
           {
@@ -483,15 +532,24 @@ function RevisaoExtrato({
     return [...mapa.entries()]
   }, [visiveis])
 
+  // Marcar / desmarcar em grupo (não mexe no que é de antes do início do app)
+  const marcaveis = visiveis.filter((m) => !m.antesDoInicio)
+  const marcadosVisiveis = marcaveis.filter((m) => m.incluir).length
+  const marcar = (lista: MovimentoImportado[], incluir: boolean) =>
+    alterar(
+      lista.filter((m) => !m.antesDoInicio).map((m) => m.chave),
+      { incluir },
+    )
   const chavesVisiveis = visiveis.filter((m) => m.incluir).map((m) => m.chave)
   const todosIphone = chavesVisiveis.length > 0 && visiveis.filter((m) => m.incluir).every((m) => m.etiquetas.includes("iPhone"))
 
   return (
     <>
       <DialogHeader className="border-b p-5 pb-4">
-        <DialogTitle className="flex min-w-0 items-center gap-2">
+        <DialogTitle className="flex min-w-0 items-center gap-2 pr-8">
           <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{meta.arquivo}</span>
+          <span className="min-w-0 flex-1 truncate">{meta.arquivo}</span>
+          <BotaoConfigArea area="importar" sempre className="-my-1" />
         </DialogTitle>
         <DialogDescription className="flex items-center gap-1.5">
           <BancoLogo banco={conta.banco} tamanho="sm" className="size-5" /> {conta.nome}
@@ -570,9 +628,25 @@ function RevisaoExtrato({
             <ToggleGroupItem value="faturas">Faturas</ToggleGroupItem>
             <ToggleGroupItem value="iphone">iPhone ({stats.iphone})</ToggleGroupItem>
             <ToggleGroupItem value="avisos">Avisos ({stats.avisos})</ToggleGroupItem>
+            <ToggleGroupItem value="lancados">Já lançados ({stats.lancados})</ToggleGroupItem>
             <ToggleGroupItem value="fora">Fora ({stats.fora})</ToggleGroupItem>
           </ToggleGroup>
         </div>
+
+        {marcaveis.length > 0 && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1 text-muted-foreground">
+              <span className="font-semibold text-foreground tabular-nums">{marcadosVisiveis}</span> de {marcaveis.length} marcados
+              {filtro !== "todos" && " (neste filtro)"}
+            </span>
+            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === marcaveis.length} onClick={() => marcar(marcaveis, true)}>
+              <CheckCheckIcon /> Marcar todos
+            </Button>
+            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === 0} onClick={() => marcar(marcaveis, false)}>
+              Desmarcar
+            </Button>
+          </div>
+        )}
 
         {chavesVisiveis.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -606,7 +680,7 @@ function RevisaoExtrato({
         <div className="grid grid-cols-1 gap-3">
           {grupos.map(([data, lista]) => (
             <section key={data}>
-              <h4 className="mb-1 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{dataLonga(data)}</h4>
+              <SeletorDoDia data={data} lista={lista} onMarcar={(v) => marcar(lista, v)} />
               <ul className="divide-y rounded-xl border">
                 {lista.map((m) => (
                   <LinhaMovimento
@@ -616,6 +690,7 @@ function RevisaoExtrato({
                     onAbrir={() => setAberto(aberto === m.chave ? null : m.chave)}
                     cartoes={cartoes}
                     categorias={categorias}
+                    mostrarProximos={cfg.mostrarProximos}
                     onAlterar={(campos) => alterar([m.chave], campos)}
                   />
                 ))}
@@ -625,25 +700,55 @@ function RevisaoExtrato({
         </div>
       </div>
 
-      <DialogFooter className="flex-row items-center justify-between gap-3 border-t p-4 sm:justify-between">
-        <Button variant="ghost" onClick={onVoltar}>
+      <footer data-acoes className={cn(RODAPE, "flex-wrap")}>
+        <p className="w-full truncate text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{stats.incluidos}</span> de {movimentos.length} para importar
+          {stats.conciliados > 0 && ` · ${stats.conciliados} previsto(s) confirmado(s)`} · saldo do período {formatarMoeda(stats.somaIncluida)}
+        </p>
+        <Button variant="outline" onClick={onVoltar}>
           Outro arquivo
         </Button>
-        <div className="flex items-center gap-3">
-          <p className="hidden text-right text-xs text-muted-foreground sm:block">
-            {stats.conciliados > 0 && `${stats.conciliados} previsto(s) confirmado(s) · `}
-            saldo do período {formatarMoeda(stats.somaIncluida)}
-          </p>
-          <Button onClick={onImportar} disabled={salvando || stats.incluidos === 0}>
-            {salvando ? "Importando..." : `Importar ${stats.incluidos}`}
-          </Button>
-        </div>
-      </DialogFooter>
+        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || stats.incluidos === 0}>
+          {salvando ? "Importando..." : `Importar ${stats.incluidos}`}
+        </Button>
+      </footer>
     </>
   )
 }
 
 const SEM_CATEGORIA = "__nenhuma__"
+
+/** Cabeçalho do dia com a caixa que marca / desmarca só os movimentos daquele dia */
+function SeletorDoDia({ data, lista, onMarcar }: { data: string; lista: MovimentoImportado[]; onMarcar: (incluir: boolean) => void }) {
+  const marcaveis = lista.filter((m) => !m.antesDoInicio)
+  const marcados = marcaveis.filter((m) => m.incluir).length
+  const todos = marcaveis.length > 0 && marcados === marcaveis.length
+  const alguns = marcados > 0 && !todos
+  return (
+    <button
+      type="button"
+      disabled={marcaveis.length === 0}
+      onClick={() => onMarcar(!todos)}
+      aria-pressed={todos}
+      title={todos ? "Desmarcar todos deste dia" : "Marcar todos deste dia"}
+      className="mb-1 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase hover:bg-muted/40 disabled:opacity-60"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border text-primary-foreground",
+          todos ? "border-primary bg-primary" : alguns ? "border-primary bg-primary/40" : "border-muted-foreground/50",
+        )}
+      >
+        {todos ? <CheckIcon className="size-3.5" /> : alguns ? <MinusIcon className="size-3.5" /> : null}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{dataLonga(data)}</span>
+      <span className="shrink-0 font-normal tracking-normal normal-case tabular-nums">
+        {marcados}/{marcaveis.length}
+      </span>
+    </button>
+  )
+}
 
 function LinhaMovimento({
   m,
@@ -651,9 +756,12 @@ function LinhaMovimento({
   onAbrir,
   cartoes,
   categorias,
+  mostrarProximos,
   onAlterar,
 }: {
   m: MovimentoImportado
+  /** Mostrar também o registro de mesmo valor com 1 dia de diferença (letra pequena) */
+  mostrarProximos: boolean
   aberto: boolean
   onAbrir: () => void
   cartoes: Cartao[]
@@ -668,8 +776,8 @@ function LinhaMovimento({
   const listaCategorias = m.tipo === "receita" ? categorias.receita : m.tipo === "despesa" ? categorias.despesa : []
 
   return (
-    <li className={cn(!m.incluir && "opacity-50")}>
-      <div className="flex items-center gap-2 px-3 py-2">
+    <li>
+      <div className={cn("flex items-center gap-2 px-3 py-2", !m.incluir && "opacity-50")}>
         <Switch checked={m.incluir} onCheckedChange={(v) => onAlterar({ incluir: v })} aria-label="Incluir na importação" />
         <button type="button" onClick={onAbrir} className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <div className="min-w-0 flex-1">
@@ -694,6 +802,21 @@ function LinhaMovimento({
           <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
         </button>
       </div>
+
+      {/* Registro do app que parece ser este mesmo movimento (linha inteira, sem esmaecer) */}
+      {m.parecido?.dias === 0 && (
+        <p className="-mt-1 flex items-start gap-1.5 px-3 pb-2 text-[11px] leading-snug text-amber-300">
+          <CopyCheckIcon className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">
+            Já lançado em {dataCurta(m.parecido.data)}: “{m.parecido.descricao}” · mesmo valor e data
+          </span>
+        </p>
+      )}
+      {m.parecido?.dias === 1 && mostrarProximos && (
+        <p className="-mt-1 px-3 pb-1.5 text-[10px] leading-snug break-words text-muted-foreground/80">
+          Mesmo valor em {dataCurta(m.parecido.data)} (1 dia de diferença): “{m.parecido.descricao}”
+        </p>
+      )}
 
       {aberto && (
         <div className="grid gap-3 border-t bg-muted/20 px-3 py-3">
