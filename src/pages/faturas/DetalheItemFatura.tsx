@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
 import { ListOrderedIcon, MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -87,8 +88,18 @@ export function DetalheItemFatura({
 }) {
   const atualizar = useAtualizarItemEGrupo()
   const inicial = useMemo(() => formDe(item), [item])
-  const [form, setForm] = useState<Form>(inicial)
-  const [bloqueado, setBloqueado] = useState(!editarAoAbrir)
+  // Rascunho de edição desta compra (ver lib/rascunhoForm)
+  const chaveRascunho = `detalhe-item-fatura:${item.id}`
+  const [salvo] = useState(() => lerRascunho<Form>(chaveRascunho))
+  const [form, setForm] = useState<Form>(() => (salvo ? { ...inicial, ...salvo } : inicial))
+  const [bloqueado, setBloqueado] = useState(!editarAoAbrir && !salvo)
+  useEffect(() => {
+    if (salvo)
+      avisarRascunhoRecuperado(() => {
+        apagarRascunho(chaveRascunho)
+        setForm(inicial)
+      })
+  }, [salvo, chaveRascunho, inicial])
   const [perguntarGrupo, setPerguntarGrupo] = useState(false)
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
   const estorno = form.credito
@@ -129,6 +140,7 @@ export function DetalheItemFatura({
           ...(form.credito !== inicial.credito ? { natureza: form.credito ? ("estorno" as const) : ("despesa" as const) } : {}),
         },
       })
+      apagarRascunho(chaveRascunho)
       avisarComDesfazer(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas", marco)
       setBloqueado(true)
       onFechar()
@@ -177,7 +189,14 @@ export function DetalheItemFatura({
         bloqueado={bloqueado}
         onBloqueioChange={setBloqueado}
         sujo={sujo}
-        onDescartar={() => setForm(inicial)}
+        onDescartar={() => {
+          apagarRascunho(chaveRascunho)
+          setForm(inicial)
+        }}
+        onSalvarRascunho={() => {
+          gravarRascunho(chaveRascunho, form)
+          setForm(inicial)
+        }}
         onFechar={onFechar}
         rodape={
           <>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
 import { MinusCircleIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -59,9 +60,39 @@ type Props = {
 
 type NaoSalvos = { lista: number; formulario: boolean }
 
+type EstadoCompra = {
+  cartaoId: string
+  descricao: string
+  apelido: string
+  valor: number | null
+  credito: boolean
+  data: string
+  outraData: boolean
+  processamento: string
+  categoriaId: string
+  entidade: Entidade
+  etiquetas: string[]
+  parcelada: boolean
+  modoValor: "parcela" | "total"
+  parcelaAtual: number
+  parcelaTotal: number
+  lancarSeguintes: boolean
+  ajustes: Record<number, number | null>
+  recorrencia: EstadoRecorrencia
+  rascunhos: Rascunho[]
+}
+
 export function CompraDialog(props: Props) {
   const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false })
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
+  const chaveRascunho = `compra-cartao:${props.cartao.id}`
+  const estadoAtualRef = useRef<() => EstadoCompra>(null)
+  const [geracao, setGeracao] = useState(0)
+  const recomecar = useCallback(() => {
+    apagarRascunho(chaveRascunho)
+    naoSalvos.current = { lista: 0, formulario: false }
+    setGeracao((g) => g + 1)
+  }, [chaveRascunho])
 
   function pedirParaFechar() {
     const p = naoSalvos.current
@@ -74,7 +105,7 @@ export function CompraDialog(props: Props) {
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
         <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
           {props.open && (
-            <CompraForm {...props} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
+            <CompraForm key={geracao} {...props} estadoAtualRef={estadoAtualRef} onRecomecar={recomecar} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
           )}
         </DialogContent>
       </Dialog>
@@ -93,8 +124,21 @@ export function CompraDialog(props: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel>Continuar editando</AlertDialogCancel>
             <AlertDialogAction
+              variant="outline"
+              onClick={() => {
+                const estado = estadoAtualRef.current?.()
+                if (estado) gravarRascunho(chaveRascunho, estado)
+                naoSalvos.current = { lista: 0, formulario: false }
+                setConfirmando(null)
+                props.onOpenChange(false)
+              }}
+            >
+              Salvar rascunho
+            </AlertDialogAction>
+            <AlertDialogAction
               variant="destructive"
               onClick={() => {
+                apagarRascunho(chaveRascunho)
                 naoSalvos.current = { lista: 0, formulario: false }
                 setConfirmando(null)
                 props.onOpenChange(false)
@@ -131,34 +175,56 @@ function CompraForm({
   onNaoSalvos,
   cartao: cartaoDaTela,
   competenciaVista,
-}: Props & { onPedirParaFechar: () => void; onNaoSalvos: (n: NaoSalvos) => void }) {
+  estadoAtualRef,
+  onRecomecar,
+}: Props & {
+  onPedirParaFechar: () => void
+  onNaoSalvos: (n: NaoSalvos) => void
+  estadoAtualRef: React.RefObject<(() => EstadoCompra) | null>
+  onRecomecar: () => void
+}) {
   // Dá para trocar o cartão aqui mesmo, sem perder o que já foi preenchido
   const cartoes = useCartoes()
-  const [cartaoId, setCartaoId] = useState(cartaoDaTela.id)
+  // Rascunho guardado ao sair ("Salvar rascunho"): volta como estava (por cartão)
+  const chaveRascunho = `compra-cartao:${cartaoDaTela.id}`
+  const [salvo] = useState(() => lerRascunho<Partial<EstadoCompra>>(chaveRascunho))
+  function ini<K extends keyof EstadoCompra>(k: K, padrao: EstadoCompra[K]): EstadoCompra[K] {
+    return salvo && k in salvo ? (salvo[k] as EstadoCompra[K]) : padrao
+  }
+  useEffect(() => {
+    if (salvo) avisarRascunhoRecuperado(onRecomecar)
+  }, [salvo, onRecomecar])
+  const [cartaoId, setCartaoId] = useState(ini("cartaoId", cartaoDaTela.id))
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartaoDaTela
   const criar = useCriarCompra()
   const descricaoRef = useRef<HTMLInputElement>(null)
 
-  const [descricao, setDescricao] = useState("")
-  const [apelido, setApelido] = useState("")
-  const [valor, setValor] = useState<number | null>(null)
-  const [credito, setCredito] = useState(false)
-  const [data, setData] = useState(hojeISO())
-  const [outraData, setOutraData] = useState(false)
-  const [processamento, setProcessamento] = useState(hojeISO())
-  const [categoriaId, setCategoriaId] = useState(SEM_CATEGORIA)
-  const [entidade, setEntidade] = useState<Entidade>("pessoal")
-  const [etiquetas, setEtiquetas] = useState<string[]>([])
-  const [parcelada, setParcelada] = useState(false)
-  const [modoValor, setModoValor] = useState<"parcela" | "total">("parcela")
-  const [parcelaAtual, setParcelaAtual] = useState(1)
-  const [parcelaTotal, setParcelaTotal] = useState(2)
-  const [lancarSeguintes, setLancarSeguintes] = useState(true)
+  const [descricao, setDescricao] = useState(ini("descricao", ""))
+  const [apelido, setApelido] = useState(ini("apelido", ""))
+  const [valor, setValor] = useState<number | null>(ini("valor", null))
+  const [credito, setCredito] = useState(ini("credito", false))
+  const [data, setData] = useState(ini("data", hojeISO()))
+  const [outraData, setOutraData] = useState(ini("outraData", false))
+  const [processamento, setProcessamento] = useState(ini("processamento", hojeISO()))
+  const [categoriaId, setCategoriaId] = useState(ini("categoriaId", SEM_CATEGORIA))
+  const [entidade, setEntidade] = useState<Entidade>(ini("entidade", "pessoal"))
+  const [etiquetas, setEtiquetas] = useState<string[]>(ini("etiquetas", []))
+  const [parcelada, setParcelada] = useState(ini("parcelada", false))
+  const [modoValor, setModoValor] = useState<"parcela" | "total">(ini("modoValor", "parcela"))
+  const [parcelaAtual, setParcelaAtual] = useState(ini("parcelaAtual", 1))
+  const [parcelaTotal, setParcelaTotal] = useState(ini("parcelaTotal", 2))
+  const [lancarSeguintes, setLancarSeguintes] = useState(ini("lancarSeguintes", true))
   /** Valores ajustados à mão, por número da parcela */
-  const [ajustes, setAjustes] = useState<Record<number, number | null>>({})
-  const [recorrencia, setRecorrencia] = useState<EstadoRecorrencia>(RECORRENCIA_INICIAL)
-  const [rascunhos, setRascunhos] = useState<Rascunho[]>([])
+  const [ajustes, setAjustes] = useState<Record<number, number | null>>(ini("ajustes", {}))
+  const [recorrencia, setRecorrencia] = useState<EstadoRecorrencia>(ini("recorrencia", RECORRENCIA_INICIAL))
+  const [rascunhos, setRascunhos] = useState<Rascunho[]>(ini("rascunhos", []))
   const [salvando, setSalvando] = useState(false)
+  useEffect(() => {
+    estadoAtualRef.current = () => ({
+      cartaoId, descricao, apelido, valor, credito, data, outraData, processamento, categoriaId, entidade, etiquetas,
+      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos,
+    })
+  })
 
   // ---------- Regras ----------
   const dataOk = ehDataValida(data)
@@ -316,6 +382,7 @@ function CompraForm({
         compras++
         setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
       }
+      apagarRascunho(chaveRascunho)
       toast.success(
         compras > 1 ? `${compras} compras salvas` : paraSalvar[0].dados.credito ? "Crédito lançado" : "Compra lançada",
         { description: lancamentos > compras ? `${lancamentos} lançamentos nas faturas` : undefined },

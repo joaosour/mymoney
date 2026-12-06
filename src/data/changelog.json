@@ -2,11 +2,31 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Cadastro de produto: opção \"Vendido\" na situação; ao salvar, abre a venda do produto",
-    "itens": []
+    "titulo": "Compra do produto no extrato, rascunhos ao sair, tipo do acerto no empréstimo, ordem por hora e previstos destacados em Lançamentos, transferência sem duplicar e avisos alinhados",
+    "itens": [
+      "Cadastro de produto: opção \"Lançar a compra no extrato\" (abre a transação da compra preenchida e liga ao aparelho; se marcou Vendido, a venda abre depois)",
+      "Lançamentos: ordem pela hora dentro do dia; previstos com faixa/fundo índigo (atrasados em âmbar)",
+      "\"Salvar rascunho\" ao sair de novos lançamentos, compras no cartão, edição de lançamento/compra, produto e venda",
+      "Empréstimo no novo lançamento: tipo do acerto A/B/C/D",
+      "Devolução prevista entre contas próprias (transferência) mostrada uma vez; situação/data/valor e exclusão valem para os dois lados",
+      "Avisos: lista com marcador alinhado, mais compactos; \"Desfazer\" mais estreito"
+    ]
   },
   {
-    "hash": "03f0c76",
+    "hash": "24d9978",
+    "data": "2026-12-06",
+    "titulo": "Compra do produto no extrato, rascunhos ao sair, tipo do acerto no empréstimo, ordem por hora e previstos destacados em Lançamentos, transferência sem duplicar e avisos alinhados",
+    "itens": [
+      "Cadastro de produto: opção \"Lançar a compra no extrato\" (abre a transação da compra preenchida e liga ao aparelho; se marcou Vendido, a venda abre depois)",
+      "Lançamentos: ordem pela hora dentro do dia; previstos com faixa/fundo índigo (atrasados em âmbar)",
+      "\"Salvar rascunho\" ao sair de novos lançamentos, compras no cartão, edição de lançamento/compra, produto e venda",
+      "Empréstimo no novo lançamento: tipo do acerto A/B/C/D",
+      "Devolução prevista entre contas próprias (transferência) mostrada uma vez; situação/data/valor e exclusão valem para os dois lados",
+      "Avisos: lista com marcador alinhado, mais compactos; \"Desfazer\" mais estreito"
+    ]
+  },
+  {
+    "hash": "67d8b77",
     "data": "2026-12-06",
     "titulo": "Cadastro de produto: opção \"Vendido\" na situação; ao salvar, abre a venda do produto",
     "itens": []

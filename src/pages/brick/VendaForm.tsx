@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { avisarFeito } from "@/lib/avisoAcao"
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
@@ -84,6 +85,21 @@ function Linha({ rotulo, valor, destaque }: { rotulo: string; valor: string; des
   )
 }
 
+type RascunhoVenda = {
+  produtoId: number | null
+  valor: number | null
+  data: string
+  obs: string
+  comprador: string
+  compradorContato: string
+  compradorEndereco: string
+  negociante: string
+  negocianteContato: string
+  pagamento: string
+  adicionais: AdicionalNaVenda[]
+  linhasPag: LinhaPagamento[]
+}
+
 function FormVenda({
   inicial,
   transacao,
@@ -100,22 +116,31 @@ function FormVenda({
   const estoque = useEstoqueAdicionais()
   const invalidar = useInvalidarBrick()
   const editando = inicial?.status === "vendido"
-  const [produtoId, setProdutoId] = useState<number | null>(inicial?.id ?? null)
+  // Rascunho guardado ao sair ("Salvar rascunho"): a venda volta preenchida
+  const chaveRascunho = `venda:${inicial?.id ?? (transacao ? `transacao-${transacao.id}` : "nova")}`
+  const [salvo] = useState(() => lerRascunho<Partial<RascunhoVenda>>(chaveRascunho))
+  function ini<K extends keyof RascunhoVenda>(k: K, padrao: RascunhoVenda[K]): RascunhoVenda[K] {
+    return salvo && k in salvo ? (salvo[k] as RascunhoVenda[K]) : padrao
+  }
+  useEffect(() => {
+    if (salvo) avisarRascunhoRecuperado(() => apagarRascunho(chaveRascunho))
+  }, [salvo, chaveRascunho])
+  const [produtoId, setProdutoId] = useState<number | null>(ini("produtoId", inicial?.id ?? null))
   const produto = produtos.data?.find((p) => p.id === produtoId) ?? (inicial && inicial.id === produtoId ? { ...inicial, arquivos: [], adicionais: [] } : null)
-  const [valor, setValor] = useState<number | null>(inicial?.preco_venda_final ?? inicial?.preco_venda ?? transacao?.valor ?? null)
-  const [data, setData] = useState(inicial?.data_venda?.slice(0, 10) ?? transacao?.data ?? hojeISO())
-  const [obs, setObs] = useState(inicial?.obsvenda ?? "")
-  const [comprador, setComprador] = useState(inicial?.comprador ?? "")
-  const [compradorContato, setCompradorContato] = useState(inicial?.comprador_contato ?? "")
-  const [compradorEndereco, setCompradorEndereco] = useState(inicial?.comprador_endereco ?? "")
-  const [negociante, setNegociante] = useState(inicial?.negociante ?? "")
-  const [negocianteContato, setNegocianteContato] = useState(inicial?.negociante_contato ?? "")
-  const [pagamento, setPagamento] = useState(inicial?.forma_pagamento ?? "")
-  const [adicionais, setAdicionais] = useState<AdicionalNaVenda[]>([])
+  const [valor, setValor] = useState<number | null>(ini("valor", inicial?.preco_venda_final ?? inicial?.preco_venda ?? transacao?.valor ?? null))
+  const [data, setData] = useState(ini("data", inicial?.data_venda?.slice(0, 10) ?? transacao?.data ?? hojeISO()))
+  const [obs, setObs] = useState(ini("obs", inicial?.obsvenda ?? ""))
+  const [comprador, setComprador] = useState(ini("comprador", inicial?.comprador ?? ""))
+  const [compradorContato, setCompradorContato] = useState(ini("compradorContato", inicial?.comprador_contato ?? ""))
+  const [compradorEndereco, setCompradorEndereco] = useState(ini("compradorEndereco", inicial?.comprador_endereco ?? ""))
+  const [negociante, setNegociante] = useState(ini("negociante", inicial?.negociante ?? ""))
+  const [negocianteContato, setNegocianteContato] = useState(ini("negocianteContato", inicial?.negociante_contato ?? ""))
+  const [pagamento, setPagamento] = useState(ini("pagamento", inicial?.forma_pagamento ?? ""))
+  const [adicionais, setAdicionais] = useState<AdicionalNaVenda[]>(ini("adicionais", []))
   const [salvando, setSalvando] = useState(false)
   const pagamentosSalvos = usePagamentosBrick()
-  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>(() => [])
-  const [carregouPag, setCarregouPag] = useState(false)
+  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>(ini("linhasPag", []))
+  const [carregouPag, setCarregouPag] = useState(!!salvo?.linhasPag)
   // Edição: traz como a venda foi paga (uma vez, quando os pagamentos chegam)
   if (editando && !carregouPag && pagamentosSalvos.data) {
     setCarregouPag(true)
@@ -193,6 +218,7 @@ function FormVenda({
         }
       }
       await invalidar()
+      apagarRascunho(chaveRascunho)
       avisarFeito({
         mensagem: editando ? "Venda atualizada" : "Venda registrada",
         linhas: [
@@ -231,7 +257,15 @@ function FormVenda({
 
   async function sair() {
     const sujo = adicionais.length > 0 || comprador.trim() !== (inicial?.comprador ?? "") || valor !== (inicial?.preco_venda_final ?? inicial?.preco_venda ?? null)
-    if (sujo && !(await perguntar({ titulo: "Descartar a venda?", descricao: "O que você preencheu não foi salvo.", sim: "Descartar", nao: "Continuar" }))) return
+    if (sujo) {
+      const r = await perguntarAoSair("Sair da venda sem salvar?")
+      if (r === "continuar") return
+      if (r === "rascunho")
+        gravarRascunho<RascunhoVenda>(chaveRascunho, {
+          produtoId, valor, data, obs, comprador, compradorContato, compradorEndereco, negociante, negocianteContato, pagamento, adicionais, linhasPag,
+        })
+      else apagarRascunho(chaveRascunho)
+    }
     onFechar()
   }
 

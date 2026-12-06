@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { formatarHora, temColunaHora } from "@/lib/hora"
@@ -87,9 +88,19 @@ export function DetalheLancamento({
   const atualizar = useAtualizarLancamento()
   const navigate = useNavigate()
   const inicial = useMemo(() => formDe(item), [item])
-  const [form, setForm] = useState<Form>(inicial)
+  // Rascunho de edição deste registro (guardado ao sair com "Salvar rascunho"): volta liberado e preenchido
+  const chaveRascunho = `detalhe-lancamento:${item.id}`
+  const [salvo] = useState(() => lerRascunho<Form>(chaveRascunho))
+  const [form, setForm] = useState<Form>(() => (salvo ? { ...inicial, ...salvo } : inicial))
   const [escopo, setEscopo] = useState<Escopo>("este")
-  const [bloqueado, setBloqueado] = useState(!editarAoAbrir)
+  const [bloqueado, setBloqueado] = useState(!editarAoAbrir && !salvo)
+  useEffect(() => {
+    if (salvo)
+      avisarRascunhoRecuperado(() => {
+        apagarRascunho(chaveRascunho)
+        setForm(inicial)
+      })
+  }, [salvo, chaveRascunho, inicial])
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
   const pagamentoFatura = item.natureza === "pagamento_fatura"
   const receita = form.natureza === "receita"
@@ -132,6 +143,7 @@ export function DetalheLancamento({
           observacao: form.observacao.trim() || null,
         },
       })
+      apagarRascunho(chaveRascunho)
       avisarComDesfazer(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas", marco)
       setBloqueado(true)
       onFechar()
@@ -174,6 +186,12 @@ export function DetalheLancamento({
       onBloqueioChange={setBloqueado}
       sujo={sujo}
       onDescartar={() => {
+        apagarRascunho(chaveRascunho)
+        setForm(inicial)
+        setEscopo("este")
+      }}
+      onSalvarRascunho={() => {
+        gravarRascunho(chaveRascunho, form)
         setForm(inicial)
         setEscopo("este")
       }}

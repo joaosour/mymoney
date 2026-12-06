@@ -1,6 +1,7 @@
 // Aviso padrão depois de uma ação que mexe em várias coisas (pagar fatura, devolver empréstimo...):
 // lista o que foi feito, oferece "Desfazer" (que volta tudo junto) e oferece atualizar o saldo
 // informado do banco de cada conta que mudou — uma oferta por conta, já somando tudo.
+import { ListaAviso } from "@/components/ListaAviso"
 import { toast } from "sonner"
 
 import { lerCache } from "@/lib/cacheLocal"
@@ -33,13 +34,7 @@ export function avisarFeito({
   avisarSaldos(deltas, descricaoSaldo)
   const segundos = Math.max(8, lerCache<{ tempoDesfazer?: number }>("configuracoes")?.tempoDesfazer ?? 5)
   toast.success(mensagem, {
-    description: linhas.length ? (
-      <ul className="mt-0.5 grid gap-0.5">
-        {linhas.map((l, i) => (
-          <li key={i}>• {l}</li>
-        ))}
-      </ul>
-    ) : undefined,
+    description: linhas.length ? <ListaAviso linhas={linhas} /> : undefined,
     duration: segundos * 1000,
     action: desfazer
       ? {

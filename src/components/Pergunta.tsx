@@ -14,14 +14,21 @@ type Pedido = {
   destaque?: "sim" | "nao"
   /** Segundos de espera antes de o botão de confirmar liberar (confirmações perigosas) */
   espera?: number
-  responder: (v: boolean) => void
+  /** Terceiro botão (ex.: "Salvar rascunho"); a resposta vira "extra" */
+  extra?: string
+  responder: (v: boolean | "extra") => void
 }
 
 let atual: Pedido | null = null
 const ouvintes = new Set<() => void>()
 const avisar = () => ouvintes.forEach((f) => f())
 
-export function perguntar(p: Omit<Pedido, "responder">): Promise<boolean> {
+export function perguntar(p: Omit<Pedido, "responder" | "extra">): Promise<boolean> {
+  return perguntarComExtra(p).then((v) => v === true)
+}
+
+/** Como perguntar, com um terceiro botão (`extra`) que responde "extra" */
+export function perguntarComExtra(p: Omit<Pedido, "responder">): Promise<boolean | "extra"> {
   return new Promise((resolver) => {
     // Uma pergunta por vez: se já houver uma aberta, ela é respondida como "não"
     atual?.responder(false)
@@ -73,6 +80,11 @@ export function Perguntas() {
           <Button variant={p?.destaque === "nao" ? "default" : "outline"} onClick={() => p?.responder(false)}>
             {p?.nao ?? "Não"}
           </Button>
+          {p?.extra && (
+            <Button variant="outline" onClick={() => p.responder("extra")}>
+              {p.extra}
+            </Button>
+          )}
           <BotaoSim p={p} />
         </DialogFooter>
       </DialogContent>

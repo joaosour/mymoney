@@ -7,7 +7,7 @@ import { useCallback } from "react"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
-import { atualizarQuitacaoDe, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, tirarPagamento } from "@/lib/emprestimos"
+import { atualizarQuitacaoDe, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, salvarMeta, tirarPagamento, type NivelAcerto } from "@/lib/emprestimos"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
@@ -16,7 +16,7 @@ import { excluirComBrick } from "@/components/ExclusaoBrick"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
-import type { Conta, Entidade, FaturaResumo, Transacao } from "@/lib/tipos"
+import { ehTransferencia, type Conta, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
 function db() {
   if (!supabase) throw new Error("Supabase não configurado (.env.local)")
@@ -32,6 +32,24 @@ const SELECT_TRANSACAO = "*, categoria:categorias(id, nome)"
 
 function normalizarTransacao(t: Record<string, unknown>) {
   return { ...t, valor: Number(t.valor), etiquetas: (t.etiquetas as string[] | undefined) ?? [] } as Transacao
+}
+
+/**
+ * O outro lado de uma transferência entre contas próprias (saída ↔ entrada, mesmo vínculo).
+ * Os dois lados são um movimento só: confirmar, mudar a data/valor ou excluir vale para os dois.
+ */
+async function outroLadoDaTransferencia(item: Transacao): Promise<Transacao | null> {
+  if (!ehTransferencia(item.natureza) || !item.vinculo_id) return null
+  const rows = checar(
+    await db()
+      .from("transacoes")
+      .select(SELECT_TRANSACAO)
+      .eq("vinculo_id", item.vinculo_id)
+      .neq("id", item.id)
+      .in("natureza", ["transferencia_entrada", "transferencia_saida"])
+      .limit(1),
+  )
+  return rows?.[0] ? normalizarTransacao(rows[0]) : null
 }
 
 // ---------- Consultas ----------
@@ -161,6 +179,8 @@ export type Rascunho = {
   emprestimoPrevisao?: string | null
   /** Conta nos gastos? (padrão: não — empréstimo não é gasto) */
   emprestimoNosGastos?: boolean
+  /** Tipo do acerto: A certeza, B talvez, C sem pressa, D ignorado (padrão A) */
+  emprestimoNivel?: NivelAcerto
 }
 
 /** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
@@ -193,9 +213,14 @@ async function criarEmprestimoDoRascunho(r: Rascunho, transacaoId: string, conta
       devedor: devedor.nome,
       credor_conta_id: credor.id,
       devedor_conta_id: devedor.id,
+      // D = ignorado (provavelmente não volta)
+      ...(r.emprestimoNivel === "D" ? { status: "ignorado" as const } : {}),
     },
     { ids: [transacaoId], papel: "origem" },
   )
+  // Tipo do acerto (B/C) e a previsão ficam guardados como no Acerto de contas
+  const nivel = r.emprestimoNivel && r.emprestimoNivel !== "A" && r.emprestimoNivel !== "D" ? r.emprestimoNivel : undefined
+  if (nivel || r.emprestimoPrevisao) await salvarMeta(emp.id, { nivel, previsao: r.emprestimoPrevisao ?? null })
   await marcarForaDosGastos([transacaoId], !r.emprestimoNosGastos)
   if (r.emprestimoPrevisao && r.conta_id)
     await preverDevolucao(emp, { valor: r.valor, data: r.emprestimoPrevisao, contaId: r.conta_id, entidade: r.entidade })
@@ -260,6 +285,15 @@ export function useAtualizarLancamento() {
       if (escopo === "este" || !item.recorrencia_id) {
         checar(await db().from("transacoes").update(campos).eq("id", item.id))
         avisarMudancaDeSituacao(item, campos.status, campos.data, campos.valor)
+        // Transferência: situação, data, hora e valor andam juntos nos dois lados
+        const juntos = Object.fromEntries(
+          (["status", "data", "hora", "valor"] as const).filter((k) => campos[k] !== undefined).map((k) => [k, campos[k]]),
+        ) as CamposLancamento
+        const outro = Object.keys(juntos).length ? await outroLadoDaTransferencia(item) : null
+        if (outro) {
+          checar(await db().from("transacoes").update(juntos).eq("id", outro.id))
+          avisarMudancaDeSituacao(outro, juntos.status, juntos.data, juntos.valor)
+        }
         await recalcularSituacaoFatura(item.fatura_paga_id)
         // Volta de empréstimo confirmada (ou desconfirmada): quita ou reabre
         await atualizarQuitacaoDe([item])
@@ -309,12 +343,16 @@ export function useExcluirLancamento() {
             return 1
           }
         }
-        await excluirComBrick([item.id], async () => {
-          checar(await db().from("transacoes").delete().eq("id", item.id))
+        // Transferência entre contas próprias: os dois lados saem juntos
+        const outro = await outroLadoDaTransferencia(item)
+        const itens = outro ? [item, outro] : [item]
+        await excluirComBrick(itens.map((t) => t.id), async () => {
+          checar(await db().from("transacoes").delete().in("id", itens.map((t) => t.id)))
         })
         // Confirmado na conta: oferece tirar do saldo informado do banco (se estava batendo)
-        if (item.status === "pago" && item.conta_id && item.data <= hojeISO())
-          avisarLancado({ tipo: "conta", contaId: item.conta_id, delta: -valorComSinal(item.natureza, item.valor), descricao: `Excluído: ${item.apelido || item.descricao}` })
+        for (const t of itens)
+          if (t.status === "pago" && t.conta_id && t.data <= hojeISO())
+            avisarLancado({ tipo: "conta", contaId: t.conta_id, delta: -valorComSinal(t.natureza, t.valor), descricao: `Excluído: ${t.apelido || t.descricao}` })
         // Era pagamento de fatura: a fatura deixa de estar paga (se não houver outro pagamento)
         await recalcularSituacaoFatura(item.fatura_paga_id)
         // Era parte de um empréstimo (ex.: a volta prevista): atualiza quanto falta

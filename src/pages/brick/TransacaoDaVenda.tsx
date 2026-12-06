@@ -1,6 +1,8 @@
 // Venda do Brick → transação do recebimento: abre um formulário já preenchido (conta do Mercado
 // Pago, Empresa, hora de 30 min atrás, descrição com o aparelho...) e, ao salvar, cria a receita e
 // liga à venda (brick_pagamentos). O que vem preenchido é ajustável em Configurações → Brick.
+// Também serve para a compra (tipo "compra"): ao cadastrar um aparelho, lança a despesa da compra
+// já preenchida e liga ao produto (transação da compra).
 import { useMemo, useState } from "react"
 import { CheckCircle2Icon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -26,7 +28,13 @@ import { supabase } from "@/lib/supabase"
 import type { Conta, Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
-export type VendaParaTransacao = { produto: ProdutoBrick; valor: number; data: string }
+export type VendaParaTransacao = {
+  produto: ProdutoBrick
+  valor: number
+  data: string
+  /** "compra": despesa da compra do aparelho (padrão: venda) */
+  tipo?: "venda" | "compra"
+}
 
 /** Próximo dia útil (pula sábado e domingo) */
 export function proximoDiaUtil(iso: string) {
@@ -85,25 +93,29 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   const padrao = contaPadraoDaVenda(lista, cfg)
   const [contaId, setContaId] = useState<string | null>(padrao?.id ?? null)
   const contaEfetiva = contaId ?? padrao?.id ?? null
-  const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(cfg.situacao)
+  const compra = venda.tipo === "compra"
+  const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(compra ? "pago" : cfg.situacao)
   const [valor, setValor] = useState<number | null>(venda.valor || null)
   const [data, setData] = useState(venda.data || hojeISO())
-  const [hora, setHora] = useState(venda.data === hojeISO() ? horaMenos(cfg.minutosAntes) : "")
-  const [descricao, setDescricao] = useState(() => descricaoDaVenda(cfg.descricao, venda.produto, venda.valor))
-  const [categoriaId, setCategoriaId] = useState<string | null>(cfg.categoriaId)
-  const [entidade, setEntidade] = useState<Entidade>(cfg.entidade)
-  const [etiquetas, setEtiquetas] = useState<string[]>(cfg.etiquetas)
+  const [hora, setHora] = useState(venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : "")
+  const [descricao, setDescricao] = useState(() =>
+    compra ? `Compra ${venda.produto.produto ?? "aparelho"}` : descricaoDaVenda(cfg.descricao, venda.produto, venda.valor),
+  )
+  // Categoria e etiquetas padrão são as da venda (receita): na compra começam vazias
+  const [categoriaId, setCategoriaId] = useState<string | null>(compra ? null : cfg.categoriaId)
+  const [entidade, setEntidade] = useState<Entidade>(compra ? "empresa" : cfg.entidade)
+  const [etiquetas, setEtiquetas] = useState<string[]>(compra ? [] : cfg.etiquetas)
   const [salvando, setSalvando] = useState(false)
 
   function escolherSituacao(s: "pago" | "pendente") {
     setSituacao(s)
     // Cartão/pagamento que só cai no dia útil seguinte: previsto já vai para lá
-    if (s === "pendente" && cfg.previstoProximoDiaUtil && data === (venda.data || hojeISO())) setData(proximoDiaUtil(data))
+    if (s === "pendente" && !compra && cfg.previstoProximoDiaUtil && data === (venda.data || hojeISO())) setData(proximoDiaUtil(data))
     if (s === "pago" && data !== (venda.data || hojeISO()) && data === proximoDiaUtil(venda.data || hojeISO())) setData(venda.data || hojeISO())
   }
 
   const motivos = [
-    !situacao && "escolha se o dinheiro já caiu (concluído) ou ainda vai cair (previsto)",
+    !situacao && (compra ? "escolha se o dinheiro já saiu (concluído) ou ainda vai sair (previsto)" : "escolha se o dinheiro já caiu (concluído) ou ainda vai cair (previsto)"),
     !contaEfetiva && "escolha a conta",
     !(valor && valor > 0) && "informe o valor",
     !data && "informe a data",
@@ -117,7 +129,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
     try {
       const linha = comHora(
         {
-          natureza: "receita",
+          natureza: compra ? "despesa" : "receita",
           descricao: descricao.trim(),
           valor,
           data,
@@ -126,7 +138,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
           categoria_id: categoriaId,
           entidade,
           etiquetas,
-          observacao: `Venda Brick #${venda.produto.id}${venda.produto.comprador ? ` · ${venda.produto.comprador}` : ""}`,
+          observacao: compra
+            ? `Compra Brick #${venda.produto.id}`
+            : `Venda Brick #${venda.produto.id}${venda.produto.comprador ? ` · ${venda.produto.comprador}` : ""}`,
         },
         horaValida(hora),
       )
@@ -134,18 +148,23 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
       if (r.error) throw new Error(r.error.message)
       const criada = { ...(r.data as Transacao), valor: Number((r.data as Transacao).valor) }
       try {
-        await ligarTransacao({ produtoId: venda.produto.id }, "venda", criada, valor)
+        if (compra) {
+          // Compra: vira a "transação da compra" do aparelho
+          const l = await supabase.from("produtos").update({ compra_transacao_id: criada.id }).eq("id", venda.produto.id)
+          if (l.error) throw new Error(l.error.message)
+        } else await ligarTransacao({ produtoId: venda.produto.id }, "venda", criada, valor)
       } catch (e) {
         // Sem a ligação a transação fica sozinha: avisa, mas não apaga o que foi lançado
-        toast.warning("Transação lançada, mas não foi ligada à venda", { description: (e as Error).message })
+        toast.warning(`Transação lançada, mas não foi ligada ${compra ? "ao aparelho" : "à venda"}`, { description: (e as Error).message })
       }
       await invalidar()
-      toast.success("Transação da venda lançada", {
+      toast.success(compra ? "Transação da compra lançada" : "Transação da venda lançada", {
         description: `${descricao.trim()} · ${formatarMoeda(valor)} · ${situacao === "pago" ? "concluída" : "prevista"}`,
         action: {
           label: "Desfazer",
           onClick: () =>
             void (async () => {
+              if (compra) await supabase!.from("produtos").update({ compra_transacao_id: null }).eq("id", venda.produto.id)
               await supabase!.from("brick_pagamentos").delete().eq("transacao_id", criada.id)
               await supabase!.from("transacoes").delete().eq("id", criada.id)
               await invalidar()
@@ -163,15 +182,15 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Transação da venda</DialogTitle>
+        <DialogTitle>{compra ? "Transação da compra" : "Transação da venda"}</DialogTitle>
         <DialogDescription>
-          {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: fica ligada à venda.
+          {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: fica ligada {compra ? "ao aparelho (transação da compra)" : "à venda"}.
         </DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-4">
         {/* A pergunta principal: já caiu ou ainda vai cair? */}
         <div className="grid gap-2">
-          <Label>O dinheiro já caiu?</Label>
+          <Label>{compra ? "O dinheiro já saiu?" : "O dinheiro já caiu?"}</Label>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -182,7 +201,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
               )}
             >
               <CheckCircle2Icon className="size-5" /> Concluído
-              <span className="text-[11px] font-normal">já está na conta</span>
+              <span className="text-[11px] font-normal">{compra ? "já saiu da conta" : "já está na conta"}</span>
             </button>
             <button
               type="button"
@@ -193,7 +212,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
               )}
             >
               <ClockIcon className="size-5" /> Previsto
-              <span className="text-[11px] font-normal">cai depois (ex.: cartão)</span>
+              <span className="text-[11px] font-normal">{compra ? "sai depois (ex.: boleto)" : "cai depois (ex.: cartão)"}</span>
             </button>
           </div>
         </div>
@@ -234,7 +253,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
         </div>
         <div className="grid gap-1.5">
           <Label>Categoria</Label>
-          <CampoCategoria tipo="receita" valor={categoriaId} onChange={setCategoriaId} />
+          <CampoCategoria tipo={compra ? "despesa" : "receita"} valor={categoriaId} onChange={setCategoriaId} />
         </div>
         <div className="grid gap-1.5">
           <Label>Etiquetas</Label>

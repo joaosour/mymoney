@@ -333,20 +333,29 @@
 [data-sonner-toaster] [data-sonner-toast] {
   align-items: stretch !important;
 }
+/* Ícone na altura do título (com várias linhas embaixo, centralizado ficava solto no meio) */
 [data-sonner-toaster] [data-sonner-toast] [data-icon] {
-  align-self: center;
+  align-self: flex-start;
+  margin-top: 1px;
 }
+/* Texto ocupa o espaço que sobra e quebra dentro dele (sem empurrar o "Desfazer") */
 [data-sonner-toaster] [data-sonner-toast] [data-content] {
   align-self: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  line-height: 1.35;
 }
 [data-sonner-toaster] [data-sonner-toast] [data-button] {
   height: auto !important;
   min-height: 44px;
   align-self: stretch !important;
-  margin: -12px -12px -12px 8px !important;
-  padding: 0 16px !important;
+  margin: -12px -12px -12px 6px !important;
+  padding: 0 12px !important;
   border-radius: calc(var(--radius) - 2px) !important;
-  font-size: 14px !important;
+  font-size: 13px !important;
   font-weight: 600 !important;
 }
 

@@ -44,9 +44,21 @@ const mudar = (e: Partial<Estado>) => {
   ouvintes.forEach((f) => f())
 }
 
-export function abrirTransacaoDaVenda(v: VendaParaTransacao) {
+// O que fazer ao fechar a transação (ex.: depois da compra do aparelho, abrir a venda dele)
+let depoisDaTransacao: (() => void) | null = null
+
+/** Abre a transação da venda (ou da compra, com tipo "compra"); `depois` roda ao fechar */
+export function abrirTransacaoDaVenda(v: VendaParaTransacao, depois?: () => void) {
+  depoisDaTransacao = depois ?? null
   guardarPendente(v)
   mudar({ transacaoDaVenda: v })
+}
+function fecharTransacao() {
+  guardarPendente(null)
+  mudar({ transacaoDaVenda: null })
+  const f = depoisDaTransacao
+  depoisDaTransacao = null
+  if (f) setTimeout(f, 200)
 }
 export function abrirVendaDaTransacao(t: Transacao) {
   mudar({ vendaDaTransacao: t })
@@ -63,7 +75,7 @@ export function VendaGlobal() {
   if (!e.transacaoDaVenda && !e.vendaDaTransacao) return null
   return (
     <Suspense fallback={null}>
-      {e.transacaoDaVenda && <TransacaoDaVendaDialog venda={e.transacaoDaVenda} onFechar={() => (guardarPendente(null), mudar({ transacaoDaVenda: null }))} />}
+      {e.transacaoDaVenda && <TransacaoDaVendaDialog venda={e.transacaoDaVenda} onFechar={fecharTransacao} />}
       {e.vendaDaTransacao && <VendaDialog aberto produto={null} transacao={e.vendaDaTransacao} onFechar={() => mudar({ vendaDaTransacao: null })} />}
     </Suspense>
   )

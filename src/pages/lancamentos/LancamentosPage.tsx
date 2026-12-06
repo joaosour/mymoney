@@ -63,6 +63,7 @@ import {
 import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, type Movimento } from "@/lib/projecao"
+import { compararRecentes } from "@/lib/hora"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
@@ -146,8 +147,22 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   const movimentos = useMemo(() => {
     const todos = movimentosDe(lancamentos.data ?? [], faturas.data ?? [], contaPagadora(cartoes.data ?? [], contas))
     // Com uma conta escolhida, só as faturas pagas por ela
-    return contaId ? todos.filter((m) => m.tipo === "lancamento" || m.contaId === contaId) : todos
+    if (contaId) return todos.filter((m) => m.tipo === "lancamento" || m.contaId === contaId)
+    // Todas as contas: transferência entre contas próprias aparece uma vez só (o lado que entra,
+    // com "de onde → para onde"); antes os dois lados apareciam e pareciam dois registros
+    const entradas = new Set(
+      todos.flatMap((m) => (m.tipo === "lancamento" && m.item.natureza === "transferencia_entrada" && m.item.vinculo_id ? [m.item.vinculo_id] : [])),
+    )
+    return todos.filter((m) => !(m.tipo === "lancamento" && m.item.natureza === "transferencia_saida" && m.item.vinculo_id && entradas.has(m.item.vinculo_id)))
   }, [lancamentos.data, faturas.data, cartoes.data, contas, contaId])
+  // Transferência mostrada uma vez: nome da conta de onde saiu (pelo outro lado)
+  const origemDaTransferencia = useMemo(() => {
+    const mapa = new Map<string, string>()
+    if (contaId) return mapa
+    for (const t of lancamentos.data ?? [])
+      if (t.natureza === "transferencia_saida" && t.vinculo_id) mapa.set(t.vinculo_id, contas.find((c) => c.id === t.conta_id)?.nome ?? "")
+    return mapa
+  }, [lancamentos.data, contas, contaId])
 
   const totais = useMemo(() => {
     let receitas = 0
@@ -178,6 +193,11 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     // Do mais recente para o mais antigo (dias e, dentro do dia, o último lançado primeiro)
     const mapa = new Map<string, Movimento[]>()
     for (const m of [...filtrados].reverse()) mapa.set(m.data, [...(mapa.get(m.data) ?? []), m])
+    // No mesmo dia: pela hora (mais tarde em cima); sem hora, o último adicionado em cima.
+    // Faturas não têm hora: ficam depois (ordem estável).
+    const chaveOrdem = (m: Movimento) =>
+      m.tipo === "lancamento" ? { data: m.data, hora: m.item.hora, criado_em: m.item.criado_em ?? "" } : { data: m.data, hora: null, criado_em: "" }
+    for (const [d, lista] of mapa) mapa.set(d, [...lista].sort((x, y) => compararRecentes(chaveOrdem(x), chaveOrdem(y))))
     return [...mapa.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   }, [movimentos, filtro, busca])
   // Ao entrar na tela: rola até hoje (ou o dia com movimento mais perto de hoje)
@@ -337,6 +357,11 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                       <LinhaLancamento
                         key={m.item.id}
                         item={m.item}
+                        rota={
+                          m.item.natureza === "transferencia_entrada" && m.item.vinculo_id && origemDaTransferencia.get(m.item.vinculo_id)
+                            ? `${origemDaTransferencia.get(m.item.vinculo_id)} → ${contas.find((c) => c.id === m.item.conta_id)?.nome ?? ""}`
+                            : undefined
+                        }
                         onAlternarStatus={() => alternarStatus(m.item)}
                         onAbrir={() => (selecao.ativo ? selecao.alternar(m.item.id) : setDetalhe({ item: m.item, editar: false }))}
                         marcado={selecao.ativo ? selecao.ids.has(m.item.id) : undefined}
@@ -451,6 +476,7 @@ function Resumo({ titulo, valor, classe }: { titulo: string; valor: number; clas
 
 function LinhaLancamento({
   item,
+  rota,
   onAbrir,
   onAlternarStatus,
   onEditar,
@@ -459,6 +485,8 @@ function LinhaLancamento({
   deslizar,
 }: {
   item: Transacao
+  /** Transferência mostrada uma vez só: "Conta A → Conta B" */
+  rota?: string
   marcado?: boolean
   onAbrir: () => void
   onAlternarStatus: () => void
@@ -494,8 +522,13 @@ function LinhaLancamento({
       }}
       className={cn(
         "pressionavel flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/30 focus-visible:bg-muted/40",
-        previsto && "bg-muted/20",
-        marcado && "bg-primary/10",
+        // Ainda não concluído (previsto): faixa à esquerda e fundo levemente tingido, para achar
+        // de relance o que falta confirmar (atrasado em âmbar)
+        previsto &&
+          (atrasado
+            ? "bg-linear-to-r from-amber-500/15 via-amber-500/5 to-transparent shadow-[inset_3px_0_0_0_var(--color-amber-400)]"
+            : "bg-linear-to-r from-indigo-500/15 via-indigo-500/5 to-transparent shadow-[inset_3px_0_0_0_var(--color-indigo-400)]"),
+        marcado && "bg-primary/10 bg-none",
       )}
     >
       {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
@@ -524,7 +557,7 @@ function LinhaLancamento({
         <p className="truncate text-sm font-medium">{nomeDe(item)}</p>
         {item.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{item.descricao}</p>}
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{pagamentoFatura ? "Pagamento de fatura" : transferencia ? "Transferência" : (item.categoria?.nome ?? "Sem categoria")}</span>
+          <span>{pagamentoFatura ? "Pagamento de fatura" : transferencia ? (rota ? `Transferência · ${rota}` : "Transferência") : (item.categoria?.nome ?? "Sem categoria")}</span>
           {item.recorrencia_id && (
             <Badge variant="outline" className="h-5 border-violet-500/40 px-1.5 text-violet-400">
               <RepeatIcon className="size-3" /> mensal
@@ -563,7 +596,7 @@ function LinhaLancamento({
             previsto
               ? atrasado
                 ? "border-amber-500/50 text-amber-400"
-                : "border-dashed text-muted-foreground"
+                : "border-dashed border-indigo-400/60 text-indigo-300"
               : "border-emerald-500/30 text-emerald-400/90",
           )}
         >

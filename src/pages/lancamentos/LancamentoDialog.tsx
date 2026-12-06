@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -39,6 +39,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { temEmprestimos } from "@/lib/hora";
+import { NIVEIS, type NivelAcerto } from "@/lib/emprestimos";
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   datasDaRecorrencia,
@@ -75,10 +77,42 @@ type Props = {
 
 type NaoSalvos = { lista: number; formulario: boolean };
 
+const CHAVE_RASCUNHO = "lancamentos-novos";
+/** O que o rascunho guarda (os campos do formulário e a lista ainda não salva) */
+type EstadoForm = {
+  natureza: "receita" | "despesa";
+  descricao: string;
+  valor: number | null;
+  data: string;
+  status: "pendente" | "pago" | null;
+  categoriaId: string;
+  entidade: Entidade;
+  observacao: string;
+  etiquetas: string[];
+  contaId: string;
+  recorrente: boolean;
+  emprestado: boolean;
+  emprestimoCom: string;
+  emprestimoPrevisao: string;
+  emprestimoNosGastos: boolean;
+  emprestimoNivel: NivelAcerto;
+  modoRec: ModoRecorrencia;
+  mesFinal: string;
+  rascunhos: Rascunho[];
+};
+
 export function LancamentoDialog(props: Props) {
   // O que ainda não foi salvo, informado pelo formulário
   const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false });
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null);
+  // Estado atual do formulário (para "Salvar rascunho") e recomeçar do zero
+  const estadoAtualRef = useRef<() => EstadoForm>(null);
+  const [geracao, setGeracao] = useState(0);
+  const recomecar = useCallback(() => {
+    apagarRascunho(CHAVE_RASCUNHO);
+    naoSalvos.current = { lista: 0, formulario: false };
+    setGeracao((g) => g + 1);
+  }, []);
 
   function pedirParaFechar() {
     const pendente = naoSalvos.current;
@@ -96,7 +130,10 @@ export function LancamentoDialog(props: Props) {
         <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg">
           {props.open && (
             <LancamentoForm
+              key={geracao}
               {...props}
+              estadoAtualRef={estadoAtualRef}
+              onRecomecar={recomecar}
               onPedirParaFechar={pedirParaFechar}
               onNaoSalvos={(n) => (naoSalvos.current = n)}
             />
@@ -125,8 +162,21 @@ export function LancamentoDialog(props: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel>Continuar editando</AlertDialogCancel>
             <AlertDialogAction
+              variant="outline"
+              onClick={() => {
+                const estado = estadoAtualRef.current?.();
+                if (estado) gravarRascunho(CHAVE_RASCUNHO, estado);
+                naoSalvos.current = { lista: 0, formulario: false };
+                setConfirmando(null);
+                props.onOpenChange(false);
+              }}
+            >
+              Salvar rascunho
+            </AlertDialogAction>
+            <AlertDialogAction
               variant="destructive"
               onClick={() => {
+                apagarRascunho(CHAVE_RASCUNHO);
                 naoSalvos.current = { lista: 0, formulario: false };
                 setConfirmando(null);
                 props.onOpenChange(false);
@@ -161,38 +211,45 @@ function LancamentoForm({
   conta,
   contas,
   categoriaInicial,
+  estadoAtualRef,
+  onRecomecar,
 }: Props & {
   onPedirParaFechar: () => void;
   onNaoSalvos: (n: NaoSalvos) => void;
+  estadoAtualRef: React.RefObject<(() => EstadoForm) | null>;
+  onRecomecar: () => void;
 }) {
   const criar = useCriarLancamentos();
   const descricaoRef = useRef<HTMLInputElement>(null);
+  // Rascunho guardado ao sair ("Salvar rascunho"): o formulário volta como estava
+  const [salvo] = useState(() => lerRascunho<Partial<EstadoForm>>(CHAVE_RASCUNHO));
+  function ini<K extends keyof EstadoForm>(k: K, padrao: EstadoForm[K]): EstadoForm[K] {
+    return salvo && k in salvo ? (salvo[k] as EstadoForm[K]) : padrao;
+  }
+  useEffect(() => {
+    if (salvo) avisarRascunhoRecuperado(onRecomecar);
+  }, [salvo, onRecomecar]);
 
-  const [natureza, setNatureza] = useState<"receita" | "despesa">("despesa");
-  const [descricao, setDescricao] = useState("");
-  const [valor, setValor] = useState<number | null>(null);
-  const [data, setData] = useState(hojeISO());
-  const [status, setStatus] = useState<"pendente" | "pago" | null>(null);
-  const [categoriaId, setCategoriaId] = useState(
-    categoriaInicial ?? SEM_CATEGORIA,
-  );
-  const [entidade, setEntidade] = useState<Entidade>(
-    conta.entidade_padrao ?? "pessoal",
-  );
-  const [observacao, setObservacao] = useState("");
-  const [etiquetas, setEtiquetas] = useState<string[]>([]);
-  const [contaId, setContaId] = useState(conta.id);
-  const [recorrente, setRecorrente] = useState(false);
+  const [natureza, setNatureza] = useState<"receita" | "despesa">(ini("natureza", "despesa"));
+  const [descricao, setDescricao] = useState(ini("descricao", ""));
+  const [valor, setValor] = useState<number | null>(ini("valor", null));
+  const [data, setData] = useState(ini("data", hojeISO()));
+  const [status, setStatus] = useState<"pendente" | "pago" | null>(ini("status", null));
+  const [categoriaId, setCategoriaId] = useState(ini("categoriaId", categoriaInicial ?? SEM_CATEGORIA));
+  const [entidade, setEntidade] = useState<Entidade>(ini("entidade", conta.entidade_padrao ?? "pessoal"));
+  const [observacao, setObservacao] = useState(ini("observacao", ""));
+  const [etiquetas, setEtiquetas] = useState<string[]>(ini("etiquetas", []));
+  const [contaId, setContaId] = useState(ini("contaId", conta.id));
+  const [recorrente, setRecorrente] = useState(ini("recorrente", false));
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
-  const [emprestado, setEmprestado] = useState(false);
-  const [emprestimoCom, setEmprestimoCom] = useState("");
-  const [emprestimoPrevisao, setEmprestimoPrevisao] = useState("");
-  const [emprestimoNosGastos, setEmprestimoNosGastos] = useState(false);
-  const [modoRec, setModoRec] = useState<ModoRecorrencia>("fim-ano-que-vem");
-  const [mesFinal, setMesFinal] = useState(
-    somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7),
-  );
-  const [rascunhos, setRascunhos] = useState<Rascunho[]>([]);
+  const [emprestado, setEmprestado] = useState(ini("emprestado", false));
+  const [emprestimoCom, setEmprestimoCom] = useState(ini("emprestimoCom", ""));
+  const [emprestimoPrevisao, setEmprestimoPrevisao] = useState(ini("emprestimoPrevisao", ""));
+  const [emprestimoNosGastos, setEmprestimoNosGastos] = useState(ini("emprestimoNosGastos", false));
+  const [emprestimoNivel, setEmprestimoNivel] = useState<NivelAcerto>(ini("emprestimoNivel", "A"));
+  const [modoRec, setModoRec] = useState<ModoRecorrencia>(ini("modoRec", "fim-ano-que-vem"));
+  const [mesFinal, setMesFinal] = useState(ini("mesFinal", somarMeses(primeiroDiaDoMes(hojeISO()), 5).slice(0, 7)));
+  const [rascunhos, setRascunhos] = useState<Rascunho[]>(ini("rascunhos", []));
 
   // Sem escolha explícita: data futura = previsto; hoje ou passado = confirmado
   const statusEfetivo = status ?? (data > hojeISO() ? "pendente" : "pago");
@@ -218,6 +275,13 @@ function LancamentoForm({
     onNaoSalvos({ lista: qtdNaLista, formulario: formularioSujo });
   }, [qtdNaLista, formularioSujo, onNaoSalvos]);
 
+  useEffect(() => {
+    estadoAtualRef.current = () => ({
+      natureza, descricao, valor, data, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
+      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos,
+    });
+  });
+
   function rascunhoAtual(): Rascunho {
     return {
       chave: crypto.randomUUID(),
@@ -236,6 +300,7 @@ function LancamentoForm({
       emprestimoPrevisao:
         emprestado && emprestimoPrevisao ? emprestimoPrevisao : null,
       emprestimoNosGastos: emprestado ? emprestimoNosGastos : undefined,
+      emprestimoNivel: emprestado ? emprestimoNivel : undefined,
     };
   }
 
@@ -248,6 +313,7 @@ function LancamentoForm({
     setEmprestimoCom("");
     setEmprestimoPrevisao("");
     setEmprestimoNosGastos(false);
+    setEmprestimoNivel("A");
     descricaoRef.current?.focus();
   }
 
@@ -274,6 +340,7 @@ function LancamentoForm({
     setEmprestimoCom(r.emprestimoCom ?? "");
     setEmprestimoPrevisao(r.emprestimoPrevisao ?? "");
     setEmprestimoNosGastos(!!r.emprestimoNosGastos);
+    setEmprestimoNivel(r.emprestimoNivel ?? "A");
     if (r.recorrenteAte) {
       setModoRec("mes");
       setMesFinal(r.recorrenteAte.slice(0, 7));
@@ -290,6 +357,7 @@ function LancamentoForm({
         rascunhos: paraSalvar,
         contas: contas ?? [],
       });
+      apagarRascunho(CHAVE_RASCUNHO);
       toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo");
       onOpenChange(false);
       // Uma receita da empresa (ex.: Pix de cliente): pode ser venda do Brick → registrar já ligada
@@ -561,6 +629,32 @@ function LancamentoForm({
                       value={emprestimoPrevisao}
                       onChange={(e) => setEmprestimoPrevisao(e.target.value)}
                     />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <span className="text-xs text-muted-foreground">
+                      Tipo do acerto
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {NIVEIS.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          aria-pressed={emprestimoNivel === n.id}
+                          title={n.rotulo}
+                          onClick={() => setEmprestimoNivel(n.id)}
+                          className={cn(
+                            "flex flex-col items-center rounded-lg border px-1 py-1.5 text-[11px] leading-tight text-muted-foreground transition-colors",
+                            emprestimoNivel === n.id ? n.cor : "border-dashed",
+                          )}
+                        >
+                          <span className="text-sm font-semibold">{n.id}</span>
+                          <span className="text-center">{n.curto}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">
+                      {NIVEIS.find((n) => n.id === emprestimoNivel)?.rotulo}
+                    </span>
                   </div>
                   <label className="flex items-center justify-between gap-3 text-xs">
                     <span className="min-w-0">

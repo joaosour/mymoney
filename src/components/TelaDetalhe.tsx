@@ -37,6 +37,7 @@ export function TelaDetalhe({
   acoesTopo,
   depois,
   fluxo,
+  onSalvarRascunho,
 }: {
   aberto: boolean
   titulo: string
@@ -58,6 +59,8 @@ export function TelaDetalhe({
   depois?: ReactNode
   /** De onde saiu → para onde foi o dinheiro (banco, cartão ou estabelecimento) */
   fluxo?: { de: LadoFluxo; para: LadoFluxo }
+  /** Guarda as alterações como rascunho e volta os campos ao original (o rascunho volta ao abrir de novo); mostra "Salvar rascunho" */
+  onSalvarRascunho?: () => void
 }) {
   const [confirmar, setConfirmar] = useState<null | "sair" | "travar">(null)
   // Barra de ações flutuando embaixo (padrão) ou no fim do conteúdo (Configurações → Preferências)
@@ -178,6 +181,21 @@ export function TelaDetalhe({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            {onSalvarRascunho && (
+              <AlertDialogAction
+                variant="outline"
+                onClick={() => {
+                  const motivo = confirmar
+                  setConfirmar(null)
+                  // Guarda o que foi preenchido e volta os campos ao original (sem apagar o rascunho)
+                  onSalvarRascunho()
+                  if (motivo === "sair") onFechar()
+                  else onBloqueioChange(true)
+                }}
+              >
+                Salvar rascunho
+              </AlertDialogAction>
+            )}
             <AlertDialogAction
               variant="destructive"
               onClick={() => {

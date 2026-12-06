@@ -1,4 +1,5 @@
 // Peças pequenas compartilhadas: aviso do porquê um botão está bloqueado e nome de transação com o original embaixo.
+import { ListaAviso } from "@/components/ListaAviso"
 import type { MouseEvent } from "react"
 import { InfoIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -25,13 +26,7 @@ export function avisarPendencias(motivos: Motivo[]) {
   const lista = motivos.filter((m): m is string => !!m)
   if (!lista.length) return false
   toast.warning(lista.length === 1 ? "Falta 1 coisa para salvar" : `Faltam ${lista.length} coisas para salvar`, {
-    description: (
-      <ul className="grid gap-0.5">
-        {lista.map((m) => (
-          <li key={m}>• {m.charAt(0).toUpperCase() + m.slice(1)}</li>
-        ))}
-      </ul>
-    ),
+    description: <ListaAviso linhas={lista.map((m) => m.charAt(0).toUpperCase() + m.slice(1))} />,
   })
   return true
 }

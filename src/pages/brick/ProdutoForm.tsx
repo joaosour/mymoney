@@ -1,5 +1,5 @@
 // Cadastro e edição de um aparelho do Brick (public.produtos), com fotos/documentos e devolução.
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CameraIcon, FileTextIcon, Loader2Icon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
+import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { salvarPagamentos, useCarteira, valorNaCarteira, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
@@ -105,6 +107,11 @@ const doProduto = (p: ProdutoBrick): Form => ({
   troca_prevista: p.troca_prevista?.slice(0, 10) ?? "",
 })
 
+/** O que o rascunho do cadastro/edição de produto guarda */
+type RascunhoProduto = { form: Form; linhasPag: LinhaPagamento[]; venderAgora: boolean; lancarCompra: boolean }
+const chaveRascunhoDe = (editar: ProdutoCompleto | null, compraInicial?: CompraParaCadastro | null) =>
+  `produto:${editar?.id ?? (compraInicial ? `compra-${compraInicial.transacaoId}` : "novo")}`
+
 export function ProdutoDialog({
   aberto,
   editar,
@@ -157,8 +164,8 @@ function FormProduto({
   const invalidarTudo = useInvalidarTudo()
   const carteira = useCarteira()
   const pagamentosSalvos = usePagamentosBrick()
-  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>([])
-  const [carregouPag, setCarregouPag] = useState(false)
+  const [linhasPag, setLinhasPag] = useState<LinhaPagamento[]>(() => lerRascunho<RascunhoProduto>(chaveRascunhoDe(editar, compraInicial))?.linhasPag ?? [])
+  const [carregouPag, setCarregouPag] = useState(() => !!lerRascunho<RascunhoProduto>(chaveRascunhoDe(editar, compraInicial)))
   // Edição: traz como a compra foi paga (uma vez)
   if (editar && !carregouPag && pagamentosSalvos.data) {
     setCarregouPag(true)
@@ -166,13 +173,29 @@ function FormProduto({
   }
   const transacoes = useTransacoesEmpresa()
   const inicial = editar ? { ...doProduto(editar), ...(statusInicial ? { status: statusInicial } : {}) } : inicialDe(compraInicial)
-  const [form, setForm] = useState<Form>(inicial)
+  // Rascunho guardado ao sair ("Salvar rascunho"): volta preenchido (as fotos ainda não enviadas não ficam)
+  const chaveRascunho = chaveRascunhoDe(editar, compraInicial)
+  const [salvo] = useState(() => lerRascunho<RascunhoProduto>(chaveRascunho))
+  const [form, setForm] = useState<Form>(() => (salvo ? { ...inicial, ...salvo.form } : inicial))
   const [original] = useState(JSON.stringify(editar ? doProduto(editar) : inicialDe(compraInicial)))
   const [arquivos, setArquivos] = useState<ArquivoBrick[]>(editar?.arquivos ?? [])
   const [pendentes, setPendentes] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
   const [salvando, setSalvando] = useState(false)
-  const [venderAgora, setVenderAgora] = useState(false)
+  const [venderAgora, setVenderAgora] = useState(salvo?.venderAgora ?? false)
+  // Lançar a compra no extrato ao salvar (abre a transação da compra já preenchida)
+  const [lancarCompra, setLancarCompra] = useState(salvo?.lancarCompra ?? true)
+  useEffect(() => {
+    if (salvo)
+      avisarRascunhoRecuperado(() => {
+        apagarRascunho(chaveRascunho)
+        setForm(inicial)
+        setLinhasPag([])
+        setVenderAgora(false)
+      })
+    // só ao abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [escolhendoCompra, setEscolhendoCompra] = useState(false)
   const entrada = useRef<HTMLInputElement>(null)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -278,13 +301,26 @@ function FormProduto({
         }
         await enviarPendentes(novo.id)
         await invalidar()
+        apagarRascunho(chaveRascunho)
         avisarFeito({
           mensagem: "Produto cadastrado",
           linhas: [`${novo.produto} · custo ${formatarMoeda(custoTotal)}`],
           descricaoSaldo: form.produto,
           desfazer: () => excluirProduto(novo.id),
         })
-        if (venderAgora) {
+        // Lançar a compra: abre a transação da compra (já preenchida) e, se marcou Vendido, a venda depois
+        const comCompra = lancarCompra && !form.compra_transacao_id && linhasPag.length === 0 && custoTotal > 0
+        if (comCompra) {
+          // "Salvar e limpar": o formulário continua aberto (limpo) por baixo da transação
+          if (depois === "limpar" && !venderAgora) {
+            setForm(inicialDe(compraInicial))
+            setArquivos([])
+          } else onFechar()
+          abrirTransacaoDaVenda(
+            { produto: novo, valor: custoTotal, data: form.dtcompra, tipo: "compra" },
+            venderAgora ? () => onVenderAgora(novo) : undefined,
+          )
+        } else if (venderAgora) {
           onFechar()
           onVenderAgora(novo)
         } else if (depois === "limpar") {
@@ -327,7 +363,12 @@ function FormProduto({
   }
 
   async function sair() {
-    if (sujo && !(await perguntar({ titulo: "Descartar alterações?", descricao: "O que você preencheu não foi salvo.", sim: "Descartar", nao: "Continuar editando" }))) return
+    if (sujo) {
+      const r = await perguntarAoSair()
+      if (r === "continuar") return
+      if (r === "rascunho") gravarRascunho<RascunhoProduto>(chaveRascunho, { form, linhasPag, venderAgora, lancarCompra })
+      else apagarRascunho(chaveRascunho)
+    }
     onFechar()
   }
 
@@ -434,6 +475,19 @@ function FormProduto({
                 Ligar a uma transação (extrato ou cartão)
               </Button>
               <p className="text-[11px] text-muted-foreground">Vários aparelhos podem ser da mesma transação. Assim a aba Investimentos mostra quanto já voltou.</p>
+              {!editar && (
+                <label className="mt-1 flex items-center justify-between gap-3 rounded-lg border p-2.5 text-sm">
+                  <span className="min-w-0">
+                    Lançar a compra no extrato
+                    <span className="block text-xs text-muted-foreground">
+                      {linhasPag.length > 0
+                        ? "Com o pagamento detalhado abaixo, a compra não é lançada aqui."
+                        : "Ao salvar, abre a transação da compra já preenchida (conta, valor, data) e liga ao aparelho."}
+                    </span>
+                  </span>
+                  <Switch checked={lancarCompra && linhasPag.length === 0} disabled={linhasPag.length > 0} onCheckedChange={setLancarCompra} />
+                </label>
+              )}
             </div>
           )}
         </Secao>
