@@ -148,6 +148,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Custo do produto com centavos (R$ 1.666,60 não vira mais R$ 1.667); enquanto o banco só aceitar reais inteiros, o app avisa ao salvar",
       "Cadastro de produto: sugestões do pedido abaixo de custo, custo adicional (frete + juros) e preço previsto; tocar preenche e leva o cursor ao próximo campo. No cadastro novo dá para escolher o item do pedido e já ligar o aparelho a ele",
       "Pedido: desvincular o aparelho de um item em qualquer situação (em estoque, vendido, devolvido ou em troca), com confirmação, e ligar outro no lugar",
+      "Pedido: ao ligar a transação da compra, escolher os aparelhos que ela pagou e conferir na hora se aparelho + juros dos marcados bate com o total da transação (o frete fica fora da conta)",
+      "Pedido: cada item mostra o valor na compra (aparelho + juros) e o custo final (com o frete diluído); botão Ligar frete e conferência de compra e frete contra as transações ligadas",
       "Formulários e telas de confirmação limitados à largura da tela em todo o app: textos longos e seletores encolhem ou quebram em vez de empurrar o conteúdo para fora",
       "Detalhes da venda (aba Vendas e cartão do produto vendido): tabela de custo, venda e lucro do aparelho e de cada adicional, com total e margem, e as informações em linhas alinhadas (datas, comprador, contato, pagamento, IMEI, observações)",
       "Corrigir o custo de um aparelho já vendido ajusta o lucro gravado pela diferença (vendas com troca mantêm a conta própria)",

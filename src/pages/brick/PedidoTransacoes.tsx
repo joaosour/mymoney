@@ -3,7 +3,7 @@
 // O valor mostrado é o da transação (o que aparece na fatura/extrato, já com juros).
 import { useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { CreditCardIcon, LandmarkIcon, LinkIcon, PlusIcon, Unlink2Icon } from "lucide-react"
+import { CheckIcon, CreditCardIcon, LandmarkIcon, LinkIcon, PlusIcon, TriangleAlertIcon, TruckIcon, Unlink2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { TIPOS_NO_PEDIDO, criarTransacaoNoPedido, desligarPagamento, ligarTransacao, usePagamentosBrick, type Pedido, type TipoPagamento } from "@/lib/api-pedidos"
+import { TIPOS_NO_PEDIDO, criarTransacaoNoPedido, desligarPagamento, ligarTransacao, totaisDoRateio, usePagamentosBrick, type Pedido, type TipoPagamento } from "@/lib/api-pedidos"
 import { useContas } from "@/lib/api-lancamentos"
 import { chaveDaCompra, useTransacoesEmpresa, type Compra } from "@/lib/brick-investimentos"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
@@ -29,7 +29,7 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
   const qc = useQueryClient()
   const pagamentos = usePagamentosBrick()
   const transacoes = useTransacoesEmpresa()
-  const [escolhendo, setEscolhendo] = useState<"saida" | "entrada" | null>(null)
+  const [escolhendo, setEscolhendo] = useState<"saida" | "entrada" | "frete" | null>(null)
   const [tipando, setTipando] = useState<Compra[] | null>(null)
   const [tipos, setTipos] = useState<Record<string, TipoPagamento>>({})
   const [novo, setNovo] = useState(false)
@@ -47,6 +47,13 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
     return m
   }, [pagamentos.data, porId])
   const temCompra = meus.some((p) => p.tipo === "compra")
+  // Conferência: a compra (aparelhos + juros) e o frete do pedido contra as transações ligadas de cada tipo
+  const custos = totaisDoRateio(pedido.itens)
+  const soma = (tipo: TipoPagamento) => Math.round(meus.filter((p) => p.tipo === tipo).reduce((a, p) => a + p.valor, 0) * 100) / 100
+  const conferencia = [
+    { rotulo: "Compra (aparelhos + juros)", pedido: Math.round((custos.bruto + custos.juros) * 100) / 100, ligado: soma("compra"), tem: temCompra },
+    { rotulo: "Frete", pedido: custos.frete, ligado: soma("frete"), tem: meus.some((p) => p.tipo === "frete") },
+  ].filter((c) => c.pedido > 0 || c.tem)
 
   const atualizar = () => Promise.all(["brick", "lancamentos", "extrato", "contas", "historico"].map((k) => qc.invalidateQueries({ queryKey: [k] })))
 
@@ -112,9 +119,35 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
           })}
         </ul>
       )}
+      {conferencia.length > 0 && (
+        <div className="grid gap-1.5 rounded-lg border p-2.5 text-xs">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Conferência com o pedido</p>
+          {conferencia.map((c) => {
+            const dif = Math.round((c.ligado - c.pedido) * 100) / 100
+            const bate = c.tem && Math.abs(dif) <= 0.05
+            return (
+              <div key={c.rotulo} className="grid gap-0.5">
+                <p className="flex justify-between gap-2">
+                  <span>{c.rotulo}</span>
+                  <span className="shrink-0 tabular-nums">
+                    pedido {formatarMoeda(c.pedido)} · ligado {formatarMoeda(c.ligado)}
+                  </span>
+                </p>
+                <p className={cn("flex items-start gap-1.5", bate ? "text-emerald-400" : "text-amber-300")}>
+                  {bate ? <CheckIcon className="mt-px size-3.5 shrink-0" /> : <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />}
+                  {bate ? "Bate" : !c.tem ? "Nenhuma transação ligada" : dif > 0 ? `Transações ${formatarMoeda(dif)} acima do pedido` : `Faltam ${formatarMoeda(-dif)} em transações`}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         <Button type="button" size="sm" variant="outline" onClick={() => setEscolhendo("saida")}>
           <LinkIcon /> Ligar pagamentos
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setEscolhendo("frete")}>
+          <TruckIcon /> Ligar frete
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setEscolhendo("entrada")}>
           <LinkIcon /> Ligar reembolsos
@@ -127,15 +160,22 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
       <EscolherTransacao
         aberto={!!escolhendo}
         multiplo
-        titulo={escolhendo === "entrada" ? "Ligar reembolsos" : "Ligar pagamentos"}
-        descricao={escolhendo === "entrada" ? "Entradas de dinheiro que o fornecedor devolveu." : "Compra no cartão, Pix ou frete pago por você. Parcelada vale pelo total."}
-        sentido={escolhendo ?? "saida"}
+        titulo={escolhendo === "entrada" ? "Ligar reembolsos" : escolhendo === "frete" ? "Ligar a transação do frete" : "Ligar pagamentos"}
+        descricao={
+          escolhendo === "entrada"
+            ? "Entradas de dinheiro que o fornecedor devolveu."
+            : escolhendo === "frete"
+              ? `O frete que você pagou neste pedido${custos.frete > 0 ? ` (${formatarMoeda(custos.frete)} no pedido)` : ""}.`
+              : "Compra no cartão, Pix ou frete pago por você. Parcelada vale pelo total."
+        }
+        sentido={escolhendo === "entrada" ? "entrada" : "saida"}
         marcas={marcas}
         onFechar={() => setEscolhendo(null)}
         onEscolherVarios={async (cs) => {
           const sentido = escolhendo
           setEscolhendo(null)
           if (sentido === "entrada") return ligarTodas(cs.map((c) => ({ c, tipo: "devolucao" as const })))
+          if (sentido === "frete") return ligarTodas(cs.map((c) => ({ c, tipo: "frete" as const })))
           // Padrão: a primeira é a compra (se o pedido ainda não tem), as demais são frete
           setTipos(Object.fromEntries(cs.map((c, k) => [c.chave, !temCompra && k === 0 ? "compra" : "frete"])) as Record<string, TipoPagamento>)
           setTipando(cs)

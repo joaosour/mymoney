@@ -356,7 +356,7 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
                   <span className="shrink-0 font-medium tabular-nums">{formatarMoeda(item.custo_final || item.custo_bruto)}</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground tabular-nums">
-                  aparelho {formatarMoeda(item.custo_bruto)} + frete {formatarMoeda(item.frete_diluido)} + juros {formatarMoeda(item.juros_diluido)}
+                  aparelho {formatarMoeda(item.custo_bruto)} + juros {formatarMoeda(item.juros_diluido)} = {formatarMoeda(item.custo_bruto + item.juros_diluido)} na compra · + frete {formatarMoeda(item.frete_diluido)}
                   {situacao === "vendido" && produto?.preco_venda_final != null
                     ? ` · vendido por ${formatarMoeda(produto.preco_venda_final)}`
                     : item.preco_venda_previsto > 0

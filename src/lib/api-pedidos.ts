@@ -441,6 +441,18 @@ export async function ligarTransacaoAoItem(pedido: Pedido, item: PedidoItem, com
   checar(await db().from("pedido_itens").update({ compra_transacao_id: compra.principal.id }).eq("id", item.id))
 }
 
+/**
+ * Liga uma transação de compra aos aparelhos do pedido que ela pagou (um ou vários). Os aparelhos
+ * do pedido que estavam nesta transação e não vieram na lista são desligados dela.
+ */
+export async function ligarTransacaoAosItens(pedido: Pedido, itensIds: number[], compra: { principal: Transacao; total: number }) {
+  const existe = checar(await db().from("brick_pagamentos").select("id").eq("pedido_id", pedido.id).eq("transacao_id", compra.principal.id).limit(1)) as { id: number }[]
+  if (!existe.length) await ligarTransacao({ pedidoId: pedido.id }, "compra", compra.principal, compra.total)
+  const fora = pedido.itens.filter((i) => i.compra_transacao_id === compra.principal.id && !itensIds.includes(i.id)).map((i) => i.id)
+  if (fora.length) checar(await db().from("pedido_itens").update({ compra_transacao_id: null }).in("id", fora))
+  if (itensIds.length) checar(await db().from("pedido_itens").update({ compra_transacao_id: compra.principal.id }).in("id", itensIds))
+}
+
 // ---------------------------------------------------------------------------
 // Transações ligadas
 

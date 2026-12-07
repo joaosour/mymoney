@@ -22,6 +22,7 @@ import {
   excluirPedido,
   ligarProdutoAoItem,
   ligarTransacaoAoItem,
+  ligarTransacaoAosItens,
   passarCustosParaEstoque,
   ratearCustos,
   totaisDoRateio,
@@ -44,6 +45,7 @@ import { cn } from "@/lib/utils"
 
 import { EscolherProdutos } from "./EscolherProdutos"
 import { EscolherTransacao } from "./EscolherTransacao"
+import { LigarItensATransacao, type CompraEscolhida } from "./LigarItensATransacao"
 import { PrejuizosDoPedido } from "./PrejuizoDialog"
 import { TransacoesDoPedido } from "./PedidoTransacoes"
 import { Linha, ResumoFinanceiro } from "./ResumoPedido"
@@ -176,6 +178,8 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   const transacoesEmpresa = useTransacoesEmpresa()
   const transacaoPorId = useMemo(() => new Map((transacoesEmpresa.data ?? []).map((t) => [t.id, t])), [transacoesEmpresa.data])
   const [transacaoDoItem, setTransacaoDoItem] = useState<PedidoItem | null>(null)
+  // Transação escolhida: falta dizer quais aparelhos ela pagou (com a conferência do total)
+  const [conferindo, setConferindo] = useState<{ compra: CompraEscolhida; itemId: number } | null>(null)
 
   const setItem = (chave: string, c: Partial<ItemForm>) => setForm((f) => ({ ...f, itens: f.itens.map((i) => (i.chave === chave ? { ...i, ...c } : i)) }))
 
@@ -414,12 +418,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                     </div>
                   </div>
                   {rateio.partes[form.itens.indexOf(i)] && (i.custo_bruto ?? 0) > 0 && (
-                    <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {formatarMoeda(i.custo_bruto ?? 0)} + frete {formatarMoeda(rateio.partes[form.itens.indexOf(i)].frete_diluido)} + juros{" "}
-                      {formatarMoeda(rateio.partes[form.itens.indexOf(i)].juros_diluido)} ={" "}
-                      <strong className="text-foreground">{formatarMoeda(rateio.partes[form.itens.indexOf(i)].custo_final)}</strong>
-                      {(i.preco ?? 0) > 0 && ` · lucro previsto ${formatarMoeda(rateio.partes[form.itens.indexOf(i)].lucro_previsto)}`}
-                    </p>
+                    <CustoDoItem bruto={i.custo_bruto ?? 0} parte={rateio.partes[form.itens.indexOf(i)]} comLucro={(i.preco ?? 0) > 0} />
                   )}
                   {!persistido && i.produto_id && produtoPorId.get(i.produto_id) && (
                     <p className="flex flex-wrap items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground">
@@ -656,9 +655,22 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         onEscolher={(c) => {
           const item = transacaoDoItem!
           setTransacaoDoItem(null)
-          void acao(() => ligarTransacaoAoItem(pedido!, item, c), "Transação ligada ao aparelho")
+          setConferindo({ compra: c, itemId: item.id })
         }}
       />
+      {pedido && (
+        <LigarItensATransacao
+          pedido={pedido}
+          compra={conferindo?.compra ?? null}
+          itemInicial={conferindo?.itemId ?? null}
+          onFechar={() => setConferindo(null)}
+          onConfirmar={(ids) => {
+            const c = conferindo!.compra
+            setConferindo(null)
+            void acao(() => ligarTransacaoAosItens(pedido, ids, c), ids.length === 1 ? "Transação ligada ao aparelho" : `Transação ligada a ${ids.length} aparelhos`)
+          }}
+        />
+      )}
       <EscolherProdutos
         aberto={incluindo}
         titulo="Aparelhos já cadastrados"
@@ -690,6 +702,31 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         }}
       />
     </>
+  )
+}
+
+/** A conta de um aparelho: o que vai na transação da compra (aparelho + juros) e o custo final (com o frete) */
+function CustoDoItem({ bruto, parte, comLucro }: { bruto: number; parte: { frete_diluido: number; juros_diluido: number; custo_final: number; lucro_previsto: number }; comLucro: boolean }) {
+  const semFrete = Math.round((bruto + parte.juros_diluido) * 100) / 100
+  return (
+    <div className="grid gap-0.5 rounded-md bg-muted/40 px-2 py-1.5 text-[11px] tabular-nums">
+      <p className="flex justify-between gap-2">
+        <span className="text-muted-foreground">
+          Na compra: aparelho {formatarMoeda(bruto)} + juros {formatarMoeda(parte.juros_diluido)}
+        </span>
+        <span className="shrink-0 font-medium">{formatarMoeda(semFrete)}</span>
+      </p>
+      <p className="flex justify-between gap-2">
+        <span className="text-muted-foreground">Custo final: + frete {formatarMoeda(parte.frete_diluido)}</span>
+        <strong className="shrink-0">{formatarMoeda(parte.custo_final)}</strong>
+      </p>
+      {comLucro && (
+        <p className="flex justify-between gap-2 text-muted-foreground">
+          <span>Lucro previsto</span>
+          <span className="shrink-0">{formatarMoeda(parte.lucro_previsto)}</span>
+        </p>
+      )}
+    </div>
   )
 }
 

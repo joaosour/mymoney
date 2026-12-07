@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Formulários e confirmações limitados à largura da tela (regra global)",
+    "titulo": "Brick: conferência ao ligar a transação aos aparelhos do pedido e ligação do frete",
     "itens": [
-      "Em grade e flex, um filho com texto que não quebra (seletor, nome comprido)",
-      "alargava a coluna e o conteúdo saía pela direita, como em \"O que é cada",
-      "pagamento?\". Regra na camada base para dialog, alert-dialog e sheet: coluna",
-      "minmax(0,1fr), blocos internos com min-width 0, texto longo quebra e o",
-      "seletor nunca passa de 100%. O valor do seletor corta com reticências."
+      "Depois de escolher a transação da compra, uma tela pergunta quais aparelhos do pedido ela pagou e compara aparelho + juros dos marcados com o total da transação (bate / sobra / passa). O frete diluído fica fora dessa conta; se a transação bater só somando o frete, a tela avisa.",
+      "Cada item do pedido mostra as duas contas: na compra (aparelho + juros) e custo final (com o frete).",
+      "Transações do pedido: botão \"Ligar frete\" e conferência de compra e frete contra as transações ligadas de cada tipo."
     ]
   },
   {
-    "hash": "76609e9",
+    "hash": "5ba0455",
+    "data": "2026-12-07",
+    "titulo": "Brick: conferência ao ligar a transação aos aparelhos do pedido e ligação do frete",
+    "itens": [
+      "Depois de escolher a transação da compra, uma tela pergunta quais aparelhos do pedido ela pagou e compara aparelho + juros dos marcados com o total da transação (bate / sobra / passa). O frete diluído fica fora dessa conta; se a transação bater só somando o frete, a tela avisa.",
+      "Cada item do pedido mostra as duas contas: na compra (aparelho + juros) e custo final (com o frete).",
+      "Transações do pedido: botão \"Ligar frete\" e conferência de compra e frete contra as transações ligadas de cada tipo."
+    ]
+  },
+  {
+    "hash": "58806df",
     "data": "2026-12-07",
     "titulo": "Formulários e confirmações limitados à largura da tela (regra global)",
     "itens": [
