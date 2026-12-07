@@ -4,8 +4,6 @@ import {
   AlertTriangleIcon,
   ArrowLeftRightIcon,
   CheckCircle2Icon,
-  CheckIcon,
-  MinusIcon,
   CheckCheckIcon,
   ChevronDownIcon,
   CopyCheckIcon,
@@ -20,6 +18,7 @@ import { BancoLogo, useNomeBanco } from "@/components/BancoLogo"
 import { BotaoConfigArea } from "@/components/BotaoConfigArea"
 import { CampoBanco, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { SeletorDoDia } from "@/components/SeletorDoDia"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,7 +49,7 @@ import {
   useImportarExtrato,
   useSalvarConfiguracao,
 } from "@/lib/api-extrato"
-import { dataCurta, dataLonga } from "@/lib/datas"
+import { dataCurta } from "@/lib/datas"
 import {
   analisarExtrato,
   FORMATOS_EXTRATO,
@@ -680,7 +679,12 @@ function RevisaoExtrato({
         <div className="grid grid-cols-1 gap-3">
           {grupos.map(([data, lista]) => (
             <section key={data}>
-              <SeletorDoDia data={data} lista={lista} onMarcar={(v) => marcar(lista, v)} />
+              <SeletorDoDia
+                data={data}
+                marcados={lista.filter((m) => !m.antesDoInicio && m.incluir).length}
+                total={lista.filter((m) => !m.antesDoInicio).length}
+                onMarcar={(v) => marcar(lista, v)}
+              />
               <ul className="divide-y rounded-xl border">
                 {lista.map((m) => (
                   <LinhaMovimento
@@ -717,38 +721,6 @@ function RevisaoExtrato({
 }
 
 const SEM_CATEGORIA = "__nenhuma__"
-
-/** Cabeçalho do dia com a caixa que marca / desmarca só os movimentos daquele dia */
-function SeletorDoDia({ data, lista, onMarcar }: { data: string; lista: MovimentoImportado[]; onMarcar: (incluir: boolean) => void }) {
-  const marcaveis = lista.filter((m) => !m.antesDoInicio)
-  const marcados = marcaveis.filter((m) => m.incluir).length
-  const todos = marcaveis.length > 0 && marcados === marcaveis.length
-  const alguns = marcados > 0 && !todos
-  return (
-    <button
-      type="button"
-      disabled={marcaveis.length === 0}
-      onClick={() => onMarcar(!todos)}
-      aria-pressed={todos}
-      title={todos ? "Desmarcar todos deste dia" : "Marcar todos deste dia"}
-      className="mb-1 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase hover:bg-muted/40 disabled:opacity-60"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border text-primary-foreground",
-          todos ? "border-primary bg-primary" : alguns ? "border-primary bg-primary/40" : "border-muted-foreground/50",
-        )}
-      >
-        {todos ? <CheckIcon className="size-3.5" /> : alguns ? <MinusIcon className="size-3.5" /> : null}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{dataLonga(data)}</span>
-      <span className="shrink-0 font-normal tracking-normal normal-case tabular-nums">
-        {marcados}/{marcaveis.length}
-      </span>
-    </button>
-  )
-}
 
 function LinhaMovimento({
   m,

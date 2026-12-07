@@ -377,7 +377,13 @@ export function useRegistrarEstorno() {
 // ---------- Importação de fatura (CSV) ----------
 
 /** Itens que já existem na fatura de destino e importações anteriores do mesmo arquivo. */
-export async function buscarConferenciaImportacao(cartaoId: string, competencia: string, arquivo: string) {
+export async function buscarConferenciaImportacao(
+  cartaoId: string,
+  competencia: string,
+  arquivo: string,
+  /** Datas (primeira e última) dos itens do arquivo: para achar o que já foi lançado à mão no cartão */
+  periodo?: { inicio: string; fim: string },
+) {
   const fatura = checar(
     await db()
       .from("faturas")
@@ -388,8 +394,19 @@ export async function buscarConferenciaImportacao(cartaoId: string, competencia:
   )
   const existentes = fatura
     ? (checar(
-        await db().from("transacoes").select("data, valor, descricao").eq("fatura_id", fatura.id),
-      ) ?? []).map((t) => ({ data: t.data as string, valor: Number(t.valor), descricao: t.descricao as string }))
+        await db().from("transacoes").select("id, data, valor, descricao, apelido, natureza").eq("fatura_id", fatura.id),
+      ) ?? []).map(paraExistente(fatura.id))
+    : []
+  // Compras do cartão nas datas do arquivo (com 1 dia de folga), em qualquer fatura
+  const doCartao = periodo
+    ? (checar(
+        await db()
+          .from("transacoes")
+          .select("id, data, valor, descricao, apelido, natureza, fatura_id")
+          .eq("cartao_id", cartaoId)
+          .gte("data", somarDias(periodo.inicio, -1))
+          .lte("data", somarDias(periodo.fim, 1)),
+      ) ?? []).map((t) => paraExistente((t.fatura_id as string | null) ?? null)(t))
     : []
   const anteriores = checar(
     await db()
@@ -413,7 +430,40 @@ export async function buscarConferenciaImportacao(cartaoId: string, competencia:
     const chave = String(t.descricao).trim().toLowerCase()
     if (!apelidos.has(chave)) apelidos.set(chave, t.apelido as string)
   }
-  return { existentes, anteriores: anteriores.map((a) => a.criado_em as string), apelidos }
+  const vistos = new Set(existentes.map((e) => e.id))
+  return {
+    existentes: [...existentes, ...doCartao.filter((e) => !vistos.has(e.id))],
+    faturaId: (fatura?.id as string | undefined) ?? null,
+    anteriores: anteriores.map((a) => a.criado_em as string),
+    apelidos,
+  }
+}
+
+/** Registro do cartão que já está no app, para comparar com o arquivo */
+export type ExistenteDoCartao = {
+  id: string
+  data: string
+  valor: number
+  descricao: string
+  apelido: string | null
+  estorno: boolean
+  faturaId: string | null
+}
+const paraExistente =
+  (faturaId: string | null) =>
+  (t: Record<string, unknown>): ExistenteDoCartao => ({
+    id: t.id as string,
+    data: t.data as string,
+    valor: Math.abs(Number(t.valor)),
+    descricao: t.descricao as string,
+    apelido: (t.apelido as string | null) ?? null,
+    estorno: t.natureza === "estorno",
+    faturaId,
+  })
+const somarDias = (iso: string, n: number) => {
+  const d = new Date(iso + "T12:00:00Z")
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
 }
 
 export type ItemParaImportar = {

@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangleIcon,
+  CheckCheckIcon,
   CheckCircle2Icon,
+  CopyCheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -13,7 +15,9 @@ import {
 import { toast } from "sonner"
 
 import { BancoLogo, infoBanco } from "@/components/BancoLogo"
+import { BotaoConfigArea } from "@/components/BotaoConfigArea"
 import { MoneyInput } from "@/components/MoneyInput"
+import { SeletorDoDia } from "@/components/SeletorDoDia"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,7 +38,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { buscarConferenciaImportacao, useCategorias, useImportarFatura } from "@/lib/api"
+import { buscarConferenciaImportacao, useCategorias, useImportarFatura, type ExistenteDoCartao } from "@/lib/api"
 import { dataCurta, datasDaFatura, nomeCompetencia, partesISO, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import {
@@ -45,6 +49,7 @@ import {
   type LeituraArquivo,
   type LinhaImportada,
 } from "@/lib/importacao"
+import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import type { Cartao, Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -84,22 +89,55 @@ function chaveDuplicata(data: string, valor: number, descricao: string) {
   return `${data}|${valor.toFixed(2)}|${descricao.trim().toLowerCase()}`
 }
 
+const diasEntre = (a: string, b: string) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 86400000)
+
+/**
+ * Compara o arquivo com o que já está no cartão:
+ * - item igual (data, valor e descrição) na fatura de destino: duplicado, fica de fora;
+ * - mesmo valor e mesma data com outro nome (lançado à mão): "já lançado", vem desmarcado se a
+ *   configuração pedir; com 1 dia de diferença só avisa em letra pequena.
+ * Cada registro do app serve a um item só (duas compras iguais no dia continuam duas).
+ */
 function marcarDuplicadas(
   linhas: LinhaImportada[],
-  existentes: { data: string; valor: number; descricao: string }[],
+  existentes: ExistenteDoCartao[],
+  faturaId: string | null,
+  desmarcar: boolean,
 ): LinhaImportada[] {
-  const restantes = new Map<string, number>()
-  for (const e of existentes) {
-    const k = chaveDuplicata(e.data, e.valor, e.descricao)
-    restantes.set(k, (restantes.get(k) ?? 0) + 1)
-  }
-  return linhas.map((l) => {
+  const usados = new Set<string>()
+  const daFatura = existentes.filter((e) => faturaId && e.faturaId === faturaId)
+  const out = linhas.map((l) => {
     const k = chaveDuplicata(l.data, l.valor, l.descricao)
-    const n = restantes.get(k) ?? 0
-    if (n === 0) return l
-    restantes.set(k, n - 1)
+    const e = daFatura.find((x) => !usados.has(x.id) && chaveDuplicata(x.data, x.valor, x.descricao) === k)
+    if (!e) return l
+    usados.add(e.id)
     return { ...l, duplicada: true, incluir: false, avisos: [...l.avisos, "Já existe um item igual nesta fatura (desmarcado para não duplicar)."] }
   })
+  for (const dias of [0, 1]) {
+    for (let i = 0; i < out.length; i++) {
+      const l = out[i]
+      if (l.duplicada || l.parecido || l.tipo === "pagamento") continue
+      // Parcela: só compara com o que está nesta fatura (as outras parcelas da mesma compra têm o mesmo valor)
+      const candidatos = l.parcela ? daFatura : existentes
+      const e = candidatos.find(
+        (x) => !usados.has(x.id) && x.estorno === (l.tipo !== "compra") && Math.abs(x.valor - l.valor) < 0.005 && diasEntre(x.data, l.data) === dias,
+      )
+      if (!e) continue
+      usados.add(e.id)
+      const nome = e.apelido || e.descricao
+      out[i] = {
+        ...l,
+        parecido: { id: e.id, descricao: nome, data: e.data, dias },
+        ...(dias === 0
+          ? {
+              incluir: desmarcar ? false : l.incluir,
+              avisos: [...l.avisos, `Parece já lançado: “${nome}”, mesmo valor e mesma data.${desmarcar ? " Desmarcado para não duplicar." : ""}`],
+            }
+          : {}),
+      }
+    }
+  }
+  return out
 }
 
 type Revisao = {
@@ -129,13 +167,21 @@ function Importador({
 
   async function prepararRevisao(l: LeituraArquivo, cartao: Cartao) {
     const analise = analisar(l, cartao)
-    const conf = await buscarConferenciaImportacao(cartao.id, analise.competencia, l.meta.arquivo)
+    const datas = analise.linhas.map((x) => x.data).sort()
+    const conf = await buscarConferenciaImportacao(
+      cartao.id,
+      analise.competencia,
+      l.meta.arquivo,
+      datas.length ? { inicio: datas[0], fim: datas[datas.length - 1] } : undefined,
+    )
     setRevisao({
       cartao,
       analise,
       linhas: marcarDuplicadas(
         analise.linhas.map((l) => ({ ...l, apelido: conf.apelidos.get(l.descricao.trim().toLowerCase()) ?? null })),
         conf.existentes,
+        conf.faturaId,
+        lerConfigImportar().desmarcarParecidos,
       ),
       competencia: analise.competencia,
       importadoAntes: conf.anteriores,
@@ -380,7 +426,7 @@ function EscolhaCartao({
 
 // ---------------- Revisão ----------------
 
-type Filtro = "todos" | "avisos" | "parcelas" | "creditos"
+type Filtro = "todos" | "avisos" | "lancados" | "parcelas" | "creditos"
 
 function RevisaoItens({
   revisao,
@@ -402,6 +448,15 @@ function RevisaoItens({
   const { analise, linhas, competencia, cartao } = revisao
   const { meta } = analise
   const [filtro, setFiltro] = useState<Filtro>("todos")
+  // Configurações da importação (engrenagem no topo): mudar "desmarcar o que já parece lançado"
+  // vale na hora para os itens que têm um registro igual (mesmo valor e data)
+  const cfg = useConfigImportar()
+  const desmarcarAntes = useRef(cfg.desmarcarParecidos)
+  useEffect(() => {
+    if (desmarcarAntes.current === cfg.desmarcarParecidos) return
+    desmarcarAntes.current = cfg.desmarcarParecidos
+    setRevisao({ ...revisao, linhas: linhas.map((l) => (l.parecido?.dias === 0 ? { ...l, incluir: !cfg.desmarcarParecidos } : l)) })
+  }, [cfg.desmarcarParecidos, linhas, revisao, setRevisao])
 
   function alterar(chaves: string[], campos: Partial<LinhaImportada>) {
     const set = new Set(chaves)
@@ -418,6 +473,7 @@ function RevisaoItens({
       comCategoria: compras.filter((l) => l.categoriaNome).length,
       duplicadas: linhas.filter((l) => l.duplicada).length,
       comAviso: linhas.filter((l) => l.avisos.length > 0).length,
+      lancados: linhas.filter((l) => l.parecido?.dias === 0).length,
       futuras: incluidas.filter((l) => l.lancarFuturas && l.parcela).reduce((a, l) => a + (l.parcela!.total - l.parcela!.numero), 0),
     }
   }, [linhas])
@@ -432,13 +488,21 @@ function RevisaoItens({
           ? `Este arquivo já foi importado ${revisao.importadoAntes.length}x (último em ${dataCurta(revisao.importadoAntes[0].slice(0, 10))})`
           : "Arquivo ainda não importado") + (stats.duplicadas > 0 ? ` · ${stats.duplicadas} item(ns) já existem na fatura` : ""),
     },
+    ...(stats.lancados
+      ? [
+          {
+            ok: true,
+            texto: `${stats.lancados} item(ns) parecem já lançados (mesmo valor e data)${cfg.desmarcarParecidos ? ": vieram desmarcados" : ""}`,
+          },
+        ]
+      : []),
   ]
   const tudoOk = conferencias.every((c) => c.ok)
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
 
   const blocos = useMemo(() => {
     const visivel = (l: LinhaImportada) =>
-      filtro === "avisos" ? l.avisos.length > 0 : filtro === "parcelas" ? !!l.parcela : filtro === "creditos" ? l.tipo !== "compra" : true
+      filtro === "avisos" ? l.avisos.length > 0 : filtro === "lancados" ? l.parecido?.dias === 0 : filtro === "parcelas" ? !!l.parcela : filtro === "creditos" ? l.tipo !== "compra" : true
     const porGrupo = new Map<string, LinhaImportada[]>()
     for (const l of linhas) if (l.grupoParcela) porGrupo.set(l.grupoParcela, [...(porGrupo.get(l.grupoParcela) ?? []), l])
     const vistos = new Set<string>()
@@ -452,15 +516,35 @@ function RevisaoItens({
         out.push({ tipo: "grupo", chave: l.grupoParcela!, linhas: [...grupo].sort((a, b) => a.parcela!.numero - b.parcela!.numero) })
       } else out.push({ tipo: "linha", linha: l })
     }
-    return out
+    // Agrupa por dia (na ordem em que os dias aparecem no arquivo); as parcelas ficam no dia da primeira
+    const dias = new Map<string, typeof out>()
+    for (const b of out) {
+      const data = b.tipo === "grupo" ? b.linhas[0].data : b.linha.data
+      dias.set(data, [...(dias.get(data) ?? []), b])
+    }
+    return [...dias.entries()].map(([data, lista]) => ({
+      data,
+      lista,
+      marcaveis: lista.flatMap((b) => (b.tipo === "grupo" ? b.linhas : [b.linha])).filter((l) => l.tipo !== "pagamento"),
+    }))
   }, [linhas, filtro])
+
+  // Marcar / desmarcar em grupo (o pagamento da fatura anterior nunca entra)
+  const marcaveis = blocos.flatMap((d) => d.marcaveis)
+  const marcadosVisiveis = marcaveis.filter((l) => l.incluir).length
+  const marcar = (lista: LinhaImportada[], incluir: boolean) =>
+    alterar(
+      lista.map((l) => l.chave),
+      { incluir },
+    )
 
   return (
     <>
       <DialogHeader className="border-b p-5 pb-4">
-        <DialogTitle className="flex min-w-0 items-center gap-2">
+        <DialogTitle className="flex min-w-0 items-center gap-2 pr-8">
           <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{meta.arquivo}</span>
+          <span className="min-w-0 flex-1 truncate">{meta.arquivo}</span>
+          <BotaoConfigArea area="importar" sempre className="-my-1" />
         </DialogTitle>
         <DialogDescription>Revise os itens antes de importar. Nada foi salvo ainda.</DialogDescription>
       </DialogHeader>
@@ -547,26 +631,53 @@ function RevisaoItens({
           <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
             <ToggleGroupItem value="todos">Todos ({linhas.length})</ToggleGroupItem>
             <ToggleGroupItem value="avisos">Com avisos ({stats.comAviso})</ToggleGroupItem>
+            <ToggleGroupItem value="lancados">Já lançados ({stats.lancados})</ToggleGroupItem>
             <ToggleGroupItem value="parcelas">Parcelas</ToggleGroupItem>
             <ToggleGroupItem value="creditos">Créditos</ToggleGroupItem>
           </ToggleGroup>
         </div>
 
-        <div className="grid grid-cols-1 gap-3">
-          {blocos.map((b) =>
-            b.tipo === "grupo" ? (
-              <GrupoParcelasCard key={b.chave} linhas={b.linhas} categorias={categorias} onAlterar={alterar} />
-            ) : (
-              <LinhaCard
-                key={b.linha.chave}
-                linha={b.linha}
-                grupoInfo={analise.grupos.find((g) => g.chave === b.linha.grupoParcela) ?? null}
-                origem={linhas.find((l) => l.chave === b.linha.origemChave) ?? null}
-                categorias={categorias}
-                onAlterar={(campos) => alterar([b.linha.chave], campos)}
+        {marcaveis.length > 0 && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1 text-muted-foreground">
+              <span className="font-semibold text-foreground tabular-nums">{marcadosVisiveis}</span> de {marcaveis.length} marcados
+              {filtro !== "todos" && " (neste filtro)"}
+            </span>
+            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === marcaveis.length} onClick={() => marcar(marcaveis, true)}>
+              <CheckCheckIcon /> Marcar todos
+            </Button>
+            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === 0} onClick={() => marcar(marcaveis, false)}>
+              Desmarcar
+            </Button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4">
+          {blocos.map((d) => (
+            <section key={d.data} className="grid grid-cols-1 gap-2">
+              <SeletorDoDia
+                data={d.data}
+                marcados={d.marcaveis.filter((l) => l.incluir).length}
+                total={d.marcaveis.length}
+                onMarcar={(v) => marcar(d.marcaveis, v)}
               />
-            ),
-          )}
+              {d.lista.map((b) =>
+                b.tipo === "grupo" ? (
+                  <GrupoParcelasCard key={b.chave} linhas={b.linhas} categorias={categorias} onAlterar={alterar} />
+                ) : (
+                  <LinhaCard
+                    key={b.linha.chave}
+                    linha={b.linha}
+                    grupoInfo={analise.grupos.find((g) => g.chave === b.linha.grupoParcela) ?? null}
+                    origem={linhas.find((l) => l.chave === b.linha.origemChave) ?? null}
+                    categorias={categorias}
+                    mostrarProximos={cfg.mostrarProximos}
+                    onAlterar={(campos) => alterar([b.linha.chave], campos)}
+                  />
+                ),
+              )}
+            </section>
+          ))}
         </div>
       </div>
 
@@ -650,9 +761,12 @@ function LinhaCard({
   grupoInfo,
   origem,
   categorias,
+  mostrarProximos,
   onAlterar,
 }: {
   linha: LinhaImportada
+  /** Mostrar também o registro de mesmo valor com 1 dia de diferença (letra pequena) */
+  mostrarProximos: boolean
   grupoInfo: { antecipado: boolean; ultimaPresente: number; total: number } | null
   origem: LinhaImportada | null
   categorias: Categoria[]
@@ -663,8 +777,8 @@ function LinhaCard({
     !!l.parcela && !!grupoInfo && !grupoInfo.antecipado && l.parcela.numero === grupoInfo.ultimaPresente && l.parcela.numero < l.parcela.total
 
   return (
-    <article className={cn("grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-4 transition-opacity", !l.incluir && "opacity-50")}>
-      <header className="flex items-start gap-3">
+    <article className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-4">
+      <header className={cn("flex items-start gap-3 transition-opacity", !l.incluir && "opacity-50")}>
         <Switch
           checked={l.incluir}
           disabled={l.tipo === "pagamento"}
@@ -694,6 +808,21 @@ function LinhaCard({
           {formatarMoeda(l.valor)}
         </span>
       </header>
+
+      {/* Registro do app que parece ser esta mesma compra (sem esmaecer) */}
+      {l.parecido?.dias === 0 && (
+        <p className="-mt-1 flex items-start gap-1.5 text-[11px] leading-snug text-amber-300">
+          <CopyCheckIcon className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">
+            Já lançado em {dataCurta(l.parecido.data)}: “{l.parecido.descricao}” · mesmo valor e data
+          </span>
+        </p>
+      )}
+      {l.parecido?.dias === 1 && mostrarProximos && (
+        <p className="-mt-1 text-[10px] leading-snug break-words text-muted-foreground/80">
+          Mesmo valor em {dataCurta(l.parecido.data)} (1 dia de diferença): “{l.parecido.descricao}”
+        </p>
+      )}
 
       {l.incluir && (
         <>
@@ -745,7 +874,7 @@ function LinhaCard({
           )}
         </>
       )}
-      <Avisos avisos={l.avisos} />
+      <Avisos avisos={l.parecido?.dias === 0 ? l.avisos.filter((a) => !a.startsWith("Parece já lançado")) : l.avisos} />
     </article>
   )
 }

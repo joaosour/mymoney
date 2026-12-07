@@ -69,6 +69,8 @@ export type LinhaImportada = {
   finalCartao: string | null
   avisos: string[]
   duplicada: boolean
+  /** Registro do app (já lançado à mão) com o mesmo valor: na mesma data (dias 0) ou a 1 dia */
+  parecido?: { id: string; descricao: string; data: string; dias: number } | null
 }
 
 export type GrupoParcelas = {
