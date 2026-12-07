@@ -2,7 +2,7 @@
 // transações ligadas e o resultado de cada pedido (lucro ou prejuízo). A lista funciona como um
 // extrato: agrupada por mês ou por fornecedor, com o que ainda vai chegar (previsto) em destaque.
 import { useMemo, useState } from "react"
-import { CalendarClockIcon, CheckIcon, ChevronDownIcon, PackageIcon, PencilIcon, SearchIcon, TruckIcon } from "lucide-react"
+import { CalendarClockIcon, CheckIcon, ChevronDownIcon, PackageIcon, PencilIcon, SearchIcon, TruckIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -223,6 +223,8 @@ export function PedidosBrick({ onEditar, abrirId }: { onEditar: (id: number) => 
 
 function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Pedido; resumo: ResumoPedido; inicialAberto: boolean; onEditar: () => void }) {
   const [aberto, setAberto] = useState(inicialAberto)
+  const [verDevolvidos, setVerDevolvidos] = useState(false)
+  const devolvidos = resumo.linhas.filter((l) => l.situacao === "devolvido" || l.situacao === "troca")
   const invalidar = useInvalidarBrick()
   const st = STATUS_PEDIDO[pedido.status]
   const previsto = emAndamento(pedido.status)
@@ -283,8 +285,6 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
             {pedido.itens.length} aparelho(s)
             {resumo.emEstoque > 0 && ` · ${resumo.emEstoque} em estoque`}
             {resumo.vendidos > 0 && ` · ${resumo.vendidos} vendido(s)`}
-            {resumo.trocas > 0 && ` · ${resumo.trocas} em troca`}
-            {resumo.devolvidos > 0 && ` · ${resumo.devolvidos} devolvido(s)`}
           </span>
           {comResultado ? (
             <span className={cn("font-medium tabular-nums", valor < -0.5 ? "text-rose-400" : "text-emerald-400")}>
@@ -295,6 +295,46 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
           )}
         </p>
       </button>
+
+      {/* Devolvidos e em troca: toque para ver quais são e o motivo */}
+      {devolvidos.length > 0 && (
+        <div className="grid gap-1.5 px-3 pb-3 text-xs">
+          <button
+            type="button"
+            onClick={() => setVerDevolvidos((v) => !v)}
+            aria-expanded={verDevolvidos}
+            className="flex items-center gap-1.5 justify-self-start rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-medium text-red-200"
+          >
+            <Undo2Icon className="size-3.5" />
+            {[resumo.devolvidos > 0 && `${resumo.devolvidos} devolvido(s)`, resumo.trocas > 0 && `${resumo.trocas} em troca`].filter(Boolean).join(" · ")}
+            <ChevronDownIcon className={cn("size-3.5 transition-transform", verDevolvidos && "rotate-180")} />
+          </button>
+          {verDevolvidos && (
+            <ul className="grid gap-1">
+              {devolvidos.map(({ item, produto, situacao }) => (
+                <li key={item.id} className={cn("grid gap-0.5 rounded-md border px-2.5 py-1.5", situacao === "troca" ? "border-amber-500/30 bg-amber-500/5" : "border-red-500/30 bg-red-500/5")}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1 leading-snug break-words">{produto?.produto || nomeDoItem(item)}</span>
+                    <SeloSituacao situacao={situacao} />
+                    <span className="shrink-0 tabular-nums">{formatarMoeda(item.custo_bruto)}</span>
+                  </div>
+                  <p className={situacao === "troca" ? "text-amber-200" : "text-red-200"}>
+                    Motivo: {item.devolucao_motivo || produto?.devolucao_motivo || "não informado"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {(item.devolvido_em ?? produto?.devolvido_em) ? `${situacao === "troca" ? "Em troca" : "Devolvido"} em ${dataCurta((item.devolvido_em ?? produto!.devolvido_em!).slice(0, 10))}` : "Sem data da devolução"}
+                    {situacao === "troca"
+                      ? (item.troca_prevista ?? produto?.troca_prevista)
+                        ? ` · o novo chega ${dataCurta((item.troca_prevista ?? produto!.troca_prevista!).slice(0, 10))} (previsto)`
+                        : " · sem data para o novo chegar"
+                      : " · o fornecedor devolve o valor do aparelho"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {aberto && (
         <CardContent className="grid gap-3 border-t px-3 py-3 text-xs">
@@ -307,16 +347,6 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
             </p>
             {pedido.observacao && <p className="whitespace-pre-line">{pedido.observacao}</p>}
           </div>
-          {/* Devoluções e trocas em andamento */}
-          {resumo.linhas
-            .filter((l) => l.item.devolvido_em)
-            .map(({ item, situacao }) => (
-              <p key={item.id} className={cn("rounded-md border px-2 py-1.5", situacao === "troca" ? "border-amber-500/30 bg-amber-500/5 text-amber-200" : "border-red-500/30 bg-red-500/5 text-red-200")}>
-                {nomeDoItem(item)}: {situacao === "troca" ? "em troca" : "devolvido"} desde {dataCurta(item.devolvido_em!)}
-                {situacao === "troca" ? (item.troca_prevista ? ` · o novo chega ${dataCurta(item.troca_prevista)} (previsto)` : " · sem data para o novo chegar") : ""}
-                {item.devolucao_motivo ? ` · ${item.devolucao_motivo}` : ""}
-              </p>
-            ))}
           <ul className="grid gap-1">
             {resumo.linhas.map(({ item, produto, situacao }) => (
               <li key={item.id} className="grid min-w-0 gap-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5">

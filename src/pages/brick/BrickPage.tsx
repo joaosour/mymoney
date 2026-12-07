@@ -32,11 +32,12 @@ import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { VendaDialog } from "./VendaForm"
 
-type Aba = "painel" | "investimentos" | "estoque" | "vendas" | "pedidos"
+type Aba = "painel" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos"
 const ABAS: [Aba, string][] = [
   ["painel", "Painel"],
   ["investimentos", "Investimentos"],
   ["estoque", "Estoque"],
+  ["produtos", "Produtos"],
   ["vendas", "Vendas"],
   ["pedidos", "Pedidos"],
 ]
@@ -154,6 +155,19 @@ export function BrickPage() {
           onTrocarAparelho={setTrocando}
           onLancarTransacao={(p) => abrirTransacaoDaVenda({ produto: p, valor: totaisDaVenda(p).valorTotal, data: (p.data_venda ?? "").slice(0, 10) || hojeISO() })}
         />
+      ) : aba === "produtos" ? (
+        // Todos os aparelhos cadastrados, em qualquer status (vendido, devolvido, em pedido...)
+        <Estoque
+          modo="produtos"
+          produtos={lista}
+          onVerPedido={(id) => {
+            setPedidoAberto(id)
+            setAba("pedidos")
+          }}
+          onEditar={(p) => setProdutoDialog({ editar: p })}
+          onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
+          onVender={(p) => setVendaDialog({ produto: p })}
+        />
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
@@ -172,6 +186,7 @@ export function BrickPage() {
             <EstoqueAvulso />
           ) : (
             <Estoque
+              modo="estoque"
               produtos={lista}
               onVerPedido={(id) => {
                 setPedidoAberto(id)
@@ -220,20 +235,25 @@ export function BrickPage() {
 
 const ORDEM: Record<string, number> = { disponivel: 0, reservado: 1, em_consignacao: 2, em_troca: 3, devolvido: 4, vendido: 5 }
 
+/** modo "estoque": só o que está em estoque. modo "produtos": tudo o que foi cadastrado, do mais novo para o mais antigo. */
 function Estoque({
-  produtos,
+  modo,
+  produtos: todos,
   onVerPedido,
   onEditar,
   onDevolver,
   onVender,
 }: {
+  modo: "estoque" | "produtos"
   produtos: ProdutoCompleto[]
   onVerPedido: (id: number) => void
   onEditar: (p: ProdutoCompleto) => void
   onDevolver: (p: ProdutoCompleto) => void
   onVender: (p: ProdutoCompleto) => void
 }) {
-  const [filtro, setFiltro] = useState<FiltroEstoque>("estoque")
+  const soEstoque = modo === "estoque"
+  const produtos = useMemo(() => (soEstoque ? todos.filter((p) => emEstoque(p.status)) : todos), [todos, soEstoque])
+  const [filtro, setFiltro] = useState<FiltroEstoque>(soEstoque ? "estoque" : "todos")
   const [busca, setBusca] = useState("")
   // Pedido de fornecedor em que cada aparelho veio
   const pedidos = usePedidos()
@@ -252,19 +272,22 @@ function Estoque({
     const q = chaveNome(busca)
     return produtos
       .filter((p) => (filtro === "todos" ? true : filtro === "estoque" ? emEstoque(p.status) : p.status === filtro))
-      .filter((p) => !q || chaveNome([p.produto, p.obsprod, p.obsprod2, p.categoria, p.dados_exdono].filter(Boolean).join(" ")).includes(q))
-      .sort((a, b) => (ORDEM[a.status ?? ""] ?? 9) - (ORDEM[b.status ?? ""] ?? 9) || (b.dtcompra ?? "").localeCompare(a.dtcompra ?? ""))
-  }, [produtos, filtro, busca])
+      .filter((p) => !q || chaveNome([p.produto, p.obsprod, p.obsprod2, p.categoria, p.dados_exdono, p.negociante, p.comprador].filter(Boolean).join(" ")).includes(q))
+      .sort((a, b) =>
+        soEstoque
+          ? (ORDEM[a.status ?? ""] ?? 9) - (ORDEM[b.status ?? ""] ?? 9) || (b.dtcompra ?? "").localeCompare(a.dtcompra ?? "")
+          : (b.dtcompra ?? "").localeCompare(a.dtcompra ?? "") || b.id - a.id,
+      )
+  }, [produtos, filtro, busca, soEstoque])
 
-  const filtros: [FiltroEstoque, string][] = [
-    ["estoque", `Em estoque (${qtdEstoque})`],
-    ...(["disponivel", "reservado", "em_consignacao", "em_troca", "devolvido", "vendido"] as StatusBrick[])
-      .filter((s) => contagem[s])
-      .map((s): [FiltroEstoque, string] => [s, `${STATUS_BRICK[s].rotulo} (${contagem[s]})`]),
-    ["todos", `Todos (${produtos.length})`],
-  ]
+  const porStatus = (["disponivel", "reservado", "em_consignacao", "em_troca", "devolvido", "vendido"] as StatusBrick[])
+    .filter((s) => contagem[s])
+    .map((s): [FiltroEstoque, string] => [s, `${STATUS_BRICK[s].rotulo} (${contagem[s]})`])
+  const filtros: [FiltroEstoque, string][] = soEstoque
+    ? [["estoque", `Em estoque (${qtdEstoque})`], ...porStatus]
+    : [["todos", `Todos (${produtos.length})`], ["estoque", `Em estoque (${qtdEstoque})`], ...porStatus]
 
-  if (produtos.length === 0)
+  if (todos.length === 0)
     return (
       <Card className="border-dashed">
         <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
@@ -296,7 +319,9 @@ function Estoque({
         <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, serial..." className="pl-9" />
       </div>
       {lista.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Nenhum aparelho com esse filtro.</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          {soEstoque && produtos.length === 0 ? "Nada em estoque agora. Os vendidos e devolvidos estão na aba Produtos." : "Nenhum aparelho com esse filtro."}
+        </p>
       ) : (
         lista.map((p) => <CartaoProduto key={p.id} p={p} noPedido={pedidoDoProduto.get(p.id)} onVerPedido={onVerPedido} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onVender={() => onVender(p)} />)
       )}

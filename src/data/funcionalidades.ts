@@ -144,6 +144,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Pedidos como extrato: agrupar por data ou por fornecedor, o que ainda vai chegar em destaque (previsto), botões A caminho / Recebido no próprio pedido",
       "Pedido: incluir aparelhos já cadastrados (mesmo vendidos ou devolvidos), custo detalhado por aparelho (valor + frete + juros rateados), conferência com as transações ligadas e passar o custo para o cadastro dos aparelhos",
       "Estoque: no aparelho vendido, seção com os dados da venda; e o pedido de fornecedor em que ele veio",
+      "Aba Produtos no Brick: todos os aparelhos cadastrados em qualquer status (vendido, devolvido, em estoque), com detalhes ao tocar e botão de editar o cadastro; a aba Estoque mostra só o que está em estoque",
+      "Pedido: selo com a quantidade de aparelhos devolvidos ou em troca; ao tocar, mostra quais são, o motivo e a data",
       "Estoque com filtros por status (disponível, reservado, em consignação, vendido, devolvido) e busca por produto, IMEI ou serial",
       "Cadastrar e editar aparelhos com fotos e PDFs; marcar como devolvido com data e motivo",
       "Registrar venda com comprador, negociante e adicionais do estoque; editar ou desfazer venda",

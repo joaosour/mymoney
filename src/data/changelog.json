@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Brick: pedidos como extrato, aparelhos já cadastrados no pedido e custo detalhado (frete e juros rateados)",
+    "titulo": "Brick: aba Produtos (todos os aparelhos, qualquer status) e selo de devolvidos no pedido com motivo",
     "itens": [
-      "Pedidos: agrupar por data ou fornecedor, previsto em destaque (atrasado em âmbar), resumo do que vai chegar, botões A caminho / Recebido com desfazer",
-      "Cada aparelho do pedido mostra valor + frete + juros = custo final; total do pedido conferido com as transações ligadas",
-      "Formulário do pedido: incluir aparelhos já cadastrados (qualquer status), custo detalhado ao vivo, \"usar a diferença como juros\" e \"passar custos para os aparelhos\"",
-      "Juros em R$ repartidos conforme o valor de cada aparelho; centavos do rateio fecham no total",
-      "Estoque: seção da venda no aparelho vendido e o pedido de fornecedor em que ele veio"
+      "Nova aba Produtos: todos os aparelhos cadastrados, do mais novo para o mais antigo, com filtros por status, detalhes ao tocar e editar cadastro",
+      "Aba Estoque passa a mostrar só o que está em estoque",
+      "Pedido: selo \"N devolvido(s) · N em troca\"; ao tocar, lista os aparelhos com motivo e data da devolução"
     ]
   },
   {
-    "hash": "e8d41e3",
+    "hash": "cc9c216",
+    "data": "2026-12-06",
+    "titulo": "Brick: aba Produtos (todos os aparelhos, qualquer status) e selo de devolvidos no pedido com motivo",
+    "itens": [
+      "Nova aba Produtos: todos os aparelhos cadastrados, do mais novo para o mais antigo, com filtros por status, detalhes ao tocar e editar cadastro",
+      "Aba Estoque passa a mostrar só o que está em estoque",
+      "Pedido: selo \"N devolvido(s) · N em troca\"; ao tocar, lista os aparelhos com motivo e data da devolução"
+    ]
+  },
+  {
+    "hash": "9956189",
     "data": "2026-12-06",
     "titulo": "Brick: pedidos como extrato, aparelhos já cadastrados no pedido e custo detalhado (frete e juros rateados)",
     "itens": [
