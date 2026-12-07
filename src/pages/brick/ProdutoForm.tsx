@@ -17,7 +17,7 @@ import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { salvarPagamentos, useCarteira, valorNaCarteira, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
-import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { ligarProdutoAoItem, nomeDoItem, usePagamentosBrick, usePedidos, type Pedido, type PedidoItem } from "@/lib/api-pedidos"
 import { useTransacoesEmpresa } from "@/lib/brick-investimentos"
 import { dataCurta, hojeISO } from "@/lib/datas"
 import { nomeDe } from "@/lib/tipos"
@@ -30,6 +30,7 @@ import {
   excluirProduto,
   excluirProdutoCompleto,
   removerArquivo,
+  useCustosInteiros,
   useInvalidarBrick,
   useInvalidarTudo,
   type ArquivoBrick,
@@ -138,6 +139,40 @@ export function ProdutoDialog({
   )
 }
 
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+/** Leva o cursor para o próximo campo do formulário (depois de aceitar uma sugestão) */
+function irParaProximoCampo(id: string) {
+  setTimeout(() => {
+    const atual = document.getElementById(id)
+    const caixa = atual?.closest("[role=dialog]")
+    if (!atual || !caixa) return
+    const campos = [...caixa.querySelectorAll<HTMLElement>("input:not([type=hidden]):not([type=file]):not([disabled]), textarea:not([disabled])")].filter(
+      (e) => e.offsetParent !== null,
+    )
+    const proximo = campos[campos.indexOf(atual) + 1]
+    if (!proximo) return atual.blur()
+    proximo.focus()
+    if (proximo instanceof HTMLInputElement && proximo.type !== "date") proximo.select()
+  }, 60)
+}
+
+/** Sugestão abaixo do campo: o valor que está no pedido; tocar preenche o campo */
+function Sugestao({ valor, atual, texto, origem, onUsar }: { valor: number | null; atual: number | null; texto?: string; origem: string; onUsar: () => void }) {
+  if (valor == null || !(valor > 0) || (atual != null && Math.abs(atual - valor) < 0.005)) return null
+  return (
+    <button
+      type="button"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onUsar}
+      className="min-w-0 justify-self-start rounded-md border border-sky-500/30 bg-sky-500/5 px-2 py-1 text-left text-[11px] leading-tight text-sky-100 active:scale-95"
+    >
+      Usar <strong className="tabular-nums">{texto ?? formatarMoeda(valor)}</strong>
+      <span className="block text-[10px] text-muted-foreground">{origem}</span>
+    </button>
+  )
+}
+
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="grid min-w-0 gap-3 rounded-xl border bg-muted/30 p-3">
@@ -172,6 +207,10 @@ function FormProduto({
     setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === editar.id && p.tipo === "compra" && p.metodo).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
   }
   const transacoes = useTransacoesEmpresa()
+  const pedidos = usePedidos()
+  const custosInteiros = useCustosInteiros()
+  // Cadastro novo: item de pedido escolhido (ainda sem aparelho ligado)
+  const [itemEscolhido, setItemEscolhido] = useState<number | null>(null)
   const inicial = editar ? { ...doProduto(editar), ...(statusInicial ? { status: statusInicial } : {}) } : inicialDe(compraInicial)
   // Rascunho guardado ao sair ("Salvar rascunho"): volta preenchido (as fotos ainda não enviadas não ficam)
   const chaveRascunho = chaveRascunhoDe(editar, compraInicial)
@@ -201,7 +240,20 @@ function FormProduto({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const compra = form.compra_transacao_id ? transacoes.data?.find((t) => t.id === form.compra_transacao_id) : undefined
 
-  const custoTotal = Math.round((form.custo ?? 0) + (form.custo_adicional ?? 0))
+  const custoTotal = r2((form.custo ?? 0) + (form.custo_adicional ?? 0))
+  // Pedido de fornecedor deste aparelho: na edição, o item ligado a ele; no cadastro, o item escolhido
+  const itensLivres: { pedido: Pedido; item: PedidoItem }[] = editar
+    ? []
+    : (pedidos.data ?? []).filter((p) => p.status !== "cancelado").flatMap((p) => p.itens.filter((i) => !i.produto_id && !i.devolvido_em).map((item) => ({ pedido: p, item })))
+  const doPedido = (() => {
+    for (const pedido of pedidos.data ?? []) {
+      const item = pedido.itens.find((i) => (editar ? i.produto_id === editar.id : i.id === itemEscolhido && !i.produto_id))
+      if (item) return { pedido, item }
+    }
+    return null
+  })()
+  const origem = doPedido ? `do pedido #${doPedido.pedido.id}${doPedido.pedido.fornecedor_nome ? ` · ${doPedido.pedido.fornecedor_nome}` : ""}` : ""
+  const extraDoPedido = doPedido ? r2(doPedido.item.frete_diluido + doPedido.item.juros_diluido) : 0
   const sujo = JSON.stringify(form) !== original || pendentes.length > 0 || linhasPag.length > 0
   const vendido = editar?.status === "vendido"
   const devolvido = form.status === "devolvido"
@@ -295,10 +347,12 @@ function FormProduto({
         const novo = await criarProduto(campos())
         try {
           await salvarPagamentoDaCompra(novo.id)
+          if (doPedido) await ligarProdutoAoItem(doPedido.item.id, novo.id)
         } catch (e) {
           await excluirProduto(novo.id)
           throw e
         }
+        setItemEscolhido(null)
         await enviarPendentes(novo.id)
         await invalidar()
         apagarRascunho(chaveRascunho)
@@ -422,7 +476,40 @@ function FormProduto({
           <div className="grid gap-1.5">
             <Label htmlFor="bp-produto">Produto *</Label>
             <Input id="bp-produto" value={form.produto} onChange={(e) => set("produto", e.target.value)} placeholder="Ex.: iPhone 13 128GB Azul" />
+            {doPedido && !editar && !form.produto.trim() && (
+              <Sugestao
+                valor={1}
+                atual={null}
+                texto={nomeDoItem(doPedido.item)}
+                origem={origem}
+                onUsar={() => {
+                  set("produto", nomeDoItem(doPedido.item))
+                  irParaProximoCampo("bp-produto")
+                }}
+              />
+            )}
           </div>
+          {itensLivres.length > 0 && (
+            <div className="grid gap-1.5">
+              <p className="text-[11px] text-muted-foreground">Veio de um pedido de fornecedor? Escolha o item para puxar os valores e ligar o aparelho ao pedido.</p>
+              <div className="flex flex-wrap gap-1">
+                {itensLivres.map(({ pedido, item }) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={itemEscolhido === item.id}
+                    onClick={() => setItemEscolhido(itemEscolhido === item.id ? null : item.id)}
+                    className={cn(
+                      "rounded-lg border border-dashed px-2 py-1 text-left text-[11px] text-muted-foreground",
+                      itemEscolhido === item.id && "border-solid border-sky-500/50 bg-sky-500/10 text-sky-100",
+                    )}
+                  >
+                    #{pedido.id} · {nomeDoItem(item)} · {formatarMoeda(item.custo_bruto)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1">
             {CATEGORIAS_BRICK.map((c) => (
               <button
@@ -446,6 +533,17 @@ function FormProduto({
             <div className="grid gap-1.5">
               <Label htmlFor="bp-preco">Preço previsto *</Label>
               <MoneyInput id="bp-preco" value={form.preco_venda} onValueChange={(v) => set("preco_venda", v)} />
+              {doPedido && (
+                <Sugestao
+                  valor={doPedido.item.preco_venda_previsto}
+                  atual={form.preco_venda}
+                  origem={origem}
+                  onUsar={() => {
+                    set("preco_venda", r2(doPedido.item.preco_venda_previsto))
+                    irParaProximoCampo("bp-preco")
+                  }}
+                />
+              )}
             </div>
           </div>
         </Secao>
@@ -497,10 +595,32 @@ function FormProduto({
             <div className="grid gap-1.5">
               <Label htmlFor="bp-custo">Custo *</Label>
               <MoneyInput id="bp-custo" value={form.custo} onValueChange={(v) => set("custo", v)} />
+              {doPedido && (
+                <Sugestao
+                  valor={doPedido.item.custo_bruto}
+                  atual={form.custo}
+                  origem={origem}
+                  onUsar={() => {
+                    set("custo", r2(doPedido.item.custo_bruto))
+                    irParaProximoCampo("bp-custo")
+                  }}
+                />
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="bp-adic">Custo adicional</Label>
               <MoneyInput id="bp-adic" value={form.custo_adicional} onValueChange={(v) => set("custo_adicional", v)} />
+              {doPedido && (
+                <Sugestao
+                  valor={extraDoPedido}
+                  atual={form.custo_adicional}
+                  origem={`frete + juros ${origem}`}
+                  onUsar={() => {
+                    setForm((f) => ({ ...f, custo_adicional: extraDoPedido, desc_adicional: f.desc_adicional.trim() || `Frete e juros do pedido #${doPedido.pedido.id}` }))
+                    irParaProximoCampo("bp-adic")
+                  }}
+                />
+              )}
             </div>
           </div>
           {(form.custo_adicional ?? 0) > 0 && (
@@ -509,7 +629,11 @@ function FormProduto({
           <p className="text-xs text-muted-foreground">
             Custo total: <strong className="text-foreground tabular-nums">{formatarMoeda(custoTotal)}</strong>
             {form.preco_venda != null && <> · lucro previsto {formatarMoeda((form.preco_venda ?? 0) - custoTotal)}</>}
-            <span className="block text-[11px]">No banco do Brick os custos são em reais inteiros (centavos são arredondados).</span>
+            {custosInteiros && (
+              <span className="block text-[11px] text-amber-400">
+                O banco ainda guarda o custo em reais inteiros: os centavos serão arredondados até rodar a migração 20261206000100 no Supabase.
+              </span>
+            )}
           </p>
         </Secao>
 
@@ -688,7 +812,7 @@ function FormProduto({
           setForm((f) => ({
             ...f,
             compra_transacao_id: c.principal.id,
-            ...(editar ? {} : { dtcompra: c.principal.data, custo: f.custo ?? Math.round(c.total) }),
+            ...(editar ? {} : { dtcompra: c.principal.data, custo: f.custo ?? r2(c.total) }),
           }))
         }}
       />

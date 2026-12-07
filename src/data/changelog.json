@@ -2,15 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Brick: aba Produtos (todos os aparelhos, qualquer status) e selo de devolvidos no pedido com motivo",
+    "titulo": "Brick: custo do produto com centavos e sugestões do pedido no cadastro",
     "itens": [
-      "Nova aba Produtos: todos os aparelhos cadastrados, do mais novo para o mais antigo, com filtros por status, detalhes ao tocar e editar cadastro",
-      "Aba Estoque passa a mostrar só o que está em estoque",
-      "Pedido: selo \"N devolvido(s) · N em troca\"; ao tocar, lista os aparelhos com motivo e data da devolução"
+      "Custo, custo adicional e custo total deixam de ser arredondados para reais inteiros. As colunas do banco migrado são bigint: a migração 20261206000100 passa para numeric(14,2). Até ela ser rodada, o app detecta (consulta só de leitura), arredonda e avisa ao salvar.",
+      "Cadastro/edição de produto: sugestões do pedido abaixo de custo, custo adicional (frete + juros) e preço previsto; tocar preenche o campo e leva o cursor ao próximo. No cadastro novo, escolher o item do pedido puxa os valores e liga o aparelho ao pedido ao salvar."
     ]
   },
   {
-    "hash": "cc9c216",
+    "hash": "f97d7c3",
+    "data": "2026-12-06",
+    "titulo": "Brick: custo do produto com centavos e sugestões do pedido no cadastro",
+    "itens": [
+      "Custo, custo adicional e custo total deixam de ser arredondados para reais inteiros. As colunas do banco migrado são bigint: a migração 20261206000100 passa para numeric(14,2). Até ela ser rodada, o app detecta (consulta só de leitura), arredonda e avisa ao salvar.",
+      "Cadastro/edição de produto: sugestões do pedido abaixo de custo, custo adicional (frete + juros) e preço previsto; tocar preenche o campo e leva o cursor ao próximo. No cadastro novo, escolher o item do pedido puxa os valores e liga o aparelho ao pedido ao salvar."
+    ]
+  },
+  {
+    "hash": "cec6205",
     "data": "2026-12-06",
     "titulo": "Brick: aba Produtos (todos os aparelhos, qualquer status) e selo de devolvidos no pedido com motivo",
     "itens": [

@@ -3,7 +3,7 @@
 // Um pedido pode ter vários aparelhos, várias transações (compra, frete, adicional) e reembolsos.
 import { useQuery } from "@tanstack/react-query"
 
-import { atualizarProduto, criarProduto, emEstoque, type ProdutoBrick } from "@/lib/api-brick"
+import { atualizarProduto, criarProduto, custoGravavel, emEstoque, type ProdutoBrick } from "@/lib/api-brick"
 import { hojeISO } from "@/lib/datas"
 import { supabase } from "@/lib/supabase"
 import type { Transacao } from "@/lib/tipos"
@@ -293,19 +293,20 @@ export async function mudarStatusPedido(pedido: Pedido, status: StatusPedido) {
  */
 export async function passarCustosParaEstoque(pedido: Pedido, produtos: Map<number, ProdutoBrick>) {
   let mudados = 0
+  const gravavel = await custoGravavel()
   for (const item of pedido.itens) {
     const p = item.produto_id ? produtos.get(item.produto_id) : undefined
     if (!p) continue
-    const total = Math.round(item.custo_final)
-    const custo = Math.round(item.custo_bruto)
-    const extra = total - custo
+    const total = gravavel(item.custo_final)
+    const custo = gravavel(item.custo_bruto)
+    const extra = r2(total - custo)
     if (n(p.custo) === custo && n(p.custo_adicional) === extra && n(p.custo_total) === total) continue
     await atualizarProduto(p.id, {
       custo,
       custo_adicional: extra,
       desc_adicional: extra ? `Frete e juros do pedido #${pedido.id}` : p.desc_adicional,
       custo_total: total,
-      ...(p.status === "vendido" && p.preco_venda_final != null ? { lucro: n(p.preco_venda_final) - total } : {}),
+      ...(p.status === "vendido" && p.preco_venda_final != null ? { lucro: r2(n(p.preco_venda_final) - total) } : {}),
     })
     mudados++
   }
@@ -350,15 +351,17 @@ export const nomeDoItem = (i: Pick<PedidoItem, "modelo" | "giga" | "cor" | "bate
 
 /** Cadastra no estoque o aparelho de um item do pedido (custo = bruto + frete e juros rateados) */
 export async function cadastrarProdutoDoItem(pedido: Pedido, item: PedidoItem) {
-  const extra = Math.round(item.frete_diluido + item.juros_diluido)
+  const gravavel = await custoGravavel()
+  const custo = gravavel(item.custo_bruto)
+  const extra = r2(gravavel(item.custo_final || item.custo_bruto) - custo)
   const produto = await criarProduto({
     produto: nomeDoItem(item),
     categoria: "Celular",
-    custo: Math.round(item.custo_bruto),
+    custo,
     custo_adicional: extra,
     desc_adicional: extra ? "Frete e juros do pedido" : null,
-    custo_total: Math.round(item.custo_bruto) + extra,
-    preco_venda: Math.round(item.preco_venda_previsto),
+    custo_total: r2(custo + extra),
+    preco_venda: r2(item.preco_venda_previsto),
     dtcompra: pedido.data_entrega_real ?? pedido.data_pedido,
     status: "disponivel",
     negociante: pedido.fornecedor_nome,

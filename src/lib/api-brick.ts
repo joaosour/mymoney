@@ -1,10 +1,12 @@
 // Brick (compra e venda de iPhones): aparelhos (public.produtos), fotos e documentos
 // (public.iphone_fotos + bucket público "fotos"), adicionais (estoque_adicionais / venda_adicionais)
 // e metas (public.metas). Mesmo formato do app Brick original:
-// - valores em reais; custo, custo_adicional e custo_total são inteiros (bigint);
+// - valores em reais, com centavos. No banco original, custo, custo_adicional e custo_total eram
+//   inteiros (bigint): enquanto a migração 20261206000100 não for rodada, os centavos se perdem;
 // - IMEI e observações em obsprod; serial em obsprod2;
 // - lucro do aparelho = valor final − custo total (os adicionais têm o lucro deles à parte).
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import { supabase } from "@/lib/supabase"
 
@@ -252,18 +254,60 @@ export function totaisDaVenda(p: Pick<ProdutoCompleto, "custo_total" | "preco_ve
 /** Campos editáveis do cadastro */
 export type CamposProduto = Partial<Omit<ProdutoBrick, "id">>
 
-/** Custo, custo adicional e custo total são inteiros no banco do Brick */
-function normalizar(c: CamposProduto): CamposProduto {
+const r2 = (v: number) => Math.round(v * 100) / 100
+const SQL_CENTAVOS = "supabase/migrations/20261206000100_brick_custos_centavos.sql"
+
+let custosInteirosP: Promise<boolean> | null = null
+/**
+ * O banco ainda guarda custo, custo adicional e custo total em reais inteiros (bigint, como no app
+ * Brick original)? Pergunta só de leitura: filtrar por um valor com centavos dá erro de tipo.
+ * Depois de rodar a migração dos centavos, passa a responder "não" (ao recarregar o app).
+ */
+export function custosInteiros(): Promise<boolean> {
+  custosInteirosP ??= (async () => {
+    const r = await db().from("produtos").select("id").eq("custo", 0.5).limit(1)
+    return !!r.error && /bigint|integer/i.test(r.error.message)
+  })().catch(() => {
+    custosInteirosP = null
+    return true
+  })
+  return custosInteirosP
+}
+export function useCustosInteiros() {
+  return useQuery({ queryKey: ["brick", "custos-inteiros"], enabled: !!supabase, staleTime: Infinity, queryFn: custosInteiros }).data ?? false
+}
+/** Custo como o banco aceita: com centavos, ou em reais inteiros enquanto a coluna for bigint */
+export async function custoGravavel() {
+  const inteiro = await custosInteiros()
+  return (v: number) => (inteiro ? Math.round(v) : r2(v))
+}
+
+/** Custos com centavos; se o banco ainda só aceita inteiros, arredonda e avisa */
+async function normalizar(c: CamposProduto): Promise<CamposProduto> {
   const out: CamposProduto = { ...c, dtatualiz: new Date().toISOString() }
-  for (const k of ["custo", "custo_adicional", "custo_total"] as const) if (out[k] != null) out[k] = Math.round(Number(out[k]))
+  const inteiro = await custosInteiros()
+  let perdeu = false
+  for (const k of ["custo", "custo_adicional", "custo_total"] as const) {
+    if (out[k] == null) continue
+    const v = r2(Number(out[k]))
+    out[k] = inteiro ? Math.round(v) : v
+    if (out[k] !== v) perdeu = true
+  }
+  if (inteiro && out.custo != null && out.custo_adicional != null) out.custo_total = out.custo + out.custo_adicional
+  if (perdeu)
+    toast.warning("Os centavos do custo não foram gravados", {
+      id: "custos-inteiros",
+      duration: 12000,
+      description: `O banco ainda guarda o custo do produto em reais inteiros. Rode uma vez o arquivo ${SQL_CENTAVOS} no SQL Editor do Supabase.`,
+    })
   return out
 }
 
 export async function criarProduto(c: CamposProduto) {
-  return checar(await db().from("produtos").insert(normalizar(c)).select("*").single()) as ProdutoBrick
+  return checar(await db().from("produtos").insert(await normalizar(c)).select("*").single()) as ProdutoBrick
 }
 export async function atualizarProduto(id: number, c: CamposProduto) {
-  checar(await db().from("produtos").update(normalizar(c)).eq("id", id))
+  checar(await db().from("produtos").update(await normalizar(c)).eq("id", id))
 }
 export async function excluirProduto(id: number) {
   checar(await db().from("produtos").delete().eq("id", id))

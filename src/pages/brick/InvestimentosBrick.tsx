@@ -363,7 +363,7 @@ function CartaoInvestimento({
             <Button size="sm" onClick={() => setLigando(true)} disabled={livres.length === 0}>
               <LinkIcon /> Ligar aparelhos
             </Button>
-            <Button size="sm" variant="outline" onClick={() => onCadastrar({ transacaoId: t.id, data: t.data, nome: nomeDe(t), custoSugerido: Math.max(0, Math.round(inv.valor - inv.produtos.reduce((a, p) => a + (p.custo_total ?? 0), 0))) })}>
+            <Button size="sm" variant="outline" onClick={() => onCadastrar({ transacaoId: t.id, data: t.data, nome: nomeDe(t), custoSugerido: Math.max(0, Math.round((inv.valor - inv.produtos.reduce((a, p) => a + (p.custo_total ?? 0), 0)) * 100) / 100) })}>
               <PlusIcon /> Cadastrar aparelho
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setVer(t)}>
