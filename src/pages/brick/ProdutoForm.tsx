@@ -553,6 +553,24 @@ function FormProduto({
         </Secao>
 
         <Secao titulo="Transação da compra">
+          {doPedido && (
+            <div className="grid gap-1 rounded-lg border border-sky-500/30 bg-sky-500/5 p-2.5 text-xs tabular-nums">
+              <p className="text-[10px] font-semibold tracking-wide text-sky-200 uppercase">Valores {origem}</p>
+              <p className="flex justify-between gap-2">
+                <span className="text-muted-foreground">
+                  Na compra: aparelho {formatarMoeda(doPedido.item.custo_bruto)} + juros {formatarMoeda(doPedido.item.juros_diluido)}
+                </span>
+                <strong className="shrink-0">{formatarMoeda(r2(doPedido.item.custo_bruto + doPedido.item.juros_diluido))}</strong>
+              </p>
+              <p className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Custo total: + frete diluído {formatarMoeda(doPedido.item.frete_diluido)}</span>
+                <span className="shrink-0 font-medium">{formatarMoeda(doPedido.item.custo_final)}</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Para ligar à transação do cartão, vale o valor <strong className="text-foreground">na compra</strong> (sem o frete, que é pago em outra transação).
+              </p>
+            </div>
+          )}
           {form.compra_transacao_id ? (
             <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-sm">
               <span className="min-w-0 flex-1">

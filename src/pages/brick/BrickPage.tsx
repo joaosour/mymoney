@@ -433,8 +433,8 @@ function CartaoProduto({
                 {noPedido.pedido.fornecedor_nome ? ` · ${noPedido.pedido.fornecedor_nome}` : ""}
               </span>
               <span className="text-[11px] text-sky-200/80 tabular-nums">
-                {nomeDoItem(noPedido.item)}: aparelho {formatarMoeda(noPedido.item.custo_bruto)} + frete {formatarMoeda(noPedido.item.frete_diluido)} + juros {formatarMoeda(noPedido.item.juros_diluido)} ={" "}
-                {formatarMoeda(noPedido.item.custo_final)}
+                {nomeDoItem(noPedido.item)}: aparelho {formatarMoeda(noPedido.item.custo_bruto)} + juros {formatarMoeda(noPedido.item.juros_diluido)} ={" "}
+                {formatarMoeda(noPedido.item.custo_bruto + noPedido.item.juros_diluido)} na compra · + frete {formatarMoeda(noPedido.item.frete_diluido)} = {formatarMoeda(noPedido.item.custo_final)}
               </span>
             </button>
           )}

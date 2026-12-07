@@ -20,6 +20,8 @@ export function EscolherProdutos({
   produtos,
   unico,
   rotuloConfirmar,
+  valorNaCompra,
+  alvo,
   onConfirmar,
   onFechar,
 }: {
@@ -34,13 +36,20 @@ export function EscolherProdutos({
   produtos: ProdutoCompleto[]
   /** Escolher só um aparelho */
   unico?: boolean
+  /**
+   * Valor do aparelho NA COMPRA (aparelho + juros, sem o frete, que é pago em outra transação),
+   * quando ele veio de um pedido. Sem isso, a lista mostra o custo total.
+   */
+  valorNaCompra?: (p: ProdutoCompleto) => { valor: number; nota: string } | undefined
+  /** Quanto falta ligar nesta transação: a lista diz se os escolhidos batem com esse valor */
+  alvo?: number
   onConfirmar: (ids: number[]) => Promise<void> | void
   onFechar: () => void
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="flex flex-col gap-3 overflow-hidden sm:max-h-tela sm:max-w-md">
-        {aberto && <Corpo titulo={titulo} descricao={descricao} cabecalho={cabecalho} produtos={produtos} unico={unico} rotuloConfirmar={rotuloConfirmar} onConfirmar={onConfirmar} onFechar={onFechar} />}
+        {aberto && <Corpo titulo={titulo} descricao={descricao} cabecalho={cabecalho} produtos={produtos} unico={unico} rotuloConfirmar={rotuloConfirmar} valorNaCompra={valorNaCompra} alvo={alvo} onConfirmar={onConfirmar} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
   )
@@ -53,6 +62,8 @@ function Corpo({
   produtos,
   unico,
   rotuloConfirmar,
+  valorNaCompra,
+  alvo,
   onConfirmar,
   onFechar,
 }: {
@@ -62,6 +73,8 @@ function Corpo({
   cabecalho?: ReactNode
   produtos: ProdutoCompleto[]
   unico?: boolean
+  valorNaCompra?: (p: ProdutoCompleto) => { valor: number; nota: string } | undefined
+  alvo?: number
   onConfirmar: (ids: number[]) => Promise<void> | void
   onFechar: () => void
 }) {
@@ -74,12 +87,14 @@ function Corpo({
       combinaBuscaVarios(
         busca,
         [p.produto, p.obsprod, p.obsprod2, p.categoria, p.negociante, p.comprador, textosDaData(p.dtcompra), textosDaData(p.data_venda)],
-        [p.custo_total, p.custo, p.preco_venda, p.preco_venda_final],
+        [p.custo_total, p.custo, p.preco_venda, p.preco_venda_final, valorNaCompra?.(p)?.valor],
       ),
     )
-  }, [produtos, busca])
+  }, [produtos, busca, valorNaCompra])
   const alternar = (id: number) => setMarcados((l) => (l.includes(id) ? l.filter((x) => x !== id) : unico ? [id] : [...l, id]))
-  const custo = produtos.filter((p) => marcados.includes(p.id)).reduce((a, p) => a + (p.custo_total ?? 0), 0)
+  const valorDe = (p: ProdutoCompleto) => valorNaCompra?.(p)?.valor ?? p.custo_total ?? 0
+  const custo = Math.round(produtos.filter((p) => marcados.includes(p.id)).reduce((a, p) => a + valorDe(p), 0) * 100) / 100
+  const dif = alvo != null ? Math.round((alvo - custo) * 100) / 100 : null
 
   return (
     <>
@@ -116,7 +131,10 @@ function Corpo({
                         {p.dtcompra ? ` · comprado ${dataCurta(p.dtcompra.slice(0, 10))}` : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm tabular-nums">{formatarMoeda(p.custo_total ?? 0)}</span>
+                    <span className="shrink-0 text-right text-sm tabular-nums">
+                      {formatarMoeda(valorDe(p))}
+                      {valorNaCompra?.(p) && <span className="block text-[10px] text-muted-foreground">{valorNaCompra(p)!.nota}</span>}
+                    </span>
                   </button>
                 </li>
               )
@@ -125,7 +143,14 @@ function Corpo({
         )}
       </div>
       <DialogFooter className="flex-row items-center">
-        <span className="mr-auto text-xs text-muted-foreground">{marcados.length ? `${marcados.length} escolhido(s) · custo ${formatarMoeda(custo)}` : "Toque para marcar"}</span>
+        <span className="mr-auto text-xs text-muted-foreground">
+          {marcados.length ? `${marcados.length} escolhido(s) · ${formatarMoeda(custo)}` : "Toque para marcar"}
+          {marcados.length > 0 && dif != null && (
+            <span className={cn("block font-medium", Math.abs(dif) <= 0.05 ? "text-emerald-400" : "text-amber-300")}>
+              {Math.abs(dif) <= 0.05 ? "Bate com a transação" : dif > 0 ? `Sobram ${formatarMoeda(dif)} na transação` : `Passa ${formatarMoeda(-dif)} da transação`}
+            </span>
+          )}
+        </span>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>

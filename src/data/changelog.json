@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Formulários: teclado só sobe ao abrir se o primeiro campo está vazio",
+    "titulo": "Brick: valor na compra (aparelho + juros) ao ligar aparelho de pedido a uma transação",
     "itens": [
-      "Ao abrir um formulário, o foco ia para o primeiro campo e o teclado subia",
-      "mesmo numa edição. Agora, se esse campo já vem preenchido, o foco fica no",
-      "formulário (regra no componente de diálogo, vale para todos). No lançamento,",
-      "a descrição só pede o foco quando começa vazia."
+      "Investimentos > Ligar aparelhos à compra: aparelho que veio de um pedido aparece com aparelho + juros (e a nota do pedido); o rodapé soma esses valores e diz se batem com o que falta ligar na transação.",
+      "Cadastro do produto e cartão do produto: quadro com o valor na compra e o custo total com o frete diluído."
     ]
   },
   {
-    "hash": "1c53d25",
+    "hash": "c296dda",
+    "data": "2026-12-07",
+    "titulo": "Brick: valor na compra (aparelho + juros) ao ligar aparelho de pedido a uma transação",
+    "itens": [
+      "Investimentos > Ligar aparelhos à compra: aparelho que veio de um pedido aparece com aparelho + juros (e a nota do pedido); o rodapé soma esses valores e diz se batem com o que falta ligar na transação.",
+      "Cadastro do produto e cartão do produto: quadro com o valor na compra e o custo total com o frete diluído."
+    ]
+  },
+  {
+    "hash": "30437a4",
     "data": "2026-12-07",
     "titulo": "Formulários: teclado só sobe ao abrir se o primeiro campo está vazio",
     "itens": [

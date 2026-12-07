@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { STATUS_BRICK, atualizarProduto, emEstoque, useInvalidarBrick, useInvalidarTudo, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
+import { usePedidos } from "@/lib/api-pedidos"
 import { calcularInvestimentos, agruparCompras, ehSaida, lancarCorrecaoUsoPessoal, marcarUsoPessoal, ocultarDosInvestimentos, useInvestimentos, type Compra, type Investimento } from "@/lib/brick-investimentos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta, dataLonga } from "@/lib/datas"
@@ -239,6 +240,18 @@ function CartaoInvestimento({
   const [ligando, setLigando] = useState(false)
   const [ver, setVer] = useState<Transacao | null>(null)
   const livres = todosProdutos.filter((p) => !p.compra_transacao_id && !inv.produtos.some((x) => x.id === p.id))
+  // Aparelho de pedido: na transação da compra entra aparelho + juros; o frete é pago à parte
+  const pedidos = usePedidos()
+  const itemDoProduto = useMemo(() => {
+    const m = new Map<number, { pedidoId: number; valor: number }>()
+    for (const pd of pedidos.data ?? []) for (const i of pd.itens) if (i.produto_id) m.set(i.produto_id, { pedidoId: pd.id, valor: Math.round((i.custo_bruto + i.juros_diluido) * 100) / 100 })
+    return m
+  }, [pedidos.data])
+  const valorNaCompra = (p: ProdutoCompleto) => {
+    const i = itemDoProduto.get(p.id)
+    return i ? { valor: i.valor, nota: `aparelho + juros · pedido #${i.pedidoId}` } : undefined
+  }
+  const jaLigado = inv.produtos.reduce((a, p) => a + (valorNaCompra(p)?.valor ?? p.custo_total ?? 0), 0)
   const resultado = inv.retornado - inv.valor
   const semEstoque = inv.produtos.length > 0 && inv.qtd.estoque === 0 && inv.qtd.trocas === 0
   const ids = inv.compra.parcelas.map((x) => x.id)
@@ -396,6 +409,8 @@ function CartaoInvestimento({
         descricao={`${nomeDe(t)} · ${formatarMoeda(inv.valor)}. Escolha os aparelhos comprados nesta transação.`}
         cabecalho={<CabecalhoCompra t={t} valor={inv.valor} parcelas={inv.compra.parcelas.length} />}
         produtos={livres}
+        valorNaCompra={valorNaCompra}
+        alvo={Math.round((inv.valor - jaLigado) * 100) / 100}
         onConfirmar={ligar}
         onFechar={() => setLigando(false)}
       />
