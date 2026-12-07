@@ -147,7 +147,7 @@ function Corpo({
           {marcados.length ? `${marcados.length} escolhido(s) · ${formatarMoeda(custo)}` : "Toque para marcar"}
           {marcados.length > 0 && dif != null && (
             <span className={cn("block font-medium", Math.abs(dif) <= 0.05 ? "text-emerald-400" : "text-amber-300")}>
-              {Math.abs(dif) <= 0.05 ? "Bate com a transação" : dif > 0 ? `Sobram ${formatarMoeda(dif)} na transação` : `Passa ${formatarMoeda(-dif)} da transação`}
+              {Math.abs(dif) <= 0.05 ? "Bate com a transação" : dif > 0 ? `Sobram ${formatarMoeda(dif)} na transação` : `${formatarMoeda(-dif)} acima da transação: conta como pago por fora (dinheiro)`}
             </span>
           )}
         </span>

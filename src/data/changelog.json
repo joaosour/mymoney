@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: lembra a aba aberta e a posição da rolagem de cada aba",
+    "titulo": "Brick: investimentos pelo valor na compra e parte paga por fora da transação",
     "itens": [
-      "Ao sair do Brick e voltar, a tela abria no Painel e no topo. Agora a aba e a",
-      "rolagem de cada aba ficam guardadas enquanto o app está aberto: voltar de",
-      "outra tela ou trocar de aba repõe a posição (com algumas tentativas enquanto",
-      "a lista carrega). Tocar de novo em Brick na barra zera a posição."
+      "Cada aparelho entra no investimento pelo valor na compra: aparelho + juros (pedido) ou o custo sem o custo adicional (carregador do estoque, conserto). Assim 1.600 + 25 de adicional casa com a transação de 1.600.",
+      "Quando os aparelhos ligados custam mais que a transação (ex.: 200 no Pix e 1.600 em dinheiro), o investido passa a ser o total; a diferença aparece como \"por fora\", sem lançamento nem movimento na carteira. Falta, quitado e lucro usam esse total.",
+      "A lista de aparelhos e a conferência com a transação usam o mesmo valor."
     ]
   },
   {
-    "hash": "8224417",
+    "hash": "fa88a56",
+    "data": "2026-12-07",
+    "titulo": "Brick: investimentos pelo valor na compra e parte paga por fora da transação",
+    "itens": [
+      "Cada aparelho entra no investimento pelo valor na compra: aparelho + juros (pedido) ou o custo sem o custo adicional (carregador do estoque, conserto). Assim 1.600 + 25 de adicional casa com a transação de 1.600.",
+      "Quando os aparelhos ligados custam mais que a transação (ex.: 200 no Pix e 1.600 em dinheiro), o investido passa a ser o total; a diferença aparece como \"por fora\", sem lançamento nem movimento na carteira. Falta, quitado e lucro usam esse total.",
+      "A lista de aparelhos e a conferência com a transação usam o mesmo valor."
+    ]
+  },
+  {
+    "hash": "cbfac74",
     "data": "2026-12-07",
     "titulo": "Brick: lembra a aba aberta e a posição da rolagem de cada aba",
     "itens": [

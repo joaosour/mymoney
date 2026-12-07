@@ -82,11 +82,32 @@ export function useTodasTransacoes(ativo: boolean) {
 // ---------------------------------------------------------------------------
 // Cálculo
 
+/**
+ * Quanto o aparelho custou NA COMPRA, que é o que casa com a transação:
+ * - aparelho de pedido: valor do aparelho + juros (o frete é pago em outra transação);
+ * - os demais: o custo, sem o custo adicional (carregador do estoque, conserto... não saem na compra).
+ */
+export function valoresNaCompra(pedidos: Pedido[]) {
+  const doItem = new Map<number, { valor: number; pedidoId: number }>()
+  for (const pd of pedidos) for (const i of pd.itens) if (i.produto_id) doItem.set(i.produto_id, { valor: r2(n(i.custo_bruto) + n(i.juros_diluido)), pedidoId: pd.id })
+  return (p: Pick<ProdutoCompleto, "id" | "custo" | "custo_adicional" | "custo_total">): { valor: number; nota?: string } => {
+    const item = doItem.get(p.id)
+    if (item) return { valor: item.valor, nota: `aparelho + juros · pedido #${item.pedidoId}` }
+    const custo = n(p.custo) > 0 ? n(p.custo) : n(p.custo_total)
+    return { valor: custo, nota: n(p.custo_adicional) > 0 && n(p.custo) > 0 ? "sem o custo adicional" : undefined }
+  }
+}
+
 export type Investimento = {
   compra: Compra
   produtos: ProdutoCompleto[]
   pedidoId: number | null
+  /** Total investido: o que saiu na transação + o que foi pago por fora dela */
   valor: number
+  /** Valor da transação (extrato ou fatura) */
+  naTransacao: number
+  /** Parte dos aparelhos paga fora desta transação (ex.: dinheiro na mão), sem lançamento nem carteira */
+  porFora: number
   vendido: number
   estoque: number
   troca: number
@@ -151,13 +172,16 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
     if (chave) doGrupo.set(chave, [...(doGrupo.get(chave) ?? []), p])
   }
 
+  const naCompra = valoresNaCompra(pedidos)
   return compras.map((compra) => {
     const lista = doGrupo.get(compra.chave) ?? []
-    const custo = (p: ProdutoCompleto) => n(p.custo_total)
+    const custo = (p: ProdutoCompleto) => naCompra(p).valor
     const soma = (f: (p: ProdutoCompleto) => boolean) => r2(lista.filter(f).reduce((a, p) => a + custo(p), 0))
     const caminho = aCaminhoDoGrupo.get(compra.chave) ?? { valor: 0, qtd: 0 }
     const aCaminho = r2(caminho.valor)
-    const base = Math.max(compra.total, lista.reduce((a, p) => a + custo(p), 0) + aCaminho)
+    // Aparelhos que custaram mais que a transação: a diferença foi paga por fora (dinheiro) e também é investimento
+    const base = r2(Math.max(compra.total, lista.reduce((a, p) => a + custo(p), 0) + aCaminho))
+    const porFora = r2(Math.max(0, base - compra.total))
     const pedidoId = [...compraDoPedido].find(([, k]) => k === compra.chave)?.[0] ?? null
     const reembolsos = pagamentos
       .filter((x) => x.tipo === "devolucao" && ((x.produto_id && lista.some((p) => p.id === x.produto_id)) || (pedidoId !== null && x.pedido_id === pedidoId)))
@@ -172,7 +196,9 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
       compra,
       produtos: lista,
       pedidoId,
-      valor: compra.total,
+      valor: base,
+      naTransacao: compra.total,
+      porFora: porFora > 0.5 ? porFora : 0,
       vendido,
       estoque,
       troca,
@@ -180,8 +206,8 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
       aCaminho,
       semAparelho: r2(Math.max(0, base - vendido - estoque - troca - devolvido - aCaminho)),
       retornado,
-      falta: r2(Math.max(0, compra.total - retornado)),
-      quitado: compra.total > 0 && retornado >= compra.total - 0.5,
+      falta: r2(Math.max(0, base - retornado)),
+      quitado: base > 0 && retornado >= base - 0.5,
       qtd: {
         vendidos: lista.filter((p) => p.status === "vendido").length,
         estoque: lista.filter((p) => emEstoque(p.status)).length,

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { STATUS_BRICK, atualizarProduto, emEstoque, useInvalidarBrick, useInvalidarTudo, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
 import { usePedidos } from "@/lib/api-pedidos"
+import { valoresNaCompra } from "@/lib/brick-investimentos"
 import { calcularInvestimentos, agruparCompras, ehSaida, lancarCorrecaoUsoPessoal, marcarUsoPessoal, ocultarDosInvestimentos, useInvestimentos, type Compra, type Investimento } from "@/lib/brick-investimentos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta, dataLonga } from "@/lib/datas"
@@ -245,16 +246,12 @@ function CartaoInvestimento({
   const livres = todosProdutos.filter((p) => !p.compra_transacao_id && !inv.produtos.some((x) => x.id === p.id))
   // Aparelho de pedido: na transação da compra entra aparelho + juros; o frete é pago à parte
   const pedidos = usePedidos()
-  const itemDoProduto = useMemo(() => {
-    const m = new Map<number, { pedidoId: number; valor: number }>()
-    for (const pd of pedidos.data ?? []) for (const i of pd.itens) if (i.produto_id) m.set(i.produto_id, { pedidoId: pd.id, valor: Math.round((i.custo_bruto + i.juros_diluido) * 100) / 100 })
-    return m
-  }, [pedidos.data])
+  const naCompra = useMemo(() => valoresNaCompra(pedidos.data ?? []), [pedidos.data])
   const valorNaCompra = (p: ProdutoCompleto) => {
-    const i = itemDoProduto.get(p.id)
-    return i ? { valor: i.valor, nota: `aparelho + juros · pedido #${i.pedidoId}` } : undefined
+    const v = naCompra(p)
+    return v.nota ? { valor: v.valor, nota: v.nota } : undefined
   }
-  const jaLigado = inv.produtos.reduce((a, p) => a + (valorNaCompra(p)?.valor ?? p.custo_total ?? 0), 0)
+  const jaLigado = inv.produtos.reduce((a, p) => a + naCompra(p).valor, 0)
   const resultado = inv.retornado - inv.valor
   const semEstoque = inv.produtos.length > 0 && inv.qtd.estoque === 0 && inv.qtd.trocas === 0 && inv.qtd.aCaminho === 0
   const ids = inv.compra.parcelas.map((x) => x.id)
@@ -263,7 +260,7 @@ function CartaoInvestimento({
     try {
       await fn()
       await invalidarTudo()
-      toast.success(ok, { description: `${nomeDe(t)} · ${formatarMoeda(inv.valor)}` })
+      toast.success(ok, { description: `${nomeDe(t)} · ${formatarMoeda(inv.naTransacao)}` })
     } catch (e) {
       toast.error("Não foi possível marcar", { description: (e as Error).message })
     }
@@ -306,6 +303,7 @@ function CartaoInvestimento({
           </div>
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold tabular-nums">{formatarMoeda(inv.valor)}</p>
+            {inv.porFora > 0 && <p className="text-[10px] text-muted-foreground tabular-nums">{formatarMoeda(inv.naTransacao)} + {formatarMoeda(inv.porFora)} por fora</p>}
             <span className={cn("rounded-full border px-1.5 py-px text-[10px] font-medium", inv.quitado ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-amber-500/40 bg-amber-500/10 text-amber-300")}>
               {inv.quitado ? "Quitado" : "Pendente"}
             </span>
@@ -353,7 +351,8 @@ function CartaoInvestimento({
                       <span className="block leading-snug break-words">{p.produto}</span>
                       <span className="text-muted-foreground">
                         <span className={cn("mr-1.5 rounded-full border px-1.5 py-px text-[10px]", st?.classe)}>{st?.rotulo ?? p.status}</span>
-                        custo {formatarMoeda(p.custo_total ?? 0)}
+                        na compra {formatarMoeda(naCompra(p).valor)}
+                        {Math.abs((p.custo_total ?? 0) - naCompra(p).valor) > 0.5 && ` · custo total ${formatarMoeda(p.custo_total ?? 0)}`}
                         {p.status === "vendido" && ` · vendido por ${formatarMoeda(p.preco_venda_final ?? 0)}`}
                         {(emEstoque(p.status) || p.status === "em_troca") && ` · previsto ${formatarMoeda(p.preco_venda ?? 0)}`}
                         {p.status === "em_troca" && p.troca_prevista && ` · chega ${dataCurta(p.troca_prevista)}`}
@@ -381,6 +380,12 @@ function CartaoInvestimento({
               <span className="shrink-0 tabular-nums">{formatarMoeda(inv.aCaminho)}</span>
             </p>
           )}
+          {inv.porFora > 0 && (
+            <p className="rounded-lg bg-muted/40 px-2.5 py-2 text-muted-foreground">
+              Os aparelhos custaram <strong className="text-foreground tabular-nums">{formatarMoeda(inv.valor)}</strong>: {formatarMoeda(inv.naTransacao)} nesta transação e{" "}
+              <strong className="text-foreground tabular-nums">{formatarMoeda(inv.porFora)}</strong> pagos por fora (dinheiro na mão ou outra forma). O investimento conta o total, sem mexer na carteira.
+            </p>
+          )}
           {inv.semAparelho > 0.5 && inv.produtos.length > 0 && (
             <p className="text-muted-foreground">{formatarMoeda(inv.semAparelho)} desta compra não estão em nenhum aparelho (aparelho ainda não cadastrado, juros ou frete).</p>
           )}
@@ -388,7 +393,7 @@ function CartaoInvestimento({
             <Button size="sm" onClick={() => setLigando(true)} disabled={livres.length === 0}>
               <LinkIcon /> Ligar aparelhos
             </Button>
-            <Button size="sm" variant="outline" onClick={() => onCadastrar({ transacaoId: t.id, data: t.data, nome: nomeDe(t), custoSugerido: Math.max(0, Math.round((inv.valor - inv.produtos.reduce((a, p) => a + (p.custo_total ?? 0), 0)) * 100) / 100) })}>
+            <Button size="sm" variant="outline" onClick={() => onCadastrar({ transacaoId: t.id, data: t.data, nome: nomeDe(t), custoSugerido: Math.max(0, Math.round((inv.naTransacao - jaLigado) * 100) / 100) })}>
               <PlusIcon /> Cadastrar aparelho
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setVer(t)}>
@@ -418,11 +423,11 @@ function CartaoInvestimento({
       <EscolherProdutos
         aberto={ligando}
         titulo="Ligar aparelhos à compra"
-        descricao={`${nomeDe(t)} · ${formatarMoeda(inv.valor)}. Escolha os aparelhos comprados nesta transação.`}
-        cabecalho={<CabecalhoCompra t={t} valor={inv.valor} parcelas={inv.compra.parcelas.length} />}
+        descricao={`${nomeDe(t)} · ${formatarMoeda(inv.naTransacao)}. Escolha os aparelhos comprados nesta transação.`}
+        cabecalho={<CabecalhoCompra t={t} valor={inv.naTransacao} parcelas={inv.compra.parcelas.length} />}
         produtos={livres}
         valorNaCompra={valorNaCompra}
-        alvo={Math.round((inv.valor - jaLigado) * 100) / 100}
+        alvo={Math.round((inv.naTransacao - jaLigado) * 100) / 100}
         onConfirmar={ligar}
         onFechar={() => setLigando(false)}
       />
