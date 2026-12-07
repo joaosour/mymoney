@@ -2,16 +2,31 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: \"a caminho\" nos Investimentos (aparelhos de pedido que ainda não chegaram)",
+    "titulo": "Brick: busca das vendas em todos os dados do aparelho",
     "itens": [
-      "Itens de pedido pendente ou a caminho, ainda sem aparelho cadastrado, entram",
-      "na compra ligada ao item (ou na única compra paga do pedido) como \"a",
-      "caminho\": faixa roxa na barra, item na legenda, contagem no cartão e linha no",
-      "detalhe. Antes esse valor aparecia como \"sem aparelho\"."
+      "A busca do histórico de vendas passa a olhar também: contato e endereço do",
+      "comprador, fornecedor e contato, ex-dono, endereço do vendedor, pedido",
+      "(número, fornecedor, contato, item, observação), adicionais vendidos junto,",
+      "custo, custo adicional e preço previsto, data da compra e forma de pagamento.",
+      "Telefones são achados também só pelos números. Cada palavra digitada precisa",
+      "aparecer em algum campo, e \"pedido 1\" acha exatamente o pedido 1."
     ]
   },
   {
-    "hash": "9e89fe0",
+    "hash": "d393bce",
+    "data": "2026-12-07",
+    "titulo": "Brick: busca das vendas em todos os dados do aparelho",
+    "itens": [
+      "A busca do histórico de vendas passa a olhar também: contato e endereço do",
+      "comprador, fornecedor e contato, ex-dono, endereço do vendedor, pedido",
+      "(número, fornecedor, contato, item, observação), adicionais vendidos junto,",
+      "custo, custo adicional e preço previsto, data da compra e forma de pagamento.",
+      "Telefones são achados também só pelos números. Cada palavra digitada precisa",
+      "aparecer em algum campo, e \"pedido 1\" acha exatamente o pedido 1."
+    ]
+  },
+  {
+    "hash": "071efc7",
     "data": "2026-12-07",
     "titulo": "Brick: \"a caminho\" nos Investimentos (aparelhos de pedido que ainda não chegaram)",
     "itens": [

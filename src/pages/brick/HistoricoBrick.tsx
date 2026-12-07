@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { cancelarVenda, excluirVendaAvulsa, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, useInvalidarTudo, useVendasAvulsas, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
-import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { nomeDoItem, usePagamentosBrick, usePedidos } from "@/lib/api-pedidos"
 import { abrirAlbum } from "@/components/Album"
 import { combinaBuscaVarios, textosDaData } from "@/lib/buscaValor"
 import { chaveNome } from "@/lib/categorias"
@@ -23,6 +23,8 @@ import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Period
 
 
 type Item = { tipo: "aparelho"; p: ProdutoCompleto; data: string } | { tipo: "avulso"; v: VendaAvulsa; data: string }
+
+const soDigitos = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "")
 
 const NOMES_PAG: Record<string, string> = { dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão", misto: "Misto", nenhum: "Não detalhado" }
 const OPCOES_AGRUPAR: [string, string][] = [
@@ -50,6 +52,7 @@ export function HistoricoBrick({
   const avulsas = useVendasAvulsas()
   const itensEstoque = useEstoqueAdicionais()
   const pagamentos = usePagamentosBrick()
+  const pedidos = usePedidos()
   const nomeItem = (id: number) => itensEstoque.data?.find((i) => i.id === id)?.nome ?? `Item ${id}`
 
   const viaDe = (p: ProdutoCompleto) => {
@@ -70,17 +73,42 @@ export function HistoricoBrick({
       ...produtos.filter((p) => p.status === "vendido").map((p): Item => ({ tipo: "aparelho", p, data: (p.data_venda ?? "").slice(0, 10) })),
       ...(avulsas.data ?? []).map((v): Item => ({ tipo: "avulso", v, data: v.data })),
     ]
-    const texto = (i: Item) =>
+    // Pedido de fornecedor de cada aparelho (fornecedor, contato, item, número do pedido)
+    const doPedido = new Map<number, string>()
+    for (const pd of pedidos.data ?? [])
+      for (const it of pd.itens)
+        if (it.produto_id) doPedido.set(it.produto_id, [`pedido#${pd.id};`, pd.fornecedor_nome, pd.fornecedor_contato, soDigitos(pd.fornecedor_contato), nomeDoItem(it), pd.observacao, textosDaData(pd.data_pedido)].filter(Boolean).join(" "))
+    // Tudo o que se sabe do aparelho: o produto, quem comprou, de quem veio, o pedido, a venda e os adicionais
+    const texto = (i: Item) => {
+      if (i.tipo !== "aparelho") return `${nomeItem(i.v.item_id)} avulso`
+      const p = i.p
+      return [
+        p.produto, p.categoria, p.obsprod, p.obsprod2, p.desc_adicional, `#${p.id}`,
+        p.comprador, p.comprador_contato, soDigitos(p.comprador_contato), p.comprador_endereco, p.obsvenda, p.forma_pagamento, NOMES_PAG[viaDe(p)],
+        p.negociante, p.negociante_contato, soDigitos(p.negociante_contato), p.dados_exdono, p.vendedor_endereco,
+        doPedido.get(p.id),
+        ...p.adicionais.map((a) => nomeItem(a.item_id)),
+        textosDaData(p.dtcompra), textosDaData(p.devolvido_em), p.devolucao_motivo,
+      ].filter(Boolean).join(" ")
+    }
+    const valores = (i: Item) =>
       i.tipo === "aparelho"
-        ? [i.p.produto, i.p.obsprod, i.p.obsprod2, i.p.comprador, i.p.comprador_contato, i.p.negociante, i.p.obsvenda, i.p.categoria, i.p.forma_pagamento].filter(Boolean).join(" ")
-        : `${nomeItem(i.v.item_id)} avulso`
+        ? [totaisDaVenda(i.p).valorTotal, i.p.preco_venda_final, i.p.preco_venda, i.p.custo_total, i.p.custo, i.p.custo_adicional, totaisDaVenda(i.p).lucroTotal, totaisDaVenda(i.p).lucroAparelho]
+        : [i.v.preco_venda_unitario * i.v.quantidade]
+    // Cada palavra digitada precisa aparecer em algum lugar ("iphone 13 henrique", "carva 87%")
+    // "pedido #1" ou "pedido 1" vira um termo só, que acha exatamente o pedido 1 (e não o 12)
+    const termos = busca.replace(/r\$\s*/gi, "").replace(/pedido\s*#?\s*(\d+)/gi, "pedido#$1;").split(/\s+/).filter(Boolean)
     // Com texto na busca, vale para todos os períodos
     const filtrados = q
-      ? todos.filter((i) => combinaBuscaVarios(busca, [texto(i), textosDaData(i.data)], i.tipo === "aparelho" ? [totaisDaVenda(i.p).valorTotal, i.p.preco_venda_final, i.p.custo_total, totaisDaVenda(i.p).lucroTotal] : [i.v.preco_venda_unitario * i.v.quantidade]))
+      ? todos.filter((i) => {
+          const t = [texto(i), textosDaData(i.data)]
+          const v = valores(i)
+          return termos.every((termo) => combinaBuscaVarios(termo, t, v))
+        })
       : todos.filter((i) => noPeriodo(periodo, i.data))
     return { lista: filtrados.sort((a, b) => b.data.localeCompare(a.data)), buscando: !!q }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [produtos, avulsas.data, itensEstoque.data, busca, periodo])
+  }, [produtos, avulsas.data, itensEstoque.data, pedidos.data, pagamentos.data, busca, periodo])
 
   const valorDe = (i: Item) => (i.tipo === "aparelho" ? totaisDaVenda(i.p).valorTotal : i.v.preco_venda_unitario * i.v.quantidade)
   const lucroDe = (i: Item) => (i.tipo === "aparelho" ? totaisDaVenda(i.p).lucroTotal : i.v.lucro_unitario * i.v.quantidade)
@@ -111,7 +139,7 @@ export function HistoricoBrick({
       <div className="grid min-w-0 grid-cols-1 gap-2">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, comprador, valor ou data (busca em tudo)" className="pl-9" />
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Produto, IMEI, comprador, fornecedor, pedido, valor, data..." className="pl-9" />
         </div>
         {buscando ? (
           <p className="rounded-lg bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">Buscando em todos os períodos. Limpe a busca para voltar ao filtro: {descricaoDoPeriodo(periodo)}.</p>
