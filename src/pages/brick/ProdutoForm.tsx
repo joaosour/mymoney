@@ -279,6 +279,8 @@ function FormProduto({
     custo_adicional: form.custo_adicional ?? 0,
     desc_adicional: form.desc_adicional.trim() || null,
     custo_total: custoTotal,
+    // Vendido: o lucro acompanha o custo corrigido
+    ...(vendido && editar?.preco_venda_final != null ? { lucro: r2(editar.preco_venda_final - custoTotal) } : {}),
     preco_venda: form.preco_venda ?? 0,
     dtcompra: form.dtcompra,
     compra_transacao_id: form.compra_transacao_id,
@@ -525,7 +527,7 @@ function FormProduto({
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="bp-data">Data da compra *</Label>
               <Input id="bp-data" type="date" value={form.dtcompra} onChange={(e) => set("dtcompra", e.target.value)} />
@@ -591,7 +593,7 @@ function FormProduto({
         </Secao>
 
         <Secao titulo="Custos">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="bp-custo">Custo *</Label>
               <MoneyInput id="bp-custo" value={form.custo} onValueChange={(v) => set("custo", v)} />

@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Brick: custo do produto com centavos e sugestões do pedido no cadastro",
+    "titulo": "Brick: detalhes da venda reorganizados e campos de custo alinhados",
     "itens": [
-      "Custo, custo adicional e custo total deixam de ser arredondados para reais inteiros. As colunas do banco migrado são bigint: a migração 20261206000100 passa para numeric(14,2). Até ela ser rodada, o app detecta (consulta só de leitura), arredonda e avisa ao salvar.",
-      "Cadastro/edição de produto: sugestões do pedido abaixo de custo, custo adicional (frete + juros) e preço previsto; tocar preenche o campo e leva o cursor ao próximo. No cadastro novo, escolher o item do pedido puxa os valores e liga o aparelho ao pedido ao salvar."
+      "Cadastro de produto: os campos lado a lado não esticam mais quando a sugestão do pedido aparece em só um deles (o \"R$\" e o valor saíam do lugar).",
+      "Aba Vendas: a área aberta do cartão virou uma tabela de custo, venda e lucro (aparelho, adicionais, total e margem) e uma lista alinhada de rótulo e valor; os dois IMEIs aparecem juntos e os botões ficam em grade.",
+      "A seção Venda do cartão do produto usa a mesma lista.",
+      "Lucro da venda calculado por venda − custo; editar o custo de um aparelho vendido passa a regravar o lucro."
     ]
   },
   {
-    "hash": "f97d7c3",
+    "hash": "ef8b38f",
+    "data": "2026-12-06",
+    "titulo": "Brick: detalhes da venda reorganizados e campos de custo alinhados",
+    "itens": [
+      "Cadastro de produto: os campos lado a lado não esticam mais quando a sugestão do pedido aparece em só um deles (o \"R$\" e o valor saíam do lugar).",
+      "Aba Vendas: a área aberta do cartão virou uma tabela de custo, venda e lucro (aparelho, adicionais, total e margem) e uma lista alinhada de rótulo e valor; os dois IMEIs aparecem juntos e os botões ficam em grade.",
+      "A seção Venda do cartão do produto usa a mesma lista.",
+      "Lucro da venda calculado por venda − custo; editar o custo de um aparelho vendido passa a regravar o lucro."
+    ]
+  },
+  {
+    "hash": "7caaf37",
     "data": "2026-12-06",
     "titulo": "Brick: custo do produto com centavos e sugestões do pedido no cadastro",
     "itens": [

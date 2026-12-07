@@ -16,12 +16,11 @@ import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { LinhasDetalhe, ResultadoVenda, diasEntre, linhasDaVenda, linhasDoAparelho } from "./DetalhesVenda"
 import { PrejuizoDialog } from "./PrejuizoDialog"
 import { Grupos, SeletorAgrupamento, agrupar, chaveData, useAgrupamento } from "./Agrupamento"
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 
-const diasEntre = (a: string | null, b: string | null) =>
-  a && b ? Math.max(0, Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86400000)) : null
 
 type Item = { tipo: "aparelho"; p: ProdutoCompleto; data: string } | { tipo: "avulso"; v: VendaAvulsa; data: string }
 
@@ -185,14 +184,9 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
   const [aberto, setAberto] = useState(false)
   const [prejuizo, setPrejuizo] = useState(false)
   const t = totaisDaVenda(p)
-  const estoque = useEstoqueAdicionais()
   const invalidar = useInvalidarBrick()
   const capa = p.arquivos.find((a) => a.ehImagem)
   const dias = diasEntre(p.dtcompra, p.data_venda)
-  const nomeItem = (id: number) => estoque.data?.find((i) => i.id === id)?.nome ?? `Item ${id}`
-  const imei = p.obsprod?.match(/\b\d{15}\b/)?.[0] ?? null
-  // Observação do aparelho sem o IMEI (que já aparece à parte)
-  const obsAparelho = (imei ? (p.obsprod ?? "").replace(imei, "").replace(/imei[:\s]*/i, "") : (p.obsprod ?? "")).trim()
 
   async function desfazer() {
     const ok = await perguntar({
@@ -253,52 +247,16 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
         <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
       </button>
       {aberto && (
-        <CardContent className="grid gap-2.5 border-t px-3 py-3 text-xs">
-          {/* Valores: custo → venda = lucro */}
-          <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2">
-            <Dado rotulo="Custo" valor={formatarMoeda(t.custoTotal)} />
-            <Dado rotulo="Venda" valor={formatarMoeda(t.valorTotal)} />
-            <Dado rotulo={`Lucro · ${t.margem.toFixed(1)}%`} valor={formatarMoeda(t.lucroTotal)} classe={t.lucroTotal >= 0 ? "text-emerald-400" : "text-rose-400"} />
-          </div>
-          {p.adicionais.length > 0 && (
-            <div className="grid gap-0.5">
-              <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-                Aparelho {formatarMoeda(t.valorAparelho)} (lucro {formatarMoeda(t.lucroAparelho)}) + adicionais
-              </p>
-              {p.adicionais.map((a) => (
-                <p key={a.id} className="flex justify-between gap-2">
-                  <span className="min-w-0 truncate">
-                    {a.quantidade}× {nomeItem(a.item_id)}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
-                    {formatarMoeda(a.preco_venda_unitario * a.quantidade)} · +{formatarMoeda(a.lucro_unitario * a.quantidade)}
-                  </span>
-                </p>
-              ))}
+        <CardContent className="grid min-w-0 gap-3 border-t px-3 py-3 text-xs">
+          <ResultadoVenda p={p} />
+          <LinhasDetalhe linhas={linhasDaVenda(p)} />
+          {linhasDoAparelho(p).some((l) => l[1]) && (
+            <div className="grid gap-1.5 border-t pt-3">
+              <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Aparelho</p>
+              <LinhasDetalhe linhas={linhasDoAparelho(p)} />
             </div>
           )}
-          {/* Datas */}
-          <div className="grid grid-cols-3 gap-2">
-            <Dado rotulo="Comprado" valor={p.dtcompra ? dataCurta(p.dtcompra.slice(0, 10)) : "—"} />
-            <Dado rotulo="Vendido" valor={p.data_venda ? dataCurta(p.data_venda.slice(0, 10)) : "—"} />
-            <Dado rotulo="Em estoque" valor={dias != null ? `${dias} dia${dias === 1 ? "" : "s"}` : "—"} />
-          </div>
-          {/* Pessoas e pagamento */}
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-            {(p.comprador || p.comprador_contato) && <Dado rotulo="Comprador" valor={[p.comprador, p.comprador_contato].filter(Boolean).join(" · ")} />}
-            {p.negociante && <Dado rotulo="Negociante" valor={[p.negociante, p.negociante_contato].filter(Boolean).join(" · ")} />}
-            {p.forma_pagamento && <Dado rotulo="Pagamento" valor={p.forma_pagamento} largo />}
-            {imei && <Dado rotulo="IMEI" valor={imei} />}
-            {p.obsprod2 && <Dado rotulo="Serial" valor={p.obsprod2} />}
-          </div>
-          {(p.obsvenda || obsAparelho || p.dados_exdono) && (
-            <div className="grid gap-1 text-muted-foreground">
-              {p.obsvenda && <p className="whitespace-pre-line"><span className="text-foreground/80">Obs. da venda:</span> {p.obsvenda}</p>}
-              {obsAparelho && <p className="whitespace-pre-line"><span className="text-foreground/80">Obs. do aparelho:</span> {obsAparelho}</p>}
-              {p.dados_exdono && <p className="whitespace-pre-line"><span className="text-foreground/80">Ex-dono:</span> {p.dados_exdono}</p>}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 border-t pt-3 [&>button]:min-w-0">
             <Button size="sm" variant="outline" onClick={onEditar}>
               <PencilIcon /> Editar venda
             </Button>
@@ -310,26 +268,16 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
                 <BanknoteIcon /> Lançar transação
               </Button>
             )}
-            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => void desfazer()}>
+            <Button size="sm" variant="ghost" className={cn("text-muted-foreground", temTransacao && "col-span-2")} onClick={() => void desfazer()}>
               <Undo2Icon /> Desfazer venda
             </Button>
-            <Button size="sm" variant="ghost" className="text-red-300" onClick={() => setPrejuizo(true)}>
-              <AlertOctagonIcon /> Ressarci cliente / prejuízo
+            <Button size="sm" variant="ghost" className="col-span-2 text-red-300" onClick={() => setPrejuizo(true)}>
+              <AlertOctagonIcon /> Registrar ressarcimento ou prejuízo
             </Button>
           </div>
         </CardContent>
       )}
       <PrejuizoDialog aberto={prejuizo} onFechar={() => setPrejuizo(false)} produtoId={p.id} tipoInicial="venda_ressarcimento" titulo={`Prejuízo · ${p.produto ?? "venda"}`} />
     </Card>
-  )
-}
-
-/** Um dado com o rótulo pequeno em cima */
-function Dado({ rotulo, valor, classe, largo }: { rotulo: string; valor: string; classe?: string; largo?: boolean }) {
-  return (
-    <div className={cn("min-w-0", largo && "col-span-2")}>
-      <span className="block truncate text-[10px] text-muted-foreground">{rotulo}</span>
-      <span className={cn("block font-medium break-words tabular-nums", classe)}>{valor}</span>
-    </div>
   )
 }

@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { perguntar } from "@/components/Pergunta"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { nomeDoItem, usePedidos, type Pedido, type PedidoItem } from "@/lib/api-pedidos"
+import { LinhasDetalhe, linhasDaVenda } from "./DetalhesVenda"
 import { EscolherProdutos } from "./EscolherProdutos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta, hojeISO } from "@/lib/datas"
@@ -415,7 +416,7 @@ function CartaoProduto({
             <div>
               <span className="block text-muted-foreground">{vendido ? "Lucro" : "Lucro previsto"}</span>
               <span className="font-medium text-emerald-400 tabular-nums">
-                {formatarMoeda(vendido ? (p.lucro ?? 0) : (p.preco_venda ?? 0) - (p.custo_total ?? 0))}
+                {formatarMoeda(vendido ? totaisDaVenda(p).lucroAparelho : (p.preco_venda ?? 0) - (p.custo_total ?? 0))}
               </span>
             </div>
           </div>
@@ -440,28 +441,14 @@ function CartaoProduto({
           {vendido && (
             <div className="grid gap-1 rounded-lg border border-green-500/30 bg-green-500/10 p-2.5">
               <p className="text-[11px] font-semibold tracking-wide text-green-300 uppercase">Venda</p>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-                <div>
-                  <span className="block text-green-200/70">Vendido em</span>
-                  <span>{p.data_venda ? dataCurta(p.data_venda.slice(0, 10)) : "—"}</span>
-                </div>
-                <div>
-                  <span className="block text-green-200/70">Valor</span>
-                  <span className="font-medium tabular-nums">{formatarMoeda(p.preco_venda_final ?? 0)}</span>
-                </div>
-                <div className="min-w-0">
-                  <span className="block text-green-200/70">Comprador</span>
-                  <span className="break-words">{p.comprador || "—"}</span>
-                  {p.comprador_contato && <span className="block break-words text-green-200/70">{p.comprador_contato}</span>}
-                </div>
-                <div>
-                  <span className="block text-green-200/70">Pagamento</span>
-                  <span className="break-words">{p.forma_pagamento || "—"}</span>
-                </div>
-              </div>
-              {p.adicionais.length > 0 && <p className="text-green-200/80">+ {p.adicionais.reduce((a, x) => a + x.quantidade, 0)} adicional(is): venda total {formatarMoeda(totaisDaVenda(p).valorTotal)}</p>}
-              {p.comprador_endereco && <p className="break-words text-green-200/70">{p.comprador_endereco}</p>}
-              {p.obsvenda && <p className="break-words whitespace-pre-line text-green-200/70">{p.obsvenda}</p>}
+              <LinhasDetalhe
+                classeRotulo="text-green-200/70"
+                linhas={[
+                  ["Valor", <span key="v" className="font-medium tabular-nums">{formatarMoeda(p.preco_venda_final ?? 0)}</span>],
+                  p.adicionais.length > 0 && ["Com adicionais", `${formatarMoeda(totaisDaVenda(p).valorTotal)} (${p.adicionais.reduce((a, x) => a + x.quantidade, 0)} item(ns) junto)`],
+                  ...linhasDaVenda(p).filter((l) => l[0] !== "Comprado em"),
+                ]}
+              />
             </div>
           )}
           {(p.status === "devolvido" || p.status === "em_troca") && (
