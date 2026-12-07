@@ -24,7 +24,7 @@ export function SimularVenda({
   contas,
   contaPadrao,
   inicial,
-  jaSimulados,
+  simuladas,
   onSalvar,
   onRemover,
   onFechar,
@@ -32,8 +32,8 @@ export function SimularVenda({
   contas: Conta[]
   contaPadrao: string | null
   inicial: Simulacao | null
-  /** Origens que já têm simulação (não aparecem de novo na lista) */
-  jaSimulados: string[]
+  /** O que já está na simulação (aparelhos já simulados não aparecem de novo na lista) */
+  simuladas: Simulacao[]
   onSalvar: (s: Simulacao) => void
   onRemover: (id: string) => void
   onFechar: () => void
@@ -47,7 +47,9 @@ export function SimularVenda({
   const [contaId, setContaId] = useState(inicial?.contaId ?? contaPadrao ?? contas[0]?.id ?? "")
 
   const hoje = hojeISO()
-  const livre = (o: string) => !jaSimulados.includes(o) || o === inicial?.origem
+  const livre = (o: string) => !simuladas.some((s) => s.origem === o) || o === inicial?.origem
+  // Entradas incluídas sem fechar a janela ("Incluir e simular outra")
+  const [incluidas, setIncluidas] = useState(0)
   const doEstoque: Opcao[] = (produtos.data ?? [])
     .filter((p) => (emEstoque(p.status) || p.status === "em_troca") && livre(`p-${p.id}`))
     .map((p) => ({
@@ -85,6 +87,24 @@ export function SimularVenda({
   const pronto = (avulsa ? descricao.trim().length > 0 : !!escolhida) && !!valor && valor > 0 && ehDataValida(data) && !!contaId
   const carregando = produtos.isLoading || pedidos.isLoading
 
+  function salvar(continuar: boolean) {
+    if (!pronto || !valor) return
+    onSalvar({
+      id: inicial?.id ?? `sim-${Date.now()}`,
+      origem,
+      nome: avulsa ? descricao.trim() : escolhida!.nome,
+      valor,
+      data,
+      contaId,
+    })
+    if (!continuar) return onFechar()
+    // Fica aberta para a próxima: mantém data e conta, limpa o resto
+    setIncluidas((n) => n + 1)
+    setOrigem("")
+    setDescricao("")
+    setValor(null)
+  }
+
   function escolher(o: string) {
     setOrigem(o)
     const op = opcoes.find((x) => x.origem === o)
@@ -103,8 +123,27 @@ export function SimularVenda({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
+          {!inicial && simuladas.length > 0 && (
+            <div className="grid gap-1 rounded-lg bg-violet-500/10 px-2.5 py-2 text-xs">
+              <p className="flex justify-between gap-2 font-medium">
+                <span>
+                  Já na simulação: {simuladas.length} {simuladas.length === 1 ? "entrada" : "entradas"}
+                </span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums">+ {formatarMoeda(simuladas.reduce((a, s) => a + s.valor, 0))}</span>
+              </p>
+              <ul className="grid max-h-24 gap-0.5 overflow-y-auto text-muted-foreground">
+                {simuladas.map((s) => (
+                  <li key={s.id} className="flex min-w-0 gap-2">
+                    <span className="shrink-0 tabular-nums">{dataCurta(s.data)}</span>
+                    <span className="min-w-0 flex-1 truncate">{s.nome}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums">{formatarMoeda(s.valor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="grid gap-1.5">
-            <Label>O que entra</Label>
+            <Label>{incluidas > 0 ? "Próxima entrada" : "O que entra"}</Label>
             <Select value={origem} onValueChange={escolher}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={carregando ? "Carregando..." : "Escolha um aparelho ou entrada avulsa"} />
@@ -193,23 +232,14 @@ export function SimularVenda({
             </Button>
           )}
           <Button variant="outline" onClick={onFechar}>
-            Cancelar
+            {incluidas > 0 ? "Concluir" : "Cancelar"}
           </Button>
-          <Button
-            disabled={!pronto}
-            onClick={() => {
-              if (!pronto || !valor) return
-              onSalvar({
-                id: inicial?.id ?? `sim-${Date.now()}`,
-                origem,
-                nome: avulsa ? descricao.trim() : escolhida!.nome,
-                valor,
-                data,
-                contaId,
-              })
-              onFechar()
-            }}
-          >
+          {!inicial && (
+            <Button variant="outline" disabled={!pronto} onClick={() => salvar(true)}>
+              Incluir e simular outra
+            </Button>
+          )}
+          <Button disabled={!pronto} onClick={() => salvar(false)}>
             {inicial ? "Atualizar" : "Simular"}
           </Button>
         </DialogFooter>

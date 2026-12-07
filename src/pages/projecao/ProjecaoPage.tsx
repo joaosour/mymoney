@@ -471,7 +471,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           contas={contas}
           contaPadrao={contaId ?? contasNoModo(selecionadas, modo)[0]?.id ?? null}
           inicial={simulando === "nova" ? null : simulando}
-          jaSimulados={simulacoes.map((s) => s.origem)}
+          simuladas={simulacoes}
           onSalvar={(s) => {
             setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
             // leva até o dia simulado

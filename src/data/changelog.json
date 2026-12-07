@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Recebi junto nas Pendências e na importação do extrato",
+    "titulo": "Projeção: simular várias entradas sem fechar a janela",
     "itens": [
-      "Pendências (tela e aviso ao abrir o app): com 2 ou mais lançamentos da mesma conta marcados, aparece \"Recebi junto / Paguei junto\".",
-      "Importação do extrato: um movimento cujo valor é a soma de 2 a 4 previstos (combinação única, até 7 dias) confirma cada um e os liga como recebidos juntos, em vez de criar um registro novo."
+      "\"Incluir e simular outra\" grava a entrada na simulação e mantém a",
+      "janela aberta (com a mesma data e conta) para a próxima, seja aparelho",
+      "do estoque, a caminho ou valor avulso. A janela mostra o que já está",
+      "na simulação e o total."
     ]
   },
   {
-    "hash": "d2a27dc",
+    "hash": "df99cfb",
+    "data": "2026-12-07",
+    "titulo": "Projeção: simular várias entradas sem fechar a janela",
+    "itens": [
+      "\"Incluir e simular outra\" grava a entrada na simulação e mantém a",
+      "janela aberta (com a mesma data e conta) para a próxima, seja aparelho",
+      "do estoque, a caminho ou valor avulso. A janela mostra o que já está",
+      "na simulação e o total."
+    ]
+  },
+  {
+    "hash": "295b6a6",
     "data": "2026-12-07",
     "titulo": "Recebi junto nas Pendências e na importação do extrato",
     "itens": [

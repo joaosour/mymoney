@@ -230,6 +230,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Cada movimento abre o detalhe; faturas abrem a tela de faturas no cartão e mês certos",
       "Movimentos do dia nunca cortam o valor no celular: o nome encurta e o valor fica inteiro",
       "Simular entrada: venda de um aparelho do estoque ou de pedido a caminho, ou um valor avulso, com valor, data e conta, para ver como fica o saldo (nada é gravado; some ao sair da tela)",
+      "Simular várias entradas de uma vez: \"Incluir e simular outra\" mantém a janela aberta (com data e conta) para somar mais aparelhos ou valores avulsos, mostrando o que já está na simulação",
     ],
   },
   {
