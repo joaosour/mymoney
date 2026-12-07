@@ -466,6 +466,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
             setDestaque(s.data)
           }}
           onRemover={(id) => setSimulacoes((l) => l.filter((x) => x.id !== id))}
+          onLimpar={() => setSimulacoes([])}
           onFechar={() => setSimulando(null)}
         />
       )}

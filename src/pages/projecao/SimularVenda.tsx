@@ -25,11 +25,12 @@ type Opcao = { origem: string; nome: string; rotulo: string; preco: number; cust
 export function SimularVenda({
   contas,
   contaPadrao,
-  inicial,
+  inicial: inicialDaTela,
   simuladas,
   visao,
   onSalvar,
   onRemover,
+  onLimpar,
   onFechar,
 }: {
   contas: Conta[]
@@ -41,10 +42,13 @@ export function SimularVenda({
   visao: VisaoDaPrevia
   onSalvar: (s: Simulacao) => void
   onRemover: (id: string) => void
+  onLimpar: () => void
   onFechar: () => void
 }) {
   const produtos = useProdutosBrick()
   const pedidos = usePedidos()
+  // Entrada em edição: a que abriu a janela, ou uma escolhida na lista da prévia
+  const [inicial, setInicial] = useState<Simulacao | null>(inicialDaTela)
   const [origem, setOrigem] = useState<string>(inicial?.origem ?? "")
   const [descricao, setDescricao] = useState(inicial?.origem === "avulsa" ? inicial.nome : "")
   const [valor, setValor] = useState<number | null>(inicial?.valor ?? null)
@@ -111,9 +115,19 @@ export function SimularVenda({
     if (!continuar) return onFechar()
     // Fica aberta para a próxima: mantém data e conta, limpa o resto
     setIncluidas((n) => n + 1)
-    setOrigem("")
-    setDescricao("")
-    setValor(null)
+    editar(null)
+  }
+
+  /** Carrega uma entrada já incluída no formulário (ou limpa, para uma nova). */
+  function editar(s: Simulacao | null) {
+    setInicial(s)
+    setOrigem(s?.origem ?? "")
+    setDescricao(s?.origem === "avulsa" ? s.nome : "")
+    setValor(s?.valor ?? null)
+    if (s) {
+      setData(s.data)
+      setContaId(s.contaId)
+    }
   }
 
   function escolher(o: string) {
@@ -134,32 +148,13 @@ export function SimularVenda({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          {!inicial && simuladas.length > 0 && (
-            <div className="grid gap-1 rounded-lg bg-violet-500/10 px-2.5 py-2 text-xs">
-              <p className="flex justify-between gap-2 font-medium">
-                <span>
-                  Já na simulação: {simuladas.length} {simuladas.length === 1 ? "entrada" : "entradas"}
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums">+ {formatarMoeda(simuladas.reduce((a, s) => a + s.valor, 0))}</span>
-              </p>
-              <ul className="grid max-h-24 gap-0.5 overflow-y-auto text-muted-foreground">
-                {simuladas.map((s) => (
-                  <li key={s.id} className="flex min-w-0 gap-2">
-                    <span className="shrink-0 tabular-nums">{dataCurta(s.data)}</span>
-                    <span className="min-w-0 flex-1 truncate">{s.nome}</span>
-                    <span className="shrink-0 whitespace-nowrap tabular-nums">{formatarMoeda(s.valor)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           <div className="grid gap-1.5">
-            <Label>{incluidas > 0 ? "Próxima entrada" : "O que entra"}</Label>
+            <Label>{inicial ? "Editando esta entrada" : incluidas > 0 || simuladas.length > 0 ? "Próxima entrada" : "O que entra"}</Label>
             <Select value={origem} onValueChange={escolher}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={carregando ? "Carregando..." : "Escolha um aparelho ou entrada avulsa"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper" side="bottom" align="start" className="max-h-64 w-(--radix-select-trigger-width)">
                 <SelectItem value="avulsa">Entrada avulsa (sem aparelho)</SelectItem>
                 {doEstoque.length > 0 && (
                   <SelectGroup>
@@ -228,30 +223,37 @@ export function SimularVenda({
               </SelectContent>
             </Select>
           </div>
-          <PreviaSimulacao contas={contas} visao={visao} outras={simuladas.filter((s) => s.id !== inicial?.id)} rascunho={rascunho} />
+          <PreviaSimulacao
+            contas={contas}
+            visao={visao}
+            simuladas={simuladas}
+            editandoId={inicial?.id ?? null}
+            rascunho={rascunho}
+            onEditar={editar}
+            onRemover={(id) => {
+              onRemover(id)
+              if (inicial?.id === id) editar(null)
+            }}
+            onLimpar={() => {
+              onLimpar()
+              editar(null)
+            }}
+          />
         </div>
         <DialogFooter>
-          {inicial && (
-            <Button
-              variant="outline"
-              className="text-rose-400 sm:mr-auto"
-              onClick={() => {
-                onRemover(inicial.id)
-                onFechar()
-              }}
-            >
-              Remover simulação
-            </Button>
-          )}
           <Button variant="outline" onClick={onFechar}>
-            {incluidas > 0 ? "Concluir" : "Cancelar"}
+            {incluidas > 0 || simuladas.length > 0 ? "Concluir" : "Cancelar"}
           </Button>
-          {!inicial && (
+          {inicial ? (
+            <Button variant="outline" onClick={() => editar(null)}>
+              Cancelar edição
+            </Button>
+          ) : (
             <Button variant="outline" disabled={!pronto} onClick={() => salvar(true)}>
               Incluir e simular outra
             </Button>
           )}
-          <Button disabled={!pronto} onClick={() => salvar(false)}>
+          <Button disabled={!pronto} onClick={() => salvar(!!inicial)}>
             {inicial ? "Atualizar" : "Simular"}
           </Button>
         </DialogFooter>

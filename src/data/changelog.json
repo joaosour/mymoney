@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Projeção: prévia do pior dia dentro do simulador",
+    "titulo": "Simulador da projeção: editar, remover e limpar entradas na janela",
     "itens": [
-      "Abaixo do formulário de \"Simular entrada\" aparece o dia de saldo",
-      "negativo (o pior do mês) ou, sem negativo, o menor saldo de hoje em",
-      "diante, com botões para os próximos 3 meses. O saldo muda a cada tecla",
-      "do valor e mostra quanto ainda falta para não ficar negativo."
+      "Entradas incluídas ficam logo abaixo do menor saldo: toque para editar, X para tirar, Limpar para zerar.",
+      "Dias em volta do pior dia (3 antes e 3 depois, com movimento), com o saldo de antes riscado; a comparação é contra a projeção sem simulação nenhuma.",
+      "Lista de \"O que entra\" abre abaixo do campo, não por cima dele.",
+      "Explica que os itens do dia são o que entra e sai naquele dia."
     ]
   },
   {
-    "hash": "e1c1fd1",
+    "hash": "46a2373",
+    "data": "2026-12-07",
+    "titulo": "Simulador da projeção: editar, remover e limpar entradas na janela",
+    "itens": [
+      "Entradas incluídas ficam logo abaixo do menor saldo: toque para editar, X para tirar, Limpar para zerar.",
+      "Dias em volta do pior dia (3 antes e 3 depois, com movimento), com o saldo de antes riscado; a comparação é contra a projeção sem simulação nenhuma.",
+      "Lista de \"O que entra\" abre abaixo do campo, não por cima dele.",
+      "Explica que os itens do dia são o que entra e sai naquele dia."
+    ]
+  },
+  {
+    "hash": "662c2f2",
     "data": "2026-12-07",
     "titulo": "Projeção: prévia do pior dia dentro do simulador",
     "itens": [

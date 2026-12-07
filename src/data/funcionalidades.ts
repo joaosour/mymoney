@@ -232,6 +232,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Simular entrada: venda de um aparelho do estoque ou de pedido a caminho, ou um valor avulso, com valor, data e conta, para ver como fica o saldo (nada é gravado; some ao sair da tela)",
       "Simular várias entradas de uma vez: \"Incluir e simular outra\" mantém a janela aberta (com data e conta) para somar mais aparelhos ou valores avulsos, mostrando o que já está na simulação",
       "Prévia dentro do simulador: mostra o pior dia (negativo, ou o menor saldo) dos próximos 3 meses, com botões de mês, e o saldo muda enquanto você digita o valor; avisa quanto ainda falta para não ficar negativo",
+      "No simulador: entradas incluídas aparecem logo abaixo do menor saldo (toque para editar, X para tirar, Limpar para zerar), com os dias em volta do pior dia e o saldo de antes riscado",
     ],
   },
   {
