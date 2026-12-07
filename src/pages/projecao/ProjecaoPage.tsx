@@ -20,9 +20,7 @@ import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancament
 import { dataCurta, dataLonga, ehDataValida, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import {
-  contaPagadora,
   movimentoDaSimulacao,
-  movimentosDe,
   periodoNecessario,
   projetarContas,
   type DiaProjecao,
@@ -32,10 +30,10 @@ import {
 } from "@/lib/projecao"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { DetalheTransacao, linkFatura } from "@/components/transacoes"
-import { ehIphone } from "@/lib/modo"
 import { cn } from "@/lib/utils"
 
 import { SimularVenda } from "./SimularVenda"
+import { contasDaVisao, movimentosDaVisao, type FiltroIphone } from "./visao"
 
 export function ProjecaoPage() {
   const contas = useContas()
@@ -88,7 +86,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const [somenteConfirmados, setSomenteConfirmados] = useState(false)
   const [todosOsDias, setTodosOsDias] = useState(false)
   // iPhone no cartão é pago com a venda de iPhone: dá para tirar da conta ou ver só ele
-  const [iphone, setIphone] = useState<"considerar" | "ocultar" | "so">("considerar")
+  const [iphone, setIphone] = useState<FiltroIphone>("considerar")
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
   const navigate = useNavigate()
   const [aberto, setAberto] = useState<string | null>(null)
@@ -105,22 +103,10 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
 
   const [dias, saldoReal] = useMemo((): [Dia[], Map<string, number>] => {
     if (!lancamentos.data || !faturas.data) return [[], new Map()]
-    const r2 = (v: number) => Math.round(v * 100) / 100
-    const lanc = iphone === "so" ? lancamentos.data.filter(ehIphone) : lancamentos.data
-    const fats =
-      iphone === "considerar"
-        ? faturas.data
-        : faturas.data
-            .map((f) => {
-              const doIphone = Math.max(0, Math.min(f.restante, f.composicao?.iphone ?? 0))
-              return { ...f, restante: r2(iphone === "so" ? doIphone : f.restante - doIphone) }
-            })
-            .filter((f) => f.restante > 0.005)
-    const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDe(lanc, fats, contaPagadora(cartoes.data ?? [], contas)), ...simulacoes.map(movimentoDaSimulacao)].sort(
+    const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDaVisao(lancamentos.data, faturas.data, iphone, cartoes.data ?? [], contas), ...simulacoes.map(movimentoDaSimulacao)].sort(
       (a, b) => a.data.localeCompare(b.data),
     )
-    // "Só iPhone" mostra o fluxo do iPhone acumulado (parte de zero)
-    const base = contasNoModo(selecionadas, modo).map((c) => (iphone === "so" ? { ...c, saldo_inicial: 0 } : c))
+    const base = contasDaVisao(contasNoModo(selecionadas, modo), iphone)
     const previsto = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
     // Real: só o que já foi confirmado (sem os previstos/pendentes)
     const real = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados: true })
@@ -472,6 +458,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           contaPadrao={contaId ?? contasNoModo(selecionadas, modo)[0]?.id ?? null}
           inicial={simulando === "nova" ? null : simulando}
           simuladas={simulacoes}
+          visao={{ contaId, iphone }}
           onSalvar={(s) => {
             setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
             // leva até o dia simulado

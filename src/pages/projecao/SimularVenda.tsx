@@ -13,6 +13,8 @@ import { formatarMoeda } from "@/lib/format"
 import type { Simulacao } from "@/lib/projecao"
 import type { Conta } from "@/lib/tipos"
 
+import { PreviaSimulacao, type VisaoDaPrevia } from "./PreviaSimulacao"
+
 type Opcao = { origem: string; nome: string; rotulo: string; preco: number; custo: number | null; nota: string; data?: string }
 
 /**
@@ -25,6 +27,7 @@ export function SimularVenda({
   contaPadrao,
   inicial,
   simuladas,
+  visao,
   onSalvar,
   onRemover,
   onFechar,
@@ -34,6 +37,8 @@ export function SimularVenda({
   inicial: Simulacao | null
   /** O que já está na simulação (aparelhos já simulados não aparecem de novo na lista) */
   simuladas: Simulacao[]
+  /** Visão da tela de projeção (conta e filtro de iPhone), para a prévia do pior dia */
+  visao: VisaoDaPrevia
   onSalvar: (s: Simulacao) => void
   onRemover: (id: string) => void
   onFechar: () => void
@@ -86,6 +91,12 @@ export function SimularVenda({
   const lucro = escolhida?.custo != null && valor != null ? valor - escolhida.custo : null
   const pronto = (avulsa ? descricao.trim().length > 0 : !!escolhida) && !!valor && valor > 0 && ehDataValida(data) && !!contaId
   const carregando = produtos.isLoading || pedidos.isLoading
+
+  // O que está sendo digitado, para a prévia mudar a cada tecla
+  const rascunho: Simulacao | null =
+    valor && valor > 0 && ehDataValida(data) && contaId
+      ? { id: inicial?.id ?? "rascunho", origem: origem || "avulsa", nome: (avulsa ? descricao.trim() : escolhida?.nome) || "Esta entrada", valor, data, contaId }
+      : null
 
   function salvar(continuar: boolean) {
     if (!pronto || !valor) return
@@ -217,6 +228,7 @@ export function SimularVenda({
               </SelectContent>
             </Select>
           </div>
+          <PreviaSimulacao contas={contas} visao={visao} outras={simuladas.filter((s) => s.id !== inicial?.id)} rascunho={rascunho} />
         </div>
         <DialogFooter>
           {inicial && (
