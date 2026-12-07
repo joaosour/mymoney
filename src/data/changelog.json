@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: lucro da venda volta a ser o gravado; custo corrigido ajusta só a diferença",
+    "titulo": "Brick: desvincular o aparelho de um item do pedido em qualquer situação",
     "itens": [
-      "Venda com troca (do app antigo) tem lucro diferente de venda − custo, porque o",
-      "aparelho recebido entra na conta. As telas voltam a usar o lucro gravado e a",
-      "edição do custo de um vendido ajusta esse lucro pela diferença do custo."
+      "Antes só dava para desligar aparelho em estoque: um vínculo errado com",
+      "aparelho vendido ou devolvido ficava preso. Agora o item mostra \"Desvincular",
+      "aparelho\" (com confirmação) sempre que há aparelho ligado, e \"Ligar a um",
+      "aparelho\" sempre que não há."
     ]
   },
   {
-    "hash": "c55f6b5",
+    "hash": "e503e33",
+    "data": "2026-12-07",
+    "titulo": "Brick: desvincular o aparelho de um item do pedido em qualquer situação",
+    "itens": [
+      "Antes só dava para desligar aparelho em estoque: um vínculo errado com",
+      "aparelho vendido ou devolvido ficava preso. Agora o item mostra \"Desvincular",
+      "aparelho\" (com confirmação) sempre que há aparelho ligado, e \"Ligar a um",
+      "aparelho\" sempre que não há."
+    ]
+  },
+  {
+    "hash": "77a1812",
     "data": "2026-12-07",
     "titulo": "Brick: lucro da venda volta a ser o gravado; custo corrigido ajusta só a diferença",
     "itens": [

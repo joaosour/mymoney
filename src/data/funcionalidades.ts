@@ -147,6 +147,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Aba Produtos no Brick: todos os aparelhos cadastrados em qualquer status (vendido, devolvido, em estoque), com detalhes ao tocar e botão de editar o cadastro; a aba Estoque mostra só o que está em estoque",
       "Custo do produto com centavos (R$ 1.666,60 não vira mais R$ 1.667); enquanto o banco só aceitar reais inteiros, o app avisa ao salvar",
       "Cadastro de produto: sugestões do pedido abaixo de custo, custo adicional (frete + juros) e preço previsto; tocar preenche e leva o cursor ao próximo campo. No cadastro novo dá para escolher o item do pedido e já ligar o aparelho a ele",
+      "Pedido: desvincular o aparelho de um item em qualquer situação (em estoque, vendido, devolvido ou em troca), com confirmação, e ligar outro no lugar",
       "Detalhes da venda (aba Vendas e cartão do produto vendido): tabela de custo, venda e lucro do aparelho e de cada adicional, com total e margem, e as informações em linhas alinhadas (datas, comprador, contato, pagamento, IMEI, observações)",
       "Corrigir o custo de um aparelho já vendido ajusta o lucro gravado pela diferença (vendas com troca mantêm a conta própria)",
       "Pedido: selo com a quantidade de aparelhos devolvidos ou em troca; ao tocar, mostra quais são, o motivo e a data",

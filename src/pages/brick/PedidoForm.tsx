@@ -433,7 +433,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                     <div className="grid gap-1.5 border-t pt-2 text-xs">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <SeloSituacao situacao={l.situacao} />
-                        {l.produto && <span className="text-muted-foreground">no estoque: {l.produto.produto}</span>}
+                        {l.produto && <span className="min-w-0 break-words text-muted-foreground">aparelho ligado: {l.produto.produto}</span>}
                         {persistido.devolvido_em && (
                           <span className={persistido.devolucao_tipo === "troca" ? "text-amber-300" : "text-red-300"}>
                             {persistido.devolucao_tipo === "troca" ? "em troca desde" : "devolvido em"} {persistido.devolvido_em.split("-").reverse().join("/")}
@@ -470,15 +470,31 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                             <Button type="button" size="sm" variant="outline" className="h-7" disabled={sujo} title={sujo ? "Salve antes" : undefined} onClick={() => void acao(() => cadastrarProdutoDoItem(pedido!, persistido), "Aparelho cadastrado no estoque")}>
                               <PackagePlusIcon /> Cadastrar no estoque
                             </Button>
-                            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setLigando(persistido)}>
-                              <LinkIcon /> Ligar a um aparelho
-                            </Button>
                           </>
                         )}
+                        {!l.produto && (
+                          <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setLigando(persistido)}>
+                            <LinkIcon /> Ligar a um aparelho
+                          </Button>
+                        )}
                         {sujo && !l.produto && l.situacao !== "devolvido" && l.situacao !== "troca" && <span className="w-full text-[11px] text-amber-300">“Cadastrar no estoque” só libera depois de salvar as alterações do formulário.</span>}
-                        {l.produto && l.situacao === "estoque" && (
-                          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => void acao(() => ligarProdutoAoItem(persistido.id, null), "Aparelho desligado do pedido")}>
-                            Desligar do estoque
+                        {l.produto && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7"
+                            onClick={async () => {
+                              const ok = await perguntar({
+                                titulo: "Desvincular o aparelho deste item?",
+                                descricao: `“${l.produto!.produto ?? "Aparelho"}” sai do pedido #${pedido!.id} e continua cadastrado como está (custos, venda e devolução não mudam). Depois dá para ligar outro aparelho a este item.`,
+                                sim: "Desvincular",
+                                nao: "Cancelar",
+                              })
+                              if (ok) await acao(() => ligarProdutoAoItem(persistido.id, null), "Aparelho desvinculado do pedido")
+                            }}
+                          >
+                            <Unlink2Icon /> Desvincular aparelho
                           </Button>
                         )}
                         {(l.situacao === "estoque" || l.situacao === "sem_produto") && (
