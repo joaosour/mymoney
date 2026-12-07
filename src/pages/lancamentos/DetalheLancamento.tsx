@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
+import { RecebimentoDoRegistro } from "@/components/RecebimentoJunto"
 import { LembretesDoRegistro } from "@/components/Lembretes"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -156,6 +157,7 @@ export function DetalheLancamento({
     <TelaDetalhe
         depois={
           <>
+            <RecebimentoDoRegistro item={item} onAbrir={onFechar} />
             <EmprestimoRegistro item={item} />
             <LembretesDoRegistro item={item} url="/lancamentos" />
             <TrocaRegistro item={item} />

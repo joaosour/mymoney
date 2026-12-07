@@ -25,6 +25,8 @@ export type Existente = {
   id_externo: string | null
   status: "pago" | "pendente"
   natureza: string
+  /** Recebido junto: registros com o mesmo id formam um movimento só do banco */
+  recebimento_id?: string | null
 }
 
 /** Banco mencionado na descrição (Pix do Nubank traz o banco do destinatário). */
@@ -215,6 +217,29 @@ export function analisarExtrato(
       avisos,
     }
   })
+
+  // ---------- Recebido junto ----------
+  // Vários registros do app ligados como um movimento só (um Pix de 3.950 para vendas de 2.000 e
+  // 1.950): o movimento do arquivo com a soma do grupo e data próxima já está lançado.
+  const grupos = new Map<string, Existente[]>()
+  for (const e of opcoes.existentes) if (e.recebimento_id) grupos.set(e.recebimento_id, [...(grupos.get(e.recebimento_id) ?? []), e])
+  for (const partes of grupos.values()) {
+    if (partes.length < 2 || partes.some((e) => usados.has(e.id))) continue
+    const soma = r2(partes.reduce((a, e) => a + e.valor, 0))
+    const dia = partes[0].data
+    const m = movimentos
+      .filter((x) => !x.duplicada && !x.previstoId && !x.antesDoInicio && igual(x.valor, soma))
+      .map((x) => ({ x, dias: Math.round(Math.abs(Date.parse(x.data) - Date.parse(dia)) / 86400000) }))
+      .filter((c) => c.dias <= 3)
+      .sort((a, b) => a.dias - b.dias)[0]?.x
+    if (!m) continue
+    for (const e of partes) usados.add(e.id)
+    m.duplicada = true
+    m.incluir = false
+    m.avisos.push(
+      `Já lançado como ${partes.length} registros recebidos juntos (${partes.map((e) => `“${e.apelido || e.descricao}”`).join(" + ")}): desmarcado para não duplicar.`,
+    )
+  }
 
   // ---------- Já lançado à mão? ----------
   // Registro confirmado do app com o mesmo valor: primeiro os de mesma data (provavelmente a mesma

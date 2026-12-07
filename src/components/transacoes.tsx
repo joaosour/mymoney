@@ -2,7 +2,7 @@
 // linha de transação e a tela de detalhe certa (cartão ou conta), com edição e exclusão.
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { ArrowLeftIcon, CreditCardIcon, InfoIcon, RepeatIcon, TagIcon, ReceiptTextIcon } from "lucide-react"
+import { ArrowLeftIcon, CreditCardIcon, InfoIcon, Link2Icon, RepeatIcon, TagIcon, ReceiptTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
@@ -115,6 +115,7 @@ export function LinhaTransacao({
                 .join(" · ")}
             </span>
             {item.recorrencia_id && <RepeatIcon className="size-3 shrink-0 text-violet-400" />}
+            {item.recebimento_id && <Link2Icon aria-label="Recebido junto com outros" className="size-3 shrink-0 text-emerald-400" />}
             {ehIphone(item) && <TagIcon className="size-3 shrink-0 text-fuchsia-400" />}
           </span>
         </span>

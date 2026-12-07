@@ -1,7 +1,7 @@
 // Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
 import { useCallback, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { Link2Icon, PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
@@ -9,6 +9,8 @@ import { ehCancelamento, excluirComBrick } from "@/components/ExclusaoBrick"
 
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
+import { JuntarRecebimentoDialog } from "@/components/RecebimentoJunto"
+import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
 import { BotaoAplicarAuto, registrarCategoriaRecente, useContagemAplicar } from "@/components/AcoesRapidasRegistro"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -173,6 +175,7 @@ export function BarraSelecao({
   const [escolhendo, setEscolhendo] = useState(false)
   const contagem = useContagemAplicar()
   const [editando, setEditando] = useState(false)
+  const [juntando, setJuntando] = useState(false)
   const [confirmarExcluir, setConfirmarExcluir] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -220,6 +223,11 @@ export function BarraSelecao({
             <XIcon />
           </Button>
         </div>
+        {n >= 2 && !motivoParaNaoJuntar(selecionados) && (
+          <Button size="sm" variant="outline" className="border-emerald-500/40 text-emerald-300" disabled={lote.isPending} onClick={() => setJuntando(true)}>
+            <Link2Icon /> {ehEntrada(selecionados[0].natureza) ? "Recebi junto" : "Paguei junto"} (um Pix de {formatarMoeda(selecionados.reduce((a, t) => a + t.valor, 0))})
+          </Button>
+        )}
         <div className="grid grid-cols-5 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-[11px] max-sm:[&>button>svg]:hidden">
           <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEditando(true)}>
             <PencilIcon /> Editar
@@ -265,6 +273,17 @@ export function BarraSelecao({
           </Button>
         </div>
       </div>
+
+      {juntando && (
+        <JuntarRecebimentoDialog
+          itens={selecionados}
+          onFechar={() => setJuntando(false)}
+          onFeito={() => {
+            setJuntando(false)
+            selecao.sair()
+          }}
+        />
+      )}
 
       <Dialog open={confirmarExcluir} onOpenChange={setConfirmarExcluir}>
         <DialogContent className="sm:max-w-sm">

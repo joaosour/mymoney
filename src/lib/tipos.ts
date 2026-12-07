@@ -104,6 +104,8 @@ export type Transacao = {
   brick_ignorar?: boolean
   /** Liga a saída à volta da troca (mesmo id nos dois) */
   vinculo_id?: string | null
+  /** Recebido junto: lançamentos com o mesmo id chegaram num movimento só do banco (um Pix para várias vendas) */
+  recebimento_id?: string | null
   /** Valor emprestado: empréstimo do Acerto de contas a que pertence e o papel nele */
   emprestimo_id?: string | null
   emprestimo_papel?: "origem" | "devolucao" | null

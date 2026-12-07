@@ -38,6 +38,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Cadastro de produto: “Lançar a compra no extrato” — ao salvar, abre a transação da compra já preenchida e liga ao aparelho",
       "Lançamentos: dentro do dia, ordenados pela hora (mais tarde em cima)",
       "Lançamentos: previstos com faixa e fundo próprios (atrasados em âmbar) para achar de relance o que falta confirmar",
+      "Recebi junto / Paguei junto: selecione vários lançamentos da mesma conta e una num movimento só (um Pix de R$ 3.950 para duas vendas); cada um continua separado, o detalhe mostra o total e os outros, dá para separar, e a importação do extrato reconhece o Pix pela soma",
       "Salvar rascunho ao sair de cadastros e edições (lançamentos, compras no cartão, produto, venda): volta preenchido ao abrir de novo",
       "Novo lançamento com empréstimo: escolha do tipo do acerto (A certeza, B talvez, C sem pressa, D ignorado)",
       "Transferência entre contas próprias aparece uma vez só em Lançamentos (de → para); confirmar, mudar ou excluir vale para os dois lados",

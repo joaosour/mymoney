@@ -362,16 +362,15 @@ export function useCriarConta() {
 
 /** Movimentos já gravados na conta perto do período (para duplicados e conciliação). */
 export async function buscarExistentesDaConta(contaId: string, inicio: string, fim: string): Promise<Existente[]> {
-  const rows =
-    checar(
-      await db()
-        .from("transacoes")
-        .select("id, data, valor, natureza, descricao, apelido, id_externo, status")
-        .eq("conta_id", contaId)
-        .gte("data", somarDias(inicio, -7))
-        .lte("data", somarDias(fim, 7)),
-    ) ?? []
+  const colunas = "id, data, valor, natureza, descricao, apelido, id_externo, status"
+  const buscar = (cols: string) =>
+    db().from("transacoes").select(cols).eq("conta_id", contaId).gte("data", somarDias(inicio, -7)).lte("data", somarDias(fim, 7))
+  // recebimento_id pode ainda não existir no banco (migração não rodada): busca sem ele
+  let resposta = await buscar(`${colunas}, recebimento_id`)
+  if (resposta.error && /recebimento_id/.test(resposta.error.message)) resposta = await buscar(colunas)
+  const rows = (checar(resposta) ?? []) as unknown as Record<string, unknown>[]
   return rows.map((r) => ({
+    recebimento_id: (r.recebimento_id as string | null | undefined) ?? null,
     id: r.id as string,
     data: r.data as string,
     valor: valorComSinal(r.natureza as string, Number(r.valor)),

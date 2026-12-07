@@ -2,16 +2,35 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Projeção: simular também aparelhos a caminho e entradas avulsas",
+    "titulo": "Recebi junto: um Pix só para vários lançamentos",
     "itens": [
-      "A simulação agora lista, além do estoque, os aparelhos de pedidos pendentes",
-      "ou em trânsito que ainda não foram cadastrados (a data já vai para a chegada",
-      "prevista do pedido) e aceita uma entrada avulsa, só com descrição, valor,",
-      "data e conta. Continua sem gravar nada."
+      "Ao selecionar 2 ou mais lançamentos da mesma conta (só entradas ou só",
+      "saídas), aparece \"Recebi junto (um Pix de R$ X)\". Confirmando, todos ficam",
+      "pagos na data escolhida e ligados pelo mesmo recebimento_id; valores, nomes",
+      "e categorias de cada um não mudam. O detalhe de cada lançamento mostra o",
+      "movimento único, os outros lançamentos e botões para separar; a linha ganha",
+      "um ícone de elo. Na importação do extrato, o movimento com a soma do grupo",
+      "(até 3 dias de diferença) vem desmarcado como já lançado.",
+      "Precisa rodar supabase/migrations/20261207000100_recebimento_junto.sql."
     ]
   },
   {
-    "hash": "d872338",
+    "hash": "1efc735",
+    "data": "2026-12-07",
+    "titulo": "Recebi junto: um Pix só para vários lançamentos",
+    "itens": [
+      "Ao selecionar 2 ou mais lançamentos da mesma conta (só entradas ou só",
+      "saídas), aparece \"Recebi junto (um Pix de R$ X)\". Confirmando, todos ficam",
+      "pagos na data escolhida e ligados pelo mesmo recebimento_id; valores, nomes",
+      "e categorias de cada um não mudam. O detalhe de cada lançamento mostra o",
+      "movimento único, os outros lançamentos e botões para separar; a linha ganha",
+      "um ícone de elo. Na importação do extrato, o movimento com a soma do grupo",
+      "(até 3 dias de diferença) vem desmarcado como já lançado.",
+      "Precisa rodar supabase/migrations/20261207000100_recebimento_junto.sql."
+    ]
+  },
+  {
+    "hash": "f731cd1",
     "data": "2026-12-07",
     "titulo": "Projeção: simular também aparelhos a caminho e entradas avulsas",
     "itens": [
