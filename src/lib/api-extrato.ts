@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { dataDentroDaFatura, datasDaFatura, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import type { Existente } from "@/lib/extrato/analise"
 import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
+import { pausarAcompanhamento } from "@/lib/lancados"
 import { supabase } from "@/lib/supabase"
 import { aplicarPreferencias } from "@/lib/preferencias"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
@@ -432,6 +433,7 @@ export function useImportarExtrato() {
       categoriaPorNome: Map<string, string>
       novoSaldoInicial: { valor: number; data: string } | null
     }) => {
+      pausarAcompanhamento(120000)
       const importacao = checar(
         await db()
           .from("importacoes")
@@ -526,6 +528,8 @@ export function useImportarExtrato() {
       Promise.all(
         ["lancamentos", "faturas-a-pagar", "fatura", "itens", "contas", "extrato"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       ),
+    // Depois de recarregar, a próxima comparação só anota os números novos
+    onSettled: () => pausarAcompanhamento(),
   })
 }
 

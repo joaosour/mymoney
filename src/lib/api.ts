@@ -5,7 +5,7 @@ import { datasDaRecorrencia } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataDentroDaFatura, somarMeses, hojeISO } from "@/lib/datas"
 import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
-import { avisarLancado } from "@/lib/lancados"
+import { avisarLancado, pausarAcompanhamento } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora, temEmprestimos } from "@/lib/hora"
 import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados } from "@/lib/emprestimos"
@@ -609,6 +609,9 @@ export function useImportarFatura() {
         throw erro
       }
     },
+    // A fatura do banco já tinha esses itens: o valor informado não acompanha
+    onMutate: () => pausarAcompanhamento(120000),
+    onSettled: () => pausarAcompanhamento(),
     onSuccess: invalidar,
   })
 }

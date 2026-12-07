@@ -78,6 +78,14 @@ export function useSalvarSaldoReal() {
   const salvar = useSalvarConfiguracao()
   return {
     isPending: salvar.isPending,
+    /** Várias contas/faturas numa gravação só (gravações seguidas partiriam do mesmo valor antigo) */
+    gravarVarios: (alteracoes: { tipo: "contas" | "faturas"; id: string; valor: number }[]) => {
+      const atual: SaldosReais = config.data?.saldosReais ?? { contas: {}, faturas: {} }
+      const novo: SaldosReais = { contas: { ...atual.contas }, faturas: { ...atual.faturas } }
+      const em = new Date().toISOString()
+      for (const a of alteracoes) novo[a.tipo][a.id] = { valor: r2(a.valor), em }
+      return salvar.mutateAsync({ chave: "saldos_reais", valor: novo })
+    },
     gravar: (tipo: "contas" | "faturas", id: string, valor: number | null) => {
       const atual: SaldosReais = config.data?.saldosReais ?? { contas: {}, faturas: {} }
       const grupo = { ...atual[tipo] }

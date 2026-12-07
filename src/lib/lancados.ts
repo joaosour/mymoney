@@ -20,6 +20,13 @@ export function ouvirLancados(f: (l: Lancado) => void) {
   return () => window.removeEventListener(EVENTO, h)
 }
 
+// Importação de extrato: o banco já tinha esses movimentos, então o saldo informado não acompanha
+let pausadoAte = 0
+export function pausarAcompanhamento(ms = 8000) {
+  pausadoAte = Date.now() + ms
+}
+export const acompanhamentoPausado = () => Date.now() < pausadoAte
+
 /** Um registro voltou de confirmado para previsto */
 export type Desconfirmado = { transacaoId: string; descricao: string }
 

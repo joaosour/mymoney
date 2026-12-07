@@ -2,16 +2,39 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Extrato: recebidos juntos aparecem como uma linha só",
+    "titulo": "Saldo do banco acompanha o app em qualquer fluxo",
     "itens": [
-      "Lançamentos ligados pelo \"Recebi junto\" aparecem no Extrato como o",
-      "banco mostra: uma linha com o total (um Pix de R$ 3.950). Tocar abre os",
-      "lançamentos que formam o movimento, cada um com o seu valor. Abre",
-      "sozinho ao selecionar vários ou ao chegar por um link para um deles."
+      "Antes, cada tela avisava o que lançou e o saldo informado do banco só",
+      "era somado se a conta ainda batesse 2,5 s depois. Dois avisos da mesma",
+      "conta ao mesmo tempo (Recebi junto, confirmar vários) se anulavam, dois",
+      "de contas diferentes se sobrescreviam, rede lenta perdia a soma, e",
+      "fluxos sem aviso (pedido, depósito da carteira, edição de valor de um",
+      "confirmado) nunca somavam.",
+      "Agora o app compara o próprio saldo antes e depois, com os dados já",
+      "recarregados: se a conta ou fatura estava batendo com o banco e o",
+      "número do app mudou, o informado muda junto, numa gravação só.",
+      "Importação de extrato e de fatura não mexe no valor informado."
     ]
   },
   {
-    "hash": "82ad78e",
+    "hash": "b5bd842",
+    "data": "2026-12-07",
+    "titulo": "Saldo do banco acompanha o app em qualquer fluxo",
+    "itens": [
+      "Antes, cada tela avisava o que lançou e o saldo informado do banco só",
+      "era somado se a conta ainda batesse 2,5 s depois. Dois avisos da mesma",
+      "conta ao mesmo tempo (Recebi junto, confirmar vários) se anulavam, dois",
+      "de contas diferentes se sobrescreviam, rede lenta perdia a soma, e",
+      "fluxos sem aviso (pedido, depósito da carteira, edição de valor de um",
+      "confirmado) nunca somavam.",
+      "Agora o app compara o próprio saldo antes e depois, com os dados já",
+      "recarregados: se a conta ou fatura estava batendo com o banco e o",
+      "número do app mudou, o informado muda junto, numa gravação só.",
+      "Importação de extrato e de fatura não mexe no valor informado."
+    ]
+  },
+  {
+    "hash": "ebe70ae",
     "data": "2026-12-07",
     "titulo": "Extrato: recebidos juntos aparecem como uma linha só",
     "itens": [

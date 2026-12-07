@@ -1,14 +1,18 @@
-// Depois de um lançamento, se a conta/fatura estava batendo com o banco, soma o valor no saldo
-// informado do banco (assim não precisa editar à mão toda vez). Configurações → "Somar
-// lançamentos no saldo do banco": Automático (padrão: soma e mostra Desfazer), Perguntar ou Nunca.
-// Só chegam aqui lançamentos concluídos com data até hoje (quem avisa já filtra).
+// O saldo informado do banco acompanha o app: se a conta (ou fatura) estava batendo com o banco
+// e o número do app mudou, por qualquer fluxo (lançamento rápido, confirmar previsto, venda,
+// pedido, edição de valor, exclusão, desfazer...), o saldo informado muda junto.
+// Não depende de cada tela avisar: compara o número do app antes e depois, sempre com os dados
+// já recarregados. Configurações → "Somar lançamentos no saldo do banco": Automático (padrão:
+// muda e mostra Desfazer), Perguntar ou Nunca.
 import { useEffect, useRef } from "react"
+import { useIsFetching, useIsMutating } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { useConfiguracoes } from "@/lib/api-extrato"
-import { iguais, ouvirLancados, useConferencia, useSalvarSaldoReal } from "@/lib/conferencia"
-import { guardarSomado, lerSomados, ouvirDesconfirmados } from "@/lib/lancados"
+import { iguais, ouvirLancados, useConferencia, useSalvarSaldoReal, type Lancado } from "@/lib/conferencia"
+import { hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { acompanhamentoPausado } from "@/lib/lancados"
 
 /** Só liga quando já existe algum valor do banco informado. */
 export function OfertaSaldoReal() {
@@ -19,126 +23,91 @@ export function OfertaSaldoReal() {
   return <Oferta />
 }
 
+type Foto = { grupo: "contas" | "faturas"; id: string; nome: string; app: number; real: number | null }
+type Mudanca = Foto & { antes: number; delta: number; descricao: string }
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+
 function Oferta() {
   const conferencia = useConferencia()
-  const { gravar } = useSalvarSaldoReal()
-  // Tempo do aviso (Configurações → Preferências)
+  const { gravarVarios } = useSalvarSaldoReal()
   const cfg = useConfiguracoes().data
   const segundos = cfg?.tempoSomar ?? 12
   const auto = (cfg?.somarBanco ?? "automatico") === "automatico"
-  const atual = useRef({ conferencia, gravar, segundos, auto })
+  // Só compara com tudo recarregado: nada sendo buscado nem gravado
+  const ocupado = useIsFetching() + useIsMutating() > 0
+  const atual = useRef({ gravarVarios, segundos, auto })
   useEffect(() => {
-    atual.current = { conferencia, gravar, segundos, auto }
+    atual.current = { gravarVarios, segundos, auto }
   })
 
-  // Voltou de confirmado para previsto e tinha sido somado no banco: oferece subtrair
-  useEffect(
-    () =>
-      ouvirDesconfirmados((d) => {
-        const memo = lerSomados()[d.transacaoId]
-        if (!memo) return
-        setTimeout(() => {
-          const { conferencia: c, gravar: g, segundos: seg, auto: a } = atual.current
-          const item = memo.grupo === "contas" ? c.contas?.find((i) => i.conta.id === memo.id) : c.faturas?.find((i) => i.fatura.id === memo.id)
-          if (!item?.real) return
-          const novo = Math.round((item.real.valor - memo.delta) * 100) / 100
-          const nome = item.tipo === "conta" ? item.conta.nome : `fatura ${item.cartao?.nome ?? item.fatura.cartao_nome}`
-          if (a) {
-            const antes = item.real.valor
-            void g(memo.grupo, memo.id, novo)
-              .then(() => {
-                guardarSomado(d.transacaoId, null)
-                toast(`Tirado do saldo do banco (${nome})`, {
-                  description: `${d.descricao} voltou para previsto: ${memo.delta > 0 ? "−" : "+"}${formatarMoeda(Math.abs(memo.delta))}. Fica ${formatarMoeda(novo)}.`,
-                  duration: seg * 1000,
-                  action: {
-                    label: "Desfazer",
-                    onClick: () => void atual.current.gravar(memo.grupo, memo.id, antes).then(() => guardarSomado(d.transacaoId, memo)),
-                  },
-                })
-              })
-              .catch((e: Error) => toast.error("Não foi possível atualizar o saldo do banco", { description: e.message }))
-            return
-          }
-          toast(`Subtrair do saldo do banco (${nome})?`, {
-            description: `${d.descricao} voltou para previsto. Tirar ${memo.delta > 0 ? "+" : "−"}${formatarMoeda(Math.abs(memo.delta))} que tinha sido somado. Fica ${formatarMoeda(novo)}.`,
-            duration: seg * 1000,
-            action: {
-              label: "Subtrair",
-              onClick: () =>
-                void g(memo.grupo, memo.id, novo)
-                  .then(() => {
-                    guardarSomado(d.transacaoId, null)
-                    toast.success("Saldo do banco atualizado")
-                  })
-                  .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message })),
-            },
-          })
-        }, 1500)
-      }),
-    [],
-  )
+  // Última foto dos números do app (com os dados em dia) e o dia em que foi tirada
+  const anterior = useRef<{ dia: string; itens: Map<string, Foto> } | null>(null)
+  // O que as telas avisaram desde a última foto: só para dar nome à mudança no aviso
+  const avisos = useRef<Lancado[]>([])
+  useEffect(() => ouvirLancados((l) => void avisos.current.push(l)), [])
 
-  useEffect(
-    () =>
-      ouvirLancados((l) => {
-        // Espera os números do app se atualizarem com o novo lançamento
-        setTimeout(() => {
-          const { conferencia: c, gravar: g, segundos: seg, auto: a } = atual.current
-          const item =
-            l.tipo === "conta"
-              ? c.contas?.find((i) => i.conta.id === l.contaId)
-              : c.faturas?.find((i) => i.fatura.cartao_id === l.cartaoId && i.fatura.competencia === l.competencia)
-          if (!item?.real) return
-          // Só pergunta se antes deste lançamento estava tudo certo (app = banco)
-          if (!iguais(item.real.valor, item.app - l.delta)) return
-          const nome = item.tipo === "conta" ? item.conta.nome : `fatura ${item.cartao?.nome ?? item.fatura.cartao_nome}`
-          const novo = Math.round((item.real.valor + l.delta) * 100) / 100
-          const grupo = item.tipo === "conta" ? ("contas" as const) : ("faturas" as const)
-          const id = item.tipo === "conta" ? item.conta.id : item.fatura.id
-          if (a) {
-            const antes = item.real.valor
-            void g(grupo, id, novo)
-              .then(() => {
-                if (l.transacaoId) guardarSomado(l.transacaoId, { grupo, id, delta: l.delta })
-                toast(`${l.delta > 0 ? "Somado no" : "Tirado do"} saldo do banco (${nome})`, {
-                  description: `${l.descricao}: ${l.delta > 0 ? "+" : "−"}${formatarMoeda(Math.abs(l.delta))}. Fica ${formatarMoeda(novo)}, igual ao app.`,
-                  duration: seg * 1000,
-                  action: {
-                    label: "Desfazer",
-                    onClick: () =>
-                      void atual.current.gravar(grupo, id, antes).then(() => {
-                        if (l.transacaoId) guardarSomado(l.transacaoId, null)
-                      }),
-                  },
-                })
+  useEffect(() => {
+    if (ocupado || !conferencia.contas || !conferencia.faturas) return
+    const fotos: Foto[] = [
+      ...conferencia.contas.map((i): Foto => ({ grupo: "contas", id: i.conta.id, nome: i.conta.nome, app: i.app, real: i.real?.valor ?? null })),
+      ...conferencia.faturas.map(
+        (i): Foto => ({ grupo: "faturas", id: i.fatura.id, nome: `fatura ${i.cartao?.nome ?? i.fatura.cartao_nome}`, app: i.app, real: i.real?.valor ?? null }),
+      ),
+    ]
+    // Espera um instante: uma ação pode disparar mais de uma recarga em seguida
+    const t = setTimeout(() => {
+      const dia = hojeISO()
+      const antes = anterior.current
+      anterior.current = { dia, itens: new Map(fotos.map((f) => [`${f.grupo}:${f.id}`, f])) }
+      const nomes = avisos.current
+      avisos.current = []
+      // Primeira foto, virada do dia ou importação de extrato (o banco já tinha esses movimentos): só anota
+      if (!antes || antes.dia !== dia || acompanhamentoPausado()) return
+      const mudancas: Mudanca[] = []
+      for (const f of fotos) {
+        const era = antes.itens.get(`${f.grupo}:${f.id}`)
+        if (!era || f.real == null || iguais(era.app, f.app)) continue
+        // Só acompanha se antes da mudança estava batendo (app = banco)
+        if (!iguais(f.real, era.app)) continue
+        const doItem = nomes.filter((l) => (l.tipo === "conta" ? f.grupo === "contas" && l.contaId === f.id : f.grupo === "faturas"))
+        const descricao = doItem.length === 1 ? doItem[0].descricao : doItem.length > 1 ? `${doItem.length} lançamentos` : "O saldo no app mudou"
+        mudancas.push({ ...f, antes: f.real, delta: r2(f.app - era.app), descricao })
+      }
+      if (mudancas.length === 0) return
+      const { gravarVarios: g, segundos: seg, auto: a } = atual.current
+      const texto = (m: Mudanca) => `${m.descricao}: ${m.delta > 0 ? "+" : "−"}${formatarMoeda(Math.abs(m.delta))}. Fica ${formatarMoeda(m.app)}, igual ao app.`
+      const voltar = (m: Mudanca) => () =>
+        void atual.current.gravarVarios([{ tipo: m.grupo, id: m.id, valor: m.antes }]).catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
+      if (a) {
+        // Uma gravação só para todas as contas que mudaram (duas gravações seguidas se atropelariam)
+        void g(mudancas.map((m) => ({ tipo: m.grupo, id: m.id, valor: m.app })))
+          .then(() => {
+            for (const m of mudancas)
+              toast(`${m.delta > 0 ? "Somado no" : "Tirado do"} saldo do banco (${m.nome})`, {
+                description: texto(m),
+                duration: seg * 1000,
+                action: { label: "Desfazer", onClick: voltar(m) },
               })
-              .catch((e: Error) => toast.error("Não foi possível atualizar o saldo do banco", { description: e.message }))
-            return
-          }
-          toast(`${l.delta > 0 ? "Somar no" : "Tirar do"} saldo do banco (${nome})?`, {
-            description: `${l.descricao}: ${l.delta > 0 ? "+" : "−"}${formatarMoeda(Math.abs(l.delta))}. Fica ${formatarMoeda(novo)}, igual ao app.`,
-            duration: seg * 1000,
-            action: {
-              label: l.delta > 0 ? "Somar" : "Tirar",
-              onClick: () =>
-                void g(item.tipo === "conta" ? "contas" : "faturas", item.tipo === "conta" ? item.conta.id : item.fatura.id, novo)
-                  .then(() => {
-                    // Lembra o que foi somado por este registro: se ele voltar para previsto, dá para subtrair
-                    if (l.transacaoId)
-                      guardarSomado(l.transacaoId, {
-                        grupo: item.tipo === "conta" ? "contas" : "faturas",
-                        id: item.tipo === "conta" ? item.conta.id : item.fatura.id,
-                        delta: l.delta,
-                      })
-                    toast.success("Saldo do banco atualizado")
-                  })
-                  .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message })),
-            },
           })
-        }, 2500)
-      }),
-    [],
-  )
+          .catch((e: Error) => toast.error("Não foi possível atualizar o saldo do banco", { description: e.message }))
+        return
+      }
+      for (const m of mudancas)
+        toast(`${m.delta > 0 ? "Somar no" : "Tirar do"} saldo do banco (${m.nome})?`, {
+          description: texto(m),
+          duration: seg * 1000,
+          action: {
+            label: m.delta > 0 ? "Somar" : "Tirar",
+            onClick: () =>
+              void atual.current
+                .gravarVarios([{ tipo: m.grupo, id: m.id, valor: m.app }])
+                .then(() => toast.success("Saldo do banco atualizado"))
+                .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message })),
+          },
+        })
+    }, 700)
+    return () => clearTimeout(t)
+  }, [ocupado, conferencia.contas, conferencia.faturas])
   return null
 }
