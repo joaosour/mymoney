@@ -2,17 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-06",
-    "titulo": "Importação de fatura: compras já lançadas (mesmo valor e data) desmarcadas, marcar todos/por dia e configurações na tela",
+    "titulo": "Brick: pedidos como extrato, aparelhos já cadastrados no pedido e custo detalhado (frete e juros rateados)",
     "itens": [
-      "Compara o arquivo com as compras do cartão já lançadas: mesmo valor e mesma data com outro nome vem desmarcado (conforme a configuração de Importar arquivo); 1 dia de diferença aparece em letra pequena",
-      "Parcelas só são comparadas com a fatura de destino",
-      "Filtro \"Já lançados\", barra \"Marcar todos / Desmarcar\" e itens agrupados por dia com seletor do dia",
-      "Engrenagem de configurações no topo da tela",
-      "Seletor do dia virou componente compartilhado com a importação de extrato"
+      "Pedidos: agrupar por data ou fornecedor, previsto em destaque (atrasado em âmbar), resumo do que vai chegar, botões A caminho / Recebido com desfazer",
+      "Cada aparelho do pedido mostra valor + frete + juros = custo final; total do pedido conferido com as transações ligadas",
+      "Formulário do pedido: incluir aparelhos já cadastrados (qualquer status), custo detalhado ao vivo, \"usar a diferença como juros\" e \"passar custos para os aparelhos\"",
+      "Juros em R$ repartidos conforme o valor de cada aparelho; centavos do rateio fecham no total",
+      "Estoque: seção da venda no aparelho vendido e o pedido de fornecedor em que ele veio"
     ]
   },
   {
-    "hash": "3c60c45",
+    "hash": "e8d41e3",
+    "data": "2026-12-06",
+    "titulo": "Brick: pedidos como extrato, aparelhos já cadastrados no pedido e custo detalhado (frete e juros rateados)",
+    "itens": [
+      "Pedidos: agrupar por data ou fornecedor, previsto em destaque (atrasado em âmbar), resumo do que vai chegar, botões A caminho / Recebido com desfazer",
+      "Cada aparelho do pedido mostra valor + frete + juros = custo final; total do pedido conferido com as transações ligadas",
+      "Formulário do pedido: incluir aparelhos já cadastrados (qualquer status), custo detalhado ao vivo, \"usar a diferença como juros\" e \"passar custos para os aparelhos\"",
+      "Juros em R$ repartidos conforme o valor de cada aparelho; centavos do rateio fecham no total",
+      "Estoque: seção da venda no aparelho vendido e o pedido de fornecedor em que ele veio"
+    ]
+  },
+  {
+    "hash": "8af6c94",
     "data": "2026-12-06",
     "titulo": "Importação de fatura: compras já lançadas (mesmo valor e data) desmarcadas, marcar todos/por dia e configurações na tela",
     "itens": [

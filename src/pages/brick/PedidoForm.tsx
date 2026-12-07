@@ -1,7 +1,7 @@
 // Cadastro e edição de um pedido de fornecedor: dados do pedido, aparelhos pedidos (com devolução e
 // ligação ao estoque), transações ligadas e o resultado financeiro.
 import { useMemo, useState, type ReactNode } from "react"
-import { PackagePlusIcon, PlusIcon, Trash2Icon, Undo2Icon, LinkIcon, Unlink2Icon } from "lucide-react"
+import { CalculatorIcon, PackagePlusIcon, PlusIcon, RefreshCwIcon, SmartphoneIcon, Trash2Icon, Undo2Icon, LinkIcon, Unlink2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useInvalidarBrick, useProdutosBrick } from "@/lib/api-brick"
+import { STATUS_BRICK, useInvalidarBrick, useProdutosBrick, type StatusBrick } from "@/lib/api-brick"
 import {
   STATUS_PEDIDO,
   cadastrarProdutoDoItem,
@@ -22,6 +22,9 @@ import {
   excluirPedido,
   ligarProdutoAoItem,
   ligarTransacaoAoItem,
+  passarCustosParaEstoque,
+  ratearCustos,
+  totaisDoRateio,
   trocaChegou,
   sugerirLigacoes,
   nomeDoItem,
@@ -43,9 +46,9 @@ import { EscolherProdutos } from "./EscolherProdutos"
 import { EscolherTransacao } from "./EscolherTransacao"
 import { PrejuizosDoPedido } from "./PrejuizoDialog"
 import { TransacoesDoPedido } from "./PedidoTransacoes"
-import { ResumoFinanceiro } from "./ResumoPedido"
+import { Linha, ResumoFinanceiro } from "./ResumoPedido"
 
-type ItemForm = { chave: string; id?: number; modelo: string; giga: string; cor: string; bateria: string; custo_bruto: number | null; preco: number | null }
+type ItemForm = { chave: string; id?: number; /** Aparelho já cadastrado, incluído neste pedido */ produto_id?: number; modelo: string; giga: string; cor: string; bateria: string; custo_bruto: number | null; preco: number | null }
 type Form = {
   fornecedor_nome: string
   fornecedor_contato: string
@@ -140,6 +143,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   const [salvando, setSalvando] = useState(false)
   const [devolvendo, setDevolvendo] = useState<PedidoItem | null>(null)
   const [ligando, setLigando] = useState<PedidoItem | null>(null)
+  const [incluindo, setIncluindo] = useState(false)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const sujo = JSON.stringify(form) !== original
 
@@ -149,6 +153,15 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   const linhaDe = (id?: number) => resumo?.linhas.find((l) => l.item.id === id)
   const jaLigados = useMemo(() => new Set((pedidos.data ?? []).flatMap((p) => p.itens.map((i) => i.produto_id)).filter((x): x is number => x != null)), [pedidos.data])
   const livres = (produtos.data ?? []).filter((p) => !jaLigados.has(p.id))
+  // Para incluir no pedido: qualquer aparelho cadastrado (vendido e devolvido também) que não está em outro pedido nem já nesta lista
+  const paraIncluir = livres.filter((p) => !form.itens.some((i) => i.produto_id === p.id))
+
+  // Custo detalhado, ao vivo: frete e juros rateados em cada aparelho
+  const rateio = useMemo(() => {
+    const itens = form.itens.map((i) => ({ modelo: i.modelo, giga: i.giga, cor: i.cor, bateria_percentual: null, custo_bruto: i.custo_bruto ?? 0, preco_venda_previsto: i.preco ?? 0 }))
+    const partes = ratearCustos({ frete_valor: form.frete_valor ?? 0, juros_tipo: form.juros_tipo, juros_valor: form.juros_valor ?? 0, juros_aplicado_sobre: form.juros_aplicado_sobre }, itens)
+    return { partes, ...totaisDoRateio(partes.map((p, k) => ({ ...p, custo_bruto: itens[k].custo_bruto }))) }
+  }, [form.itens, form.frete_valor, form.juros_tipo, form.juros_valor, form.juros_aplicado_sobre])
   const sugestoes = useMemo(() => (pedido ? sugerirLigacoes(pedido, produtos.data ?? [], jaLigados) : []), [pedido, produtos.data, jaLigados])
 
   const bruto = form.itens.reduce((a, i) => a + (i.custo_bruto ?? 0), 0)
@@ -192,6 +205,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         },
         form.itens.map((i) => ({
           id: i.id,
+          produto_id: i.produto_id,
           modelo: i.modelo,
           giga: i.giga,
           cor: i.cor,
@@ -399,6 +413,22 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                       <MoneyInput aria-label="Preço previsto" value={i.preco} onValueChange={(v) => setItem(i.chave, { preco: v })} />
                     </div>
                   </div>
+                  {rateio.partes[form.itens.indexOf(i)] && (i.custo_bruto ?? 0) > 0 && (
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                      {formatarMoeda(i.custo_bruto ?? 0)} + frete {formatarMoeda(rateio.partes[form.itens.indexOf(i)].frete_diluido)} + juros{" "}
+                      {formatarMoeda(rateio.partes[form.itens.indexOf(i)].juros_diluido)} ={" "}
+                      <strong className="text-foreground">{formatarMoeda(rateio.partes[form.itens.indexOf(i)].custo_final)}</strong>
+                      {(i.preco ?? 0) > 0 && ` · lucro previsto ${formatarMoeda(rateio.partes[form.itens.indexOf(i)].lucro_previsto)}`}
+                    </p>
+                  )}
+                  {!persistido && i.produto_id && produtoPorId.get(i.produto_id) && (
+                    <p className="flex flex-wrap items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground">
+                      <SmartphoneIcon className="size-3.5" /> Já cadastrado: {produtoPorId.get(i.produto_id)!.produto}
+                      <span className={cn("rounded-full border px-1.5 py-px text-[10px] font-medium", STATUS_BRICK[produtoPorId.get(i.produto_id)!.status as StatusBrick]?.classe)}>
+                        {STATUS_BRICK[produtoPorId.get(i.produto_id)!.status as StatusBrick]?.rotulo ?? produtoPorId.get(i.produto_id)!.status}
+                      </span>
+                    </p>
+                  )}
                   {persistido && l && (
                     <div className="grid gap-1.5 border-t pt-2 text-xs">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -411,9 +441,6 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                             {persistido.devolucao_motivo ? ` · ${persistido.devolucao_motivo}` : ""}
                           </span>
                         )}
-                      </p>
-                      <p className="text-muted-foreground">
-                        Custo previsto com frete e juros: <strong className="text-foreground tabular-nums">{formatarMoeda(persistido.custo_final)}</strong>
                       </p>
                       <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5">
                         <span className="min-w-0 flex-1">
@@ -476,12 +503,88 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
               )
             })}
           </ul>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setForm((f) => ({ ...f, itens: [...f.itens, itemVazio()] }))}>
-              <PlusIcon /> Aparelho
+              <PlusIcon /> Aparelho novo
             </Button>
-            <span className="text-xs text-muted-foreground">Total bruto {formatarMoeda(bruto)}</span>
+            <Button type="button" variant="outline" size="sm" disabled={paraIncluir.length === 0} onClick={() => setIncluindo(true)}>
+              <SmartphoneIcon /> Já cadastrados
+            </Button>
+            <span className="ml-auto text-xs text-muted-foreground">Total bruto {formatarMoeda(bruto)}</span>
           </div>
+          <p className="text-[11px] text-muted-foreground">“Já cadastrados” inclui aparelhos que já estão no app, mesmo vendidos ou devolvidos. Confira o custo: aqui vai só o valor do aparelho, sem frete nem juros.</p>
+        </Secao>
+
+        <Secao titulo="Custo detalhado do pedido">
+          <div className="grid gap-1 text-xs">
+            <Linha rotulo={`Aparelhos (${form.itens.length})`} valor={rateio.bruto} />
+            <Linha rotulo="Frete" valor={rateio.frete} nota={form.itens.length > 1 && rateio.frete > 0 ? `${formatarMoeda(rateio.partes[0].frete_diluido)} por aparelho` : undefined} />
+            <Linha rotulo="Juros" valor={rateio.juros} nota={form.juros_tipo === "valor" && rateio.juros > 0 ? "repartido conforme o valor de cada aparelho" : undefined} />
+            <Linha rotulo="Total do pedido" valor={rateio.total} classe="font-medium text-foreground" />
+            {resumo && resumo.pago > 0 && (
+              <>
+                <hr className="my-0.5" />
+                <Linha rotulo="Transações ligadas" valor={resumo.pago} nota="compra + frete + outros custos" />
+                {Math.abs(resumo.pago - rateio.total) < 0.05 ? (
+                  <p className="text-emerald-400">Bate com o total do pedido.</p>
+                ) : (
+                  <div className="grid gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-200">
+                    <p>
+                      {resumo.pago > rateio.total ? "Faltam" : "Sobram"} <strong className="tabular-nums">{formatarMoeda(Math.abs(resumo.pago - rateio.total))}</strong> para o pedido bater com as transações.
+                    </p>
+                    {resumo.pago - rateio.bruto - rateio.frete >= 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 justify-self-start"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            juros_tipo: "valor",
+                            juros_valor: Math.round((resumo.pago - rateio.bruto - rateio.frete) * 100) / 100,
+                            juros_aplicado_sobre: f.juros_aplicado_sobre === "nenhum" || f.juros_aplicado_sobre === "frete" ? "itens" : f.juros_aplicado_sobre,
+                          }))
+                        }
+                      >
+                        <CalculatorIcon /> Usar a diferença como juros ({formatarMoeda(resumo.pago - rateio.bruto - rateio.frete)})
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {pedido && pedido.itens.some((i) => i.produto_id) && (
+            <div className="grid gap-1 border-t pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                disabled={sujo}
+                onClick={async () => {
+                  const ok = await perguntar({
+                    titulo: "Passar o custo para os aparelhos?",
+                    descricao: "Cada aparelho ligado a este pedido (mesmo vendido ou devolvido) fica com custo = valor do aparelho e custo adicional = frete + juros rateados. O lucro dos vendidos é refeito.",
+                    sim: "Atualizar custos",
+                    nao: "Cancelar",
+                  })
+                  if (!ok) return
+                  try {
+                    const qtd = await passarCustosParaEstoque(pedido, produtoPorId)
+                    await invalidar()
+                    toast.success(qtd ? `Custo atualizado em ${qtd} aparelho(s)` : "Os aparelhos já estavam com este custo")
+                  } catch (e) {
+                    toast.error("Não foi possível atualizar", { description: (e as Error).message })
+                  }
+                }}
+              >
+                <RefreshCwIcon /> Passar custos para os aparelhos
+              </Button>
+              <p className="text-[11px] text-muted-foreground">{sujo ? "Salve as alterações antes." : "Leva o custo com frete e juros para o cadastro de cada aparelho ligado."}</p>
+            </div>
+          )}
         </Secao>
 
         {pedido ? (
@@ -538,6 +641,23 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
           const item = transacaoDoItem!
           setTransacaoDoItem(null)
           void acao(() => ligarTransacaoAoItem(pedido!, item, c), "Transação ligada ao aparelho")
+        }}
+      />
+      <EscolherProdutos
+        aberto={incluindo}
+        titulo="Aparelhos já cadastrados"
+        descricao="Marque os aparelhos que vieram neste pedido. Vale qualquer status: em estoque, vendido, devolvido."
+        rotuloConfirmar="Incluir no pedido"
+        produtos={paraIncluir}
+        onFechar={() => setIncluindo(false)}
+        onConfirmar={(ids) => {
+          setIncluindo(false)
+          const novos = ids
+            .map((id) => produtoPorId.get(id))
+            .filter((p) => !!p)
+            .map((p): ItemForm => ({ chave: novaChave(), produto_id: p.id, modelo: p.produto ?? "", giga: "", cor: "", bateria: "", custo_bruto: p.custo ?? p.custo_total ?? null, preco: p.preco_venda_final ?? p.preco_venda ?? null }))
+          // Tira a linha em branco que vem no pedido novo
+          setForm((f) => ({ ...f, itens: [...f.itens.filter((i) => i.id || i.produto_id || i.modelo.trim().toLowerCase() !== "iphone" || i.custo_bruto), ...novos] }))
         }}
       />
       <EscolherProdutos

@@ -19,12 +19,15 @@ export function EscolherProdutos({
   cabecalho,
   produtos,
   unico,
+  rotuloConfirmar,
   onConfirmar,
   onFechar,
 }: {
   aberto: boolean
   titulo: string
   descricao: string
+  /** Texto do botão que confirma (padrão: "Ligar") */
+  rotuloConfirmar?: string
   /** Bloco no topo (ex.: o Pix da compra: valor, para quem e quando) */
   cabecalho?: ReactNode
   /** Aparelhos que podem ser escolhidos */
@@ -37,7 +40,7 @@ export function EscolherProdutos({
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="flex flex-col gap-3 overflow-hidden sm:max-h-tela sm:max-w-md">
-        {aberto && <Corpo titulo={titulo} descricao={descricao} cabecalho={cabecalho} produtos={produtos} unico={unico} onConfirmar={onConfirmar} onFechar={onFechar} />}
+        {aberto && <Corpo titulo={titulo} descricao={descricao} cabecalho={cabecalho} produtos={produtos} unico={unico} rotuloConfirmar={rotuloConfirmar} onConfirmar={onConfirmar} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
   )
@@ -49,11 +52,13 @@ function Corpo({
   cabecalho,
   produtos,
   unico,
+  rotuloConfirmar,
   onConfirmar,
   onFechar,
 }: {
   titulo: string
   descricao: string
+  rotuloConfirmar?: string
   cabecalho?: ReactNode
   produtos: ProdutoCompleto[]
   unico?: boolean
@@ -125,13 +130,13 @@ function Corpo({
           Cancelar
         </Button>
         <Button
-          disabled={salvando} onClickCapture={barrarSe([!marcados.length && "marque pelo menos um aparelho para ligar"])}
+          disabled={salvando} onClickCapture={barrarSe([!marcados.length && "marque pelo menos um aparelho"])}
           onClick={() => {
             setSalvando(true)
             void Promise.resolve(onConfirmar(marcados)).finally(() => setSalvando(false))
           }}
         >
-          Ligar
+          {rotuloConfirmar ?? "Ligar"}
         </Button>
       </DialogFooter>
     </>

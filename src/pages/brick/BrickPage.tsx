@@ -14,6 +14,7 @@ import { STATUS_BRICK, emEstoque, podeVender, totaisDaVenda, trocarAparelhoDaVen
 import { toast } from "sonner"
 import { perguntar } from "@/components/Pergunta"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { nomeDoItem, usePedidos, type Pedido, type PedidoItem } from "@/lib/api-pedidos"
 import { EscolherProdutos } from "./EscolherProdutos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta, hojeISO } from "@/lib/datas"
@@ -172,6 +173,10 @@ export function BrickPage() {
           ) : (
             <Estoque
               produtos={lista}
+              onVerPedido={(id) => {
+                setPedidoAberto(id)
+                setAba("pedidos")
+              }}
               onEditar={(p) => setProdutoDialog({ editar: p })}
               onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
               onVender={(p) => setVendaDialog({ produto: p })}
@@ -217,17 +222,26 @@ const ORDEM: Record<string, number> = { disponivel: 0, reservado: 1, em_consigna
 
 function Estoque({
   produtos,
+  onVerPedido,
   onEditar,
   onDevolver,
   onVender,
 }: {
   produtos: ProdutoCompleto[]
+  onVerPedido: (id: number) => void
   onEditar: (p: ProdutoCompleto) => void
   onDevolver: (p: ProdutoCompleto) => void
   onVender: (p: ProdutoCompleto) => void
 }) {
   const [filtro, setFiltro] = useState<FiltroEstoque>("estoque")
   const [busca, setBusca] = useState("")
+  // Pedido de fornecedor em que cada aparelho veio
+  const pedidos = usePedidos()
+  const pedidoDoProduto = useMemo(() => {
+    const m = new Map<number, { pedido: Pedido; item: PedidoItem }>()
+    for (const pedido of pedidos.data ?? []) for (const item of pedido.itens) if (item.produto_id) m.set(item.produto_id, { pedido, item })
+    return m
+  }, [pedidos.data])
   const contagem = useMemo(() => {
     const c: Record<string, number> = {}
     for (const p of produtos) c[p.status ?? "sem"] = (c[p.status ?? "sem"] ?? 0) + 1
@@ -284,7 +298,7 @@ function Estoque({
       {lista.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Nenhum aparelho com esse filtro.</p>
       ) : (
-        lista.map((p) => <CartaoProduto key={p.id} p={p} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onVender={() => onVender(p)} />)
+        lista.map((p) => <CartaoProduto key={p.id} p={p} noPedido={pedidoDoProduto.get(p.id)} onVerPedido={onVerPedido} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onVender={() => onVender(p)} />)
       )}
     </div>
   )
@@ -299,7 +313,21 @@ function SeloStatus({ status }: { status: string | null }) {
   )
 }
 
-function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoCompleto; onEditar: () => void; onDevolver: () => void; onVender: () => void }) {
+function CartaoProduto({
+  p,
+  noPedido,
+  onVerPedido,
+  onEditar,
+  onDevolver,
+  onVender,
+}: {
+  p: ProdutoCompleto
+  noPedido?: { pedido: Pedido; item: PedidoItem }
+  onVerPedido: (id: number) => void
+  onEditar: () => void
+  onDevolver: () => void
+  onVender: () => void
+}) {
   const [aberto, setAberto] = useState(false)
   const fotos = p.arquivos.filter((a) => a.ehImagem)
   const documentos = p.arquivos.filter((a) => !a.ehImagem)
@@ -372,6 +400,45 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
               {p.desc_adicional ? ` (${p.desc_adicional})` : ""}
             </p>
           ) : null}
+          {noPedido && (
+            <button type="button" onClick={() => onVerPedido(noPedido.pedido.id)} className="grid gap-0.5 rounded-md border border-sky-500/30 bg-sky-500/5 px-2 py-1.5 text-left text-sky-100">
+              <span className="flex items-center gap-1.5 font-medium">
+                <TruckIcon className="size-3.5 shrink-0" /> Pedido #{noPedido.pedido.id}
+                {noPedido.pedido.fornecedor_nome ? ` · ${noPedido.pedido.fornecedor_nome}` : ""}
+              </span>
+              <span className="text-[11px] text-sky-200/80 tabular-nums">
+                {nomeDoItem(noPedido.item)}: aparelho {formatarMoeda(noPedido.item.custo_bruto)} + frete {formatarMoeda(noPedido.item.frete_diluido)} + juros {formatarMoeda(noPedido.item.juros_diluido)} ={" "}
+                {formatarMoeda(noPedido.item.custo_final)}
+              </span>
+            </button>
+          )}
+          {vendido && (
+            <div className="grid gap-1 rounded-lg border border-green-500/30 bg-green-500/10 p-2.5">
+              <p className="text-[11px] font-semibold tracking-wide text-green-300 uppercase">Venda</p>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                <div>
+                  <span className="block text-green-200/70">Vendido em</span>
+                  <span>{p.data_venda ? dataCurta(p.data_venda.slice(0, 10)) : "—"}</span>
+                </div>
+                <div>
+                  <span className="block text-green-200/70">Valor</span>
+                  <span className="font-medium tabular-nums">{formatarMoeda(p.preco_venda_final ?? 0)}</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-green-200/70">Comprador</span>
+                  <span className="break-words">{p.comprador || "—"}</span>
+                  {p.comprador_contato && <span className="block break-words text-green-200/70">{p.comprador_contato}</span>}
+                </div>
+                <div>
+                  <span className="block text-green-200/70">Pagamento</span>
+                  <span className="break-words">{p.forma_pagamento || "—"}</span>
+                </div>
+              </div>
+              {p.adicionais.length > 0 && <p className="text-green-200/80">+ {p.adicionais.reduce((a, x) => a + x.quantidade, 0)} adicional(is): venda total {formatarMoeda(totaisDaVenda(p).valorTotal)}</p>}
+              {p.comprador_endereco && <p className="break-words text-green-200/70">{p.comprador_endereco}</p>}
+              {p.obsvenda && <p className="break-words whitespace-pre-line text-green-200/70">{p.obsvenda}</p>}
+            </div>
+          )}
           {(p.status === "devolvido" || p.status === "em_troca") && (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-amber-200">
               {p.status === "em_troca" ? "Em troca" : "Devolvido"}{p.troca_prevista ? ` (chega ${dataCurta(p.troca_prevista.slice(0, 10))})` : ""}{p.devolvido_em ? ` em ${dataCurta(p.devolvido_em.slice(0, 10))}` : ""}
@@ -410,7 +477,7 @@ function CartaoProduto({ p, onEditar, onDevolver, onVender }: { p: ProdutoComple
               </Button>
             )}
             <Button size="sm" variant="outline" onClick={onEditar}>
-              <PencilIcon /> Editar
+              <PencilIcon /> Editar cadastro
             </Button>
             {emEstoque(p.status) && (
               <Button size="sm" variant="ghost" className="text-amber-300" onClick={onDevolver}>

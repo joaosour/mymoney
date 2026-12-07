@@ -225,18 +225,91 @@ export type ResumoPedido = ReturnType<typeof resumoDoPedido>
 // Pedido e itens
 
 export type CamposPedido = Omit<Pedido, "id" | "itens">
-export type CamposItem = Pick<PedidoItem, "modelo" | "giga" | "cor" | "bateria_percentual" | "custo_bruto" | "preco_venda_previsto">
+export type CamposItem = Pick<PedidoItem, "modelo" | "giga" | "cor" | "bateria_percentual" | "custo_bruto" | "preco_venda_previsto"> & {
+  /** Aparelho já cadastrado no estoque (em qualquer status) que é este item: só vale ao incluir o item */
+  produto_id?: number | null
+}
 
-/** Frete e juros rateados entre os aparelhos (mesma regra do Brick original) */
+/** Reparte um total em partes proporcionais aos pesos; os centavos que sobram vão para a última parte */
+function repartir(total: number, pesos: number[]) {
+  const soma = pesos.reduce((a, p) => a + p, 0)
+  const partes = pesos.map((p) => r2(soma > 0 ? (total * p) / soma : total / (pesos.length || 1)))
+  if (partes.length) partes[partes.length - 1] = r2(partes[partes.length - 1] + total - partes.reduce((a, p) => a + p, 0))
+  return partes
+}
+
+/**
+ * Frete e juros rateados entre os aparelhos:
+ * - frete: em partes iguais (vêm na mesma caixa);
+ * - juros em %: sobre a base de cada aparelho (mesma regra do Brick original);
+ * - juros em R$: proporcional ao valor de cada aparelho (com valores iguais, dá partes iguais).
+ */
 export function ratearCustos(pedido: Pick<CamposPedido, "frete_valor" | "juros_tipo" | "juros_valor" | "juros_aplicado_sobre">, itens: CamposItem[]) {
-  const qtd = itens.length || 1
-  return itens.map((i) => {
-    const frete = r2(pedido.frete_valor / qtd)
+  const fretes = repartir(
+    pedido.frete_valor,
+    itens.map(() => 1),
+  )
+  const semJuros = pedido.juros_aplicado_sobre === "nenhum"
+  const jurosEmValor =
+    !semJuros && pedido.juros_tipo === "valor"
+      ? repartir(
+          pedido.juros_valor,
+          itens.map((i) => i.custo_bruto),
+        )
+      : null
+  return itens.map((i, k) => {
+    const frete = fretes[k]
     const base = pedido.juros_aplicado_sobre === "itens" ? i.custo_bruto : pedido.juros_aplicado_sobre === "frete" ? frete : pedido.juros_aplicado_sobre === "total" ? i.custo_bruto + frete : 0
-    const juros = pedido.juros_aplicado_sobre === "nenhum" ? 0 : r2(pedido.juros_tipo === "percentual" ? (base * pedido.juros_valor) / 100 : pedido.juros_valor / qtd)
+    const juros = semJuros ? 0 : jurosEmValor ? jurosEmValor[k] : r2((base * pedido.juros_valor) / 100)
     const final = r2(i.custo_bruto + frete + juros)
     return { frete_diluido: frete, juros_diluido: juros, custo_final: final, lucro_previsto: r2(i.preco_venda_previsto - final) }
   })
+}
+
+/** Soma do pedido: aparelhos + frete + juros (o que deve bater com as transações ligadas) */
+export function totaisDoRateio(itens: { custo_bruto: number; frete_diluido: number; juros_diluido: number }[]) {
+  const bruto = r2(itens.reduce((a, i) => a + i.custo_bruto, 0))
+  const frete = r2(itens.reduce((a, i) => a + i.frete_diluido, 0))
+  const juros = r2(itens.reduce((a, i) => a + i.juros_diluido, 0))
+  return { bruto, frete, juros, total: r2(bruto + frete + juros) }
+}
+
+const emAndamentoPedido = (s: StatusPedido) => s === "pendente" || s === "em_transito"
+
+/** Muda só o andamento do pedido; "recebido" grava a data da entrega (hoje, se ainda não tinha) */
+export async function mudarStatusPedido(pedido: Pedido, status: StatusPedido) {
+  checar(
+    await db()
+      .from("pedidos")
+      .update({ status, data_entrega_real: status === "recebido" ? (pedido.data_entrega_real ?? hojeISO()) : emAndamentoPedido(status) ? null : pedido.data_entrega_real })
+      .eq("id", pedido.id),
+  )
+}
+
+/**
+ * Passa o custo detalhado do pedido para os aparelhos ligados (em qualquer status): custo = valor
+ * do aparelho, custo adicional = frete + juros rateados. Em aparelho vendido, o lucro é refeito.
+ * Devolve quantos aparelhos mudaram.
+ */
+export async function passarCustosParaEstoque(pedido: Pedido, produtos: Map<number, ProdutoBrick>) {
+  let mudados = 0
+  for (const item of pedido.itens) {
+    const p = item.produto_id ? produtos.get(item.produto_id) : undefined
+    if (!p) continue
+    const total = Math.round(item.custo_final)
+    const custo = Math.round(item.custo_bruto)
+    const extra = total - custo
+    if (n(p.custo) === custo && n(p.custo_adicional) === extra && n(p.custo_total) === total) continue
+    await atualizarProduto(p.id, {
+      custo,
+      custo_adicional: extra,
+      desc_adicional: extra ? `Frete e juros do pedido #${pedido.id}` : p.desc_adicional,
+      custo_total: total,
+      ...(p.status === "vendido" && p.preco_venda_final != null ? { lucro: n(p.preco_venda_final) - total } : {}),
+    })
+    mudados++
+  }
+  return mudados
 }
 
 export async function salvarPedido(id: number | null, campos: CamposPedido, itens: (CamposItem & { id?: number })[]) {
@@ -260,7 +333,7 @@ export async function salvarPedido(id: number | null, campos: CamposPedido, iten
       ...rateio[k],
     }
     if (i.id) checar(await db().from("pedido_itens").update(dados).eq("id", i.id))
-    else checar(await db().from("pedido_itens").insert({ ...dados, pedido_id: pedidoId }))
+    else checar(await db().from("pedido_itens").insert({ ...dados, pedido_id: pedidoId, produto_id: i.produto_id ?? null }))
   }
   return pedidoId!
 }
