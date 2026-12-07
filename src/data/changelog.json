@@ -2,13 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Filtros que deslizam: ao entrar na tela, o item marcado já aparece no centro",
+    "titulo": "Acertar a diferença: \"Mais campos\" guarda ao fechar e o botão vira \"Empréstimo / troca\"",
     "itens": [
-      "Vale para todos os filtros com rolagem horizontal (contas, cartões, abas, chips), também dentro de janelas; sem animação na abertura"
+      "Fechar o formulário completo no X (ou em \"Voltar\") não pergunta mais se descarta: o que foi preenchido volta para a linha, que fica resumida e é lançada junto com as outras; o lápis reabre o formulário como estava",
+      "Salvar dentro do formulário completo lança na hora e tira a linha da lista",
+      "O \"Meu / De outra pessoa\" da linha virou \"Empréstimo / troca\", o mesmo nome e a mesma função do formulário de lançamento"
     ]
   },
   {
-    "hash": "7b977a3",
+    "hash": "f83b7f9",
+    "data": "2026-12-07",
+    "titulo": "Acertar a diferença: \"Mais campos\" guarda ao fechar e o botão vira \"Empréstimo / troca\"",
+    "itens": [
+      "Fechar o formulário completo no X (ou em \"Voltar\") não pergunta mais se descarta: o que foi preenchido volta para a linha, que fica resumida e é lançada junto com as outras; o lápis reabre o formulário como estava",
+      "Salvar dentro do formulário completo lança na hora e tira a linha da lista",
+      "O \"Meu / De outra pessoa\" da linha virou \"Empréstimo / troca\", o mesmo nome e a mesma função do formulário de lançamento"
+    ]
+  },
+  {
+    "hash": "a68dac8",
     "data": "2026-12-07",
     "titulo": "Filtros que deslizam: ao entrar na tela, o item marcado já aparece no centro",
     "itens": [

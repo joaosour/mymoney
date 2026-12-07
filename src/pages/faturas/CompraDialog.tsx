@@ -57,12 +57,17 @@ type Props = {
   /** Fatura que o usuário está vendo (usada para parcelas de compras antigas). */
   competenciaVista: string
   /** Abre já preenchido (ex.: vindo de "Acertar a diferença"); com ele, o rascunho guardado não é usado */
-  inicial?: { descricao: string; valor: number | null; credito: boolean; data: string; outraData?: boolean; processamento?: string }
+  inicial?: Partial<EstadoCompra>
+  /** Fechar sem salvar devolve o formulário a quem abriu (em vez de perguntar se descarta) */
+  aoFecharSemSalvar?: (estado: EstadoCompra, pronto: CompraPronta | null) => void
 }
+
+/** Compra pronta para salvar (com o cartão escolhido no formulário) */
+export type CompraPronta = { cartao: Cartao; dados: Omit<NovaCompra, "cartao"> }
 
 type NaoSalvos = { lista: number; formulario: boolean }
 
-type EstadoCompra = {
+export type EstadoCompra = {
   cartaoId: string
   descricao: string
   apelido: string
@@ -89,6 +94,7 @@ export function CompraDialog(props: Props) {
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
   const chaveRascunho = `compra-cartao:${props.cartao.id}`
   const estadoAtualRef = useRef<() => EstadoCompra>(null)
+  const prontoRef = useRef<() => CompraPronta | null>(null)
   const [geracao, setGeracao] = useState(0)
   const recomecar = useCallback(() => {
     apagarRascunho(chaveRascunho)
@@ -98,6 +104,13 @@ export function CompraDialog(props: Props) {
 
   function pedirParaFechar() {
     const p = naoSalvos.current
+    // Aberto por outra tela: o que foi preenchido volta para ela (sem perguntar)
+    const estado = props.aoFecharSemSalvar ? estadoAtualRef.current?.() : null
+    if (estado && estado.rascunhos.length === 0) {
+      naoSalvos.current = { lista: 0, formulario: false }
+      props.aoFecharSemSalvar!(estado, prontoRef.current?.() ?? null)
+      return
+    }
     if (p.lista > 0 || p.formulario) setConfirmando({ ...p })
     else props.onOpenChange(false)
   }
@@ -107,7 +120,7 @@ export function CompraDialog(props: Props) {
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
         <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
           {props.open && (
-            <CompraForm key={geracao} {...props} estadoAtualRef={estadoAtualRef} onRecomecar={recomecar} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
+            <CompraForm key={geracao} {...props} estadoAtualRef={estadoAtualRef} prontoRef={prontoRef} onRecomecar={recomecar} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
           )}
         </DialogContent>
       </Dialog>
@@ -178,9 +191,12 @@ function CompraForm({
   cartao: cartaoDaTela,
   competenciaVista,
   inicial,
+  aoFecharSemSalvar,
   estadoAtualRef,
+  prontoRef,
   onRecomecar,
 }: Props & {
+  prontoRef: React.RefObject<(() => CompraPronta | null) | null>
   onPedirParaFechar: () => void
   onNaoSalvos: (n: NaoSalvos) => void
   estadoAtualRef: React.RefObject<(() => EstadoCompra) | null>
@@ -190,7 +206,7 @@ function CompraForm({
   const cartoes = useCartoes()
   // Rascunho guardado ao sair ("Salvar rascunho"): volta como estava (por cartão)
   const chaveRascunho = `compra-cartao:${cartaoDaTela.id}`
-  const [salvo] = useState(() => (inicial ? (inicial as Partial<EstadoCompra>) : lerRascunho<Partial<EstadoCompra>>(chaveRascunho)))
+  const [salvo] = useState(() => (inicial ?? lerRascunho<Partial<EstadoCompra>>(chaveRascunho)))
   function ini<K extends keyof EstadoCompra>(k: K, padrao: EstadoCompra[K]): EstadoCompra[K] {
     return salvo && k in salvo ? (salvo[k] as EstadoCompra[K]) : padrao
   }
@@ -227,6 +243,7 @@ function CompraForm({
       cartaoId, descricao, apelido, valor, credito, data, outraData, processamento, categoriaId, entidade, etiquetas,
       parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos,
     })
+    prontoRef.current = () => (formValido ? compraAtual() : null)
   })
 
   // ---------- Regras ----------
@@ -731,7 +748,7 @@ function CompraForm({
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onPedirParaFechar}>
-            Cancelar
+            {aoFecharSemSalvar ? "Voltar (guarda)" : "Cancelar"}
           </Button>
           <Button
             type="button"

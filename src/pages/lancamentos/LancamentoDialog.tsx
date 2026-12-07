@@ -74,14 +74,19 @@ type Props = {
   /** Categoria já marcada ao abrir (ex.: Alimentação na abertura rápida) */
   categoriaInicial?: string | null;
   /** Abre já preenchido (ex.: vindo de "Acertar a diferença"); com ele, o rascunho guardado não é usado */
-  inicial?: { natureza: "receita" | "despesa"; descricao: string; valor: number | null; data: string; emprestimoCom?: string };
+  inicial?: Partial<EstadoForm>;
+  /**
+   * Fechar sem salvar (X ou Voltar) devolve o que está no formulário em vez de perguntar se
+   * descarta: quem abriu guarda para lançar depois. `pronto` vem preenchido se dá para salvar.
+   */
+  aoFecharSemSalvar?: (estado: EstadoForm, pronto: Rascunho | null) => void;
 };
 
 type NaoSalvos = { lista: number; formulario: boolean };
 
 const CHAVE_RASCUNHO = "lancamentos-novos";
 /** O que o rascunho guarda (os campos do formulário e a lista ainda não salva) */
-type EstadoForm = {
+export type EstadoForm = {
   natureza: "receita" | "despesa";
   descricao: string;
   valor: number | null;
@@ -109,6 +114,7 @@ export function LancamentoDialog(props: Props) {
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null);
   // Estado atual do formulário (para "Salvar rascunho") e recomeçar do zero
   const estadoAtualRef = useRef<() => EstadoForm>(null);
+  const prontoRef = useRef<() => Rascunho | null>(null);
   const [geracao, setGeracao] = useState(0);
   const recomecar = useCallback(() => {
     apagarRascunho(CHAVE_RASCUNHO);
@@ -118,6 +124,13 @@ export function LancamentoDialog(props: Props) {
 
   function pedirParaFechar() {
     const pendente = naoSalvos.current;
+    // Aberto por outra tela: o que foi preenchido volta para ela (sem perguntar)
+    const estado = props.aoFecharSemSalvar ? estadoAtualRef.current?.() : null;
+    if (estado && estado.rascunhos.length === 0) {
+      naoSalvos.current = { lista: 0, formulario: false };
+      props.aoFecharSemSalvar!(estado, prontoRef.current?.() ?? null);
+      return;
+    }
     if (pendente.lista > 0 || pendente.formulario)
       setConfirmando({ ...pendente });
     else props.onOpenChange(false);
@@ -135,6 +148,7 @@ export function LancamentoDialog(props: Props) {
               key={geracao}
               {...props}
               estadoAtualRef={estadoAtualRef}
+              prontoRef={prontoRef}
               onRecomecar={recomecar}
               onPedirParaFechar={pedirParaFechar}
               onNaoSalvos={(n) => (naoSalvos.current = n)}
@@ -214,9 +228,12 @@ function LancamentoForm({
   contas,
   categoriaInicial,
   inicial,
+  aoFecharSemSalvar,
   estadoAtualRef,
+  prontoRef,
   onRecomecar,
 }: Props & {
+  prontoRef: React.RefObject<(() => Rascunho | null) | null>;
   onPedirParaFechar: () => void;
   onNaoSalvos: (n: NaoSalvos) => void;
   estadoAtualRef: React.RefObject<(() => EstadoForm) | null>;
@@ -226,9 +243,7 @@ function LancamentoForm({
   const descricaoRef = useRef<HTMLInputElement>(null);
   // Rascunho guardado ao sair ("Salvar rascunho"): o formulário volta como estava
   const [salvo] = useState(() =>
-    inicial
-      ? ({ ...inicial, emprestado: !!inicial.emprestimoCom, emprestimoCom: inicial.emprestimoCom ?? "" } as Partial<EstadoForm>)
-      : lerRascunho<Partial<EstadoForm>>(CHAVE_RASCUNHO),
+    inicial ?? lerRascunho<Partial<EstadoForm>>(CHAVE_RASCUNHO),
   );
   function ini<K extends keyof EstadoForm>(k: K, padrao: EstadoForm[K]): EstadoForm[K] {
     return salvo && k in salvo ? (salvo[k] as EstadoForm[K]) : padrao;
@@ -287,6 +302,7 @@ function LancamentoForm({
       natureza, descricao, valor, data, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
       emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos,
     });
+    prontoRef.current = () => (formValido ? rascunhoAtual() : null);
   });
 
   function rascunhoAtual(): Rascunho {
@@ -830,7 +846,7 @@ function LancamentoForm({
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onPedirParaFechar}>
-            Cancelar
+            {aoFecharSemSalvar ? "Voltar (guarda)" : "Cancelar"}
           </Button>
           <Button
             type="button"

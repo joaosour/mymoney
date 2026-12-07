@@ -1,6 +1,6 @@
 // Lançar de uma vez os registros que explicam a diferença entre o app e o banco (opcional).
 import { useMemo, useState } from "react"
-import { BadgeCheckIcon, PlusIcon, SlidersHorizontalIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+import { BadgeCheckIcon, HandCoinsIcon, PencilIcon, PlusIcon, SlidersHorizontalIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AvisoAntesDoSaldoInicial } from "@/components/AvisoAntesDoSaldoInicial"
@@ -9,17 +9,17 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useCriarCompra, useItensFatura } from "@/lib/api"
-import { useContas, useCriarLancamentos, useLancamentos } from "@/lib/api-lancamentos"
+import { useContas, useCriarLancamentos, useLancamentos, type Rascunho } from "@/lib/api-lancamentos"
 import { DetalheTransacao, LinhaTransacao } from "@/components/transacoes"
 import type { Transacao } from "@/lib/tipos"
 import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/conferencia"
-import { competenciaDaData, dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
+import { competenciaDaData, dataCurta, dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { temEmprestimos } from "@/lib/hora"
 import { cn } from "@/lib/utils"
-import { CompraDialog } from "@/pages/faturas/CompraDialog"
-import { LancamentoDialog } from "@/pages/lancamentos/LancamentoDialog"
+import { CompraDialog, type CompraPronta, type EstadoCompra } from "@/pages/faturas/CompraDialog"
+import { LancamentoDialog, type EstadoForm } from "@/pages/lancamentos/LancamentoDialog"
 
 type Linha = {
   id: string
@@ -27,9 +27,13 @@ type Linha = {
   valor: number | null
   positivo: boolean
   data: string
-  /** De outra pessoa: vai para o Acerto de contas */
+  /** Empréstimo / troca: vai para o Acerto de contas, com quem */
   outra: boolean
   pessoa: string
+  /** Voltou do formulário completo: como ele estava (para reabrir) e o registro pronto para lançar */
+  form?: Partial<EstadoForm> | Partial<EstadoCompra>
+  lancamento?: Rascunho
+  compra?: CompraPronta
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100
@@ -61,7 +65,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   const noApp = vivo?.app ?? item.app
   const noBanco = r2(noApp + diferenca)
   const [aberto, setAberto] = useState<Transacao | null>(null)
-  // Linha levada para o formulário completo (sai da lista daqui)
+  // Linha aberta no formulário completo (continua na lista; ao voltar, guarda o que foi preenchido)
   const [completo, setCompleto] = useState<Linha | null>(null)
   const ehConta = item.tipo === "conta"
   const hoje = hojeISO()
@@ -79,10 +83,9 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   // Data que faz a compra cair nesta fatura, qualquer que seja a data dela
   const naFatura = item.tipo === "fatura" && item.cartao ? dataDentroDaFatura(item.fatura.competencia, item.cartao.dia_fechamento) : null
 
-  /** Abre o formulário normal com o que já foi digitado na linha (que sai daqui). */
-  function abrirCompleto(l: Linha) {
-    setCompleto(l)
-    setLinhas((ls) => (ls.length > 1 ? ls.filter((x) => x.id !== l.id) : [novaLinha({ data: l.data, positivo: l.positivo })]))
+  /** Salvou no formulário completo: a linha já foi lançada, sai daqui. */
+  function tirarLinha(id: string) {
+    setLinhas((ls) => (ls.length > 1 ? ls.filter((x) => x.id !== id) : [novaLinha({ positivo: diferenca > 0 })]))
   }
   // O que falta lançar, dito pelo lado certo (entrada ou saída; compra ou estorno)
   const oQueFalta = (v: number) => `${v > 0 ? (ehConta ? "Falta entrar" : "Falta em compras") : ehConta ? "Falta sair" : "Falta em estornos"} ${formatarMoeda(Math.abs(v))}`
@@ -105,7 +108,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
         await criarLancamentos.mutateAsync({
           conta: item.conta,
           contas: contas.data ?? [],
-          rascunhos: validas.map((l) => ({
+          rascunhos: validas.map((l) => l.lancamento ?? {
             chave: l.id,
             natureza: l.positivo ? ("receita" as const) : ("despesa" as const),
             descricao: l.descricao.trim(),
@@ -120,12 +123,12 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             recorrenteAte: null,
             // De outra pessoa: vai para o Acerto de contas, fora dos gastos
             emprestimoCom: l.outra ? l.pessoa.trim() : null,
-          })),
+          }),
         })
       } else {
         if (!item.cartao) throw new Error("Cartão não encontrado")
         for (const l of validas)
-          await criarCompra.mutateAsync({
+          await criarCompra.mutateAsync(l.compra ? { ...l.compra.dados, cartao: l.compra.cartao, emprestimoCom: l.outra ? l.pessoa.trim() : null } : {
             cartao: item.cartao,
             descricao: l.descricao.trim(),
             credito: !l.positivo,
@@ -204,6 +207,26 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
           {linhas.map((l) => {
             // O que falta sem contar esta linha: é o que o botão "Usar" preenche
             const resto = r2(falta + sinal(l))
+            // Voltou do formulário completo com tudo preenchido: fica resumida (editar reabre o formulário)
+            if (l.lancamento || l.compra)
+              return (
+                <li key={l.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">{l.descricao}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {l.positivo ? rotulos[0] : rotulos[1]} · {dataCurta(l.data)} · campos extras guardados
+                      {l.outra && l.pessoa ? ` · empréstimo: ${l.pessoa}` : ""}
+                    </p>
+                  </div>
+                  <span className={cn("shrink-0 font-medium tabular-nums", l.positivo === ehConta ? "text-emerald-400" : "text-rose-400")}>{formatarMoeda(l.valor ?? 0)}</span>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Editar no formulário completo" onClick={() => setCompleto(l)}>
+                    <PencilIcon />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Tirar linha" onClick={() => tirarLinha(l.id)}>
+                    <Trash2Icon />
+                  </Button>
+                </li>
+              )
             return (
               <li key={l.id} className="grid gap-1.5 rounded-lg border p-2">
                 <div className="flex gap-1.5">
@@ -293,33 +316,32 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {podeOutra && (
-                    <div className="grid h-8 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
-                      {[false, true].map((o) => (
-                        <button
-                          key={String(o)}
-                          type="button"
-                          aria-pressed={l.outra === o}
-                          onClick={() => mudar(l.id, { outra: o })}
-                          className={cn("rounded-md px-2 text-xs font-medium text-muted-foreground", l.outra === o && (o ? "bg-sky-500/15 text-sky-300" : "bg-muted text-foreground"))}
-                        >
-                          {o ? "De outra pessoa" : "Meu"}
-                        </button>
-                      ))}
-                    </div>
+                    // O mesmo "Empréstimo / troca" do formulário completo (aqui só com o nome)
+                    <button
+                      type="button"
+                      aria-pressed={l.outra}
+                      onClick={() => mudar(l.id, { outra: !l.outra })}
+                      className={cn(
+                        "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium text-muted-foreground",
+                        l.outra && "border-sky-500/40 bg-sky-500/15 text-sky-300",
+                      )}
+                    >
+                      <HandCoinsIcon className="size-3.5" /> Empréstimo / troca
+                    </button>
                   )}
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs" title="Abrir o formulário completo com esta linha" onClick={() => abrirCompleto(l)}>
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs" title="Abrir o formulário completo com esta linha" onClick={() => setCompleto(l)}>
                     <SlidersHorizontalIcon /> Mais campos
                   </Button>
                   {l.outra && (
                       <Input
                         value={l.pessoa}
                         onChange={(e) => mudar(l.id, { pessoa: e.target.value })}
-                        placeholder={l.positivo ? "Quem emprestou" : "Quem vai devolver"}
+                        placeholder={l.positivo === ehConta ? "Quem emprestou (você vai devolver)" : "Quem vai devolver"}
                         autoCapitalize="words"
                         className="order-last h-8 w-full text-sm"
                       />
                   )}
-                  {l.outra && <p className="order-last w-full text-[11px] text-muted-foreground">Vai para o Acerto de contas e não conta nos seus gastos.</p>}
+                  {l.outra && <p className="order-last w-full text-[11px] text-muted-foreground">Vai para o Acerto de contas e não conta nos seus gastos.{ehConta ? " Previsão e tipo do acerto ficam em “Mais campos”." : ""}</p>}
                 </div>
               </li>
             )
@@ -366,25 +388,61 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
       {completo && item.tipo === "conta" && (
         <LancamentoDialog
           open
-          onOpenChange={(o) => !o && setCompleto(null)}
+          onOpenChange={(o) => {
+            if (o) return
+            // Salvou lá: já está lançado
+            tirarLinha(completo.id)
+            setCompleto(null)
+          }}
           conta={item.conta}
           contas={contas.data ?? [item.conta]}
           inicial={{
+            ...(completo.form as Partial<EstadoForm> | undefined),
             natureza: completo.positivo ? "receita" : "despesa",
             descricao: completo.descricao,
             valor: completo.valor,
             data: completo.data,
+            emprestado: completo.outra,
             emprestimoCom: completo.outra ? completo.pessoa.trim() : "",
+          }}
+          aoFecharSemSalvar={(estado, pronto) => {
+            mudar(completo.id, {
+              descricao: estado.descricao,
+              valor: estado.valor,
+              data: estado.data,
+              positivo: estado.natureza === "receita",
+              outra: estado.emprestado,
+              pessoa: estado.emprestimoCom,
+              form: estado,
+              lancamento: pronto ? { ...pronto, chave: completo.id } : undefined,
+            })
+            setCompleto(null)
           }}
         />
       )}
       {completo && item.tipo === "fatura" && item.cartao && (
         <CompraDialog
           open
-          onOpenChange={(o) => !o && setCompleto(null)}
+          onOpenChange={(o) => {
+            if (o) return
+            tirarLinha(completo.id)
+            setCompleto(null)
+          }}
           cartao={item.cartao}
           competenciaVista={item.fatura.competencia}
-          inicial={{
+          aoFecharSemSalvar={(estado, pronto) => {
+            mudar(completo.id, {
+              descricao: estado.descricao,
+              // Parcelada: nesta fatura entra só a parcela atual
+              valor: pronto ? pronto.dados.valor : estado.valor,
+              data: estado.data,
+              positivo: !estado.credito,
+              form: estado,
+              compra: pronto ?? undefined,
+            })
+            setCompleto(null)
+          }}
+          inicial={completo.form ? (completo.form as Partial<EstadoCompra>) : {
             descricao: completo.descricao,
             valor: completo.valor,
             credito: !completo.positivo,
