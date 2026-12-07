@@ -2,17 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Projeção: simular a venda de um aparelho do estoque",
+    "titulo": "Projeção: simular também aparelhos a caminho e entradas avulsas",
     "itens": [
-      "Botão \"Simular venda\" na Projeção: escolhe um aparelho do estoque, o valor",
-      "(já sugere o preço previsto), a data e a conta onde o dinheiro cai. A entrada",
-      "aparece no dia em roxo como \"simulação\" e recalcula saldo, gráfico e resumo.",
-      "Dá para simular vários aparelhos, editar e remover. Nada é gravado: as",
-      "simulações somem ao sair da tela e não entram em \"Só confirmados\"."
+      "A simulação agora lista, além do estoque, os aparelhos de pedidos pendentes",
+      "ou em trânsito que ainda não foram cadastrados (a data já vai para a chegada",
+      "prevista do pedido) e aceita uma entrada avulsa, só com descrição, valor,",
+      "data e conta. Continua sem gravar nada."
     ]
   },
   {
-    "hash": "48b56b8",
+    "hash": "d872338",
+    "data": "2026-12-07",
+    "titulo": "Projeção: simular também aparelhos a caminho e entradas avulsas",
+    "itens": [
+      "A simulação agora lista, além do estoque, os aparelhos de pedidos pendentes",
+      "ou em trânsito que ainda não foram cadastrados (a data já vai para a chegada",
+      "prevista do pedido) e aceita uma entrada avulsa, só com descrição, valor,",
+      "data e conta. Continua sem gravar nada."
+    ]
+  },
+  {
+    "hash": "401c450",
     "data": "2026-12-07",
     "titulo": "Projeção: simular a venda de um aparelho do estoque",
     "itens": [

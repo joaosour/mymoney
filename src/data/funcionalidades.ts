@@ -226,7 +226,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Só confirmados, dias sem movimento, ocultar iPhone das faturas ou ver só iPhone",
       "Cada movimento abre o detalhe; faturas abrem a tela de faturas no cartão e mês certos",
       "Movimentos do dia nunca cortam o valor no celular: o nome encurta e o valor fica inteiro",
-      "Simular venda: escolha um aparelho do estoque, o valor, a data e a conta para ver como fica o saldo (nada é gravado; some ao sair da tela)",
+      "Simular entrada: venda de um aparelho do estoque ou de pedido a caminho, ou um valor avulso, com valor, data e conta, para ver como fica o saldo (nada é gravado; some ao sair da tela)",
     ],
   },
   {

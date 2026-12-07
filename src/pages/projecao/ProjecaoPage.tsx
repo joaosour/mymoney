@@ -312,12 +312,12 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {simulacoes.length === 0
-              ? "E se eu vender um aparelho do estoque? Simule o recebimento numa data."
-              : `${simulacoes.length === 1 ? "1 venda simulada" : `${simulacoes.length} vendas simuladas`}: + ${formatarMoeda(simulacoes.reduce((a, s) => a + s.valor, 0))} (some ao sair da tela)`}
+              ? "E se eu vender um aparelho ou receber um valor? Simule a entrada numa data."
+              : `${simulacoes.length === 1 ? "1 entrada simulada" : `${simulacoes.length} entradas simuladas`}: + ${formatarMoeda(simulacoes.reduce((a, s) => a + s.valor, 0))} (some ao sair da tela)`}
           </p>
           <Button size="sm" variant="outline" className="shrink-0" onClick={() => setSimulando("nova")}>
             <FlaskConicalIcon />
-            Simular venda
+            Simular
           </Button>
         </div>
         {simulacoes.length > 0 && (
@@ -471,7 +471,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           contas={contas}
           contaPadrao={contaId ?? contasNoModo(selecionadas, modo)[0]?.id ?? null}
           inicial={simulando === "nova" ? null : simulando}
-          jaSimulados={simulacoes.map((s) => s.produtoId)}
+          jaSimulados={simulacoes.map((s) => s.origem)}
           onSalvar={(s) => {
             setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
             // leva até o dia simulado

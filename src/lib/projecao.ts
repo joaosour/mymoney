@@ -11,8 +11,11 @@ export type Movimento =
 export type MovimentoSimulado = { tipo: "simulacao"; data: string; valor: number; entrada: true; previsto: true; contaId: string | null; sim: Simulacao }
 type MovimentoBase = { data: string; valor: number; entrada: boolean; previsto: boolean; contaId: string | null }
 
-/** Venda simulada de um aparelho do estoque: só existe na tela da projeção, nada é gravado. */
-export type Simulacao = { id: string; produtoId: number; nome: string; valor: number; data: string; contaId: string }
+/**
+ * Entrada simulada: só existe na tela da projeção, nada é gravado.
+ * `origem`: "p-<id>" aparelho do estoque, "i-<id>" item de pedido a caminho, "avulsa" entrada sem aparelho.
+ */
+export type Simulacao = { id: string; origem: string; nome: string; valor: number; data: string; contaId: string }
 
 export const movimentoDaSimulacao = (sim: Simulacao): MovimentoSimulado => ({
   tipo: "simulacao",
