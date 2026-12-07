@@ -2,16 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: desvincular o aparelho de um item do pedido em qualquer situação",
+    "titulo": "Formulários e confirmações limitados à largura da tela (regra global)",
     "itens": [
-      "Antes só dava para desligar aparelho em estoque: um vínculo errado com",
-      "aparelho vendido ou devolvido ficava preso. Agora o item mostra \"Desvincular",
-      "aparelho\" (com confirmação) sempre que há aparelho ligado, e \"Ligar a um",
-      "aparelho\" sempre que não há."
+      "Em grade e flex, um filho com texto que não quebra (seletor, nome comprido)",
+      "alargava a coluna e o conteúdo saía pela direita, como em \"O que é cada",
+      "pagamento?\". Regra na camada base para dialog, alert-dialog e sheet: coluna",
+      "minmax(0,1fr), blocos internos com min-width 0, texto longo quebra e o",
+      "seletor nunca passa de 100%. O valor do seletor corta com reticências."
     ]
   },
   {
-    "hash": "e503e33",
+    "hash": "76609e9",
+    "data": "2026-12-07",
+    "titulo": "Formulários e confirmações limitados à largura da tela (regra global)",
+    "itens": [
+      "Em grade e flex, um filho com texto que não quebra (seletor, nome comprido)",
+      "alargava a coluna e o conteúdo saía pela direita, como em \"O que é cada",
+      "pagamento?\". Regra na camada base para dialog, alert-dialog e sheet: coluna",
+      "minmax(0,1fr), blocos internos com min-width 0, texto longo quebra e o",
+      "seletor nunca passa de 100%. O valor do seletor corta com reticências."
+    ]
+  },
+  {
+    "hash": "3ac3ea2",
     "data": "2026-12-07",
     "titulo": "Brick: desvincular o aparelho de um item do pedido em qualquer situação",
     "itens": [
