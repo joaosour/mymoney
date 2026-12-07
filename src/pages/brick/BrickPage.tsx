@@ -1,7 +1,7 @@
 // Brick: painel (faturamento, lucro, estoque e meta), investimentos (compras da empresa e quanto já
 // voltou), estoque de aparelhos (cadastrar, editar, devolver, vender), histórico de vendas e pedidos
 // de fornecedor. Dados reais de public.produtos, public.pedidos e das transações do MyMoney.
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { ChevronDownIcon, FileTextIcon, LayoutDashboardIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon } from "lucide-react"
 
@@ -21,6 +21,7 @@ import { chaveNome } from "@/lib/categorias"
 import { dataCurta, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { DESCRICOES } from "@/navigation"
+import { areaDeRolagem } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 import { abrirAlbum } from "@/components/Album"
@@ -44,11 +45,60 @@ const ABAS: [Aba, string][] = [
 ]
 type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
+/** Onde o Brick estava: a aba aberta e a rolagem de cada aba (vale enquanto o app está aberto) */
+const memoria: { aba: Aba | null; rolagem: Partial<Record<Aba, number>> } = { aba: null, rolagem: {} }
+
 export function BrickPage() {
   const produtos = useProdutosBrick()
   const [params] = useSearchParams()
   const abaDaUrl = ABAS.find(([v]) => v === params.get("aba"))?.[0]
-  const [aba, setAba] = useState<Aba>(abaDaUrl ?? "painel")
+  const [aba, setAba] = useState<Aba>(abaDaUrl ?? memoria.aba ?? "painel")
+  // Guarda a posição de cada aba e volta para ela ao reabrir o Brick ou trocar de aba
+  const abaAtual = useRef(aba)
+  const voltando = useRef(false)
+  useEffect(() => {
+    const area = areaDeRolagem()
+    // Só guarda enquanto esta tela é a atual (ao sair, o app rola para o topo antes de desmontar)
+    const aoRolar = () => {
+      if (!voltando.current && window.location.pathname === "/brick") memoria.rolagem[abaAtual.current] = area?.scrollTop ?? 0
+    }
+    const aoRetocar = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === "/brick") memoria.rolagem[abaAtual.current] = 0
+    }
+    area?.addEventListener("scroll", aoRolar, { passive: true })
+    window.addEventListener("mymoney:aba-retocada", aoRetocar)
+    return () => {
+      area?.removeEventListener("scroll", aoRolar)
+      window.removeEventListener("mymoney:aba-retocada", aoRetocar)
+    }
+  }, [])
+  useEffect(() => {
+    abaAtual.current = aba
+    memoria.aba = aba
+    const area = areaDeRolagem()
+    const y = memoria.rolagem[aba] ?? 0
+    if (!area) return
+    // A lista ainda pode estar carregando (mais curta que a posição guardada): repõe algumas vezes,
+    // até a pessoa tocar na tela
+    voltando.current = true
+    const repor = () => {
+      if (voltando.current && Math.abs(area.scrollTop - y) > 1) area.scrollTop = y
+    }
+    const parar = () => {
+      voltando.current = false
+    }
+    const tempos = [0, 60, 200, 450, 800].map((t) => setTimeout(repor, t))
+    const fim = setTimeout(parar, 900)
+    area.addEventListener("touchstart", parar, { passive: true })
+    area.addEventListener("wheel", parar, { passive: true })
+    return () => {
+      tempos.forEach(clearTimeout)
+      clearTimeout(fim)
+      parar()
+      area.removeEventListener("touchstart", parar)
+      area.removeEventListener("wheel", parar)
+    }
+  }, [aba])
   const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
   const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
