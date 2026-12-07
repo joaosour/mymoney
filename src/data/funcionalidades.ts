@@ -153,6 +153,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Formulários e telas de confirmação limitados à largura da tela em todo o app: textos longos e seletores encolhem ou quebram em vez de empurrar o conteúdo para fora",
       "Campos de data e hora de todo o app nunca quebram linha: quando o campo é estreito, a letra diminui até a data caber",
       "Avisos: tocar em um aviso fecha só ele; os que estão atrás continuam na tela",
+      "Formulários: o teclado só sobe ao abrir se o primeiro campo (ex.: descrição) está vazio; abrindo uma edição, com o campo já preenchido, o teclado fica fechado",
       "Detalhes da venda (aba Vendas e cartão do produto vendido): tabela de custo, venda e lucro do aparelho e de cada adicional, com total e margem, e as informações em linhas alinhadas (datas, comprador, contato, pagamento, IMEI, observações)",
       "Corrigir o custo de um aparelho já vendido ajusta o lucro gravado pela diferença (vendas com troca mantêm a conta própria)",
       "Pedido: selo com a quantidade de aparelhos devolvidos ou em troca; ao tocar, mostra quais são, o motivo e a data",

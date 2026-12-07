@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Campos de data sem quebra de linha (letra encolhe) e toque no aviso fecha só ele",
+    "titulo": "Formulários: teclado só sobe ao abrir se o primeiro campo está vazio",
     "itens": [
-      "Datas: date, time, month e datetime-local ficam em uma linha só; um ajuste global mede o texto mais largo possível (no iPhone, a data por extenso) e diminui a letra do campo até caber, com mínimo de 10px.",
-      "Avisos: o sonner não escreve o id do aviso no HTML, então o toque caía no \"fechar todos\". Agora o id sai do próprio aviso tocado e só ele é fechado."
+      "Ao abrir um formulário, o foco ia para o primeiro campo e o teclado subia",
+      "mesmo numa edição. Agora, se esse campo já vem preenchido, o foco fica no",
+      "formulário (regra no componente de diálogo, vale para todos). No lançamento,",
+      "a descrição só pede o foco quando começa vazia."
     ]
   },
   {
-    "hash": "4b694f4",
+    "hash": "1c53d25",
+    "data": "2026-12-07",
+    "titulo": "Formulários: teclado só sobe ao abrir se o primeiro campo está vazio",
+    "itens": [
+      "Ao abrir um formulário, o foco ia para o primeiro campo e o teclado subia",
+      "mesmo numa edição. Agora, se esse campo já vem preenchido, o foco fica no",
+      "formulário (regra no componente de diálogo, vale para todos). No lançamento,",
+      "a descrição só pede o foco quando começa vazia."
+    ]
+  },
+  {
+    "hash": "7aa28c6",
     "data": "2026-12-07",
     "titulo": "Campos de data sem quebra de linha (letra encolhe) e toque no aviso fecha só ele",
     "itens": [

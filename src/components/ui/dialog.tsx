@@ -48,6 +48,12 @@ function DialogOverlay({
   )
 }
 
+const FOCAVEIS =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+/** Campo de digitar (texto, valor, observação) que já tem conteúdo */
+const campoPreenchido = (el?: HTMLElement) =>
+  (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "file", "button", "submit"].includes(el.type))) && el.value.trim() !== ""
+
 function DialogContent({
   className,
   children,
@@ -83,6 +89,15 @@ function DialogContent({
             rota: location.pathname + location.search,
           }
           onOpenAutoFocus?.(e)
+          // O foco ao abrir iria para o primeiro campo, subindo o teclado. Se esse campo já vem
+          // preenchido (abrindo uma edição), o foco fica no formulário e o teclado não sobe.
+          if (e.defaultPrevented) return
+          const caixa = e.currentTarget as HTMLElement | null
+          const primeiro = [...(caixa?.querySelectorAll<HTMLElement>(FOCAVEIS) ?? [])].find((el) => el.offsetParent !== null)
+          if (campoPreenchido(primeiro)) {
+            e.preventDefault()
+            caixa?.focus({ preventScroll: true })
+          }
         }}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus?.(e)

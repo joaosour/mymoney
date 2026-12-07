@@ -464,7 +464,8 @@ function LancamentoForm({
               id="lanc-descricao"
               ref={descricaoRef}
               autoComplete="off"
-              autoFocus
+              // Só sobe o teclado se a descrição está vazia (lançamento novo); numa edição, não
+              autoFocus={!descricao}
               placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
               value={descricao}
               onChange={(e) => setDescricao(e.target.value)}
