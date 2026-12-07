@@ -225,6 +225,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Saldo dia a dia por conta ou somado, a partir do saldo informado (vale para trás e para frente)",
       "Só confirmados, dias sem movimento, ocultar iPhone das faturas ou ver só iPhone",
       "Cada movimento abre o detalhe; faturas abrem a tela de faturas no cartão e mês certos",
+      "Movimentos do dia nunca cortam o valor no celular: o nome encurta e o valor fica inteiro",
     ],
   },
   {

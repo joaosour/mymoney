@@ -321,7 +321,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                     type="button"
                     disabled={d.movimentos.length === 0}
                     onClick={() => setAberto(expandido ? null : d.data)}
-                    className="grid w-full grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-2.5 text-left text-sm sm:grid-cols-[1fr_auto_auto_auto_auto]"
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-2.5 text-left text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]"
                   >
                     <span className="flex items-center gap-1.5">
                       {dataCurta(d.data)}
@@ -361,9 +361,9 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                     </span>
                   </button>
                   {expandido && (
-                    <ul className="grid gap-1 px-4 pb-3">
+                    <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 px-4 pb-3">
                       {d.movimentos.map((m) => (
-                        <li key={m.tipo === "fatura" ? m.fatura.id : m.item.id}>
+                        <li key={m.tipo === "fatura" ? m.fatura.id : m.item.id} className="min-w-0">
                           <button
                             type="button"
                             onClick={() =>
@@ -371,16 +371,16 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                                 ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia))
                                 : setDetalhe(m.item)
                             }
-                            className="flex w-full items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted"
+                            className="flex w-full min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted"
                           >
-                          {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 text-orange-400" />}
+                          {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
                           <span className="min-w-0 flex-1 truncate">
                             {m.tipo === "fatura"
                               ? `Fatura ${m.fatura.cartao_nome} (${nomeMes(m.fatura.competencia)})`
                               : nomeDe(m.item)}
                           </span>
-                          {m.previsto && <span className="text-muted-foreground">previsto</span>}
-                          <span className={cn("tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
+                          {m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">previsto</span>}
+                          <span className={cn("shrink-0 whitespace-nowrap tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
                             {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
                           </span>
                           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />

@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: investimentos pelo valor na compra e parte paga por fora da transação",
+    "titulo": "Projeção: valores dos movimentos do dia não são mais cortados no celular",
     "itens": [
-      "Cada aparelho entra no investimento pelo valor na compra: aparelho + juros (pedido) ou o custo sem o custo adicional (carregador do estoque, conserto). Assim 1.600 + 25 de adicional casa com a transação de 1.600.",
-      "Quando os aparelhos ligados custam mais que a transação (ex.: 200 no Pix e 1.600 em dinheiro), o investido passa a ser o total; a diferença aparece como \"por fora\", sem lançamento nem movimento na carteira. Falta, quitado e lucro usam esse total.",
-      "A lista de aparelhos e a conferência com a transação usam o mesmo valor."
+      "A lista de movimentos do dia aberto era uma grade sem largura mínima zero,",
+      "então um nome comprido empurrava o valor para fora da tela. Agora a coluna",
+      "encolhe, o nome ganha reticências e o valor e o rótulo \"previsto\" ficam",
+      "sempre inteiros."
     ]
   },
   {
-    "hash": "fa88a56",
+    "hash": "42c3320",
+    "data": "2026-12-07",
+    "titulo": "Projeção: valores dos movimentos do dia não são mais cortados no celular",
+    "itens": [
+      "A lista de movimentos do dia aberto era uma grade sem largura mínima zero,",
+      "então um nome comprido empurrava o valor para fora da tela. Agora a coluna",
+      "encolhe, o nome ganha reticências e o valor e o rótulo \"previsto\" ficam",
+      "sempre inteiros."
+    ]
+  },
+  {
+    "hash": "6face50",
     "data": "2026-12-07",
     "titulo": "Brick: investimentos pelo valor na compra e parte paga por fora da transação",
     "itens": [
