@@ -1,6 +1,6 @@
 // Lançar de uma vez os registros que explicam a diferença entre o app e o banco (opcional).
 import { useMemo, useState } from "react"
-import { BadgeCheckIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { BadgeCheckIcon, PlusIcon, SlidersHorizontalIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -8,68 +8,110 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useCriarCompra, useItensFatura } from "@/lib/api"
-import { useLancamentos } from "@/lib/api-lancamentos"
+import { useContas, useCriarLancamentos, useLancamentos } from "@/lib/api-lancamentos"
 import { DetalheTransacao, LinhaTransacao } from "@/components/transacoes"
 import type { Transacao } from "@/lib/tipos"
 import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/conferencia"
 import { dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
-import { horaAgora, comHora } from "@/lib/hora"
-import { supabase } from "@/lib/supabase"
+import { temEmprestimos } from "@/lib/hora"
 import { cn } from "@/lib/utils"
+import { CompraDialog } from "@/pages/faturas/CompraDialog"
+import { LancamentoDialog } from "@/pages/lancamentos/LancamentoDialog"
 
-type Linha = { id: string; descricao: string; valor: number | null; positivo: boolean; data: string }
+type Linha = {
+  id: string
+  descricao: string
+  valor: number | null
+  positivo: boolean
+  data: string
+  /** De outra pessoa: vai para o Acerto de contas (só em conta) */
+  outra: boolean
+  pessoa: string
+}
 
 const r2 = (v: number) => Math.round(v * 100) / 100
+const novaLinha = (campos: Partial<Linha>): Linha => ({
+  id: crypto.randomUUID(),
+  descricao: "",
+  valor: null,
+  positivo: true,
+  data: hojeISO(),
+  outra: false,
+  pessoa: "",
+  ...campos,
+})
+/** Leva o cursor para um campo de uma linha (descrição → data → valor) */
+const focar = (campo: "desc" | "data" | "valor", id: string) =>
+  document.querySelector<HTMLInputElement>(`[data-campo="${campo}-${id}"]`)?.focus()
+const toque = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
 
 export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: ItemConferencia; diferenca: number; onFechar: () => void }) {
   const criarCompra = useCriarCompra()
+  const criarLancamentos = useCriarLancamentos()
+  const contas = useContas()
   const conferencia = useConferencia()
   const vivo =
     item.tipo === "conta"
       ? conferencia.contas?.find((i) => i.conta.id === item.conta.id)
       : conferencia.faturas?.find((i) => i.fatura.id === item.fatura.id)
   const diferenca = (vivo && difDe(vivo)) ?? inicial
+  const noApp = vivo?.app ?? item.app
+  const noBanco = r2(noApp + diferenca)
   const [aberto, setAberto] = useState<Transacao | null>(null)
+  const [completo, setCompleto] = useState(false)
   const ehConta = item.tipo === "conta"
   const hoje = hojeISO()
   // "positivo" = o que aumenta o número do app: entrada na conta, compra na fatura
-  const [linhas, setLinhas] = useState<Linha[]>([
-    { id: crypto.randomUUID(), descricao: "", valor: Math.abs(diferenca), positivo: diferenca > 0, data: hoje },
-  ])
+  const [linhas, setLinhas] = useState<Linha[]>(() => [novaLinha({ positivo: diferenca > 0 })])
   const [salvando, setSalvando] = useState(false)
-  const somado = r2(linhas.reduce((a, l) => a + (l.valor ?? 0) * (l.positivo ? 1 : -1), 0))
+  const sinal = (l: Linha) => (l.valor ?? 0) * (l.positivo ? 1 : -1)
+  const somado = r2(linhas.reduce((a, l) => a + sinal(l), 0))
   const falta = r2(diferenca - somado)
-  const validas = linhas.filter((l) => l.descricao.trim() && l.valor && l.valor > 0)
+  const fecha = Math.abs(falta) < 0.005
+  const piorou = Math.abs(falta) > Math.abs(diferenca) + 0.005
+  const validas = linhas.filter((l) => l.descricao.trim() && l.valor && l.valor > 0 && (!l.outra || l.pessoa.trim()))
   const rotulos = ehConta ? (["Entrada", "Saída"] as const) : (["Compra", "Estorno"] as const)
+  const podeOutra = ehConta && temEmprestimos()
+  // O que falta lançar, dito pelo lado certo (entrada ou saída; compra ou estorno)
+  const oQueFalta = (v: number) => `${v > 0 ? (ehConta ? "Falta entrar" : "Falta em compras") : ehConta ? "Falta sair" : "Falta em estornos"} ${formatarMoeda(Math.abs(v))}`
 
   const mudar = (id: string, campos: Partial<Linha>) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...campos } : l)))
 
+  /** Mais uma linha: repete a data e o tipo da última; o cursor vai para a descrição. */
+  function maisUma() {
+    setLinhas((ls) => {
+      const ultima = ls[ls.length - 1]
+      return [...ls, novaLinha({ data: ultima?.data ?? hoje, positivo: ultima?.positivo ?? diferenca > 0 })]
+    })
+  }
+
   async function salvar() {
-    if (!supabase || validas.length === 0) return
+    if (validas.length === 0) return
     setSalvando(true)
     try {
       if (item.tipo === "conta") {
-        const { error } = await supabase.from("transacoes").insert(
-          validas.map((l) =>
-            comHora(
-              {
-                natureza: l.positivo ? "receita" : "despesa",
-                descricao: l.descricao.trim(),
-                valor: l.valor,
-                data: l.data,
-                status: l.data > hoje ? "pendente" : "pago",
-                conta_id: item.conta.id,
-                entidade: item.conta.entidade_padrao ?? "pessoal",
-                categoria_id: null,
-                etiquetas: [],
-              },
-              l.data === hoje ? horaAgora() : null,
-            ),
-          ),
-        )
-        if (error) throw new Error(error.message)
+        await criarLancamentos.mutateAsync({
+          conta: item.conta,
+          contas: contas.data ?? [],
+          rascunhos: validas.map((l) => ({
+            chave: l.id,
+            natureza: l.positivo ? ("receita" as const) : ("despesa" as const),
+            descricao: l.descricao.trim(),
+            valor: l.valor!,
+            data: l.data,
+            status: l.data > hoje ? ("pendente" as const) : ("pago" as const),
+            categoria_id: null,
+            entidade: item.conta.entidade_padrao ?? "pessoal",
+            observacao: "",
+            etiquetas: [],
+            conta_id: item.conta.id,
+            recorrenteAte: null,
+            // De outra pessoa: vai para o Acerto de contas, fora dos gastos
+            emprestimoCom: l.outra ? l.pessoa.trim() : null,
+          })),
+        })
       } else {
         if (!item.cartao) throw new Error("Cartão não encontrado")
         // Garante que cai nesta fatura, qualquer que seja a data da compra
@@ -89,7 +131,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
       }
       recarregarTudo()
       toast.success(validas.length > 1 ? `${validas.length} registros lançados` : "Registro lançado", {
-        description: Math.abs(falta) < 0.005 ? "A diferença com o banco foi fechada." : `Ainda falta ${formatarMoeda(Math.abs(falta))}.`,
+        description: fecha ? "A diferença com o banco foi fechada." : `${oQueFalta(falta)}.`,
       })
       onFechar()
     } catch (e) {
@@ -105,77 +147,187 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
         <DialogHeader>
           <DialogTitle>Acertar a diferença com o banco</DialogTitle>
           <DialogDescription>
-            O banco está {diferenca > 0 ? "acima" : "abaixo"} do app em <strong>{formatarMoeda(Math.abs(diferenca))}</strong>. Pode faltar
-            lançar algo no app, ou pode haver registro no app que não existe no banco (ou com valor errado). Compare os últimos registros
-            com o app do banco: toque num deles para corrigir ou excluir, e lance aqui o que faltar.
+            Pode faltar lançar algo no app, ou pode haver registro no app que não existe no banco (ou com valor errado). Compare os
+            últimos registros com o app do banco: toque num deles para corrigir ou excluir, e lance aqui o que faltar.
           </DialogDescription>
         </DialogHeader>
 
+        {/* Os dois números e para que lado a diferença vai */}
+        <div className="grid gap-1.5 rounded-lg border p-2.5 text-sm">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                ["No app", noApp, ""],
+                ["No banco", noBanco, ""],
+                ["App depois", r2(noApp + somado), fecha ? "text-emerald-400" : "text-amber-300"],
+              ] as const
+            ).map(([rotulo, v, cor]) => (
+              <div key={rotulo} className="min-w-0">
+                <p className="truncate text-[11px] text-muted-foreground">{rotulo}</p>
+                <p className={cn("truncate font-medium tabular-nums", cor)}>{formatarMoeda(v)}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {diferenca > 0
+              ? ehConta
+                ? `O banco tem ${formatarMoeda(diferenca)} a mais que o app: o que falta no app é entrada (recarga, Pix recebido, saldo que já existia). Lançar saída aumenta a diferença.`
+                : `A fatura no banco está ${formatarMoeda(diferenca)} acima do app: faltam compras no app.`
+              : ehConta
+                ? `O banco tem ${formatarMoeda(-diferenca)} a menos que o app: o que falta no app é saída (gasto, tarifa, Pix enviado).`
+                : `A fatura no banco está ${formatarMoeda(-diferenca)} abaixo do app: falta estorno, ou há compra a mais no app.`}
+          </p>
+          {piorou && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-300">
+              <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+              Do jeito que está, a diferença aumenta em vez de diminuir. Confira se é {diferenca > 0 ? rotulos[0] : rotulos[1]} ou{" "}
+              {diferenca > 0 ? rotulos[1] : rotulos[0]}.
+            </p>
+          )}
+        </div>
+
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <section className="grid min-w-0 content-start gap-2">
-        <p className="text-sm font-medium">Lançar no app</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">Lançar no app</p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setCompleto(true)}>
+            <SlidersHorizontalIcon /> Formulário completo
+          </Button>
+        </div>
         <ul className="grid gap-2">
-          {linhas.map((l, k) => (
-            <li key={l.id} className="grid gap-1.5 rounded-lg border p-2">
-              <div className="flex gap-1.5">
-                <Input
-                  autoFocus={k === 0}
-                  value={l.descricao}
-                  onChange={(e) => mudar(l.id, { descricao: e.target.value })}
-                  placeholder={ehConta ? "Ex.: Pix, tarifa, rendimento" : "Ex.: compra no mercado"}
-                  autoCapitalize="sentences"
-                  className="min-w-0 flex-1"
-                />
-                {linhas.length > 1 && (
-                  <Button type="button" variant="ghost" size="icon" aria-label="Tirar linha" onClick={() => setLinhas((ls) => ls.filter((x) => x.id !== l.id))}>
-                    <Trash2Icon />
-                  </Button>
-                )}
-              </div>
-              <div className="flex gap-1.5">
-                <div className="grid h-9 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
-                  {[true, false].map((p) => (
-                    <button
-                      key={String(p)}
-                      type="button"
-                      onClick={() => mudar(l.id, { positivo: p })}
-                      className={cn(
-                        "rounded-md px-2 text-xs font-medium text-muted-foreground",
-                        l.positivo === p && (p === ehConta ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"),
-                      )}
-                    >
-                      {p ? rotulos[0] : rotulos[1]}
-                    </button>
-                  ))}
+          {linhas.map((l) => {
+            // O que falta sem contar esta linha: é o que o botão "Usar" preenche
+            const resto = r2(falta + sinal(l))
+            return (
+              <li key={l.id} className="grid gap-1.5 rounded-lg border p-2">
+                <div className="flex gap-1.5">
+                  <Input
+                    autoFocus
+                    data-campo={`desc-${l.id}`}
+                    value={l.descricao}
+                    onChange={(e) => mudar(l.id, { descricao: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return
+                      e.preventDefault()
+                      focar("data", l.id)
+                    }}
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder={ehConta ? "Ex.: Pix, tarifa, rendimento" : "Ex.: compra no mercado"}
+                    autoCapitalize="sentences"
+                    className="min-w-0 flex-1"
+                  />
+                  {linhas.length > 1 && (
+                    <Button type="button" variant="ghost" size="icon" aria-label="Tirar linha" onClick={() => setLinhas((ls) => ls.filter((x) => x.id !== l.id))}>
+                      <Trash2Icon />
+                    </Button>
+                  )}
                 </div>
-                <Input type="date" value={l.data} onChange={(e) => mudar(l.id, { data: e.target.value })} className="h-9 min-w-0 flex-1 px-2 text-sm" />
-              </div>
-              <MoneyInput value={l.valor} onValueChange={(v) => mudar(l.id, { valor: v })} className="h-10 text-base" />
-            </li>
-          ))}
+                <div className="flex gap-1.5">
+                  <div className="grid h-9 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+                    {[true, false].map((p) => (
+                      <button
+                        key={String(p)}
+                        type="button"
+                        onClick={() => mudar(l.id, { positivo: p })}
+                        className={cn(
+                          "rounded-md px-2 text-xs font-medium text-muted-foreground",
+                          l.positivo === p && (p === ehConta ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"),
+                        )}
+                      >
+                        {p ? rotulos[0] : rotulos[1]}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    type="date"
+                    data-campo={`data-${l.id}`}
+                    value={l.data}
+                    onChange={(e) => {
+                      mudar(l.id, { data: e.target.value })
+                      // No celular a data vem do seletor: escolheu, segue para o valor
+                      if (e.target.value && toque()) focar("valor", l.id)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return
+                      e.preventDefault()
+                      focar("valor", l.id)
+                    }}
+                    enterKeyHint="next"
+                    className="h-9 min-w-0 flex-1 px-2 text-sm"
+                  />
+                </div>
+                <div className="flex gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <MoneyInput
+                      data-campo={`valor-${l.id}`}
+                      value={l.valor}
+                      onValueChange={(v) => mudar(l.id, { valor: v })}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter") return
+                        e.preventDefault()
+                        // Linha pronta: abre a próxima (o cursor vai para a descrição dela)
+                        if (l.descricao.trim() && l.valor) maisUma()
+                      }}
+                      enterKeyHint="next"
+                      className="h-10 text-base"
+                    />
+                  </div>
+                  {Math.abs(resto) >= 0.005 && Math.abs(resto - sinal(l)) >= 0.005 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 shrink-0 px-2 text-xs"
+                      title="Preencher com o que falta para fechar a diferença"
+                      onClick={() => mudar(l.id, { valor: Math.abs(resto), positivo: resto > 0 })}
+                    >
+                      Usar {formatarMoeda(Math.abs(resto))}
+                    </Button>
+                  )}
+                </div>
+                {podeOutra && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="grid h-8 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
+                      {[false, true].map((o) => (
+                        <button
+                          key={String(o)}
+                          type="button"
+                          aria-pressed={l.outra === o}
+                          onClick={() => mudar(l.id, { outra: o })}
+                          className={cn("rounded-md px-2 text-xs font-medium text-muted-foreground", l.outra === o && (o ? "bg-sky-500/15 text-sky-300" : "bg-muted text-foreground"))}
+                        >
+                          {o ? "De outra pessoa" : "Meu"}
+                        </button>
+                      ))}
+                    </div>
+                    {l.outra && (
+                      <Input
+                        value={l.pessoa}
+                        onChange={(e) => mudar(l.id, { pessoa: e.target.value })}
+                        placeholder={l.positivo ? "Quem emprestou" : "Quem vai devolver"}
+                        autoCapitalize="words"
+                        className="h-8 min-w-0 flex-1 text-sm"
+                      />
+                    )}
+                    {l.outra && <p className="w-full text-[11px] text-muted-foreground">Vai para o Acerto de contas e não conta nos seus gastos.</p>}
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
 
         <div className="flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setLinhas((ls) => [
-                ...ls,
-                { id: crypto.randomUUID(), descricao: "", valor: Math.abs(falta) || null, positivo: falta > 0 || (falta === 0 && diferenca > 0), data: hoje },
-              ])
-            }
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={maisUma}>
             <PlusIcon /> Mais um
           </Button>
-          <span className={cn("text-xs tabular-nums", Math.abs(falta) < 0.005 ? "text-emerald-400" : "text-amber-300")}>
-            {Math.abs(falta) < 0.005 ? (
+          <span className={cn("text-xs tabular-nums", fecha ? "text-emerald-400" : "text-amber-300")}>
+            {fecha ? (
               <span className="flex items-center gap-1">
                 <BadgeCheckIcon className="size-3.5" /> Fecha a diferença
               </span>
             ) : (
-              `Falta ${formatarMoeda(Math.abs(falta))}`
+              oQueFalta(falta)
             )}
           </span>
         </div>
@@ -201,6 +353,11 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
         </DialogFooter>
       </DialogContent>
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
+      {/* Formulário normal, com todos os campos (categoria, de quem, empréstimo, parcelas...) */}
+      {completo && item.tipo === "conta" && <LancamentoDialog open onOpenChange={(o) => !o && setCompleto(false)} conta={item.conta} contas={contas.data ?? [item.conta]} />}
+      {completo && item.tipo === "fatura" && item.cartao && (
+        <CompraDialog open onOpenChange={(o) => !o && setCompleto(false)} cartao={item.cartao} competenciaVista={item.fatura.competencia} />
+      )}
     </Dialog>
   )
 }

@@ -2,22 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Saldo do banco acompanha o app em qualquer fluxo",
+    "titulo": "Acertar a diferença com o banco: lado certo, valor em branco e fluxo de digitação",
     "itens": [
-      "Antes, cada tela avisava o que lançou e o saldo informado do banco só",
-      "era somado se a conta ainda batesse 2,5 s depois. Dois avisos da mesma",
-      "conta ao mesmo tempo (Recebi junto, confirmar vários) se anulavam, dois",
-      "de contas diferentes se sobrescreviam, rede lenta perdia a soma, e",
-      "fluxos sem aviso (pedido, depósito da carteira, edição de valor de um",
-      "confirmado) nunca somavam.",
-      "Agora o app compara o próprio saldo antes e depois, com os dados já",
-      "recarregados: se a conta ou fatura estava batendo com o banco e o",
-      "número do app mudou, o informado muda junto, numa gravação só.",
-      "Importação de extrato e de fatura não mexe no valor informado."
+      "Mostra o saldo no app, no banco e como o app fica depois de lançar, dizendo se falta entrada ou saída; avisa quando o que foi digitado aumenta a diferença",
+      "O valor não vem mais preenchido: botão \"Usar R$ X\" coloca o que falta",
+      "\"Mais um\" repete a data e o tipo da última linha e leva o cursor para a descrição; Enter segue para a data e depois para o valor",
+      "Em contas: \"De outra pessoa\" (com o nome) manda o registro para o Acerto de contas",
+      "Botão \"Formulário completo\" abre o formulário normal de lançamento ou de compra"
     ]
   },
   {
-    "hash": "b5bd842",
+    "hash": "38bd6be",
+    "data": "2026-12-07",
+    "titulo": "Acertar a diferença com o banco: lado certo, valor em branco e fluxo de digitação",
+    "itens": [
+      "Mostra o saldo no app, no banco e como o app fica depois de lançar, dizendo se falta entrada ou saída; avisa quando o que foi digitado aumenta a diferença",
+      "O valor não vem mais preenchido: botão \"Usar R$ X\" coloca o que falta",
+      "\"Mais um\" repete a data e o tipo da última linha e leva o cursor para a descrição; Enter segue para a data e depois para o valor",
+      "Em contas: \"De outra pessoa\" (com o nome) manda o registro para o Acerto de contas",
+      "Botão \"Formulário completo\" abre o formulário normal de lançamento ou de compra"
+    ]
+  },
+  {
+    "hash": "350291c",
     "data": "2026-12-07",
     "titulo": "Saldo do banco acompanha o app em qualquer fluxo",
     "itens": [
