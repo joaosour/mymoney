@@ -2,15 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: conferência ao ligar a transação aos aparelhos do pedido e ligação do frete",
+    "titulo": "Campos de data sem quebra de linha (letra encolhe) e toque no aviso fecha só ele",
     "itens": [
-      "Depois de escolher a transação da compra, uma tela pergunta quais aparelhos do pedido ela pagou e compara aparelho + juros dos marcados com o total da transação (bate / sobra / passa). O frete diluído fica fora dessa conta; se a transação bater só somando o frete, a tela avisa.",
-      "Cada item do pedido mostra as duas contas: na compra (aparelho + juros) e custo final (com o frete).",
-      "Transações do pedido: botão \"Ligar frete\" e conferência de compra e frete contra as transações ligadas de cada tipo."
+      "Datas: date, time, month e datetime-local ficam em uma linha só; um ajuste global mede o texto mais largo possível (no iPhone, a data por extenso) e diminui a letra do campo até caber, com mínimo de 10px.",
+      "Avisos: o sonner não escreve o id do aviso no HTML, então o toque caía no \"fechar todos\". Agora o id sai do próprio aviso tocado e só ele é fechado."
     ]
   },
   {
-    "hash": "5ba0455",
+    "hash": "4b694f4",
+    "data": "2026-12-07",
+    "titulo": "Campos de data sem quebra de linha (letra encolhe) e toque no aviso fecha só ele",
+    "itens": [
+      "Datas: date, time, month e datetime-local ficam em uma linha só; um ajuste global mede o texto mais largo possível (no iPhone, a data por extenso) e diminui a letra do campo até caber, com mínimo de 10px.",
+      "Avisos: o sonner não escreve o id do aviso no HTML, então o toque caía no \"fechar todos\". Agora o id sai do próprio aviso tocado e só ele é fechado."
+    ]
+  },
+  {
+    "hash": "c623183",
     "data": "2026-12-07",
     "titulo": "Brick: conferência ao ligar a transação aos aparelhos do pedido e ligação do frete",
     "itens": [
