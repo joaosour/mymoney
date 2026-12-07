@@ -187,14 +187,10 @@
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x proximity;
   mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
 
   &::-webkit-scrollbar {
     display: none;
-  }
-  & > * > * {
-    scroll-snap-align: start;
   }
 }
 

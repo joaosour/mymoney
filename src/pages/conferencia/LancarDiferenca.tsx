@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 import { BadgeCheckIcon, PlusIcon, SlidersHorizontalIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AvisoAntesDoSaldoInicial } from "@/components/AvisoAntesDoSaldoInicial"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -193,6 +194,8 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             </p>
           )}
         </div>
+
+        {item.tipo === "conta" && <AvisoAntesDoSaldoInicial conta={vivo?.tipo === "conta" ? vivo.conta : item.conta} className="rounded-lg border" />}
 
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <section className="grid min-w-0 content-start gap-2">

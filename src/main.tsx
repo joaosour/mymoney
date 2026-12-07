@@ -5,6 +5,7 @@ import App from './App.tsx'
 import { aplicarModoTelaIos, aplicarPosicaoAcoes } from './lib/rolagem'
 import { registrarServiceWorker } from './lib/notificacoes'
 import { vigiarVersaoNova } from './lib/versaoNova'
+import { centralizarTrilhos } from './lib/trilho'
 
 // iPhone instalado: correção escolhida para a faixa embaixo da barra (Configurações)
 aplicarModoTelaIos()
@@ -14,6 +15,8 @@ aplicarPosicaoAcoes()
 registrarServiceWorker()
 // Versão nova saiu com o app aberto: recarrega em vez de quebrar ao abrir uma parte nova
 vigiarVersaoNova()
+// Filtros que deslizam para o lado: o item tocado vem para o centro
+centralizarTrilhos()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

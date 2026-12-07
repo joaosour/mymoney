@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Acertar a diferença: \"Mais campos\" leva a linha para o formulário completo e \"De outra pessoa\" no cartão",
+    "titulo": "Aviso de registro anterior ao saldo inicial e filtros que centralizam o item tocado",
     "itens": [
-      "Cada linha tem \"Mais campos\": abre o formulário normal (lançamento ou compra) já com descrição, valor, data, tipo e a pessoa; a linha sai da lista",
-      "\"De outra pessoa\" também nas compras de cartão: cria o empréstimo no Acerto de contas (a conta que paga a fatura recebe de volta) e tira dos gastos"
+      "Extrato e \"Lançar o que falta\": quando a conta tem registro confirmado com data anterior à do saldo inicial, avisa que ele não entra no saldo e oferece contar a partir da data dele (move a data do saldo inicial, com confirmação)",
+      "Filtros que deslizam para o lado: o item tocado rola sozinho para o centro"
     ]
   },
   {
-    "hash": "cea1776",
+    "hash": "53bd7fa",
+    "data": "2026-12-07",
+    "titulo": "Aviso de registro anterior ao saldo inicial e filtros que centralizam o item tocado",
+    "itens": [
+      "Extrato e \"Lançar o que falta\": quando a conta tem registro confirmado com data anterior à do saldo inicial, avisa que ele não entra no saldo e oferece contar a partir da data dele (move a data do saldo inicial, com confirmação)",
+      "Filtros que deslizam para o lado: o item tocado rola sozinho para o centro"
+    ]
+  },
+  {
+    "hash": "1369629",
     "data": "2026-12-07",
     "titulo": "Acertar a diferença: \"Mais campos\" leva a linha para o formulário completo e \"De outra pessoa\" no cartão",
     "itens": [

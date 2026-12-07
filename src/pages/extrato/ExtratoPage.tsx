@@ -62,6 +62,7 @@ import { Deslizavel } from "@/components/Deslizavel"
 import { useAcoesDeslize } from "@/components/AcoesDeslize"
 import { ClockIcon, TagsIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
+import { AvisoAntesDoSaldoInicial } from "@/components/AvisoAntesDoSaldoInicial"
 import { EditarReal } from "../conferencia/ConferenciaPage"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
@@ -498,6 +499,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
           </div>
         </CardContent>
         {contaId && <LinhaBanco contaId={contaId} />}
+        {contaId && contas.find((c) => c.id === contaId) && <AvisoAntesDoSaldoInicial conta={contas.find((c) => c.id === contaId)!} className="border-t" />}
       </Card>
 
       {lancamentos.isLoading ? (
