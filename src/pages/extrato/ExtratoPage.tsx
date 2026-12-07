@@ -57,7 +57,7 @@ import { Fragment } from "react"
 import { useRaizesDeCategoria } from "@/lib/api"
 import { temColunaHora, temColunaTroca } from "@/lib/hora"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, Link2Icon } from "lucide-react"
 import { Deslizavel } from "@/components/Deslizavel"
 import { useAcoesDeslize } from "@/components/AcoesDeslize"
 import { ClockIcon, TagsIcon } from "lucide-react"
@@ -539,26 +539,41 @@ function Extrato({ contas }: { contas: Conta[] }) {
                 </h2>
                 <Card className="py-0">
                   <ul className="divide-y">
-                    {lista.map((t) => (
-                      <LinhaExtrato
-                        key={t.id}
-                        t={t}
-                        conta={contaDoItem(t)}
-                        mostrarConta={!contaId}
-                        onAbrir={() => {
-                          if (selecao.ativo) return selecao.alternar(t.id)
-                          setEditarDetalhe(false)
-                          setDetalhe(t)
-                        }}
-                        marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
-                        destacado={destaque === t.id}
-                        onIcone={() => {
-                          if (!selecao.ativo) selecao.iniciar()
-                          selecao.alternar(t.id)
-                        }}
-                        deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(t)}
-                      />
-                    ))}
+                    {agruparJuntos(lista).map((bloco) => {
+                      const linha = (t: Transacao) => (
+                        <LinhaExtrato
+                          key={t.id}
+                          t={t}
+                          conta={contaDoItem(t)}
+                          mostrarConta={!contaId}
+                          onAbrir={() => {
+                            if (selecao.ativo) return selecao.alternar(t.id)
+                            setEditarDetalhe(false)
+                            setDetalhe(t)
+                          }}
+                          marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
+                          destacado={destaque === t.id}
+                          onIcone={() => {
+                            if (!selecao.ativo) selecao.iniciar()
+                            selecao.alternar(t.id)
+                          }}
+                          deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(t)}
+                        />
+                      )
+                      if (bloco.length === 1) return linha(bloco[0])
+                      return (
+                        <GrupoJunto
+                          key={bloco[0].recebimento_id}
+                          itens={bloco}
+                          conta={contaDoItem(bloco[0])}
+                          mostrarConta={!contaId}
+                          // Selecionando ou vindo de um link para um deles: já abre
+                          forcarAberto={selecao.ativo || bloco.some((t) => t.id === destaque)}
+                        >
+                          {bloco.map(linha)}
+                        </GrupoJunto>
+                      )
+                    })}
                   </ul>
                 </Card>
               </section>
@@ -647,6 +662,79 @@ function ResumoMes({ mes, itens }: { mes: string; itens: Transacao[] }) {
         <span className="text-rose-400">− {formatarMoeda(saidas)}</span>
       </span>
     </div>
+  )
+}
+
+/** Junta, na posição do primeiro, os registros do dia que chegaram num movimento só do banco. */
+function agruparJuntos(lista: Transacao[]): Transacao[][] {
+  const porGrupo = new Map<string, Transacao[]>()
+  for (const t of lista) if (t.recebimento_id) porGrupo.set(t.recebimento_id, [...(porGrupo.get(t.recebimento_id) ?? []), t])
+  const blocos: Transacao[][] = []
+  const feitos = new Set<string>()
+  for (const t of lista) {
+    const grupo = t.recebimento_id ? porGrupo.get(t.recebimento_id)! : null
+    if (!grupo || grupo.length < 2) blocos.push([t])
+    else if (!feitos.has(t.recebimento_id!)) {
+      feitos.add(t.recebimento_id!)
+      blocos.push(grupo)
+    }
+  }
+  return blocos
+}
+
+/**
+ * Recebido junto: aparece como o banco mostra, uma linha só com o total (um Pix de 3.950).
+ * Tocar abre os lançamentos que formam esse movimento, cada um com o seu valor.
+ */
+function GrupoJunto({
+  itens,
+  conta,
+  mostrarConta,
+  forcarAberto,
+  children,
+}: {
+  itens: Transacao[]
+  conta: Conta
+  mostrarConta: boolean
+  forcarAberto: boolean
+  children: ReactNode
+}) {
+  const [abertoPeloToque, setAberto] = useState(false)
+  const aberto = abertoPeloToque || forcarAberto
+  const entrada = ehEntrada(itens[0].natureza)
+  const total = itens.reduce((a, t) => a + t.valor, 0)
+  const hora = itens.find((t) => t.hora)?.hora
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={aberto}
+        onClick={() => setAberto(!abertoPeloToque)}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+      >
+        <div className="relative shrink-0">
+          <div className={cn("flex size-9 items-center justify-center rounded-full", entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400")}>
+            <Link2Icon className="size-4" />
+          </div>
+          {mostrarConta && <BancoLogo banco={conta.banco} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">
+            {entrada ? "Recebido junto" : "Pago junto"} ({itens.length})
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            {hora && <span className="tabular-nums">{formatarHora(hora)} · </span>}
+            {itens.map((t) => `${nomeDe(t)} (${formatarMoeda(t.valor)})`).join(" + ")}
+          </p>
+        </div>
+        <span className={cn("shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums", entrada ? "text-emerald-400" : "text-rose-400")}>
+          {entrada ? "+ " : "− "}
+          {formatarMoeda(total)}
+        </span>
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+      </button>
+      {aberto && <ul className="ml-6 divide-y border-l-2 border-emerald-500/30">{children}</ul>}
+    </li>
   )
 }
 

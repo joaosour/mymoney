@@ -39,6 +39,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Lançamentos: dentro do dia, ordenados pela hora (mais tarde em cima)",
       "Lançamentos: previstos com faixa e fundo próprios (atrasados em âmbar) para achar de relance o que falta confirmar",
       "Recebi junto / Paguei junto: selecione vários lançamentos da mesma conta e una num movimento só (um Pix de R$ 3.950 para duas vendas); cada um continua separado, o detalhe mostra o total e os outros, dá para separar, e a importação do extrato reconhece o Pix pela soma",
+      "No Extrato, lançamentos recebidos juntos aparecem como o banco mostra: uma linha só com o total (um Pix de R$ 3.950); tocar abre os lançamentos que a formam",
       "Recebi junto também nas Pendências (na tela e no aviso ao abrir o app): marque 2 ou mais e una de uma vez",
       "Importação do extrato: um movimento cujo valor é a soma de 2 a 4 previstos (combinação única, até 7 dias) confirma cada um e já os liga como recebidos juntos, sem criar registro novo",
       "Salvar rascunho ao sair de cadastros e edições (lançamentos, compras no cartão, produto, venda): volta preenchido ao abrir de novo",

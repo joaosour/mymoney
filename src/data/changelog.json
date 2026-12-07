@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Simulador da projeção: editar, remover e limpar entradas na janela",
+    "titulo": "Extrato: recebidos juntos aparecem como uma linha só",
     "itens": [
-      "Entradas incluídas ficam logo abaixo do menor saldo: toque para editar, X para tirar, Limpar para zerar.",
-      "Dias em volta do pior dia (3 antes e 3 depois, com movimento), com o saldo de antes riscado; a comparação é contra a projeção sem simulação nenhuma.",
-      "Lista de \"O que entra\" abre abaixo do campo, não por cima dele.",
-      "Explica que os itens do dia são o que entra e sai naquele dia."
+      "Lançamentos ligados pelo \"Recebi junto\" aparecem no Extrato como o",
+      "banco mostra: uma linha com o total (um Pix de R$ 3.950). Tocar abre os",
+      "lançamentos que formam o movimento, cada um com o seu valor. Abre",
+      "sozinho ao selecionar vários ou ao chegar por um link para um deles."
     ]
   },
   {
-    "hash": "46a2373",
+    "hash": "82ad78e",
+    "data": "2026-12-07",
+    "titulo": "Extrato: recebidos juntos aparecem como uma linha só",
+    "itens": [
+      "Lançamentos ligados pelo \"Recebi junto\" aparecem no Extrato como o",
+      "banco mostra: uma linha com o total (um Pix de R$ 3.950). Tocar abre os",
+      "lançamentos que formam o movimento, cada um com o seu valor. Abre",
+      "sozinho ao selecionar vários ou ao chegar por um link para um deles."
+    ]
+  },
+  {
+    "hash": "93f98de",
     "data": "2026-12-07",
     "titulo": "Simulador da projeção: editar, remover e limpar entradas na janela",
     "itens": [
