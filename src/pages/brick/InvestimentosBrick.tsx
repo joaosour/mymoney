@@ -180,8 +180,8 @@ function Resumo({ titulo, valor, classe }: { titulo: string; valor: number; clas
   )
 }
 
-/** Cores bem distintas: verde, azul, âmbar, vermelho e cinza */
-export const COR_BARRA = { vendido: "bg-green-500", estoque: "bg-blue-600", troca: "bg-amber-400", devolvido: "bg-red-600", sem: "bg-zinc-500/60" }
+/** Cores bem distintas: verde, azul, roxo, âmbar, vermelho e cinza */
+export const COR_BARRA = { vendido: "bg-green-500", estoque: "bg-blue-600", caminho: "bg-violet-400", troca: "bg-amber-400", devolvido: "bg-red-600", sem: "bg-zinc-500/60" }
 
 function Legenda() {
   const item = (cor: string, texto: string) => (
@@ -193,6 +193,7 @@ function Legenda() {
     <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
       {item(COR_BARRA.vendido, "vendido")}
       {item(COR_BARRA.estoque, "em estoque")}
+      {item(COR_BARRA.caminho, "a caminho")}
       {item(COR_BARRA.troca, "em troca")}
       {item(COR_BARRA.devolvido, "devolvido")}
       {item(COR_BARRA.sem, "sem aparelho (ou juros/frete)")}
@@ -200,13 +201,15 @@ function Legenda() {
   )
 }
 
-export function BarraInvestimento({ inv, className }: { inv: Pick<Investimento, "vendido" | "estoque" | "devolvido" | "semAparelho"> & { troca?: number }; className?: string }) {
+export function BarraInvestimento({ inv, className }: { inv: Pick<Investimento, "vendido" | "estoque" | "devolvido" | "semAparelho"> & { troca?: number; aCaminho?: number }; className?: string }) {
   const troca = inv.troca ?? 0
-  const base = inv.vendido + inv.estoque + troca + inv.devolvido + inv.semAparelho || 1
+  const caminho = inv.aCaminho ?? 0
+  const base = inv.vendido + inv.estoque + caminho + troca + inv.devolvido + inv.semAparelho || 1
   const pct = (v: number) => `${(v / base) * 100}%`
   const segmentos: [number, string][] = [
     [inv.vendido, COR_BARRA.vendido],
     [inv.estoque, COR_BARRA.estoque],
+    [caminho, COR_BARRA.caminho],
     [troca, COR_BARRA.troca],
     [inv.devolvido, COR_BARRA.devolvido],
   ]
@@ -214,7 +217,7 @@ export function BarraInvestimento({ inv, className }: { inv: Pick<Investimento, 
     <div
       className={cn("flex h-3 gap-px overflow-hidden rounded-full bg-zinc-500/25", className)}
       role="img"
-      aria-label={`Vendido ${pct(inv.vendido)}, em estoque ${pct(inv.estoque)}, em troca ${pct(troca)}, devolvido ${pct(inv.devolvido)}`}
+      aria-label={`Vendido ${pct(inv.vendido)}, em estoque ${pct(inv.estoque)}, a caminho ${pct(caminho)}, em troca ${pct(troca)}, devolvido ${pct(inv.devolvido)}`}
     >
       {segmentos.map(([v, cor]) => v > 0 && <div key={cor} className={cn("h-full", cor)} style={{ width: pct(v) }} />)}
     </div>
@@ -253,7 +256,7 @@ function CartaoInvestimento({
   }
   const jaLigado = inv.produtos.reduce((a, p) => a + (valorNaCompra(p)?.valor ?? p.custo_total ?? 0), 0)
   const resultado = inv.retornado - inv.valor
-  const semEstoque = inv.produtos.length > 0 && inv.qtd.estoque === 0 && inv.qtd.trocas === 0
+  const semEstoque = inv.produtos.length > 0 && inv.qtd.estoque === 0 && inv.qtd.trocas === 0 && inv.qtd.aCaminho === 0
   const ids = inv.compra.parcelas.map((x) => x.id)
 
   async function marcar(fn: () => Promise<void>, ok: string) {
@@ -312,9 +315,9 @@ function CartaoInvestimento({
         <BarraInvestimento inv={inv} />
         <p className="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
           <span>
-            {inv.produtos.length === 0
+            {inv.produtos.length === 0 && inv.qtd.aCaminho === 0
               ? "Nenhum aparelho ligado"
-              : [inv.qtd.vendidos && `${inv.qtd.vendidos} vendido(s)`, inv.qtd.estoque && `${inv.qtd.estoque} em estoque`, inv.qtd.trocas && `${inv.qtd.trocas} em troca`, inv.qtd.devolvidos && `${inv.qtd.devolvidos} devolvido(s)`].filter(Boolean).join(" · ")}
+              : [inv.qtd.vendidos && `${inv.qtd.vendidos} vendido(s)`, inv.qtd.estoque && `${inv.qtd.estoque} em estoque`, inv.qtd.aCaminho && `${inv.qtd.aCaminho} a caminho`, inv.qtd.trocas && `${inv.qtd.trocas} em troca`, inv.qtd.devolvidos && `${inv.qtd.devolvidos} devolvido(s)`].filter(Boolean).join(" · ")}
           </span>
           <span className={cn("tabular-nums", inv.quitado ? "text-green-400" : semEstoque ? "text-rose-400" : "")}>
             {inv.quitado ? `Voltou ${formatarMoeda(inv.retornado)}${resultado > 0.5 ? ` · lucro ${formatarMoeda(resultado)}` : ""}` : `Voltou ${formatarMoeda(inv.retornado)} · falta ${formatarMoeda(inv.falta)}${semEstoque ? " (sem estoque)" : ""}`}
@@ -323,7 +326,7 @@ function CartaoInvestimento({
       </button>
 
       {/* Atalhos sem expandir: gasto pessoal feito com o dinheiro da empresa, ou algo que não é investimento */}
-      {inv.produtos.length === 0 && (
+      {inv.produtos.length === 0 && inv.qtd.aCaminho === 0 && (
         // Os três sempre na mesma linha: dividem a largura e o texto quebra dentro do botão se precisar
         <div className="grid grid-cols-[1fr_1fr_1.25fr] gap-1 border-t px-2 py-1.5">
           <Button size="sm" variant="outline" className="h-auto min-h-7 min-w-0 gap-1 px-1.5 py-1 text-[11px] leading-tight whitespace-normal [&_svg]:size-3.5" onClick={() => void marcar(() => marcarUsoPessoal(ids, "pendente"), "Marcado como uso pessoal")}>
@@ -368,6 +371,15 @@ function CartaoInvestimento({
             </ul>
           ) : (
             <p className="text-muted-foreground">Ligue os aparelhos que foram comprados nesta transação para acompanhar o retorno.</p>
+          )}
+          {inv.qtd.aCaminho > 0 && (
+            <p className="flex items-center gap-1.5 rounded-lg bg-violet-500/10 px-2.5 py-2 text-violet-200">
+              <i className={cn("size-2.5 shrink-0 rounded-sm", COR_BARRA.caminho)} />
+              <span className="min-w-0 flex-1">
+                {inv.qtd.aCaminho} aparelho(s) a caminho{inv.pedidoId ? ` · pedido #${inv.pedidoId}` : ""}: ainda não chegaram do fornecedor
+              </span>
+              <span className="shrink-0 tabular-nums">{formatarMoeda(inv.aCaminho)}</span>
+            </p>
           )}
           {inv.semAparelho > 0.5 && inv.produtos.length > 0 && (
             <p className="text-muted-foreground">{formatarMoeda(inv.semAparelho)} desta compra não estão em nenhum aparelho (aparelho ainda não cadastrado, juros ou frete).</p>

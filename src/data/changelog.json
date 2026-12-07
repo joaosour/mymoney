@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: valor na compra (aparelho + juros) ao ligar aparelho de pedido a uma transação",
+    "titulo": "Brick: \"a caminho\" nos Investimentos (aparelhos de pedido que ainda não chegaram)",
     "itens": [
-      "Investimentos > Ligar aparelhos à compra: aparelho que veio de um pedido aparece com aparelho + juros (e a nota do pedido); o rodapé soma esses valores e diz se batem com o que falta ligar na transação.",
-      "Cadastro do produto e cartão do produto: quadro com o valor na compra e o custo total com o frete diluído."
+      "Itens de pedido pendente ou a caminho, ainda sem aparelho cadastrado, entram",
+      "na compra ligada ao item (ou na única compra paga do pedido) como \"a",
+      "caminho\": faixa roxa na barra, item na legenda, contagem no cartão e linha no",
+      "detalhe. Antes esse valor aparecia como \"sem aparelho\"."
     ]
   },
   {
-    "hash": "c296dda",
+    "hash": "9e89fe0",
+    "data": "2026-12-07",
+    "titulo": "Brick: \"a caminho\" nos Investimentos (aparelhos de pedido que ainda não chegaram)",
+    "itens": [
+      "Itens de pedido pendente ou a caminho, ainda sem aparelho cadastrado, entram",
+      "na compra ligada ao item (ou na única compra paga do pedido) como \"a",
+      "caminho\": faixa roxa na barra, item na legenda, contagem no cartão e linha no",
+      "detalhe. Antes esse valor aparecia como \"sem aparelho\"."
+    ]
+  },
+  {
+    "hash": "25ee711",
     "data": "2026-12-07",
     "titulo": "Brick: valor na compra (aparelho + juros) ao ligar aparelho de pedido a uma transação",
     "itens": [

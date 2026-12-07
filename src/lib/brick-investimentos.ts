@@ -91,11 +91,13 @@ export type Investimento = {
   estoque: number
   troca: number
   devolvido: number
+  /** Aparelhos de pedido pendente ou a caminho, ainda sem cadastro (valor na compra: aparelho + juros) */
+  aCaminho: number
   semAparelho: number
   retornado: number
   falta: number
   quitado: boolean
-  qtd: { vendidos: number; estoque: number; trocas: number; devolvidos: number }
+  qtd: { vendidos: number; estoque: number; trocas: number; devolvidos: number; aCaminho: number }
 }
 
 export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompleto[], pedidos: Pedido[], pagamentos: PagamentoBrick[]): Investimento[] {
@@ -124,6 +126,20 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
         if (i.compra_transacao_id) transacaoDoItem.set(i.produto_id, i.compra_transacao_id)
       }
 
+  // A caminho: itens de pedido pendente ou em trânsito que ainda não viraram aparelho cadastrado.
+  // Entram na compra ligada ao item ou, sem ela, na única compra paga do pedido.
+  const aCaminhoDoGrupo = new Map<string, { valor: number; qtd: number }>()
+  for (const p of pedidos) {
+    if (p.status !== "pendente" && p.status !== "em_transito") continue
+    for (const i of p.itens) {
+      if (i.produto_id || i.devolvido_em) continue
+      const chave = i.compra_transacao_id ? chaveDaTransacao.get(i.compra_transacao_id) : compraDoPedido.get(p.id)
+      if (!chave) continue
+      const a = aCaminhoDoGrupo.get(chave) ?? { valor: 0, qtd: 0 }
+      aCaminhoDoGrupo.set(chave, { valor: a.valor + n(i.custo_bruto) + n(i.juros_diluido), qtd: a.qtd + 1 })
+    }
+  }
+
   const doGrupo = new Map<string, ProdutoCompleto[]>()
   for (const p of produtos) {
     const ref = p.compra_transacao_id ?? transacaoDoItem.get(p.id)
@@ -139,7 +155,9 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
     const lista = doGrupo.get(compra.chave) ?? []
     const custo = (p: ProdutoCompleto) => n(p.custo_total)
     const soma = (f: (p: ProdutoCompleto) => boolean) => r2(lista.filter(f).reduce((a, p) => a + custo(p), 0))
-    const base = Math.max(compra.total, lista.reduce((a, p) => a + custo(p), 0))
+    const caminho = aCaminhoDoGrupo.get(compra.chave) ?? { valor: 0, qtd: 0 }
+    const aCaminho = r2(caminho.valor)
+    const base = Math.max(compra.total, lista.reduce((a, p) => a + custo(p), 0) + aCaminho)
     const pedidoId = [...compraDoPedido].find(([, k]) => k === compra.chave)?.[0] ?? null
     const reembolsos = pagamentos
       .filter((x) => x.tipo === "devolucao" && ((x.produto_id && lista.some((p) => p.id === x.produto_id)) || (pedidoId !== null && x.pedido_id === pedidoId)))
@@ -159,7 +177,8 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
       estoque,
       troca,
       devolvido,
-      semAparelho: r2(Math.max(0, base - vendido - estoque - troca - devolvido)),
+      aCaminho,
+      semAparelho: r2(Math.max(0, base - vendido - estoque - troca - devolvido - aCaminho)),
       retornado,
       falta: r2(Math.max(0, compra.total - retornado)),
       quitado: compra.total > 0 && retornado >= compra.total - 0.5,
@@ -168,6 +187,7 @@ export function calcularInvestimentos(todas: Transacao[], produtos: ProdutoCompl
         estoque: lista.filter((p) => emEstoque(p.status)).length,
         trocas: lista.filter((p) => p.status === "em_troca").length,
         devolvidos: lista.filter((p) => p.status === "devolvido").length,
+        aCaminho: caminho.qtd,
       },
     }
   })
