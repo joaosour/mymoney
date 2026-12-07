@@ -2,17 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Acertar a diferença com o banco: lado certo, valor em branco e fluxo de digitação",
+    "titulo": "Acertar a diferença: \"Mais campos\" leva a linha para o formulário completo e \"De outra pessoa\" no cartão",
     "itens": [
-      "Mostra o saldo no app, no banco e como o app fica depois de lançar, dizendo se falta entrada ou saída; avisa quando o que foi digitado aumenta a diferença",
-      "O valor não vem mais preenchido: botão \"Usar R$ X\" coloca o que falta",
-      "\"Mais um\" repete a data e o tipo da última linha e leva o cursor para a descrição; Enter segue para a data e depois para o valor",
-      "Em contas: \"De outra pessoa\" (com o nome) manda o registro para o Acerto de contas",
-      "Botão \"Formulário completo\" abre o formulário normal de lançamento ou de compra"
+      "Cada linha tem \"Mais campos\": abre o formulário normal (lançamento ou compra) já com descrição, valor, data, tipo e a pessoa; a linha sai da lista",
+      "\"De outra pessoa\" também nas compras de cartão: cria o empréstimo no Acerto de contas (a conta que paga a fatura recebe de volta) e tira dos gastos"
     ]
   },
   {
-    "hash": "38bd6be",
+    "hash": "cea1776",
+    "data": "2026-12-07",
+    "titulo": "Acertar a diferença: \"Mais campos\" leva a linha para o formulário completo e \"De outra pessoa\" no cartão",
+    "itens": [
+      "Cada linha tem \"Mais campos\": abre o formulário normal (lançamento ou compra) já com descrição, valor, data, tipo e a pessoa; a linha sai da lista",
+      "\"De outra pessoa\" também nas compras de cartão: cria o empréstimo no Acerto de contas (a conta que paga a fatura recebe de volta) e tira dos gastos"
+    ]
+  },
+  {
+    "hash": "b0e3f16",
     "data": "2026-12-07",
     "titulo": "Acertar a diferença com o banco: lado certo, valor em branco e fluxo de digitação",
     "itens": [

@@ -56,6 +56,8 @@ type Props = {
   cartao: Cartao
   /** Fatura que o usuário está vendo (usada para parcelas de compras antigas). */
   competenciaVista: string
+  /** Abre já preenchido (ex.: vindo de "Acertar a diferença"); com ele, o rascunho guardado não é usado */
+  inicial?: { descricao: string; valor: number | null; credito: boolean; data: string; outraData?: boolean; processamento?: string }
 }
 
 type NaoSalvos = { lista: number; formulario: boolean }
@@ -175,6 +177,7 @@ function CompraForm({
   onNaoSalvos,
   cartao: cartaoDaTela,
   competenciaVista,
+  inicial,
   estadoAtualRef,
   onRecomecar,
 }: Props & {
@@ -187,13 +190,13 @@ function CompraForm({
   const cartoes = useCartoes()
   // Rascunho guardado ao sair ("Salvar rascunho"): volta como estava (por cartão)
   const chaveRascunho = `compra-cartao:${cartaoDaTela.id}`
-  const [salvo] = useState(() => lerRascunho<Partial<EstadoCompra>>(chaveRascunho))
+  const [salvo] = useState(() => (inicial ? (inicial as Partial<EstadoCompra>) : lerRascunho<Partial<EstadoCompra>>(chaveRascunho)))
   function ini<K extends keyof EstadoCompra>(k: K, padrao: EstadoCompra[K]): EstadoCompra[K] {
     return salvo && k in salvo ? (salvo[k] as EstadoCompra[K]) : padrao
   }
   useEffect(() => {
-    if (salvo) avisarRascunhoRecuperado(onRecomecar)
-  }, [salvo, onRecomecar])
+    if (salvo && !inicial) avisarRascunhoRecuperado(onRecomecar)
+  }, [salvo, inicial, onRecomecar])
   const [cartaoId, setCartaoId] = useState(ini("cartaoId", cartaoDaTela.id))
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartaoDaTela
   const criar = useCriarCompra()

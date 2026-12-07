@@ -73,6 +73,8 @@ type Props = {
   contas?: Conta[];
   /** Categoria já marcada ao abrir (ex.: Alimentação na abertura rápida) */
   categoriaInicial?: string | null;
+  /** Abre já preenchido (ex.: vindo de "Acertar a diferença"); com ele, o rascunho guardado não é usado */
+  inicial?: { natureza: "receita" | "despesa"; descricao: string; valor: number | null; data: string; emprestimoCom?: string };
 };
 
 type NaoSalvos = { lista: number; formulario: boolean };
@@ -211,6 +213,7 @@ function LancamentoForm({
   conta,
   contas,
   categoriaInicial,
+  inicial,
   estadoAtualRef,
   onRecomecar,
 }: Props & {
@@ -222,13 +225,17 @@ function LancamentoForm({
   const criar = useCriarLancamentos();
   const descricaoRef = useRef<HTMLInputElement>(null);
   // Rascunho guardado ao sair ("Salvar rascunho"): o formulário volta como estava
-  const [salvo] = useState(() => lerRascunho<Partial<EstadoForm>>(CHAVE_RASCUNHO));
+  const [salvo] = useState(() =>
+    inicial
+      ? ({ ...inicial, emprestado: !!inicial.emprestimoCom, emprestimoCom: inicial.emprestimoCom ?? "" } as Partial<EstadoForm>)
+      : lerRascunho<Partial<EstadoForm>>(CHAVE_RASCUNHO),
+  );
   function ini<K extends keyof EstadoForm>(k: K, padrao: EstadoForm[K]): EstadoForm[K] {
     return salvo && k in salvo ? (salvo[k] as EstadoForm[K]) : padrao;
   }
   useEffect(() => {
-    if (salvo) avisarRascunhoRecuperado(onRecomecar);
-  }, [salvo, onRecomecar]);
+    if (salvo && !inicial) avisarRascunhoRecuperado(onRecomecar);
+  }, [salvo, inicial, onRecomecar]);
 
   const [natureza, setNatureza] = useState<"receita" | "despesa">(ini("natureza", "despesa"));
   const [descricao, setDescricao] = useState(ini("descricao", ""));

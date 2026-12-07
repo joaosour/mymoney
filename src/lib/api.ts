@@ -8,8 +8,8 @@ import { supabase } from "@/lib/supabase"
 import { avisarLancado, pausarAcompanhamento } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, horaAgora, temEmprestimos } from "@/lib/hora"
-import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados } from "@/lib/emprestimos"
-import { arvoreDeCategorias, type Cartao, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
+import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos } from "@/lib/emprestimos"
+import { arvoreDeCategorias, type Cartao, type Conta, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
 
 function db() {
@@ -185,6 +185,8 @@ export type NovaCompra = {
   }
   /** Último mês (1º dia) da recorrência mensal; só para compras não parceladas */
   recorrenteAte?: string | null
+  /** Compra de outra pessoa (só à vista): vai para o Acerto de contas, fora dos gastos */
+  emprestimoCom?: string | null
 }
 
 /** Compra nova: avisa a conferência com o banco (soma na fatura em que caiu). */
@@ -231,7 +233,22 @@ export function useCriarCompra() {
       }
 
       if (!c.parcelamento) {
-        checar(await db().from("transacoes").insert(comHora({ ...base, data_processamento: c.data_processamento }, c.hora ?? (c.data === hojeISO() ? horaAgora() : null))))
+        const linha = comHora({ ...base, data_processamento: c.data_processamento }, c.hora ?? (c.data === hojeISO() ? horaAgora() : null))
+        const pessoa = c.emprestimoCom?.trim()
+        if (pessoa && temEmprestimos()) {
+          const criada = checar(await db().from("transacoes").insert(linha).select("id").single())
+          // Quem recebe de volta é a conta que paga a fatura (no estorno, o contrário)
+          const conta = (lerCache<Conta[]>("contas") ?? []).find((x) => x.id === c.cartao.conta_pagamento_id)
+          const daqui = { nome: conta?.nome ?? c.cartao.nome, id: conta?.id ?? null }
+          const fora = { nome: pessoa, id: null }
+          const [credor, devedor] = c.credito ? [fora, daqui] : [daqui, fora]
+          const id = (criada as { id: string }).id
+          await criarEmprestimo(
+            { descricao: c.descricao, valor: c.valor, data: c.data, credor: credor.nome, devedor: devedor.nome, credor_conta_id: credor.id, devedor_conta_id: devedor.id },
+            { ids: [id], papel: "origem" },
+          )
+          await marcarForaDosGastos([id], true)
+        } else checar(await db().from("transacoes").insert(linha))
         avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
       }

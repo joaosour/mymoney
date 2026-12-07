@@ -12,7 +12,7 @@ import { useContas, useCriarLancamentos, useLancamentos } from "@/lib/api-lancam
 import { DetalheTransacao, LinhaTransacao } from "@/components/transacoes"
 import type { Transacao } from "@/lib/tipos"
 import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/conferencia"
-import { dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
+import { competenciaDaData, dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { temEmprestimos } from "@/lib/hora"
@@ -26,7 +26,7 @@ type Linha = {
   valor: number | null
   positivo: boolean
   data: string
-  /** De outra pessoa: vai para o Acerto de contas (só em conta) */
+  /** De outra pessoa: vai para o Acerto de contas */
   outra: boolean
   pessoa: string
 }
@@ -60,7 +60,8 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   const noApp = vivo?.app ?? item.app
   const noBanco = r2(noApp + diferenca)
   const [aberto, setAberto] = useState<Transacao | null>(null)
-  const [completo, setCompleto] = useState(false)
+  // Linha levada para o formulário completo (sai da lista daqui)
+  const [completo, setCompleto] = useState<Linha | null>(null)
   const ehConta = item.tipo === "conta"
   const hoje = hojeISO()
   // "positivo" = o que aumenta o número do app: entrada na conta, compra na fatura
@@ -73,7 +74,15 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   const piorou = Math.abs(falta) > Math.abs(diferenca) + 0.005
   const validas = linhas.filter((l) => l.descricao.trim() && l.valor && l.valor > 0 && (!l.outra || l.pessoa.trim()))
   const rotulos = ehConta ? (["Entrada", "Saída"] as const) : (["Compra", "Estorno"] as const)
-  const podeOutra = ehConta && temEmprestimos()
+  const podeOutra = temEmprestimos()
+  // Data que faz a compra cair nesta fatura, qualquer que seja a data dela
+  const naFatura = item.tipo === "fatura" && item.cartao ? dataDentroDaFatura(item.fatura.competencia, item.cartao.dia_fechamento) : null
+
+  /** Abre o formulário normal com o que já foi digitado na linha (que sai daqui). */
+  function abrirCompleto(l: Linha) {
+    setCompleto(l)
+    setLinhas((ls) => (ls.length > 1 ? ls.filter((x) => x.id !== l.id) : [novaLinha({ data: l.data, positivo: l.positivo })]))
+  }
   // O que falta lançar, dito pelo lado certo (entrada ou saída; compra ou estorno)
   const oQueFalta = (v: number) => `${v > 0 ? (ehConta ? "Falta entrar" : "Falta em compras") : ehConta ? "Falta sair" : "Falta em estornos"} ${formatarMoeda(Math.abs(v))}`
 
@@ -114,8 +123,6 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
         })
       } else {
         if (!item.cartao) throw new Error("Cartão não encontrado")
-        // Garante que cai nesta fatura, qualquer que seja a data da compra
-        const naFatura = dataDentroDaFatura(item.fatura.competencia, item.cartao.dia_fechamento)
         for (const l of validas)
           await criarCompra.mutateAsync({
             cartao: item.cartao,
@@ -127,6 +134,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             categoria_id: null,
             entidade: "pessoal",
             parcelamento: null,
+            emprestimoCom: l.outra ? l.pessoa.trim() : null,
           })
       }
       recarregarTudo()
@@ -188,12 +196,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
 
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <section className="grid min-w-0 content-start gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium">Lançar no app</p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setCompleto(true)}>
-            <SlidersHorizontalIcon /> Formulário completo
-          </Button>
-        </div>
+        <p className="text-sm font-medium">Lançar no app</p>
         <ul className="grid gap-2">
           {linhas.map((l) => {
             // O que falta sem contar esta linha: é o que o botão "Usar" preenche
@@ -285,8 +288,8 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
                     </Button>
                   )}
                 </div>
-                {podeOutra && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {podeOutra && (
                     <div className="grid h-8 shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5">
                       {[false, true].map((o) => (
                         <button
@@ -300,18 +303,21 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
                         </button>
                       ))}
                     </div>
-                    {l.outra && (
+                  )}
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 px-2 text-xs" title="Abrir o formulário completo com esta linha" onClick={() => abrirCompleto(l)}>
+                    <SlidersHorizontalIcon /> Mais campos
+                  </Button>
+                  {l.outra && (
                       <Input
                         value={l.pessoa}
                         onChange={(e) => mudar(l.id, { pessoa: e.target.value })}
                         placeholder={l.positivo ? "Quem emprestou" : "Quem vai devolver"}
                         autoCapitalize="words"
-                        className="h-8 min-w-0 flex-1 text-sm"
+                        className="order-last h-8 w-full text-sm"
                       />
-                    )}
-                    {l.outra && <p className="w-full text-[11px] text-muted-foreground">Vai para o Acerto de contas e não conta nos seus gastos.</p>}
-                  </div>
-                )}
+                  )}
+                  {l.outra && <p className="order-last w-full text-[11px] text-muted-foreground">Vai para o Acerto de contas e não conta nos seus gastos.</p>}
+                </div>
               </li>
             )
           })}
@@ -354,9 +360,36 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
       </DialogContent>
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
       {/* Formulário normal, com todos os campos (categoria, de quem, empréstimo, parcelas...) */}
-      {completo && item.tipo === "conta" && <LancamentoDialog open onOpenChange={(o) => !o && setCompleto(false)} conta={item.conta} contas={contas.data ?? [item.conta]} />}
+      {completo && item.tipo === "conta" && (
+        <LancamentoDialog
+          open
+          onOpenChange={(o) => !o && setCompleto(null)}
+          conta={item.conta}
+          contas={contas.data ?? [item.conta]}
+          inicial={{
+            natureza: completo.positivo ? "receita" : "despesa",
+            descricao: completo.descricao,
+            valor: completo.valor,
+            data: completo.data,
+            emprestimoCom: completo.outra ? completo.pessoa.trim() : "",
+          }}
+        />
+      )}
       {completo && item.tipo === "fatura" && item.cartao && (
-        <CompraDialog open onOpenChange={(o) => !o && setCompleto(false)} cartao={item.cartao} competenciaVista={item.fatura.competencia} />
+        <CompraDialog
+          open
+          onOpenChange={(o) => !o && setCompleto(null)}
+          cartao={item.cartao}
+          competenciaVista={item.fatura.competencia}
+          inicial={{
+            descricao: completo.descricao,
+            valor: completo.valor,
+            credito: !completo.positivo,
+            data: completo.data,
+            // Data fora desta fatura: mantém a compra nela
+            ...(naFatura && competenciaDaData(completo.data, item.cartao.dia_fechamento) !== item.fatura.competencia ? { outraData: true, processamento: naFatura } : {}),
+          }}
+        />
       )}
     </Dialog>
   )
