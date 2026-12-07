@@ -1,17 +1,26 @@
 [
   {
     "hash": "",
-    "data": "2026-12-06",
-    "titulo": "Brick: detalhes da venda reorganizados e campos de custo alinhados",
+    "data": "2026-12-07",
+    "titulo": "Brick: lucro da venda volta a ser o gravado; custo corrigido ajusta só a diferença",
     "itens": [
-      "Cadastro de produto: os campos lado a lado não esticam mais quando a sugestão do pedido aparece em só um deles (o \"R$\" e o valor saíam do lugar).",
-      "Aba Vendas: a área aberta do cartão virou uma tabela de custo, venda e lucro (aparelho, adicionais, total e margem) e uma lista alinhada de rótulo e valor; os dois IMEIs aparecem juntos e os botões ficam em grade.",
-      "A seção Venda do cartão do produto usa a mesma lista.",
-      "Lucro da venda calculado por venda − custo; editar o custo de um aparelho vendido passa a regravar o lucro."
+      "Venda com troca (do app antigo) tem lucro diferente de venda − custo, porque o",
+      "aparelho recebido entra na conta. As telas voltam a usar o lucro gravado e a",
+      "edição do custo de um vendido ajusta esse lucro pela diferença do custo."
     ]
   },
   {
-    "hash": "ef8b38f",
+    "hash": "c55f6b5",
+    "data": "2026-12-07",
+    "titulo": "Brick: lucro da venda volta a ser o gravado; custo corrigido ajusta só a diferença",
+    "itens": [
+      "Venda com troca (do app antigo) tem lucro diferente de venda − custo, porque o",
+      "aparelho recebido entra na conta. As telas voltam a usar o lucro gravado e a",
+      "edição do custo de um vendido ajusta esse lucro pela diferença do custo."
+    ]
+  },
+  {
+    "hash": "48ffc47",
     "data": "2026-12-06",
     "titulo": "Brick: detalhes da venda reorganizados e campos de custo alinhados",
     "itens": [

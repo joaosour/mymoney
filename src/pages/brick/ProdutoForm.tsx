@@ -279,8 +279,10 @@ function FormProduto({
     custo_adicional: form.custo_adicional ?? 0,
     desc_adicional: form.desc_adicional.trim() || null,
     custo_total: custoTotal,
-    // Vendido: o lucro acompanha o custo corrigido
-    ...(vendido && editar?.preco_venda_final != null ? { lucro: r2(editar.preco_venda_final - custoTotal) } : {}),
+    // Vendido: o lucro acompanha a correção do custo (só a diferença, para não desfazer a conta de uma venda com troca)
+    ...(vendido && editar?.preco_venda_final != null && Math.abs(custoTotal - (editar.custo_total ?? 0)) > 0.004
+      ? { lucro: r2((editar.lucro ?? editar.preco_venda_final - (editar.custo_total ?? 0)) - (custoTotal - (editar.custo_total ?? 0))) }
+      : {}),
     preco_venda: form.preco_venda ?? 0,
     dtcompra: form.dtcompra,
     compra_transacao_id: form.compra_transacao_id,

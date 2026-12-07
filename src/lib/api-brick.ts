@@ -227,8 +227,8 @@ export async function excluirVendaAvulsa(v: VendaAvulsa) {
 export function totaisDaVenda(p: Pick<ProdutoCompleto, "custo_total" | "preco_venda_final" | "lucro" | "adicionais">) {
   const custoAparelho = n(p.custo_total)
   const valorAparelho = n(p.preco_venda_final)
-  // Pela conta (venda − custo): o lucro gravado fica velho quando o custo é corrigido depois da venda
-  const lucroAparelho = p.custo_total != null || p.lucro == null ? r2(valorAparelho - custoAparelho) : n(p.lucro)
+  // O lucro gravado vale: numa venda com troca ele não é venda − custo (o aparelho recebido entra na conta)
+  const lucroAparelho = p.lucro != null ? n(p.lucro) : valorAparelho - custoAparelho
   const custoAdic = p.adicionais.reduce((a, x) => a + x.custo_unitario * x.quantidade, 0)
   const valorAdic = p.adicionais.reduce((a, x) => a + x.preco_venda_unitario * x.quantidade, 0)
   const lucroAdic = p.adicionais.reduce((a, x) => a + x.lucro_unitario * x.quantidade, 0)
