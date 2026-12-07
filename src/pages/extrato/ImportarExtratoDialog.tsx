@@ -472,7 +472,7 @@ function RevisaoExtrato({
       iphone: inc.filter((m) => m.etiquetas.includes("iPhone")).length,
       duplicados: movimentos.filter((m) => m.duplicada).length,
       antes: movimentos.filter((m) => m.antesDoInicio).length,
-      conciliados: inc.filter((m) => m.previstoId).length,
+      conciliados: inc.reduce((a, m) => a + (m.previstoId ? 1 : (m.previstosJuntos?.length ?? 0)), 0),
       avisos: movimentos.filter((m) => m.avisos.length).length,
       lancados: movimentos.filter((m) => m.parecido?.dias === 0).length,
       fora: movimentos.filter((m) => !m.incluir).length,
@@ -764,6 +764,9 @@ function LinhaMovimento({
                 </span>
               ))}
               {m.previstoId && <span className="text-emerald-400">· confirma previsto</span>}
+              {!m.previstoId && !!m.previstosJuntos?.length && (
+                <span className="text-emerald-400">· confirma {m.previstosJuntos.length} previstos juntos</span>
+              )}
               {m.avisos.length > 0 && <AlertTriangleIcon className="size-3 text-amber-400" />}
             </p>
           </div>

@@ -211,6 +211,7 @@ export function analisarExtrato(
       cartaoPagoId,
       previstoId,
       previstoDescricao,
+      previstosJuntos: null as MovimentoImportado["previstosJuntos"],
       duplicada,
       parecido: null,
       antesDoInicio,
@@ -261,6 +262,40 @@ export function analisarExtrato(
         m.avisos.push(`Parece já lançado: “${nome}”, mesmo valor e mesma data.${desmarcar ? " Desmarcado para não duplicar." : ""}`)
       }
     }
+  }
+
+  // ---------- Um movimento para vários previstos ----------
+  // Um Pix de 3.950 para duas vendas previstas de 2.000 e 1.950: confirma as duas e liga como
+  // recebidas juntas. Só quando existe uma única combinação possível (2 a 4 previstos, até 7 dias).
+  for (const m of movimentos) {
+    if (m.duplicada || m.previstoId || m.antesDoInicio || m.parecido?.dias === 0) continue
+    if (m.tipo !== "receita" && m.tipo !== "despesa") continue
+    const candidatos = previstosLivres
+      .filter((p) => p.valor > 0 === m.valor > 0 && Math.abs(p.valor) < Math.abs(m.valor) && diasEntre(p.data, m.data) <= 7)
+      .slice(0, 14)
+    const alvo = Math.round(Math.abs(m.valor) * 100)
+    const achadas: Existente[][] = []
+    const buscar = (inicio: number, resto: number, escolhidos: Existente[]) => {
+      if (achadas.length > 1) return
+      if (resto === 0 && escolhidos.length >= 2) return void achadas.push([...escolhidos])
+      if (resto <= 0 || escolhidos.length === 4) return
+      for (let k = inicio; k < candidatos.length; k++) {
+        escolhidos.push(candidatos[k])
+        buscar(k + 1, resto - Math.round(Math.abs(candidatos[k].valor) * 100), escolhidos)
+        escolhidos.pop()
+      }
+    }
+    buscar(0, alvo, [])
+    if (achadas.length !== 1) continue
+    const partes = achadas[0]
+    m.previstosJuntos = partes.map((p) => ({ id: p.id, descricao: p.apelido || p.descricao, valor: Math.abs(p.valor) }))
+    for (const p of partes) {
+      usados.add(p.id)
+      previstosLivres.splice(previstosLivres.indexOf(p), 1)
+    }
+    m.avisos.push(
+      `Vale por ${partes.length} previstos (${partes.map((p) => `“${p.apelido || p.descricao}” ${fmt(Math.abs(p.valor))}`).join(" + ")}): confirma cada um e liga como ${m.valor > 0 ? "recebidos" : "pagos"} juntos, em vez de criar outro.`,
+    )
   }
 
   // ---------- Conferências ----------

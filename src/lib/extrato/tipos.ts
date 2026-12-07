@@ -58,6 +58,11 @@ export type MovimentoImportado = MovimentoBruto & {
   /** Lançamento previsto que este movimento confirma (conciliação) */
   previstoId: string | null
   previstoDescricao: string | null
+  /**
+   * Vários previstos que somam este movimento (um Pix só para duas vendas): em vez de criar um
+   * registro novo, a importação confirma cada um e liga todos como "recebidos juntos".
+   */
+  previstosJuntos?: { id: string; descricao: string; valor: number }[] | null
   duplicada: boolean
   /**
    * Registro já lançado no app com o mesmo valor e data igual (dias 0) ou com 1 dia de diferença

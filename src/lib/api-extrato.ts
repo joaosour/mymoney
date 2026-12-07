@@ -458,7 +458,9 @@ export function useImportarExtrato() {
           faturaDe.set(m.chave, id)
         }
 
-        const novos = movimentos.filter((m) => !m.previstoId)
+        // Um movimento que vale por vários previstos (só faz sentido como receita ou despesa)
+        const juntos = movimentos.filter((m) => !m.previstoId && m.previstosJuntos?.length && (m.tipo === "receita" || m.tipo === "despesa"))
+        const novos = movimentos.filter((m) => !m.previstoId && !juntos.includes(m))
         const linhas = novos.map((m) => {
           const pagamento = m.tipo === "pagamento_fatura" && faturaDe.has(m.chave)
           return comHora({
@@ -489,6 +491,15 @@ export function useImportarExtrato() {
           )
         }
 
+        // Um movimento para vários previstos: cada um vira confirmado (com o seu valor) e todos
+        // ficam ligados como recebidos juntos. O id do banco fica no primeiro, para não reimportar.
+        for (const m of juntos) {
+          const recebimento_id = crypto.randomUUID()
+          const ids = m.previstosJuntos!.map((p) => p.id)
+          checar(await db().from("transacoes").update({ status: "pago", data: m.data, recebimento_id, importacao_id: importacao.id }).in("id", ids))
+          if (m.idExterno) checar(await db().from("transacoes").update({ id_externo: m.idExterno }).eq("id", ids[0]))
+        }
+
         // Faturas quitadas
         const faturas = [...new Set(faturaDe.values())]
         if (faturas.length) {
@@ -505,7 +516,7 @@ export function useImportarExtrato() {
               .eq("id", conta.id),
           )
         }
-        return { inseridos: linhas.length, conciliados: movimentos.length - novos.length }
+        return { inseridos: linhas.length, conciliados: movimentos.length - novos.length - juntos.length + juntos.reduce((a, m) => a + m.previstosJuntos!.length, 0) }
       } catch (erro) {
         await db().from("importacoes").delete().eq("id", importacao.id)
         throw erro

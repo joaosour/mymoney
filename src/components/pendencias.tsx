@@ -2,11 +2,12 @@
 // Pendências, no aviso ao abrir o app e na faixa do Início.
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, PencilIcon, XIcon } from "lucide-react"
+import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, Link2Icon, PencilIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { dataAoConfirmar } from "@/lib/confirmarData"
 
 import { MoneyInput } from "@/components/MoneyInput"
+import { JuntarRecebimentoDialog } from "@/components/RecebimentoJunto"
 import { CaixaSelecao } from "@/components/selecao"
 import { DetalheTransacao, linkFatura } from "@/components/transacoes"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,7 @@ import { diasDeAtraso, type Pendencia, reativarPendencia, silenciarPendencia } f
 import { dataCurta, dataLonga, ehDataValida, hojeISO, partesISO, somarDias } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
+import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
 import { nomeDe } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { PagarDialog } from "@/pages/faturas/PagamentoFatura"
@@ -56,6 +58,13 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
       return n
     })
   const marcados = itens.filter((p) => selecionados.has(p.chave))
+  // Recebi junto: 2 ou mais lançamentos marcados, da mesma conta e do mesmo sentido
+  const [juntando, setJuntando] = useState(false)
+  // No aviso (lista compacta) as caixas de marcar só aparecem quando pede para unir
+  const [escolhendo, setEscolhendo] = useState(false)
+  const lancamentosMarcados = marcados.flatMap((p) => (p.tipo === "lancamento" ? [p.item] : []))
+  const podeJuntar = marcados.length >= 2 && lancamentosMarcados.length === marcados.length && !motivoParaNaoJuntar(lancamentosMarcados)
+  const totalMarcado = lancamentosMarcados.reduce((a, t) => a + t.valor, 0)
 
   async function confirmar(p: Pendencia) {
     if (p.tipo === "fatura") return setPagandoFatura(p)
@@ -97,6 +106,23 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
           </Button>
         </div>
       )}
+      {podeJuntar && (
+        <Button size="sm" className="h-auto min-h-8 bg-emerald-600 py-1.5 whitespace-normal text-white hover:bg-emerald-600/90" onClick={() => setJuntando(true)}>
+          <Link2Icon /> {marcados[0].entrada ? "Recebi junto" : "Paguei junto"} (um Pix de {formatarMoeda(totalMarcado)})
+        </Button>
+      )}
+      {compacta && itens.filter((p) => p.tipo === "lancamento").length >= 2 && (
+        <button
+          type="button"
+          className="justify-self-start px-1 text-left text-xs text-primary"
+          onClick={() => {
+            setEscolhendo(!escolhendo)
+            setSelecionados(new Set())
+          }}
+        >
+          {escolhendo ? "Cancelar: marque 2 ou mais da mesma conta que vieram num Pix só" : "Vieram vários num Pix só? Recebi junto"}
+        </button>
+      )}
 
       <ul className="grid min-w-0 grid-cols-1 gap-1.5">
         {itens.map((p) => {
@@ -114,7 +140,7 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
               )}
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                {!compacta && (
+                {(!compacta || escolhendo) && (
                   <button type="button" aria-label={marcado ? "Desmarcar" : "Marcar"} onClick={() => alternar(p.chave)}>
                     <CaixaSelecao marcado={marcado} />
                   </button>
@@ -242,6 +268,17 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
         }}
       />
 
+      {juntando && (
+        <JuntarRecebimentoDialog
+          itens={lancamentosMarcados}
+          onFechar={() => setJuntando(false)}
+          onFeito={() => {
+            setJuntando(false)
+            setEscolhendo(false)
+            setSelecionados(new Set())
+          }}
+        />
+      )}
       {pagandoFatura?.tipo === "fatura" && (
         <PagarDialog
           aberto
