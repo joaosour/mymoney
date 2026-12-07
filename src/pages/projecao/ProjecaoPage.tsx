@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
-import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, TrendingDownIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, FlaskConicalIcon, TrendingDownIcon, XIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 
 import { MesNavegador } from "@/components/MesNavegador"
@@ -10,6 +10,7 @@ import { contasNoModo, useModo } from "@/lib/modo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { Label } from "@/components/ui/label"
@@ -18,11 +19,23 @@ import { Switch } from "@/components/ui/switch"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { dataCurta, dataLonga, ehDataValida, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type DiaProjecao } from "@/lib/projecao"
+import {
+  contaPagadora,
+  movimentoDaSimulacao,
+  movimentosDe,
+  periodoNecessario,
+  projetarContas,
+  type DiaProjecao,
+  type Movimento,
+  type MovimentoSimulado,
+  type Simulacao,
+} from "@/lib/projecao"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { DetalheTransacao, linkFatura } from "@/components/transacoes"
 import { ehIphone } from "@/lib/modo"
 import { cn } from "@/lib/utils"
+
+import { SimularVenda } from "./SimularVenda"
 
 export function ProjecaoPage() {
   const contas = useContas()
@@ -49,6 +62,8 @@ export function ProjecaoPage() {
   }
   return <ProjecaoDasContas contas={contas.data!} />
 }
+
+type Dia = DiaProjecao<Movimento | MovimentoSimulado>
 
 const configGrafico = { saldo: { label: "Saldo", color: "var(--chart-2)" } } satisfies ChartConfig
 
@@ -77,6 +92,9 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
   const navigate = useNavigate()
   const [aberto, setAberto] = useState<string | null>(null)
+  // Vendas simuladas: só nesta tela, somem ao sair (nada vai para o banco)
+  const [simulacoes, setSimulacoes] = useState<Simulacao[]>([])
+  const [simulando, setSimulando] = useState<Simulacao | "nova" | null>(null)
   const { modo } = useModo()
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
@@ -85,7 +103,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const lancamentos = useLancamentos(desde, ate, contaId)
   const faturas = useFaturasAPagar(desde, ate)
 
-  const [dias, saldoReal] = useMemo((): [DiaProjecao[], Map<string, number>] => {
+  const [dias, saldoReal] = useMemo((): [Dia[], Map<string, number>] => {
     if (!lancamentos.data || !faturas.data) return [[], new Map()]
     const r2 = (v: number) => Math.round(v * 100) / 100
     const lanc = iphone === "so" ? lancamentos.data.filter(ehIphone) : lancamentos.data
@@ -98,14 +116,16 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
               return { ...f, restante: r2(iphone === "so" ? doIphone : f.restante - doIphone) }
             })
             .filter((f) => f.restante > 0.005)
-    const movs = movimentosDe(lanc, fats, contaPagadora(cartoes.data ?? [], contas))
+    const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDe(lanc, fats, contaPagadora(cartoes.data ?? [], contas)), ...simulacoes.map(movimentoDaSimulacao)].sort(
+      (a, b) => a.data.localeCompare(b.data),
+    )
     // "Só iPhone" mostra o fluxo do iPhone acumulado (parte de zero)
     const base = contasNoModo(selecionadas, modo).map((c) => (iphone === "so" ? { ...c, saldo_inicial: 0 } : c))
     const previsto = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
     // Real: só o que já foi confirmado (sem os previstos/pendentes)
     const real = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados: true })
     return [previsto, new Map(real.map((d) => [d.data, d.saldo]))]
-  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, modo, iphone])
+  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, modo, iphone, simulacoes])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
   const resumo = useMemo(() => {
@@ -224,7 +244,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                 <ChartTooltip
                   cursor={{ stroke: "var(--border)" }}
                   content={({ active, payload }) => {
-                    const d = active ? (payload?.[0]?.payload as DiaProjecao | undefined) : undefined
+                    const d = active ? (payload?.[0]?.payload as Dia | undefined) : undefined
                     if (!d) return null
                     return (
                       <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
@@ -286,6 +306,44 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
               </Label>
             </div>
           </>
+        )}
+      </div>
+      <div className="mb-3 grid gap-2 rounded-lg border border-dashed border-violet-400/40 bg-violet-500/5 px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {simulacoes.length === 0
+              ? "E se eu vender um aparelho do estoque? Simule o recebimento numa data."
+              : `${simulacoes.length === 1 ? "1 venda simulada" : `${simulacoes.length} vendas simuladas`}: + ${formatarMoeda(simulacoes.reduce((a, s) => a + s.valor, 0))} (some ao sair da tela)`}
+          </p>
+          <Button size="sm" variant="outline" className="shrink-0" onClick={() => setSimulando("nova")}>
+            <FlaskConicalIcon />
+            Simular venda
+          </Button>
+        </div>
+        {simulacoes.length > 0 && (
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
+            {simulacoes.map((s) => (
+              <li key={s.id} className="flex min-w-0 items-center gap-2 rounded-md bg-violet-500/10 py-1 pr-1 pl-2.5 text-xs">
+                <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSimulando(s)}>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">{dataCurta(s.data)}</span>
+                  <span className="min-w-0 flex-1 truncate">{s.nome}</span>
+                  <span className="shrink-0 whitespace-nowrap text-emerald-400 tabular-nums">+ {formatarMoeda(s.valor)}</span>
+                </button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={`Remover simulação de ${s.nome}`}
+                  onClick={() => setSimulacoes((l) => l.filter((x) => x.id !== s.id))}
+                >
+                  <XIcon />
+                </Button>
+              </li>
+            ))}
+            {simulacoes.some((s) => !contasNoModo(selecionadas, modo).some((c) => c.id === s.contaId)) && (
+              <li className="text-[11px] text-amber-300">Há simulação em uma conta que não está na visão atual: ela não entra neste saldo.</li>
+            )}
+            {somenteConfirmados && <li className="text-[11px] text-amber-300">“Só confirmados” está ligado: as simulações não entram no saldo.</li>}
+          </ul>
         )}
       </div>
       {iphone !== "considerar" && modo !== "pessoal" && (
@@ -363,23 +421,35 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                   {expandido && (
                     <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 px-4 pb-3">
                       {d.movimentos.map((m) => (
-                        <li key={m.tipo === "fatura" ? m.fatura.id : m.item.id} className="min-w-0">
+                        <li key={m.tipo === "fatura" ? m.fatura.id : m.tipo === "simulacao" ? m.sim.id : m.item.id} className="min-w-0">
                           <button
                             type="button"
                             onClick={() =>
                               m.tipo === "fatura"
                                 ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia))
-                                : setDetalhe(m.item)
+                                : m.tipo === "simulacao"
+                                  ? setSimulando(m.sim)
+                                  : setDetalhe(m.item)
                             }
-                            className="flex w-full min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted"
+                            className={cn(
+                              "flex w-full min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted",
+                              m.tipo === "simulacao" && "border border-dashed border-violet-400/50 bg-violet-500/10 hover:bg-violet-500/20",
+                            )}
                           >
+                          {m.tipo === "simulacao" && <FlaskConicalIcon className="size-3.5 shrink-0 text-violet-300" />}
                           {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
                           <span className="min-w-0 flex-1 truncate">
                             {m.tipo === "fatura"
                               ? `Fatura ${m.fatura.cartao_nome} (${nomeMes(m.fatura.competencia)})`
-                              : nomeDe(m.item)}
+                              : m.tipo === "simulacao"
+                                ? m.sim.nome
+                                : nomeDe(m.item)}
                           </span>
-                          {m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">previsto</span>}
+                          {m.tipo === "simulacao" ? (
+                            <span className="shrink-0 text-[10px] text-violet-300">simulação</span>
+                          ) : (
+                            m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">previsto</span>
+                          )}
                           <span className={cn("shrink-0 whitespace-nowrap tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
                             {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
                           </span>
@@ -396,6 +466,22 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
         </Card>
       )}
       {detalhe && <DetalheTransacao item={detalhe} onFechar={() => setDetalhe(null)} />}
+      {simulando && (
+        <SimularVenda
+          contas={contas}
+          contaPadrao={contaId ?? contasNoModo(selecionadas, modo)[0]?.id ?? null}
+          inicial={simulando === "nova" ? null : simulando}
+          jaSimulados={simulacoes.map((s) => s.produtoId)}
+          onSalvar={(s) => {
+            setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
+            // leva até o dia simulado
+            setMes(primeiroDiaDoMes(s.data))
+            setDestaque(s.data)
+          }}
+          onRemover={(id) => setSimulacoes((l) => l.filter((x) => x.id !== id))}
+          onFechar={() => setSimulando(null)}
+        />
+      )}
     </>
   )
 }

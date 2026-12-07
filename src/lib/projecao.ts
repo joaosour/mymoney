@@ -7,13 +7,30 @@ export type Movimento =
   | { tipo: "lancamento"; data: string; valor: number; entrada: boolean; previsto: boolean; contaId: string | null; item: Transacao }
   | { tipo: "fatura"; data: string; valor: number; entrada: false; previsto: true; contaId: string | null; fatura: FaturaAPagar }
 
-export type DiaProjecao = {
+/** Movimento que só existe na tela da projeção (venda simulada). */
+export type MovimentoSimulado = { tipo: "simulacao"; data: string; valor: number; entrada: true; previsto: true; contaId: string | null; sim: Simulacao }
+type MovimentoBase = { data: string; valor: number; entrada: boolean; previsto: boolean; contaId: string | null }
+
+/** Venda simulada de um aparelho do estoque: só existe na tela da projeção, nada é gravado. */
+export type Simulacao = { id: string; produtoId: number; nome: string; valor: number; data: string; contaId: string }
+
+export const movimentoDaSimulacao = (sim: Simulacao): MovimentoSimulado => ({
+  tipo: "simulacao",
+  data: sim.data,
+  valor: sim.valor,
+  entrada: true,
+  previsto: true,
+  contaId: sim.contaId,
+  sim,
+})
+
+export type DiaProjecao<M = Movimento> = {
   data: string
   entradas: number
   saidas: number
   saldoDia: number
   saldo: number
-  movimentos: Movimento[]
+  movimentos: M[]
 }
 
 /**
@@ -65,17 +82,17 @@ export function contaPagadora(cartoes: Cartao[], contas: Conta[]) {
  * Antes da âncora só contam movimentos confirmados: o saldo informado já é real, então
  * um previsto que ficou para trás (ex.: fatura não marcada como paga) não mexe nele.
  */
-export function projetar(
+export function projetar<M extends MovimentoBase = Movimento>(
   conta: Conta,
-  movimentos: Movimento[],
+  movimentos: M[],
   inicio: string,
   fim: string,
   { somenteConfirmados = false } = {},
-): DiaProjecao[] {
+): DiaProjecao<M>[] {
   const validos = movimentos.filter((m) => !somenteConfirmados || !m.previsto)
-  const sinal = (m: Movimento) => (m.entrada ? m.valor : -m.valor)
+  const sinal = (m: M) => (m.entrada ? m.valor : -m.valor)
   const ancora = conta.data_saldo_inicial
-  const contaNoSaldo = (m: Movimento) => m.data >= ancora || !m.previsto
+  const contaNoSaldo = (m: M) => m.data >= ancora || !m.previsto
 
   // Saldo no começo do dia `inicio`
   let saldo = conta.saldo_inicial
@@ -84,7 +101,7 @@ export function projetar(
     else if (m.data >= inicio && m.data < ancora && contaNoSaldo(m)) saldo -= sinal(m)
   }
 
-  const dias: DiaProjecao[] = []
+  const dias: DiaProjecao<M>[] = []
   for (let d = inicio; d <= fim; d = somarDias(d, 1)) {
     const doDia = validos.filter((m) => m.data === d)
     const contam = doDia.filter(contaNoSaldo)
@@ -107,13 +124,13 @@ export function projetar(
  * Projeção de várias contas somadas: cada conta usa o seu próprio saldo inicial e
  * só os seus movimentos; o resultado é a soma dia a dia.
  */
-export function projetarContas(
+export function projetarContas<M extends MovimentoBase = Movimento>(
   contas: Conta[],
-  movimentos: Movimento[],
+  movimentos: M[],
   inicio: string,
   fim: string,
   opcoes: { somenteConfirmados?: boolean } = {},
-): DiaProjecao[] {
+): DiaProjecao<M>[] {
   if (contas.length === 1) return projetar(contas[0], movimentos.filter((m) => m.contaId === contas[0].id), inicio, fim, opcoes)
   const porConta = contas.map((c) => projetar(c, movimentos.filter((m) => m.contaId === c.id), inicio, fim, opcoes))
   return porConta[0].map((dia, i) => {
