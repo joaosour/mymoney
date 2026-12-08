@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: mensagem pronta no WhatsApp e salvar contato",
+    "titulo": "Interessados: cartão com mais destaque e botões verde/vermelho",
     "itens": [
-      "WhatsApp abre a conversa com \"Olá, Nome, já comprou o seu iPhone 13?\"",
-      "Opção \"Foto no WhatsApp\": copia a foto do registro para colar na conversa",
-      "Botão de salvar contato: cartão .vcf com o resumo no lugar do nome",
-      "Excluir passou para dentro do formulário de edição"
+      "Fundo do cartão mais claro, com borda mais visível",
+      "\"Comprou\" em verde e \"Sem interesse\" em vermelho, bem suaves"
     ]
   },
   {
-    "hash": "683d9f9",
+    "hash": "6851f3b",
+    "data": "2026-12-08",
+    "titulo": "Interessados: cartão com mais destaque e botões verde/vermelho",
+    "itens": [
+      "Fundo do cartão mais claro, com borda mais visível",
+      "\"Comprou\" em verde e \"Sem interesse\" em vermelho, bem suaves"
+    ]
+  },
+  {
+    "hash": "64f396b",
     "data": "2026-12-08",
     "titulo": "Interessados: mensagem pronta no WhatsApp e salvar contato",
     "itens": [

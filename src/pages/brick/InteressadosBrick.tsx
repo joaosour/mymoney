@@ -297,7 +297,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           {lista.map((i) => {
             const numeros = soNumeros(i.telefone)
             return (
-              <li key={i.id} className={cn("grid gap-2 rounded-xl border bg-card px-3 py-3", i.status !== "ativo" && "opacity-70")}>
+              <li key={i.id} className={cn("grid gap-2 rounded-xl border border-foreground/20 bg-linear-to-b from-foreground/[0.09] to-foreground/[0.04] px-3 py-3 shadow-sm", i.status !== "ativo" && "opacity-70")}>
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] leading-snug font-semibold break-words">{nomeDoAparelho(i)}</p>
@@ -344,13 +344,13 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                   </div>
                 )}
                 {/* Ações numa linha só */}
-                <div className="flex items-center gap-1 overflow-x-auto border-t pt-2.5 [scrollbar-width:none]">
+                <div className="flex items-center gap-1 overflow-x-auto border-t border-foreground/10 pt-2.5 [scrollbar-width:none]">
                   {i.status === "ativo" ? (
                     <>
-                      <Acao icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
+                      <Acao tom="verde" icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
                         Comprou
                       </Acao>
-                      <Acao icon={XIcon} onClick={() => void marcar(i, "desistiu")}>
+                      <Acao tom="vermelho" icon={XIcon} onClick={() => void marcar(i, "desistiu")}>
                         Sem interesse
                       </Acao>
                     </>
@@ -396,14 +396,20 @@ function Selo({ qualquer, children }: { qualquer?: boolean; children: React.Reac
 }
 
 /** Botão de ação do cartão, sem cor; sem texto vira só o ícone */
-function Acao({ icon: Icon, children, href, onClick, title }: { icon: typeof CheckIcon; children?: React.ReactNode; href?: string; onClick?: () => void; title?: string }) {
+function Acao({ icon: Icon, children, href, onClick, title, tom }: { icon: typeof CheckIcon; children?: React.ReactNode; href?: string; onClick?: () => void; title?: string; tom?: "verde" | "vermelho" }) {
   const classe = cn(
-    "flex h-8 shrink-0 items-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors hover:bg-muted/50 hover:text-foreground",
-    children ? "grow justify-center px-2 text-foreground" : "w-8 justify-center text-muted-foreground",
+    "flex h-8 shrink-0 items-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors",
+    children ? "grow justify-center px-2" : "w-8 justify-center",
+    // Verde e vermelho bem de leve em "Comprou" e "Sem interesse"; o resto fica neutro
+    tom === "verde"
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+      : tom === "vermelho"
+        ? "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+        : cn("border-foreground/15 bg-background/40 hover:bg-muted hover:text-foreground", children ? "text-foreground" : "text-muted-foreground"),
   )
   const dentro = (
     <>
-      <Icon className={cn("size-3.5 shrink-0", children && "hidden text-muted-foreground min-[400px]:block")} /> {children}
+      <Icon className={cn("size-3.5 shrink-0", children && "hidden opacity-80 min-[400px]:block")} /> {children}
     </>
   )
   return href ? (
