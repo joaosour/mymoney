@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Devoluções: mudar o tipo de uma devolução já registrada (troca ↔ reembolso)",
+    "titulo": "Pedido: frete previsto sem transação não trava mais o pedido",
     "itens": [
-      "Botão em cada devolução para mudar de reembolso para troca e vice-versa, com confirmação",
-      "O aparelho ligado acompanha o tipo (em troca / devolvido)"
+      "Pedido já salvo e sem alterações: o botão vira \"Concluir\" e só fecha (antes barrava com \"nenhuma alteração para salvar\")",
+      "Quando só o frete falta ligar, o aviso diz isso e não oferece mais jogar a diferença nos juros",
+      "Lista de pedidos: aviso \"Falta ligar o frete (valor previsto)\" até a transação do frete ser ligada"
     ]
   },
   {
-    "hash": "e610250",
+    "hash": "9975c2c",
+    "data": "2026-12-07",
+    "titulo": "Pedido: frete previsto sem transação não trava mais o pedido",
+    "itens": [
+      "Pedido já salvo e sem alterações: o botão vira \"Concluir\" e só fecha (antes barrava com \"nenhuma alteração para salvar\")",
+      "Quando só o frete falta ligar, o aviso diz isso e não oferece mais jogar a diferença nos juros",
+      "Lista de pedidos: aviso \"Falta ligar o frete (valor previsto)\" até a transação do frete ser ligada"
+    ]
+  },
+  {
+    "hash": "d69922c",
     "data": "2026-12-07",
     "titulo": "Devoluções: mudar o tipo de uma devolução já registrada (troca ↔ reembolso)",
     "itens": [

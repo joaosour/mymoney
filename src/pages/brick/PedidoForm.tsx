@@ -167,13 +167,14 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
   const sugestoes = useMemo(() => (pedido ? sugerirLigacoes(pedido, produtos.data ?? [], jaLigados) : []), [pedido, produtos.data, jaLigados])
 
   const bruto = form.itens.reduce((a, i) => a + (i.custo_bruto ?? 0), 0)
+  // Frete informado no pedido que ainda não tem transação ligada (não impede salvar)
+  const freteALigar = Math.round((rateio.frete - (resumo?.pagoFrete ?? 0)) * 100) / 100
   const motivosSalvar = [
     !form.fornecedor_nome.trim() && "informe o nome do fornecedor",
     !ehDataValida(form.data_pedido) && "data do pedido inválida",
     form.itens.length === 0 && "inclua ao menos um aparelho",
     form.itens.some((i) => !i.modelo.trim()) && "todo aparelho precisa de modelo",
     form.itens.some((i) => !(i.custo_bruto != null && i.custo_bruto > 0)) && "todo aparelho precisa de custo",
-    !!pedido && !sujo && "nenhuma alteração para salvar",
   ]
   const transacoesEmpresa = useTransacoesEmpresa()
   const transacaoPorId = useMemo(() => new Map((transacoesEmpresa.data ?? []).map((t) => [t.id, t])), [transacoesEmpresa.data])
@@ -223,7 +224,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         toast.success("Pedido atualizado")
         onFechar()
       } else {
-        toast.success("Pedido cadastrado", { description: "Agora ligue as transações pagas (compra, frete)." })
+        toast.success("Pedido cadastrado", { description: (form.frete_valor ?? 0) > 0 ? "Ligue a transação da compra. O frete fica previsto: ligue quando o fornecedor cobrar." : "Agora ligue as transações pagas (compra, frete)." })
         onCriado(id)
       }
     } catch (e) {
@@ -542,6 +543,10 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                 <Linha rotulo="Transações ligadas" valor={resumo.pago} nota="compra + frete + outros custos" />
                 {Math.abs(resumo.pago - rateio.total) < 0.05 ? (
                   <p className="text-emerald-400">Bate com o total do pedido.</p>
+                ) : freteALigar > 0.05 && Math.abs(resumo.pago + freteALigar - rateio.total) < 0.05 ? (
+                  <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-200">
+                    Falta só ligar o frete: <strong className="tabular-nums">{formatarMoeda(freteALigar)}</strong> previsto. O pedido fica salvo assim; ligue a transação do frete em “Transações do pedido” quando o fornecedor cobrar.
+                  </p>
                 ) : (
                   <div className="grid gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-200">
                     <p>
@@ -615,7 +620,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
             )}
           </>
         ) : (
-          <p className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">Depois de salvar você liga as transações (compra, frete, reembolso) e acompanha o resultado do pedido.</p>
+          <p className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">Depois de salvar você liga as transações (compra, frete, reembolso) e acompanha o resultado do pedido. O frete pode ficar só com o valor previsto: a transação dele você liga quando o fornecedor cobrar.</p>
         )}
 
         <Secao titulo="Observação">
@@ -631,9 +636,14 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
         <Button variant="outline" onClick={() => void sair()}>
           {pedido ? "Fechar" : "Cancelar"}
         </Button>
-        <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
-          {salvando ? "Salvando..." : pedido ? "Salvar alterações" : "Cadastrar pedido"}
-        </Button>
+        {pedido && !sujo ? (
+          // Nada para gravar (ligar transações já salva na hora): só fecha, sem barrar
+          <Button onClick={onFechar}>Concluir</Button>
+        ) : (
+          <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
+            {salvando ? "Salvando..." : pedido ? "Salvar alterações" : "Cadastrar pedido"}
+          </Button>
+        )}
       </DialogFooter>
 
       <DevolverItemDialog

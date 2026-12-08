@@ -171,6 +171,10 @@ export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], pro
   const pagoOutros = soma("adicional")
   const reembolso = soma("devolucao")
   const pago = r2(pagoCompra + pagoFrete + pagoOutros)
+  // Frete previsto no pedido ainda sem transação ligada (o fornecedor costuma cobrar só no envio).
+  // Se as transações já cobrem o total do pedido, o frete veio junto na compra: nada a ligar.
+  const custos = totaisDoRateio(pedido.itens)
+  const freteALigar = custos.frete > 0 && pagoFrete + 0.05 < custos.frete && pago + 0.05 < custos.total ? r2(Math.min(custos.frete - pagoFrete, custos.total - pago)) : 0
 
   const linhas = pedido.itens.map((item) => {
     const produto = item.produto_id ? produtos.get(item.produto_id) : undefined
@@ -199,6 +203,7 @@ export function resumoDoPedido(pedido: Pedido, pagamentos: PagamentoBrick[], pro
     pagoOutros,
     pago,
     reembolso,
+    freteALigar,
     aReceber,
     bruto,
     brutoDevolvido,

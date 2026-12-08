@@ -294,6 +294,12 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
             <span>sem transação ligada</span>
           )}
         </p>
+        {/* Só com a compra já ligada: sem transação nenhuma, o aviso acima já diz */}
+        {resumo.pago > 0 && resumo.freteALigar > 0 && (
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-300">
+            <TruckIcon className="size-3.5 shrink-0" /> Falta ligar o frete ({formatarMoeda(resumo.freteALigar)} previsto)
+          </p>
+        )}
       </button>
 
       {/* Devolvidos e em troca: toque para ver quais são e o motivo */}
@@ -388,6 +394,10 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
               {resumo.pago > 0 &&
                 (Math.abs(diferenca) < 0.05 ? (
                   <p className="text-emerald-400">Bate com as transações ligadas.</p>
+                ) : resumo.freteALigar > 0 && Math.abs(diferenca + resumo.freteALigar) < 0.05 ? (
+                  <p className="text-amber-300">
+                    Transações ligadas: {formatarMoeda(resumo.pago)}. Falta só ligar o frete ({formatarMoeda(resumo.freteALigar)} previsto): ligue em Editar quando o fornecedor cobrar.
+                  </p>
                 ) : (
                   <p className="text-amber-300">
                     Transações ligadas: {formatarMoeda(resumo.pago)} ({diferenca > 0 ? "faltam" : "sobram"} {formatarMoeda(Math.abs(diferenca))} no pedido: ajuste frete ou juros em Editar)
