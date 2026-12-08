@@ -451,6 +451,22 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
             </li>
             <li>Salve. Na primeira vez o iPhone pergunta se pode rodar o atalho e criar contatos: permita.</li>
           </ol>
+          <details className="rounded-xl border p-3 text-xs leading-snug text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground">Abre o WhatsApp Business em vez do normal?</summary>
+            <p className="mt-2">
+              Os dois aplicativos atendem pelo mesmo endereço e é o iPhone que escolhe qual abrir. Para garantir o WhatsApp normal, mande a mensagem pelo próprio atalho e desligue a opção “Depois de
+              salvar, abrir a conversa” abaixo:
+            </p>
+            <ol className="mt-1.5 grid list-decimal gap-1.5 pl-5">
+              <li>
+                Adicione mais um <strong className="text-foreground">Obter Item da Lista</strong> (de Dividir Texto), com <strong className="text-foreground">Item no Índice</strong> 2: é a mensagem.
+              </li>
+              <li>
+                No fim do atalho, adicione a ação <strong className="text-foreground">Enviar Mensagem</strong> do aplicativo <strong className="text-foreground">WhatsApp</strong> (procure por “WhatsApp” na
+                lista de ações): na mensagem, ponha o item de índice 2; no destinatário, o contato criado em Adicionar Novo Contato.
+              </li>
+            </ol>
+          </details>
           <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
             <span>
               Usar o atalho no botão de contato

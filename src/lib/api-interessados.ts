@@ -153,11 +153,12 @@ export function vcardDoInteressado(i: Pick<Interessado, "nome" | "modelo" | "gig
 export const NOME_ATALHO_CONTATO = "Salvar Interessado"
 /**
  * Chama o atalho do iPhone que cria o contato sem passar pela ficha. Ele recebe um texto só,
- * "nome|telefone", e separa pela barra. Com `depois`, o app Atalhos abre esse endereço ao terminar
+ * "nome|mensagem|telefone", e separa pela barra: o primeiro item é o nome, o último é o telefone e
+ * o do meio é a mensagem do WhatsApp (para quem manda a mensagem pelo próprio atalho). Com `depois`, o app Atalhos abre esse endereço ao terminar
  * (ex.: a conversa no WhatsApp); sem ele, o iPhone fica parado no Atalhos.
  */
 export const linkAtalhoContato = (i: Parameters<typeof textoParaCopiar>[0] & Pick<Interessado, "telefone">, depois?: string) =>
-  `shortcuts://${depois ? "x-callback-url/" : ""}run-shortcut?name=${encodeURIComponent(NOME_ATALHO_CONTATO)}&input=text&text=${encodeURIComponent(`${textoParaCopiar(i).replace(/\|/g, "/")}|+55${soNumeros(i.telefone)}`)}${depois ? `&x-success=${encodeURIComponent(depois)}` : ""}`
+  `shortcuts://${depois ? "x-callback-url/" : ""}run-shortcut?name=${encodeURIComponent(NOME_ATALHO_CONTATO)}&input=text&text=${encodeURIComponent(`${textoParaCopiar(i).replace(/\|/g, "/")}|${mensagemWhatsApp(i).replace(/\|/g, "/")}|+55${soNumeros(i.telefone)}`)}${depois ? `&x-success=${encodeURIComponent(depois)}` : ""}`
 
 /** Nome completo do aparelho pedido: "iPhone 13 128GB Branco 90%+" (a caixa fica de fora) */
 export const nomeDoAparelho = (i: { modelo: string; giga: string | null; cor: string | null; bateria: string | null }) =>

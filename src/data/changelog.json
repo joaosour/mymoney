@@ -2,13 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: atalho do contato abre o WhatsApp ao terminar",
+    "titulo": "Interessados: atalho recebe também a mensagem do WhatsApp",
     "itens": [
-      "Depois de salvar o contato pelo atalho do iPhone, abre a conversa no WhatsApp com a mensagem pronta (e a foto copiada), em vez de ficar parado no app Atalhos; opção para desligar na tela do atalho"
+      "O atalho do iPhone passa a receber \"nome|mensagem|telefone\", para quem prefere mandar a mensagem pelo próprio atalho (WhatsApp normal em vez do Business); primeiro e último item continuam nome e telefone",
+      "Instruções desse caminho na tela do atalho"
     ]
   },
   {
-    "hash": "3670667",
+    "hash": "e1043ab",
+    "data": "2026-12-08",
+    "titulo": "Interessados: atalho recebe também a mensagem do WhatsApp",
+    "itens": [
+      "O atalho do iPhone passa a receber \"nome|mensagem|telefone\", para quem prefere mandar a mensagem pelo próprio atalho (WhatsApp normal em vez do Business); primeiro e último item continuam nome e telefone",
+      "Instruções desse caminho na tela do atalho"
+    ]
+  },
+  {
+    "hash": "f614294",
     "data": "2026-12-08",
     "titulo": "Interessados: atalho do contato abre o WhatsApp ao terminar",
     "itens": [
