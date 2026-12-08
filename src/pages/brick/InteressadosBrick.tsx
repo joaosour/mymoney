@@ -329,10 +329,13 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                       {i.telefone ? ` · ${formatarTelefone(i.telefone)}` : ""}
                     </p>
                   </div>
-                  <p className="shrink-0 text-right text-[11px] leading-snug text-muted-foreground">
-                    <span className="block font-medium text-foreground tabular-nums">{dataCurta(i.data)}</span>
-                    {haQuanto(i.data, hoje)}
-                  </p>
+                  <div className="grid shrink-0 justify-items-end gap-1 text-[11px] leading-snug">
+                    {/* Há quanto tempo a pessoa está esperando: em destaque, e âmbar depois de uma semana */}
+                    <span className={cn("rounded-full px-2 py-0.5 font-semibold whitespace-nowrap", diasDesde(i.data, hoje) >= 7 ? "bg-amber-400/15 text-amber-300" : "bg-foreground/10 text-foreground")}>
+                      {haQuanto(i.data, hoje)}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">{dataCurta(i.data)}</span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
                   {!i.cor && <Selo qualquer>Qualquer cor</Selo>}

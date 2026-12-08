@@ -2,15 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: WhatsApp direto no app e contato na agenda",
+    "titulo": "Interessados: \"há X dias\" em destaque; barra da meta mais rápida",
     "itens": [
-      "No celular, o WhatsApp abre pelo endereço do aplicativo (whatsapp://), sem passar pelo navegador interno, que prendia o app e o recarregava",
-      "Brick guarda a aba na sessão e reabre nela se o app recarregar",
-      "Contato: o resumo vai só no campo nome (aparecia duas vezes) e, no iPhone, o botão abre a ficha para salvar na agenda; compartilhar ficou na tela de informações"
+      "Cartão mostra há quanto tempo a pessoa espera numa etiqueta com fundo (âmbar depois de uma semana), com a data logo abaixo",
+      "Animação da barra de progresso da meta mais rápida (5s -> 2,2s)"
     ]
   },
   {
-    "hash": "0469ac1",
+    "hash": "8cdba04",
+    "data": "2026-12-08",
+    "titulo": "Interessados: \"há X dias\" em destaque; barra da meta mais rápida",
+    "itens": [
+      "Cartão mostra há quanto tempo a pessoa espera numa etiqueta com fundo (âmbar depois de uma semana), com a data logo abaixo",
+      "Animação da barra de progresso da meta mais rápida (5s -> 2,2s)"
+    ]
+  },
+  {
+    "hash": "3f073b9",
     "data": "2026-12-08",
     "titulo": "Interessados: WhatsApp direto no app e contato na agenda",
     "itens": [
