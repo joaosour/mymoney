@@ -94,10 +94,13 @@ export function visualDoLogo(pref: VisualBanco | undefined, dominioPadrao: strin
 
 export function BancoLogo({
   banco,
+  de,
   tamanho = "md",
   className,
 }: {
   banco: string | null | undefined
+  /** Id da conta ou do cartão: se ele tiver logo próprio, vale mais que o do banco */
+  de?: string | null
   tamanho?: keyof typeof TAMANHOS
   className?: string
 }) {
@@ -106,9 +109,9 @@ export function BancoLogo({
   const [erro, setErro] = useState(false)
   // Sigla ou logo: o que você escolheu em Configurações → Bancos (padrão: logo se o banco for conhecido)
   const visual = useVisualBancos()
-  const pref = banco ? visual[banco] : undefined
+  const pref = (de ? visual[de] : undefined) ?? (banco ? visual[banco] : undefined)
   const v = visualDoLogo(pref, banco ? DOMINIO_DO_BANCO[banco] : undefined, info.nome)
-  if (v && !erro) return <ImagemBanco {...v} nome={info.nome} className={cn(TAMANHOS[tamanho], className)} onError={() => setErro(true)} />
+  if (v && !erro) return <ImagemBanco key={v.src} {...v} nome={info.nome} className={cn(TAMANHOS[tamanho], className)} onError={() => setErro(true)} />
   return (
     <span
       aria-label={info.nome}

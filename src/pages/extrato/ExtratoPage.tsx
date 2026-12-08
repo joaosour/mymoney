@@ -718,7 +718,7 @@ function GrupoJunto({
           <div className={cn("flex size-9 items-center justify-center rounded-full", entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400")}>
             <Link2Icon className="size-4" />
           </div>
-          {mostrarConta && <BancoLogo banco={conta.banco} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
+          {mostrarConta && <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">
@@ -798,7 +798,7 @@ function LinhaExtrato({
               </div>
             }
           />
-          {mostrarConta && <BancoLogo banco={conta.banco} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
+          {mostrarConta && <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{nomeDe(t)}</p>

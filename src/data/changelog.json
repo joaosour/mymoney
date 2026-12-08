@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Bancos: logo próprio, cor de fundo e encaixe personalizáveis",
+    "titulo": "Logo próprio por conta e por cartão",
     "itens": [
-      "Configurações → Bancos → editar: \"Enviar imagem\" aceita qualquer imagem do aparelho, reduz para 160 px (WebP, PNG onde não houver) e salva junto das configurações; também aceita o site do banco ou o link de uma imagem.",
-      "Cor de fundo do logo e encaixe (preencher ou com margem), com prévia nos três tamanhos usados nas listas e botão para voltar ao padrão.",
-      "Bancos da lista fixa em uso por contas/cartões (ex.: Flash) passam a aparecer na lista para poderem ser editados; salvar cadastra o banco.",
-      "BancoLogo usa a mesma regra em todo o app (contas, cartões, extrato, adição rápida)."
+      "Formulário da conta e do cartão ganham o campo \"Logo desta conta / deste cartão\": abre a mesma personalização do banco (imagem enviada, site ou link, cor de fundo, encaixe) e salva na hora; \"Usar o do banco\" desfaz.",
+      "O logo próprio vale mais que o do banco em todo o app: BancoLogo recebe o id da conta/cartão (prop `de`) nas listas, seletores, extrato, faturas, adição rápida etc.",
+      "Campos de logo extraídos para components/LogoPersonalizado.tsx e usados também no formulário do banco."
     ]
   },
   {
-    "hash": "e906419",
+    "hash": "0316e37",
+    "data": "2026-12-08",
+    "titulo": "Logo próprio por conta e por cartão",
+    "itens": [
+      "Formulário da conta e do cartão ganham o campo \"Logo desta conta / deste cartão\": abre a mesma personalização do banco (imagem enviada, site ou link, cor de fundo, encaixe) e salva na hora; \"Usar o do banco\" desfaz.",
+      "O logo próprio vale mais que o do banco em todo o app: BancoLogo recebe o id da conta/cartão (prop `de`) nas listas, seletores, extrato, faturas, adição rápida etc.",
+      "Campos de logo extraídos para components/LogoPersonalizado.tsx e usados também no formulário do banco."
+    ]
+  },
+  {
+    "hash": "a0b4b33",
     "data": "2026-12-08",
     "titulo": "Bancos: logo próprio, cor de fundo e encaixe personalizáveis",
     "itens": [

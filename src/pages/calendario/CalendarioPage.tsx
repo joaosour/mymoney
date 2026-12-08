@@ -106,7 +106,7 @@ export function CalendarioPage() {
                 onClick={() => navigate(linkFatura(f.cartao_id, f.competencia))}
                 className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50"
               >
-                <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-8" />
+                <BancoLogo banco={cartao?.banco} de={cartao?.id} tamanho="sm" className="size-8" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">Fatura {f.cartao_nome}</span>
                   <span className="flex items-center gap-1 text-xs text-orange-400">

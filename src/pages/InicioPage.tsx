@@ -658,7 +658,7 @@ function Painel({
               onClick={() => salvarConta(c.id)}
               className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/30 active:bg-muted/50"
             >
-              <BancoLogo banco={c.banco} />
+              <BancoLogo banco={c.banco} de={c.id} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{c.nome}</p>
                 <p className="text-xs text-muted-foreground">
@@ -855,7 +855,7 @@ function Painel({
                       className="grid w-full min-w-0 grid-cols-1 gap-1.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
                       <span className="flex min-w-0 items-center gap-2.5 text-sm">
-                        <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7 shrink-0" />
+                        <BancoLogo banco={cartao?.banco} de={cartao?.id} tamanho="sm" className="size-7 shrink-0" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{cartao?.nome ?? "Cartão"}</span>
                           <span className="block truncate text-xs text-muted-foreground">
@@ -887,7 +887,7 @@ function Painel({
                           onClick={() => setPainelId(`iphone-fatura|${f.faturaId}`)}
                           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/70"
                         >
-                          <BancoLogo banco={cartao?.banco} tamanho="sm" className="size-7" />
+                          <BancoLogo banco={cartao?.banco} de={cartao?.id} tamanho="sm" className="size-7" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">
                               {cartao?.nome} · {nomeMes(f.competencia).slice(0, 3)}
@@ -1287,7 +1287,7 @@ function ResumoCartao({
   return (
     <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3">
       <Link to={linkFatura(cartao.id, competenciaAberta)} className="-m-1 flex min-w-0 items-center gap-3 rounded-md p-1 hover:bg-muted/40">
-        <BancoLogo banco={cartao.banco} />
+        <BancoLogo banco={cartao.banco} de={cartao.id} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{cartao.nome}</p>
           <p className="text-xs text-muted-foreground">fatura aberta · vence {dataCurta(aberta?.data_vencimento ?? vencimento)}</p>

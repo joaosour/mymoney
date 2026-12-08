@@ -448,7 +448,7 @@ function CompraForm({
                   c.id === cartao.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/50",
                 )}
               >
-                <BancoLogo banco={c.banco} tamanho="sm" className="size-6" />
+                <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-6" />
                 {c.nome}
               </button>
             ))}

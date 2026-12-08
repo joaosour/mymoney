@@ -1,3 +1,4 @@
+import { CampoLogoProprio } from "@/components/LogoPersonalizado"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -88,12 +89,14 @@ export function CartaoForm({
       }}
     >
       <div className="grid grid-cols-[auto_1fr] items-end gap-3">
-        <BancoLogo banco={banco} tamanho="lg" />
+        <BancoLogo banco={banco} de={inicial.id} tamanho="lg" />
         <div className="grid gap-2">
           <Label htmlFor="cartao-nome">Nome do cartão</Label>
           <Input id="cartao-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Santander Free" />
         </div>
       </div>
+
+      {inicial.id && <CampoLogoProprio id={inicial.id} nome={nome} banco={banco} oQue="cartão" />}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-2">

@@ -331,7 +331,7 @@ function NovaContaDoExtrato({
             <div className="flex flex-wrap gap-1.5">
               {contas.map((c) => (
                 <Button key={c.id} type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => onCriada(c)}>
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-4" /> {c.nome}
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-4" /> {c.nome}
                 </Button>
               ))}
             </div>
@@ -551,7 +551,7 @@ function RevisaoExtrato({
           <BotaoConfigArea area="importar" sempre className="-my-1" />
         </DialogTitle>
         <DialogDescription className="flex items-center gap-1.5">
-          <BancoLogo banco={conta.banco} tamanho="sm" className="size-5" /> {conta.nome}
+          <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="size-5" /> {conta.nome}
           {meta.periodo && ` · ${dataCurta(meta.periodo.inicio)} a ${dataCurta(meta.periodo.fim)}`} · nada foi salvo ainda
         </DialogDescription>
       </DialogHeader>
@@ -836,7 +836,7 @@ function LinhaMovimento({
                   <SelectContent>
                     {cartoes.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
-                        <BancoLogo banco={c.banco} tamanho="sm" /> {c.nome}
+                        <BancoLogo banco={c.banco} de={c.id} tamanho="sm" /> {c.nome}
                       </SelectItem>
                     ))}
                   </SelectContent>

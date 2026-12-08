@@ -258,7 +258,7 @@ export function ClassificarPage() {
                 atual.natureza === "despesa" ? "border-rose-500/30 bg-rose-500/12" : "border-emerald-500/30 bg-emerald-500/12",
               )}
             >
-              <BancoLogo banco={cartao?.banco ?? conta?.banco} />
+              <BancoLogo banco={cartao?.banco ?? conta?.banco} de={cartao?.id ?? conta?.id} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={atual.descricao}>
                   {atual.descricao}

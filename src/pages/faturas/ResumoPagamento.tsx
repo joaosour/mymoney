@@ -97,7 +97,7 @@ export function ResumoPagamento({ fatura, pagamentos }: { fatura: FaturaResumo; 
       <ul className="grid min-w-0 gap-1.5 text-xs">
         {r.linhas.map((l, i) => (
           <li key={i} className="flex min-w-0 items-start gap-2">
-            <BancoLogo banco={l.conta?.banco} tamanho="sm" className="mt-0.5 size-5" />
+            <BancoLogo banco={l.conta?.banco} de={l.conta?.id} tamanho="sm" className="mt-0.5 size-5" />
             <span className="min-w-0 flex-1">
               <span className="block leading-snug break-words">
                 {l.conta?.nome ?? "Conta"}
@@ -272,7 +272,7 @@ function FormFonte({ fatura, pagamento, onFechar }: { fatura: FaturaResumo; paga
 
   const opcoes = contas.data?.map((c) => (
     <SelectItem key={c.id} value={c.id}>
-      <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+      <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
     </SelectItem>
   ))
   return (

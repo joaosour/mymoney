@@ -222,7 +222,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
           <ToggleGroup type="single" variant="outline" value={contaEfetiva ?? ""} onValueChange={(v) => v && setContaId(v)} className="w-full flex-wrap">
             {lista.map((c) => (
               <ToggleGroupItem key={c.id} value={c.id} className="min-w-0 shrink grow basis-[calc(50%-0.25rem)] justify-start gap-1.5">
-                <BancoLogo banco={c.banco} tamanho="sm" className="size-5 shrink-0" />
+                <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5 shrink-0" />
                 <span className="min-w-0 truncate">{c.nome}</span>
               </ToggleGroupItem>
             ))}

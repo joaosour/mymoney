@@ -174,7 +174,7 @@ export function PagarFaturaForm({
             <SelectContent>
               {contas.data?.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -207,7 +207,7 @@ export function PagarFaturaForm({
             <div className="flex flex-wrap gap-1.5">
               {contasOutra.map((c) => (
                 <Button key={c.id} size="sm" variant="outline" onClick={() => void adicionarFonteDaOutra(c)}>
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-4" /> Do {c.nome}
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-4" /> Do {c.nome}
                 </Button>
               ))}
               <Button size="sm" variant="ghost" onClick={() => setSemFonteOutra(true)}>
@@ -441,7 +441,7 @@ function LinhaFonte({
               .filter((c) => c.id !== contaPagamento?.id)
               .map((c) => (
                 <SelectItem key={c.id} value={c.id}>
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
                 </SelectItem>
               ))}
             {!carteiraId && <SelectItem value={CARTEIRA_NOVA}>Carteira (dinheiro) — nova</SelectItem>}

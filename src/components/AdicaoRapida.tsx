@@ -555,7 +555,7 @@ export function AdicaoRapida({
       case "conta":
         return (
           <Escolha
-            opcoes={(contas.data ?? []).map((c: Conta) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" /> }))}
+            opcoes={(contas.data ?? []).map((c: Conta) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} de={c.id} tamanho="sm" /> }))}
             valor={form.conta_id}
             onChange={(v) => escolherEAvancar("conta_id", v)}
           />
@@ -563,7 +563,7 @@ export function AdicaoRapida({
       case "cartao":
         return (
           <Escolha
-            opcoes={(cartoes.data ?? []).map((c) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} tamanho="sm" /> }))}
+            opcoes={(cartoes.data ?? []).map((c) => ({ id: c.id, rotulo: c.nome, icone: <BancoLogo banco={c.banco} de={c.id} tamanho="sm" /> }))}
             valor={form.cartao_id}
             onChange={(v) => escolherEAvancar("cartao_id", v)}
           />

@@ -130,7 +130,7 @@ function Form({ item, onFechar, onMovido }: { item: Transacao; onFechar: () => v
     return (
       <div className="grid gap-2 rounded-xl border bg-muted/30 p-3">
         <p className="flex items-center gap-2 text-sm font-medium">
-          <BancoLogo banco={conta.banco} tamanho="sm" className="size-5" /> {conta.nome}
+          <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="size-5" /> {conta.nome}
         </p>
         <p className="flex items-center gap-2 text-sm tabular-nums">
           <span className="text-muted-foreground">{formatarMoeda(antes)}</span>
@@ -200,7 +200,7 @@ function Form({ item, onFechar, onMovido }: { item: Transacao; onFechar: () => v
                 }}
                 className={cn("flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm text-muted-foreground", destinoId === c.id && "border-primary bg-primary/10 text-foreground")}
               >
-                <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
               </button>
             ))}
           </div>

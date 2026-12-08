@@ -393,7 +393,7 @@ function EscolhaCartao({
               <SelectContent>
                 {cartoes.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    <BancoLogo banco={c.banco} tamanho="sm" /> {c.nome} {c.final_cartao ? `· final ${c.final_cartao}` : ""}
+                    <BancoLogo banco={c.banco} de={c.id} tamanho="sm" /> {c.nome} {c.final_cartao ? `· final ${c.final_cartao}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -596,7 +596,7 @@ function RevisaoItens({
         {/* Cartão e fatura de destino */}
         <section className="mb-5 grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
           <div className="flex items-center gap-3">
-            <BancoLogo banco={cartao.banco} />
+            <BancoLogo banco={cartao.banco} de={cartao.id} />
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Cartão</p>
               <p className="truncate font-semibold">{cartao.nome}</p>

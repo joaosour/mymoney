@@ -167,7 +167,7 @@ function CampoParte({
         <SelectContent>
           {contas.map((c) => (
             <SelectItem key={c.id} value={c.id}>
-              <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome} ({c.entidade_padrao === "empresa" ? "empresa" : "pessoal"})
+              <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome} ({c.entidade_padrao === "empresa" ? "empresa" : "pessoal"})
             </SelectItem>
           ))}
           <SelectItem value={FORA}>Outra pessoa / fora do app</SelectItem>
@@ -550,7 +550,7 @@ function FormPrevisao({ emp, entidade, onFechar }: { emp: EmprestimoCompleto; en
               <SelectContent>
                 {contas.data?.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                    <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -649,7 +649,7 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
     <>
       {contas.data?.map((c) => (
         <SelectItem key={c.id} value={c.id}>
-          <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+          <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
         </SelectItem>
       ))}
       <SelectItem value={FORA}>Fora do app</SelectItem>

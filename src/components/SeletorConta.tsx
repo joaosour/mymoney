@@ -37,7 +37,7 @@ export function SeletorConta({
             )}
           >
             {o.id ? (
-              <BancoLogo banco={o.banco} tamanho="sm" />
+              <BancoLogo banco={o.banco} de={o.id} tamanho="sm" />
             ) : (
               <span className="flex size-6 items-center justify-center rounded-md bg-muted">
                 <LayersIcon className="size-3.5" />

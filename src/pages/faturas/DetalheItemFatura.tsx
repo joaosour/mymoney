@@ -188,7 +188,7 @@ export function DetalheItemFatura({
               <RotateCcwIcon className="size-4" />
             </span>
           ) : (
-            <BancoLogo banco={cartao.banco} tamanho="sm" className="size-8" />
+            <BancoLogo banco={cartao.banco} de={cartao.id} tamanho="sm" className="size-8" />
           )
         }
         bloqueado={bloqueado}

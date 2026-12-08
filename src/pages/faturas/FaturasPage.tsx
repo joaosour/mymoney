@@ -211,7 +211,7 @@ export function FaturasPage() {
                 c.id === cartao.id ? "border-foreground/30 bg-accent" : "text-muted-foreground hover:bg-muted/50",
               )}
             >
-              <BancoLogo banco={c.banco} />
+              <BancoLogo banco={c.banco} de={c.id} />
               <span>
                 <span className="block text-sm font-medium text-foreground">{c.nome}</span>
                 <span className="block text-xs">{c.final_cartao ? `final ${c.final_cartao}` : "sem final"}</span>

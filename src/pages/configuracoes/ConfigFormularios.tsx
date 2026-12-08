@@ -78,7 +78,7 @@ export function VendaTransacaoConfig() {
           </button>
           {(contas.data ?? []).map((c) => (
             <button key={c.id} type="button" className={cn(chip(cfg.contaId === c.id), "flex items-center gap-1.5")} onClick={() => mudar({ contaId: c.id })}>
-              <BancoLogo banco={c.banco} tamanho="sm" className="size-4" /> {c.nome}
+              <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-4" /> {c.nome}
             </button>
           ))}
         </div>

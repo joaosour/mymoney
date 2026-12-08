@@ -351,7 +351,7 @@ function EscolherBanco({ bancos, valor, onChange, rotulo }: { bancos: Conta[]; v
             onClick={() => onChange(c.id)}
             className={cn("flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm text-muted-foreground", valor === c.id && "border-primary bg-primary/10 text-foreground")}
           >
-            <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+            <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
           </button>
         ))}
       </div>

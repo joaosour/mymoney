@@ -19,7 +19,6 @@ import {
   CheckIcon,
   CreditCardIcon,
   LandmarkIcon,
-  ImageUpIcon,
   PencilIcon,
   PlusIcon,
   TagsIcon,
@@ -40,9 +39,8 @@ import {
 import { arrumarNome, chaveNome, useCriarCategoria, useUnificarCategorias } from "@/lib/categorias"
 import { IconeCategoria } from "@/lib/icones"
 import { GaleriaIcones } from "@/components/GaleriaIcones"
-import { BuscaLogo } from "@/components/BuscaLogo"
 import { DOMINIO_DO_BANCO } from "@/data/marcas"
-import { logoDoLink, otimizarLogo, pesoKb } from "@/lib/logoBanco"
+import { CampoLogoProprio, CamposLogo, logoDe, previaDe, temLogo, visualDe, type LogoEscolhido } from "@/components/LogoPersonalizado"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { arvoreDeCategorias } from "@/lib/tipos"
 
@@ -51,7 +49,7 @@ import { SeletorModo } from "@/components/Modo"
 import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
 import { ConfigAdicaoRapida } from "@/components/ConfigAdicaoRapida"
 
-import { BANCOS, BancoLogo, ImagemBanco, useBancos, visualDoLogo, type InfoBanco } from "@/components/BancoLogo"
+import { BANCOS, BancoLogo, ImagemBanco, useBancos, type InfoBanco } from "@/components/BancoLogo"
 import { CampoBanco, CampoEntidade } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -152,7 +150,7 @@ function SecaoContas() {
       {(contas.data ?? []).map((c) => (
         <Card key={c.id} className="py-0">
           <CardContent className="flex items-center gap-3 px-4 py-3">
-            <BancoLogo banco={c.banco} />
+            <BancoLogo banco={c.banco} de={c.id} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-sm font-medium">
                 {c.nome}
@@ -242,6 +240,7 @@ function ContaForm({ conta, onClose }: { conta: Conta | null; onClose: () => voi
             <CampoBanco valor={banco} onChange={setBanco} />
           </div>
         </div>
+        {conta && <CampoLogoProprio id={conta.id} nome={nome || conta.nome} banco={banco} oQue="conta" />}
         <div className="grid gap-2">
           <Label>Uso principal</Label>
           <CampoEntidade valor={entidade} onChange={setEntidade} />
@@ -289,7 +288,7 @@ function SecaoCartoes() {
       {(cartoes.data ?? []).map((c) => (
         <Card key={c.id} className="py-0">
           <CardContent className="flex items-center gap-3 px-4 py-3">
-            <BancoLogo banco={c.banco} />
+            <BancoLogo banco={c.banco} de={c.id} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{c.nome}</p>
               <p className="text-xs text-muted-foreground">
@@ -825,47 +824,9 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
   const visualAtual = config.data?.bancosVisual ?? {}
   const padraoDominio = banco ? DOMINIO_DO_BANCO[banco.id] : undefined
   const [modo, setModo] = useState<"sigla" | "logo">(visualAtual[id]?.modo ?? (padraoDominio ? "logo" : "sigla"))
-  const [dominio, setDominio] = useState<string | null>(visualAtual[id]?.dominio ?? padraoDominio ?? null)
-  const [buscando, setBuscando] = useState(false)
-  // Imagem própria (já reduzida), cor de fundo e encaixe do logo
-  const [imagem, setImagem] = useState<string | null>(visualAtual[id]?.imagem ?? null)
-  const [fundo, setFundo] = useState<string | null>(visualAtual[id]?.fundo ?? null)
-  const [margem, setMargem] = useState<boolean | null>(visualAtual[id]?.margem ?? null)
-  const [link, setLink] = useState("")
-  const [lendo, setLendo] = useState(false)
-  const temLogo = modo === "logo" && (!!imagem || !!dominio)
-  const previa = temLogo
-    ? visualDoLogo({ modo: "logo", dominio: dominio ?? undefined, imagem: imagem ?? undefined, fundo: fundo ?? undefined, margem: margem ?? undefined }, undefined, nome)
-    : null
-
-  async function usarImagem(origem: () => Promise<string>) {
-    setLendo(true)
-    try {
-      const img = await origem()
-      setImagem(img)
-      setBuscando(false)
-      setLink("")
-      toast.success(`Imagem pronta (${pesoKb(img)} kB)`)
-    } catch (e) {
-      toast.error("Não deu para usar essa imagem", { description: `${(e as Error).message}. Salve a imagem no aparelho e use “Enviar imagem”.` })
-    } finally {
-      setLendo(false)
-    }
-  }
-
-  /** Campo "site ou link": um endereço de imagem é baixado e reduzido; só o site usa o ícone dele */
-  function usarLink() {
-    const t = link.trim()
-    const semProtocolo = t.replace(/^https?:\/\//, "")
-    if (semProtocolo.includes("/") && semProtocolo.split("/").slice(1).join("/") !== "") {
-      void usarImagem(() => logoDoLink(/^https?:\/\//.test(t) ? t : `https://${t}`))
-      return
-    }
-    setImagem(null)
-    setDominio(semProtocolo.split("/")[0])
-    setBuscando(false)
-    setLink("")
-  }
+  const [logo, setLogo] = useState<LogoEscolhido>(logoDe(visualAtual[id], padraoDominio))
+  const comLogo = modo === "logo" && temLogo(logo)
+  const previa = comLogo ? previaDe(logo, nome) : null
 
   async function enviar() {
     try {
@@ -873,15 +834,7 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
         chave: "bancos_visual",
         valor: {
           ...visualAtual,
-          [id]: temLogo
-            ? {
-                modo,
-                ...(dominio ? { dominio } : {}),
-                ...(imagem ? { imagem } : {}),
-                ...(fundo ? { fundo } : {}),
-                ...(margem != null ? { margem } : {}),
-              }
-            : { modo: "sigla" },
+          [id]: comLogo ? visualDe(logo) : { modo: "sigla" },
         },
       })
       await salvar.mutateAsync({ id, nome: nome.trim(), sigla: sigla.trim(), cor, cor_texto: texto })
@@ -938,7 +891,6 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
                 type="button"
                 onClick={() => {
                   setModo(m)
-                  if (m === "logo" && !dominio) setBuscando(true)
                 }}
                 className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", modo === m && "bg-primary text-primary-foreground")}
               >
@@ -946,104 +898,7 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
               </button>
             ))}
           </div>
-          {modo === "logo" && (
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {imagem ? `Imagem enviada (${pesoKb(imagem)} kB)` : dominio ? `Logo de ${dominio}` : "Escolha um logo ou envie uma imagem"}
-                </span>
-                <span className="flex shrink-0 gap-1.5">
-                  <Button asChild type="button" variant="outline" size="sm" disabled={lendo}>
-                    <label className="cursor-pointer">
-                      <ImageUpIcon /> {lendo ? "Lendo..." : "Enviar imagem"}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={(e) => {
-                          const f = e.target.files?.[0]
-                          e.target.value = ""
-                          if (f) void usarImagem(() => otimizarLogo(f))
-                        }}
-                      />
-                    </label>
-                  </Button>
-                  {!buscando && (imagem || dominio) && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setBuscando(true)}>
-                      Buscar
-                    </Button>
-                  )}
-                </span>
-              </div>
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                A imagem enviada é reduzida para 160 px e fica salva com as suas configurações. Pode ser grande: o app otimiza.
-              </p>
-              {(buscando || (!dominio && !imagem)) && (
-                <>
-                  <BuscaLogo
-                    termoInicial={nome}
-                    escolhido={imagem ? null : dominio}
-                    formato="rounded-xl"
-                    onEscolher={(d) => {
-                      setImagem(null)
-                      setDominio(d)
-                      setBuscando(false)
-                    }}
-                  />
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="banco-link">Não achou? Site do banco ou link de uma imagem</Label>
-                    <div className="flex gap-2">
-                      <Input id="banco-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="ex.: flashapp.com.br" inputMode="url" autoCapitalize="none" />
-                      <Button type="button" variant="secondary" disabled={!link.includes(".") || lendo} onClick={usarLink}>
-                        Usar
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              )}
-              {previa && (
-                <div className="grid gap-2 rounded-lg border p-2.5">
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="banco-fundo" className="flex-1">
-                      Cor de fundo do logo
-                    </Label>
-                    {(fundo || margem != null) && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setFundo(null)
-                          setMargem(null)
-                        }}
-                      >
-                        Padrão
-                      </Button>
-                    )}
-                    <Input id="banco-fundo" type="color" value={previa.fundo} onChange={(e) => setFundo(e.target.value)} className="h-9 w-14 p-1" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
-                    {([false, true] as const).map((m) => (
-                      <button
-                        key={String(m)}
-                        type="button"
-                        onClick={() => setMargem(m)}
-                        className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", previa.margem === m && "bg-primary text-primary-foreground")}
-                      >
-                        {m ? "Com margem" : "Preencher"}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    {(["size-6 rounded-md", "size-9 rounded-lg", "size-11 rounded-xl"] as const).map((t) => (
-                      <ImagemBanco key={t + previa.src} {...previa} nome={nome} className={t} />
-                    ))}
-                    <span>Como aparece nas listas</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {modo === "logo" && <CamposLogo valor={logo} onChange={setLogo} nome={nome} />}
         </div>
       </div>
       <DialogFooter>

@@ -498,7 +498,7 @@ function VincularDialog({
                       exato && "border-emerald-500/40",
                     )}
                   >
-                    <BancoLogo banco={conta?.banco} tamanho="sm" className="size-7" />
+                    <BancoLogo banco={conta?.banco} de={conta?.id} tamanho="sm" className="size-7" />
                     {/* Linha 1: tipo (Pix enviado, Débito...); linha 2: para quem, pequeno e com reticências */}
                     <span className="min-w-0">
                       <span className="block truncate text-sm">{tipo}</span>

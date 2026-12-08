@@ -140,7 +140,7 @@ export function CartaoSaldo({ titulo, contas, saldos, carregando, extra }: { tit
         <ul className="grid gap-1 text-xs">
           {contas.map((c) => (
             <li key={c.id} className="flex items-center gap-2">
-              <BancoLogo banco={c.banco} tamanho="sm" className="size-4" />
+              <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-4" />
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.nome}</span>
               <span className="tabular-nums">{formatarMoeda(saldos?.[c.id] ?? 0)}</span>
             </li>
@@ -234,7 +234,7 @@ export function ListaCandidatos({
           const c = banco(t.conta_id)
           return (
             <li key={t.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5 text-sm">
-              <BancoLogo banco={c?.banco} tamanho="sm" className="size-5 shrink-0" />
+              <BancoLogo banco={c?.banco} de={c?.id} tamanho="sm" className="size-5 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{nomeDe(t)}</span>
                 <span className="block text-[11px] text-muted-foreground">
@@ -400,7 +400,7 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
                   onClick={() => setBancoId(c.id)}
                   className={cn("flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm text-muted-foreground", bancoId === c.id && "border-primary bg-primary/10 text-foreground")}
                 >
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5" /> {c.nome}
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5" /> {c.nome}
                 </button>
               ))}
             </div>

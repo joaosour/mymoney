@@ -455,7 +455,7 @@ function LancamentoForm({
                   value={c.id}
                   className="min-w-0 shrink grow basis-[calc(50%-0.25rem)] justify-start gap-2"
                 >
-                  <BancoLogo banco={c.banco} tamanho="sm" className="size-5 shrink-0" />
+                  <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5 shrink-0" />
                   <span className="min-w-0 truncate">{c.nome}</span>
                 </ToggleGroupItem>
               ))}
