@@ -2,17 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: atalhos no cadastro, copiar resumo e cartão novo",
+    "titulo": "Interessados: título completo, cartão sóbrio e fotos anexadas",
     "itens": [
-      "Filtro por modelo na lista (iPhone 13, 14, 15, 13 Pro e os que já existem)",
-      "Cadastro com fileiras de atalhos: modelo, giga, cor e bateria (modo Rápido: 80%+, 90%+, 95%+; desligado: de 80% a 100%, um a um)",
-      "Bateria passa a ser texto (\"85%\" ou \"90%+\"); migração 20261208000200_brick_interessados_bateria_texto.sql",
-      "Botão que copia \"DD/MM - Interessado Nome Modelo Giga Cor Bateria Caixa\", com \"X cor\", \"X%\" e \"X CX\" quando a pessoa não exigiu",
-      "Cartão reorganizado, com ações coloridas numa linha só"
+      "Título do aparelho (modelo, giga, cor e bateria) na lista e no topo do formulário, montado conforme as opções são escolhidas; a caixa fica só nas etiquetas",
+      "Cartão e formulário sem as cores: etiquetas e ações neutras",
+      "Fotos no registro (print da conversa): anexar no formulário, miniaturas no cartão; migração 20261208000300_brick_interessado_fotos.sql",
+      "Álbum: botão de baixar a imagem para o aparelho"
     ]
   },
   {
-    "hash": "84edca1",
+    "hash": "fde9cc8",
+    "data": "2026-12-08",
+    "titulo": "Interessados: título completo, cartão sóbrio e fotos anexadas",
+    "itens": [
+      "Título do aparelho (modelo, giga, cor e bateria) na lista e no topo do formulário, montado conforme as opções são escolhidas; a caixa fica só nas etiquetas",
+      "Cartão e formulário sem as cores: etiquetas e ações neutras",
+      "Fotos no registro (print da conversa): anexar no formulário, miniaturas no cartão; migração 20261208000300_brick_interessado_fotos.sql",
+      "Álbum: botão de baixar a imagem para o aparelho"
+    ]
+  },
+  {
+    "hash": "f67779e",
     "data": "2026-12-08",
     "titulo": "Interessados: atalhos no cadastro, copiar resumo e cartão novo",
     "itens": [

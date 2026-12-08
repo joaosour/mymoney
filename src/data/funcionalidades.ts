@@ -152,6 +152,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Painel: Voltando do fornecedor (soma do bruto e quantidade dos devolvidos que ainda voltam, próxima previsão e previsões vencidas)",
       "Aba Interessados no Brick: clientes que pediram um aparelho em falta (contato, modelo, giga, cor, bateria mínima, caixa e data), selos de “qualquer cor” e “qualquer bateria”, lista por data, marcar já comprou / sem interesse, WhatsApp e aviso quando o telefone já tem registros ou compras anteriores",
       "Interessados: filtro por modelo, cadastro por atalhos (modelo, giga, cor e bateria em faixas “90%+” ou de 1 em 1), ações coloridas numa linha só e botão que copia o resumo “08/12 - Interessado Nome iPhone 13 128GB Branco 90%+ X CX”",
+      "Interessados: título completo do aparelho (modelo, giga, cor e bateria) montado enquanto se escolhem as opções, cartão sem cores e fotos anexadas ao registro (print da conversa)",
+      "Álbum de fotos: botão de baixar a imagem para o aparelho (no iPhone abre Salvar imagem)",
       "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
       "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",

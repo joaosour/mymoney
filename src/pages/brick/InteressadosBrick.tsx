@@ -1,10 +1,11 @@
 // Aba Interessados do Brick: clientes que pediram um aparelho que não havia no estoque. Guarda o
 // contato e o que a pessoa quer (modelo, giga, cor, bateria, caixa), sinaliza "qualquer cor" e
 // "qualquer bateria", lista por data e deixa marcar quem já comprou ou perdeu o interesse.
-import { useMemo, useState } from "react"
-import { BatteryIcon, BoxIcon, CheckIcon, CopyIcon, MessageCircleIcon, PaletteIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserIcon, XIcon, ZapIcon } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { CheckIcon, CopyIcon, ImagePlusIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, XIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { abrirAlbum } from "@/components/Album"
 import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
@@ -18,17 +19,23 @@ import {
   NOMES_CAIXA,
   NOMES_STATUS,
   SQL_BATERIA_TEXTO,
+  SQL_FOTOS_INTERESSADO,
   SQL_INTERESSADOS,
   chaveTelefone,
+  enviarFotoInteressado,
   excluirInteressado,
   formatarTelefone,
   mudarStatusInteressado,
+  nomeDoAparelho,
+  removerFotoInteressado,
   resumoDoInteresse,
   salvarInteressado,
   soNumeros,
   textoParaCopiar,
   useInteressados,
   type Caixa,
+  type DadosInteressado,
+  type FotoInteressado,
   type Interessado,
   type StatusInteressado,
 } from "@/lib/api-interessados"
@@ -91,6 +98,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     return [...MODELOS, ...new Set(extras)]
   }, [todos])
   const bateriaTexto = q.data?.bateriaTexto ?? false
+  const fotosOk = q.data?.fotosOk ?? false
 
   async function copiar(i: Interessado) {
     const texto = textoParaCopiar(i)
@@ -120,9 +128,24 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
       status === "ativo" ? "Voltou para a lista de interessados" : status === "comprou" ? "Marcado como já comprou" : "Marcado como sem interesse",
       () => mudarStatusInteressado(i.id, i.status, hoje),
     )
+  /** Grava o registro e, em seguida, envia as fotos escolhidas no formulário */
+  async function salvar(dados: DadosInteressado, arquivos: File[]) {
+    try {
+      const id = await salvarInteressado(dados, bateriaTexto)
+      const falhas: string[] = []
+      for (const f of arquivos) await enviarFotoInteressado(id, f).catch((e: Error) => falhas.push(e.message))
+      await invalidar()
+      if (falhas.length) toast.warning(`Registro salvo, mas ${falhas.length} foto(s) não foram enviadas`, { description: falhas.join(" · ") })
+      else toast.success(dados.id ? "Registro atualizado" : "Interessado cadastrado")
+      return true
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+      return false
+    }
+  }
   async function excluir(i: Interessado) {
     if (!(await perguntar({ titulo: "Excluir este registro?", descricao: `${i.nome || formatarTelefone(i.telefone) || "Sem nome"} · ${resumoDoInteresse(i)}`, sim: "Excluir", nao: "Cancelar" }))) return
-    await executar(() => excluirInteressado(i.id), "Registro excluído")
+    await executar(() => excluirInteressado(i), "Registro excluído")
   }
 
   return (
@@ -200,71 +223,61 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           {lista.map((i) => {
             const numeros = soNumeros(i.telefone)
             return (
-              <li
-                key={i.id}
-                className={cn(
-                  "grid gap-2.5 rounded-xl border border-l-4 bg-card px-3 py-3",
-                  i.status === "ativo" ? "border-l-violet-400/70" : i.status === "comprou" ? "border-l-emerald-400/70 opacity-80" : "border-l-rose-400/70 opacity-70",
-                )}
-              >
-                <div className="flex min-w-0 items-start gap-2">
+              <li key={i.id} className={cn("grid gap-2 rounded-xl border bg-card px-3 py-3", i.status !== "ativo" && "opacity-70")}>
+                <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-base leading-tight font-semibold break-words">
-                      {i.modelo} {i.giga && <span className="font-medium text-muted-foreground">{i.giga}</span>}
-                    </p>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs leading-snug break-words text-muted-foreground">
-                      <UserIcon className="size-3.5 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="font-medium text-foreground">{i.nome || "Sem nome"}</span>
-                        {i.telefone ? ` · ${formatarTelefone(i.telefone)}` : ""}
-                      </span>
+                    <p className="text-[15px] leading-snug font-semibold break-words">{nomeDoAparelho(i)}</p>
+                    <p className="mt-0.5 text-xs leading-snug break-words text-muted-foreground">
+                      <span className="font-medium text-foreground">{i.nome || "Sem nome"}</span>
+                      {i.telefone ? ` · ${formatarTelefone(i.telefone)}` : ""}
                     </p>
                   </div>
-                  <div className="shrink-0 rounded-lg bg-muted/50 px-2 py-1 text-right text-[11px] leading-tight text-muted-foreground">
-                    <p className="font-semibold text-foreground tabular-nums">{dataCurta(i.data)}</p>
-                    <p>{haQuanto(i.data, hoje)}</p>
-                  </div>
+                  <p className="shrink-0 text-right text-[11px] leading-snug text-muted-foreground">
+                    <span className="block font-medium text-foreground tabular-nums">{dataCurta(i.data)}</span>
+                    {haQuanto(i.data, hoje)}
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5 text-[11px] font-medium">
-                  <Selo icon={PaletteIcon} qualquer={!i.cor}>
-                    {i.cor ?? "Qualquer cor"}
-                  </Selo>
-                  <Selo icon={BatteryIcon} qualquer={!i.bateria}>
-                    {i.bateria ? `Bateria ${i.bateria}` : "Qualquer bateria"}
-                  </Selo>
-                  <Selo icon={BoxIcon} qualquer={i.caixa === "tanto_faz"}>
-                    {NOMES_CAIXA[i.caixa]}
-                  </Selo>
+                <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                  {!i.cor && <Selo qualquer>Qualquer cor</Selo>}
+                  {!i.bateria && <Selo qualquer>Qualquer bateria</Selo>}
+                  <Selo qualquer={i.caixa === "tanto_faz"}>{NOMES_CAIXA[i.caixa]}</Selo>
                   {i.status !== "ativo" && (
-                    <span className={cn("rounded-full border px-2 py-0.5", i.status === "comprou" ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" : "border-rose-500/50 bg-rose-500/15 text-rose-300")}>
+                    <Selo>
                       {NOMES_STATUS[i.status]}
                       {i.resolvido_em ? ` em ${dataCurta(i.resolvido_em)}` : ""}
-                    </span>
+                    </Selo>
                   )}
                 </div>
-                {i.observacao && <p className="rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs leading-snug break-words text-muted-foreground">{i.observacao}</p>}
-                {/* Ações numa linha só (desliza para o lado se não couber) */}
+                {i.observacao && <p className="text-xs leading-snug break-words text-muted-foreground">{i.observacao}</p>}
+                {i.fotos.length > 0 && (
+                  <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                    {i.fotos.map((f, k) => (
+                      <button key={f.id} type="button" aria-label="Abrir foto" onClick={() => abrirAlbum(i.fotos, k, i.nome || nomeDoAparelho(i))} className="size-12 shrink-0 overflow-hidden rounded-md bg-muted">
+                        <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {/* Ações numa linha só */}
                 <div className="flex items-center gap-1 overflow-x-auto border-t pt-2.5 [scrollbar-width:none]">
                   {i.status === "ativo" ? (
                     <>
-                      <Acao cor="verde" icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
+                      <Acao icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
                         Comprou
                       </Acao>
-                      <Acao cor="rosa" icon={XIcon} onClick={() => void marcar(i, "desistiu")}>
+                      <Acao icon={XIcon} onClick={() => void marcar(i, "desistiu")}>
                         Sem interesse
                       </Acao>
                     </>
                   ) : (
-                    <Acao cor="violeta" icon={RotateCcwIcon} onClick={() => void marcar(i, "ativo")}>
+                    <Acao icon={RotateCcwIcon} onClick={() => void marcar(i, "ativo")}>
                       Ainda tem interesse
                     </Acao>
                   )}
-                  {numeros.length >= 10 && (
-                    <Acao cor="whats" icon={MessageCircleIcon} href={`https://wa.me/55${numeros}`} title="Abrir no WhatsApp" />
-                  )}
-                  <Acao cor="azul" icon={CopyIcon} onClick={() => void copiar(i)} title="Copiar resumo" />
-                  <Acao cor="neutra" icon={PencilIcon} onClick={() => setForm({ editar: i })} title="Editar" />
-                  <Acao cor="neutra" icon={Trash2Icon} onClick={() => void excluir(i)} title="Excluir" />
+                  {numeros.length >= 10 && <Acao icon={MessageCircleIcon} href={`https://wa.me/55${numeros}`} title="Abrir no WhatsApp" />}
+                  <Acao icon={CopyIcon} onClick={() => void copiar(i)} title="Copiar resumo" />
+                  <Acao icon={PencilIcon} onClick={() => setForm({ editar: i })} title="Editar" />
+                  <Acao icon={Trash2Icon} onClick={() => void excluir(i)} title="Excluir" />
                 </div>
               </li>
             )
@@ -280,7 +293,9 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
               todos={todos}
               produtos={produtos}
               onFechar={() => setForm(null)}
-              onSalvar={(dados) => executar(() => salvarInteressado(dados, bateriaTexto), form.editar ? "Registro atualizado" : "Interessado cadastrado")}
+              fotosOk={fotosOk}
+              onFotoRemovida={() => void invalidar()}
+              onSalvar={salvar}
             />
           )}
         </DialogContent>
@@ -289,30 +304,20 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   )
 }
 
-/** Tracejado e âmbar quando é "qualquer": dá para bater o olho e ver quem não tem exigência */
-function Selo({ icon: Icon, qualquer, children }: { icon: typeof PaletteIcon; qualquer: boolean; children: React.ReactNode }) {
-  return (
-    <span className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5", qualquer ? "border-dashed border-amber-400/60 bg-amber-400/10 text-amber-300" : "border-violet-500/50 bg-violet-500/15 text-violet-200")}>
-      <Icon className="size-3" /> {children}
-    </span>
+/** Etiqueta discreta; tracejada quando é "qualquer" (a pessoa não exigiu) */
+function Selo({ qualquer, children }: { qualquer?: boolean; children: React.ReactNode }) {
+  return <span className={cn("rounded-full border px-2 py-0.5", qualquer && "border-dashed")}>{children}</span>
+}
+
+/** Botão de ação do cartão, sem cor; sem texto vira só o ícone */
+function Acao({ icon: Icon, children, href, onClick, title }: { icon: typeof CheckIcon; children?: React.ReactNode; href?: string; onClick?: () => void; title?: string }) {
+  const classe = cn(
+    "flex h-8 shrink-0 items-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors hover:bg-muted/50 hover:text-foreground",
+    children ? "grow justify-center px-2 text-foreground" : "w-8 justify-center text-muted-foreground",
   )
-}
-
-const CORES_ACAO = {
-  verde: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
-  rosa: "border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20",
-  violeta: "border-violet-500/40 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20",
-  whats: "border-green-500/40 bg-green-500/10 text-green-300 hover:bg-green-500/20",
-  azul: "border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20",
-  neutra: "border-border text-muted-foreground hover:bg-muted/50",
-}
-
-/** Botão de ação do cartão: cor suave por tipo; sem texto vira só o ícone */
-function Acao({ cor, icon: Icon, children, href, onClick, title }: { cor: keyof typeof CORES_ACAO; icon: typeof CheckIcon; children?: React.ReactNode; href?: string; onClick?: () => void; title?: string }) {
-  const classe = cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors", children ? "grow justify-center px-2" : "w-8 justify-center", CORES_ACAO[cor])
   const dentro = (
     <>
-      <Icon className={cn("size-3.5 shrink-0", children && "hidden min-[400px]:block")} /> {children}
+      <Icon className={cn("size-3.5 shrink-0", children && "hidden text-muted-foreground min-[400px]:block")} /> {children}
     </>
   )
   return href ? (
@@ -351,7 +356,7 @@ function Alternar({ ligado, onClick, children }: { ligado: boolean; onClick: () 
       type="button"
       aria-pressed={ligado}
       onClick={onClick}
-      className={cn("shrink-0 rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground", ligado && "border-solid border-amber-400/60 bg-amber-400/15 text-amber-300")}
+      className={cn("shrink-0 rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground", ligado && "border-solid border-primary bg-primary text-primary-foreground")}
     >
       {children}
     </button>
@@ -362,14 +367,19 @@ function FormInteressado({
   inicial,
   todos,
   produtos,
+  fotosOk,
   onFechar,
+  onFotoRemovida,
   onSalvar,
 }: {
   inicial: Interessado | null
   todos: Interessado[]
   produtos: ProdutoBrick[]
+  /** A tabela das fotos já existe no banco? */
+  fotosOk: boolean
   onFechar: () => void
-  onSalvar: (dados: Omit<Interessado, "id"> & { id?: number }) => Promise<boolean>
+  onFotoRemovida: () => void
+  onSalvar: (dados: DadosInteressado, arquivos: File[]) => Promise<boolean>
 }) {
   const [nome, setNome] = useState(inicial?.nome ?? "")
   const [telefone, setTelefone] = useState(formatarTelefone(inicial?.telefone))
@@ -399,6 +409,27 @@ function FormInteressado({
   const [data, setData] = useState(inicial?.data ?? hojeISO())
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "")
   const [salvando, setSalvando] = useState(false)
+  // Fotos: as já enviadas (ao editar) e as escolhidas agora, que sobem ao salvar
+  const [fotos, setFotos] = useState<FotoInteressado[]>(inicial?.fotos ?? [])
+  const [novas, setNovas] = useState<{ file: File; url: string }[]>([])
+  const entrada = useRef<HTMLInputElement>(null)
+  const urls = useRef<string[]>([])
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  const escolher = (lista: FileList | null) => {
+    const itens = [...(lista ?? [])].map((file) => ({ file, url: URL.createObjectURL(file) }))
+    urls.current.push(...itens.map((x) => x.url))
+    setNovas((n) => [...n, ...itens])
+  }
+  async function removerFoto(f: FotoInteressado) {
+    if (!(await perguntar({ titulo: "Remover esta foto?", descricao: "Ela sai do registro e do armazenamento.", sim: "Remover", nao: "Cancelar" }))) return
+    try {
+      await removerFotoInteressado(f)
+      setFotos((l) => l.filter((x) => x.id !== f.id))
+      onFotoRemovida()
+    } catch (e) {
+      toast.error("Não foi possível remover", { description: (e as Error).message })
+    }
+  }
 
   // Este número já apareceu antes? (outros pedidos e compras já feitas) — só informa, não impede
   const chave = chaveTelefone(telefone)
@@ -408,6 +439,8 @@ function FormInteressado({
   // "85" → "85%"; "90+" ou "90%+" → "90%+"
   const nBateria = Number(bateria.replace(/\D/g, ""))
   const bateriaFinal = nBateria >= 1 && nBateria <= 100 ? `${nBateria}%${bateria.includes("+") ? "+" : ""}` : null
+  // Título do aparelho: vai se montando conforme as opções são escolhidas
+  const titulo = nomeDoAparelho({ modelo, giga: giga.trim() || null, cor: qualquerCor ? null : cor.trim() || null, bateria: qualquerBateria ? null : (bateriaFinal ?? null) })
   const motivos = [
     !modelo.trim() || modelo.trim().toLowerCase() === "iphone" ? "informe o modelo" : null,
     !nome.trim() && soNumeros(telefone).length < 8 ? "informe o nome ou o telefone" : null,
@@ -422,6 +455,10 @@ function FormInteressado({
         <DialogTitle>{inicial ? "Editar interessado" : "Novo interessado"}</DialogTitle>
         <DialogDescription>Quem pediu e o que quer. O que a pessoa não exigiu fica como “qualquer”.</DialogDescription>
       </DialogHeader>
+      <div className="sticky -top-4 z-10 -mx-4 -my-2 border-b bg-popover px-4 py-2">
+        <p className="text-[11px] text-muted-foreground">Aparelho</p>
+        <p className="text-base leading-snug font-semibold break-words">{titulo}</p>
+      </div>
       <div className="grid gap-3">
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
@@ -434,8 +471,8 @@ function FormInteressado({
           </div>
         </div>
         {(anteriores.length > 0 || compras.length > 0) && (
-          <div className="grid gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-100">
-            <p className="font-medium">Este contato já falou com você antes:</p>
+          <div className="grid gap-1 rounded-lg border bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Este contato já falou com você antes:</p>
             <ul className="grid gap-0.5">
               {anteriores.map((a) => (
                 <li key={`i-${a.id}`}>
@@ -451,7 +488,7 @@ function FormInteressado({
               ))}
             </ul>
             {!nome.trim() && anteriores[0]?.nome && (
-              <button type="button" onClick={() => setNome(anteriores[0].nome!)} className="justify-self-start text-sky-300 underline underline-offset-2">
+              <button type="button" onClick={() => setNome(anteriores[0].nome!)} className="justify-self-start text-foreground underline underline-offset-2">
                 Usar o nome “{anteriores[0].nome}”
               </button>
             )}
@@ -486,7 +523,7 @@ function FormInteressado({
               type="button"
               aria-pressed={rapido}
               onClick={() => mudarRapido(!rapido)}
-              className={cn("flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground", rapido && "border-solid border-sky-400/60 bg-sky-400/15 text-sky-300")}
+              className={cn("flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground", rapido && "border-solid border-foreground/40 bg-muted text-foreground")}
             >
               <ZapIcon className="size-3" /> Rápido
             </button>
@@ -533,6 +570,46 @@ function FormInteressado({
           <Label htmlFor="in-obs">Observação</Label>
           <Input id="in-obs" autoComplete="off" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: paga à vista, quer até R$ 2.500" />
         </div>
+        <div className="grid gap-1.5">
+          <Label>Fotos</Label>
+          {(fotos.length > 0 || novas.length > 0) && (
+            <div className="grid grid-cols-4 gap-1.5">
+              {fotos.map((f, k) => (
+                <div key={f.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
+                  <button type="button" aria-label="Abrir foto" onClick={() => abrirAlbum(fotos, k, nome || titulo)} className="size-full">
+                    <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
+                  </button>
+                  <button type="button" aria-label="Remover foto" onClick={() => void removerFoto(f)} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
+                    <Trash2Icon className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {novas.map((n) => (
+                <div key={n.url} className="relative aspect-square overflow-hidden rounded-md border border-dashed bg-muted">
+                  <img src={n.url} alt="" className="size-full object-cover opacity-80" />
+                  <button type="button" aria-label="Tirar da lista" onClick={() => setNovas((l) => l.filter((x) => x.url !== n.url))} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
+                    <XIcon className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <input ref={entrada} type="file" accept="image/*" multiple className="hidden" onChange={(e) => (escolher(e.target.files), (e.target.value = ""))} />
+          <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!fotosOk} onClick={() => entrada.current?.click()}>
+            <ImagePlusIcon /> Anexar foto
+          </Button>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            {!fotosOk ? (
+              <>
+                Para anexar fotos, rode <code className="break-all">{SQL_FOTOS_INTERESSADO}</code> no SQL Editor do Supabase.
+              </>
+            ) : novas.length > 0 ? (
+              "As fotos novas são enviadas ao salvar."
+            ) : (
+              "Print da conversa, por exemplo. Toque na foto para abrir e baixar."
+            )}
+          </p>
+        </div>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
@@ -543,7 +620,8 @@ function FormInteressado({
           onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
-            void onSalvar({
+            void onSalvar(
+              {
               ...(inicial ? { id: inicial.id } : {}),
               nome: nome.trim() || null,
               telefone: soNumeros(telefone) || null,
@@ -556,7 +634,9 @@ function FormInteressado({
               observacao: observacao.trim() || null,
               status: inicial?.status ?? "ativo",
               resolvido_em: inicial?.resolvido_em ?? null,
-            })
+              },
+              novas.map((n) => n.file),
+            )
               .then((ok) => ok && onFechar())
               .finally(() => setSalvando(false))
           }}

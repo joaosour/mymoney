@@ -2,7 +2,8 @@
 // e arrastar quando ampliado. Abra de qualquer lugar com `abrirAlbum(arquivos, indice, titulo)`;
 // <AlbumGlobal /> fica montado uma vez no AppLayout.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, FileTextIcon, MinusIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FileTextIcon, Loader2Icon, MinusIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
@@ -22,6 +23,35 @@ export function abrirAlbum(itens: ItemAlbum[], indice = 0, titulo = "Fotos e doc
 const fechar = () => {
   atual = null
   avisar()
+}
+
+/**
+ * Salva o arquivo no aparelho. No iPhone abre a folha de compartilhar (onde fica "Salvar imagem",
+ * que manda para a galeria); nos outros baixa direto para a pasta de downloads.
+ */
+export async function baixarArquivo(url: string, nome?: string) {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`Não foi possível baixar (${r.status})`)
+  const blob = await r.blob()
+  const arquivo = nome ?? decodeURIComponent(url.split("?")[0].split("/").pop() || "arquivo")
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    const file = new File([blob], arquivo, { type: blob.type })
+    if (navigator.canShare?.({ files: [file] })) {
+      // Fechar a folha sem escolher nada não é erro
+      await navigator.share({ files: [file] }).catch((e: Error) => {
+        if (e.name !== "AbortError") throw e
+      })
+      return
+    }
+  }
+  const local = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = local
+  a.download = arquivo
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(local), 10_000)
 }
 
 const ZOOM_MIN = 1
@@ -56,6 +86,13 @@ function Visor({ estado }: { estado: NonNullable<Estado> }) {
   const arrasto = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const inicioToque = useRef<number | null>(null)
   const item = itens[i]
+  const [baixando, setBaixando] = useState(false)
+  const baixar = () => {
+    setBaixando(true)
+    baixarArquivo(item.url)
+      .catch((e: Error) => toast.error("Não foi possível baixar", { description: e.message }))
+      .finally(() => setBaixando(false))
+  }
 
   const ir = useCallback(
     (d: number) => {
@@ -107,6 +144,9 @@ function Visor({ estado }: { estado: NonNullable<Estado> }) {
             </button>
           </>
         )}
+        <button type="button" aria-label="Baixar" title="Baixar para o aparelho" disabled={baixando} onClick={baixar} className="rounded-full bg-white/10 p-2 active:bg-white/20">
+          {baixando ? <Loader2Icon className="size-4 animate-spin" /> : <DownloadIcon className="size-4" />}
+        </button>
         <button type="button" aria-label="Fechar" onClick={fechar} className="rounded-full bg-white/10 p-2 active:bg-white/20">
           <XIcon className="size-4" />
         </button>

@@ -75,7 +75,7 @@ export const emEstoque = (s: string | null) => s === "disponivel" || s === "rese
 /** Pode vender: o que está em estoque */
 export const podeVender = emEstoque
 
-const ehImagem = (url: string) => /\.(jpe?g|png|webp|gif|heic|heif)(\?|$)/i.test(url)
+export const ehImagem = (url: string) => /\.(jpe?g|png|webp|gif|heic|heif)(\?|$)/i.test(url)
 const n = (v: unknown) => (v == null ? 0 : Number(v))
 
 function db() {
@@ -334,7 +334,7 @@ export async function excluirProdutoCompleto(p: ProdutoCompleto) {
 // ---------------------------------------------------------------------------
 // Fotos e documentos (bucket "fotos", pasta = id do produto)
 
-function storage() {
+export function storage() {
   const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "")
   const chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
   if (!url || !chave) throw new Error("Supabase não configurado (.env.local)")
