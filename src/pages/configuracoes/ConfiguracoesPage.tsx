@@ -40,7 +40,7 @@ import { arrumarNome, chaveNome, useCriarCategoria, useUnificarCategorias } from
 import { IconeCategoria } from "@/lib/icones"
 import { GaleriaIcones } from "@/components/GaleriaIcones"
 import { DOMINIO_DO_BANCO } from "@/data/marcas"
-import { CampoLogoProprio, CamposLogo, logoDe, previaDe, temLogo, visualDe, type LogoEscolhido } from "@/components/LogoPersonalizado"
+import { CampoLogoProprio, CamposLogo, logoDe, previaDe, salvarLogo, temLogo, type LogoEscolhido } from "@/components/LogoPersonalizado"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { arvoreDeCategorias } from "@/lib/tipos"
 
@@ -828,20 +828,21 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
   const comLogo = modo === "logo" && temLogo(logo)
   const previa = comLogo ? previaDe(logo, nome) : null
 
+  const [salvando, setSalvando] = useState(false)
   async function enviar() {
+    setSalvando(true)
     try {
-      await salvarConfig.mutateAsync({
-        chave: "bancos_visual",
-        valor: {
-          ...visualAtual,
-          [id]: comLogo ? visualDe(logo) : { modo: "sigla" },
-        },
-      })
+      // A imagem nova sobe para o bucket antes; a antiga, se saiu de uso, é apagada depois
+      await salvarLogo(comLogo ? logo : null, visualAtual[id], (v) =>
+        salvarConfig.mutateAsync({ chave: "bancos_visual", valor: { ...visualAtual, [id]: v ?? { modo: "sigla" } } }),
+      )
       await salvar.mutateAsync({ id, nome: nome.trim(), sigla: sigla.trim(), cor, cor_texto: texto })
       toast.success(banco ? "Banco atualizado" : "Banco cadastrado")
       onClose()
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
     }
   }
 
@@ -905,8 +906,8 @@ function BancoForm({ banco, onClose }: { banco: InfoBanco | null; onClose: () =>
         <Button variant="outline" onClick={onClose}>
           Cancelar
         </Button>
-        <Button onClick={() => void enviar()} disabled={!valido || salvar.isPending}>
-          {salvar.isPending ? "Salvando..." : "Salvar"}
+        <Button onClick={() => void enviar()} disabled={!valido || salvando}>
+          {salvando ? "Salvando..." : "Salvar"}
         </Button>
       </DialogFooter>
     </>

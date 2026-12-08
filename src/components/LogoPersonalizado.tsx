@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useConfiguracoes, useSalvarConfiguracao, type VisualBanco } from "@/lib/api-extrato"
-import { logoDoLink, otimizarLogo, pesoKb } from "@/lib/logoBanco"
+import { apagarLogoDoBucket, guardarImagemDoLogo, logoDoLink, otimizarLogo, pesoKb } from "@/lib/logoBanco"
 import { cn } from "@/lib/utils"
 
 export type LogoEscolhido = { dominio: string | null; imagem: string | null; fundo: string | null; margem: boolean | null }
@@ -34,6 +34,22 @@ export const visualDe = (l: LogoEscolhido): VisualBanco => ({
   ...(l.fundo ? { fundo: l.fundo } : {}),
   ...(l.margem != null ? { margem: l.margem } : {}),
 })
+
+/**
+ * Salvar um logo: a imagem nova sobe para o bucket (fica só o endereço) e, depois de gravar, a
+ * imagem antiga que saiu de uso é apagada de lá. `gravar` recebe o visual pronto (ou null = sem logo).
+ */
+export async function salvarLogo(novo: LogoEscolhido | null, anterior: VisualBanco | undefined, gravar: (v: VisualBanco | null) => Promise<unknown>) {
+  const imagem = novo ? await guardarImagemDoLogo(novo.imagem) : null
+  try {
+    await gravar(novo ? visualDe({ ...novo, imagem }) : null)
+  } catch (e) {
+    // Não gravou: o arquivo recém-enviado não fica sobrando no bucket
+    if (imagem && imagem !== novo?.imagem) void apagarLogoDoBucket(imagem)
+    throw e
+  }
+  if (anterior?.imagem && anterior.imagem !== imagem) void apagarLogoDoBucket(anterior.imagem)
+}
 
 export const previaDe = (l: LogoEscolhido, nome: string) => (temLogo(l) ? visualDoLogo(visualDe(l), undefined, nome) : null)
 
@@ -76,7 +92,7 @@ export function CamposLogo({ valor, onChange, nome }: { valor: LogoEscolhido; on
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
-          {imagem ? `Imagem enviada (${pesoKb(imagem)} kB)` : dominio ? `Logo de ${dominio}` : "Escolha um logo ou envie uma imagem"}
+          {imagem ? (imagem.startsWith("data:") ? `Imagem pronta (${pesoKb(imagem)} kB) · salve para guardar` : "Imagem guardada no app") : dominio ? `Logo de ${dominio}` : "Escolha um logo ou envie uma imagem"}
         </span>
         <span className="flex shrink-0 gap-1.5">
           <Button asChild type="button" variant="outline" size="sm" disabled={lendo}>
@@ -102,7 +118,7 @@ export function CamposLogo({ valor, onChange, nome }: { valor: LogoEscolhido; on
         </span>
       </div>
       <p className="text-[11px] leading-snug text-muted-foreground">
-        A imagem enviada é reduzida para 160 px e fica salva com as suas configurações. Pode ser grande: o app otimiza.
+        A imagem (enviada ou de um link) é reduzida para 160 px e guardada no armazenamento do app: o link só é usado uma vez.
       </p>
       {(buscando || !temLogo(valor)) && (
         <>
@@ -177,16 +193,22 @@ export function CampoLogoProprio({ id, nome, banco, oQue }: { id: string; nome: 
   const [logo, setLogo] = useState<LogoEscolhido>(logoDe(undefined))
   const artigo = oQue === "conta" ? "desta conta" : "deste cartão"
 
-  async function gravar(v: VisualBanco | null) {
-    const novo = { ...visual }
-    if (v) novo[id] = v
-    else delete novo[id]
+  const [enviando, setEnviando] = useState(false)
+  async function gravar(l: LogoEscolhido | null) {
+    setEnviando(true)
     try {
-      await salvar.mutateAsync({ chave: "bancos_visual", valor: novo })
-      toast.success(v ? "Logo salvo" : "Voltou a usar o logo do banco")
+      await salvarLogo(l, proprio, (v) => {
+        const novo = { ...visual }
+        if (v) novo[id] = v
+        else delete novo[id]
+        return salvar.mutateAsync({ chave: "bancos_visual", valor: novo })
+      })
+      toast.success(l ? "Logo salvo" : "Voltou a usar o logo do banco")
       setAberto(false)
     } catch (e) {
       toast.error("Não foi possível salvar o logo", { description: (e as Error).message })
+    } finally {
+      setEnviando(false)
     }
   }
 
@@ -219,15 +241,15 @@ export function CampoLogoProprio({ id, nome, banco, oQue }: { id: string; nome: 
           <CamposLogo valor={logo} onChange={setLogo} nome={nome} />
           <DialogFooter className="flex-row flex-wrap">
             {proprio && (
-              <Button type="button" variant="ghost" className="mr-auto" disabled={salvar.isPending} onClick={() => void gravar(null)}>
+              <Button type="button" variant="ghost" className="mr-auto" disabled={enviando} onClick={() => void gravar(null)}>
                 Usar o do banco
               </Button>
             )}
             <Button type="button" variant="outline" onClick={() => setAberto(false)}>
               Cancelar
             </Button>
-            <Button type="button" disabled={!temLogo(logo) || salvar.isPending} onClick={() => void gravar(visualDe(logo))}>
-              {salvar.isPending ? "Salvando..." : "Salvar logo"}
+            <Button type="button" disabled={!temLogo(logo) || enviando} onClick={() => void gravar(logo)}>
+              {enviando ? "Salvando..." : "Salvar logo"}
             </Button>
           </DialogFooter>
         </DialogContent>

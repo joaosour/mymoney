@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Logo próprio por conta e por cartão",
+    "titulo": "Logos próprios guardados no bucket do app",
     "itens": [
-      "Formulário da conta e do cartão ganham o campo \"Logo desta conta / deste cartão\": abre a mesma personalização do banco (imagem enviada, site ou link, cor de fundo, encaixe) e salva na hora; \"Usar o do banco\" desfaz.",
-      "O logo próprio vale mais que o do banco em todo o app: BancoLogo recebe o id da conta/cartão (prop `de`) nas listas, seletores, extrato, faturas, adição rápida etc.",
-      "Campos de logo extraídos para components/LogoPersonalizado.tsx e usados também no formulário do banco."
+      "A imagem escolhida (arquivo ou link) continua sendo baixada uma única vez e reduzida para 160 px; ao salvar, o arquivo sobe para o bucket \"fotos\", pasta \"logos\", e a configuração guarda só o endereço dele.",
+      "Trocar ou remover o logo apaga do bucket o arquivo que saiu de uso; se a gravação falhar, o arquivo recém-enviado também é apagado.",
+      "Vale para o logo do banco, da conta e do cartão."
     ]
   },
   {
-    "hash": "0316e37",
+    "hash": "baa77f6",
+    "data": "2026-12-08",
+    "titulo": "Logos próprios guardados no bucket do app",
+    "itens": [
+      "A imagem escolhida (arquivo ou link) continua sendo baixada uma única vez e reduzida para 160 px; ao salvar, o arquivo sobe para o bucket \"fotos\", pasta \"logos\", e a configuração guarda só o endereço dele.",
+      "Trocar ou remover o logo apaga do bucket o arquivo que saiu de uso; se a gravação falhar, o arquivo recém-enviado também é apagado.",
+      "Vale para o logo do banco, da conta e do cartão."
+    ]
+  },
+  {
+    "hash": "e2124a5",
     "data": "2026-12-08",
     "titulo": "Logo próprio por conta e por cartão",
     "itens": [

@@ -286,7 +286,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     itens: [
       "Contas (saldo informado e uso pessoal/empresa), cartões e bancos",
       "Logo próprio por conta e por cartão (campo “Logo desta conta/deste cartão” no formulário): vale mais que o do banco em todas as telas; “Usar o do banco” desfaz",
-      "Logo do banco personalizável (vale para as contas e cartões dele): enviar imagem própria (reduzida automaticamente), usar o site ou um link de imagem, escolher a cor de fundo e se o logo preenche ou fica com margem",
+      "Logo do banco personalizável (vale para as contas e cartões dele): enviar imagem própria ou colar um link (baixada uma vez, reduzida e guardada no armazenamento do app), usar o ícone do site, escolher a cor de fundo e se o logo preenche ou fica com margem",
       "Categorias e subcategorias (ex.: Alimentação › Feira), arquivar e reorganizar",
       "Busca e criação de categoria na hora; nomes sem duplicar (ignora maiúsculas e acentos); unificar categorias",
       "Preferências: modo do app, abrir lançamento ao abrir o app e modo de classificação",

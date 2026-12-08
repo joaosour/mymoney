@@ -1,5 +1,6 @@
 // Logo próprio de banco: reduz a imagem escolhida (arquivo ou link) para um quadrado pequeno e
-// devolve como texto (data URL), que é salvo junto das configurações.
+// devolve como texto (data URL) para a prévia; ao salvar, o arquivo vai para o bucket.
+import { storage } from "@/lib/api-brick"
 
 /** Lado máximo do logo salvo: sobra para o maior ícone do app (44 px) em telas 3x. */
 const LADO = 160
@@ -48,3 +49,44 @@ export async function logoDoLink(link: string): Promise<string> {
 
 /** Tamanho aproximado, em kB, de uma imagem em data URL */
 export const pesoKb = (dataUrl: string) => Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024))
+
+// ---- Bucket: o logo escolhido vai para o nosso armazenamento ("fotos/logos") e é servido de lá ----
+
+const PASTA = "logos"
+const marcaPublica = (url: string) => `${url}/storage/v1/object/public/fotos/${PASTA}/`
+
+/** Envia o logo (data URL já reduzido) para o bucket e devolve o endereço público dele. */
+export async function enviarLogoAoBucket(dataUrl: string): Promise<string> {
+  const { url, headers } = storage()
+  const blob = await (await fetch(dataUrl)).blob()
+  const ext = blob.type === "image/webp" ? "webp" : "png"
+  const path = `${PASTA}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+  const r = await fetch(`${url}/storage/v1/object/fotos/${path}`, {
+    method: "POST",
+    // Nome único por envio: o arquivo nunca muda, então pode ficar guardado no aparelho por 1 ano
+    headers: { ...headers, "Content-Type": blob.type, "x-upsert": "false", "cache-control": "max-age=31536000" },
+    body: blob,
+  })
+  if (!r.ok) {
+    const corpo = (await r.json().catch(() => null)) as { message?: string } | null
+    throw new Error(`Falha ao guardar o logo (${r.status}${corpo?.message ? `: ${corpo.message}` : ""})`)
+  }
+  return `${url}/storage/v1/object/public/fotos/${path}`
+}
+
+/** Apaga do bucket um logo que deixou de ser usado (só os que estão na nossa pasta de logos). */
+export async function apagarLogoDoBucket(endereco: string | null | undefined) {
+  if (!endereco) return
+  const { url, headers } = storage()
+  if (!endereco.startsWith(marcaPublica(url))) return
+  const path = `${PASTA}/${endereco.slice(marcaPublica(url).length)}`
+  await fetch(`${url}/storage/v1/object/fotos/${path}`, { method: "DELETE", headers }).catch(() => undefined)
+}
+
+/**
+ * Antes de salvar: a imagem recém-escolhida (ainda em data URL) sobe para o bucket e o que fica
+ * salvo é só o endereço dela.
+ */
+export async function guardarImagemDoLogo(imagem: string | null): Promise<string | null> {
+  return imagem?.startsWith("data:") ? enviarLogoAoBucket(imagem) : imagem
+}
