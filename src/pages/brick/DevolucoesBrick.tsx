@@ -1,7 +1,7 @@
 // Aba Devoluções do Brick: o que foi devolvido ao fornecedor, o que ainda volta (aparelho da troca
 // ou dinheiro do reembolso), a data prevista da volta, e o registro de uma devolução nova.
 import { useMemo, useState } from "react"
-import { CalendarClockIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react"
+import { ArrowLeftRightIcon, CalendarClockIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { barrarSe } from "@/components/Pecas"
@@ -19,7 +19,7 @@ import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { desfazerDevolucao, mudarPrevisao, registrarDevolucao, useDevolucoes, voltando, type Devolucao } from "./capital"
+import { desfazerDevolucao, mudarPrevisao, mudarTipo, registrarDevolucao, useDevolucoes, voltando, type Devolucao } from "./capital"
 
 export function DevolucoesBrick({ produtos, onVerPedido }: { produtos: ProdutoCompleto[]; onVerPedido: (id: number) => void }) {
   const dev = useDevolucoes(produtos)
@@ -53,6 +53,20 @@ export function DevolucoesBrick({ produtos, onVerPedido }: { produtos: ProdutoCo
       nao: "Cancelar",
     })
     if (sim) await executar(() => desfazerDevolucao(d), troca ? "Troca concluída" : "Devolução desfeita")
+  }
+
+  async function trocarTipo(d: Devolucao) {
+    const novo = d.tipo === "troca" ? "reembolso" : "troca"
+    const sim = await perguntar({
+      titulo: novo === "troca" ? "Mudar para troca?" : "Mudar para reembolso?",
+      descricao:
+        novo === "troca"
+          ? `${d.nome}: o fornecedor vai mandar outro aparelho. Conta ${formatarMoeda(d.bruto)} em “Voltando do fornecedor” até você marcar que chegou.`
+          : `${d.nome}: o fornecedor vai devolver o dinheiro. Conta em “Voltando do fornecedor” até o reembolso ser ligado ao pedido.`,
+      sim: novo === "troca" ? "Mudar para troca" : "Mudar para reembolso",
+      nao: "Cancelar",
+    })
+    if (sim) await executar(() => mudarTipo(d, novo), novo === "troca" ? "Agora é troca" : "Agora é reembolso")
   }
 
   const linha = (d: Devolucao) => {
@@ -93,6 +107,9 @@ export function DevolucoesBrick({ produtos, onVerPedido }: { produtos: ProdutoCo
         <div className="flex flex-wrap gap-1">
           <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setPrevisao(d)}>
             <CalendarClockIcon /> {d.prevista ? "Mudar previsão" : "Definir previsão"}
+          </Button>
+          <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void trocarTipo(d)}>
+            <ArrowLeftRightIcon /> {d.tipo === "troca" ? "Mudar para reembolso" : "Mudar para troca"}
           </Button>
           {d.tipo === "troca" && pendente && (
             <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void chegou(d)}>

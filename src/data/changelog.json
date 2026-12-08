@@ -2,17 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: Capital em Brick, Voltando do fornecedor e aba Devoluções",
+    "titulo": "Devoluções: mudar o tipo de uma devolução já registrada (troca ↔ reembolso)",
     "itens": [
-      "Painel: cartão Capital em Brick somando saldo na conta, estoque, pedidos a caminho, devolvido que ainda volta e vendas a receber; aparelhos pelo valor bruto de compra",
-      "Tocar no cartão abre cada grupo com os itens e a parte de cada um no total",
-      "Painel: cartão Voltando do fornecedor com a soma do bruto, a quantidade e a próxima previsão",
-      "Nova aba Devoluções: lista do que foi devolvido, data prevista de volta, marcar que a troca chegou, desfazer e registrar devolução nova",
-      "Previsão de volta também no reembolso (antes só na troca)"
+      "Botão em cada devolução para mudar de reembolso para troca e vice-versa, com confirmação",
+      "O aparelho ligado acompanha o tipo (em troca / devolvido)"
     ]
   },
   {
-    "hash": "df98311",
+    "hash": "e610250",
+    "data": "2026-12-07",
+    "titulo": "Devoluções: mudar o tipo de uma devolução já registrada (troca ↔ reembolso)",
+    "itens": [
+      "Botão em cada devolução para mudar de reembolso para troca e vice-versa, com confirmação",
+      "O aparelho ligado acompanha o tipo (em troca / devolvido)"
+    ]
+  },
+  {
+    "hash": "083a5e7",
     "data": "2026-12-07",
     "titulo": "Brick: Capital em Brick, Voltando do fornecedor e aba Devoluções",
     "itens": [

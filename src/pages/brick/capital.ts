@@ -137,6 +137,15 @@ export async function mudarPrevisao(d: Devolucao, data: string | null) {
   if (d.produto && (d.produto.status === "em_troca" || d.produto.status === "devolvido")) await atualizarProduto(d.produto.id, { troca_prevista: data })
 }
 
+/** Muda o tipo de uma devolução já registrada: troca (vem outro aparelho) ou reembolso (volta o dinheiro) */
+export async function mudarTipo(d: Devolucao, tipo: "troca" | "reembolso") {
+  if (d.item && supabase) {
+    const r = await supabase.from("pedido_itens").update({ devolucao_tipo: tipo }).eq("id", d.item.id)
+    if (r.error) throw new Error(r.error.message)
+  }
+  if (d.produto && (d.produto.status === "em_troca" || d.produto.status === "devolvido")) await atualizarProduto(d.produto.id, { status: tipo === "troca" ? "em_troca" : "devolvido" })
+}
+
 /** Volta atrás (ou: o aparelho da troca chegou): o aparelho volta para o estoque como disponível */
 export async function desfazerDevolucao(d: Devolucao) {
   if (d.item) return desfazerDevolucaoDoItem(d.item, d.produto ?? undefined)

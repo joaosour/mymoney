@@ -147,7 +147,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Organizar o painel do Brick como a tela inicial: ordem, tamanho, ocultar e containers com abas",
       "Painel: Capital em Brick (saldo na conta + estoque + pedidos a caminho + voltando do fornecedor + vendas a receber, aparelhos pelo valor bruto); tocar abre cada grupo com os itens",
       "Painel: Voltando do fornecedor (soma do bruto e quantidade dos devolvidos que ainda voltam, próxima previsão e previsões vencidas)",
-      "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, desfazer e registrar devolução nova",
+      "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
       "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",
       "Ligar aparelho ↔ transação pelos dois lados (na compra ou no cadastro do aparelho) e ver aparelhos ainda sem transação",
