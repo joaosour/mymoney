@@ -2,14 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: salvar contato direto por atalho do iPhone",
+    "titulo": "Interessados: atalho do contato abre o WhatsApp ao terminar",
     "itens": [
-      "Opção (só no iPhone) para o botão de contato chamar o atalho \"Salvar Interessado\" do app Atalhos, que cria o contato sem a ficha",
-      "Passo a passo para criar o atalho na própria tela"
+      "Depois de salvar o contato pelo atalho do iPhone, abre a conversa no WhatsApp com a mensagem pronta (e a foto copiada), em vez de ficar parado no app Atalhos; opção para desligar na tela do atalho"
     ]
   },
   {
-    "hash": "86cd537",
+    "hash": "3670667",
+    "data": "2026-12-08",
+    "titulo": "Interessados: atalho do contato abre o WhatsApp ao terminar",
+    "itens": [
+      "Depois de salvar o contato pelo atalho do iPhone, abre a conversa no WhatsApp com a mensagem pronta (e a foto copiada), em vez de ficar parado no app Atalhos; opção para desligar na tela do atalho"
+    ]
+  },
+  {
+    "hash": "8f37646",
     "data": "2026-12-08",
     "titulo": "Interessados: salvar contato direto por atalho do iPhone",
     "itens": [

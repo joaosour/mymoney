@@ -68,6 +68,7 @@ const BATERIAS_UMA_A_UMA = Array.from({ length: 21 }, (_, k) => `${80 + k}%`)
 const MODO_RAPIDO = "mymoney:interessados-bateria-rapida"
 const LEVAR_FOTO = "mymoney:interessados-levar-foto"
 const USAR_ATALHO = "mymoney:interessados-atalho-contato"
+const ATALHO_DEPOIS_WHATS = "mymoney:interessados-atalho-depois-whatsapp"
 const lerPref = (chave: string, padrao: boolean) => {
   try {
     const v = localStorage.getItem(chave)
@@ -152,6 +153,8 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   // iPhone: salvar o contato por um atalho do app Atalhos (sem a ficha "Criar Novo Contato")
   const [usarAtalho, setUsarAtalho] = useState(() => lerPref(USAR_ATALHO, false))
   const [ajudaAtalho, setAjudaAtalho] = useState(false)
+  // Ao terminar, o atalho abre a conversa no WhatsApp (o iPhone não deixa voltar sozinho para o app)
+  const [depoisWhats, setDepoisWhats] = useState(() => lerPref(ATALHO_DEPOIS_WHATS, true))
 
   /** Abre a conversa com a mensagem pronta; com a opção ligada, a primeira foto vai copiada para colar */
   async function abrirWhatsApp(i: Interessado) {
@@ -160,8 +163,14 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
       if (NO_CELULAR) window.location.href = linkWhatsApp(i, true)
       else window.open(linkWhatsApp(i), "_blank", "noreferrer")
     }
+    await copiarFoto(i)
+    abrir()
+  }
+
+  /** Com "Foto no WhatsApp" ligada, deixa a primeira foto copiada para colar na conversa */
+  async function copiarFoto(i: Interessado) {
     const foto = levarFoto ? i.fotos.find((f) => f.ehImagem) : undefined
-    if (!foto || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") return abrir()
+    if (!foto || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") return
     try {
       // A promessa vai dentro do item: o navegador exige que a cópia comece no próprio toque
       await navigator.clipboard.write([new ClipboardItem({ "image/png": fotoEmPng(foto.url) })])
@@ -169,7 +178,6 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     } catch (e) {
       toast.warning("Não deu para copiar a foto", { description: (e as Error).message })
     }
-    abrir()
   }
 
   /**
@@ -183,7 +191,8 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
       return
     }
     if (NO_IPHONE && usarAtalho) {
-      window.location.href = linkAtalhoContato(i)
+      if (depoisWhats) await copiarFoto(i)
+      window.location.href = linkAtalhoContato(i, depoisWhats ? linkWhatsApp(i, true) : undefined)
       return
     }
     const local = URL.createObjectURL(arquivo)
@@ -449,7 +458,14 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
             </span>
             <Switch checked={usarAtalho} onCheckedChange={(v) => (setUsarAtalho(v), gravarPref(USAR_ATALHO, v))} />
           </label>
-          <p className="text-[11px] leading-snug text-muted-foreground">Depois de salvar, o iPhone fica no app Atalhos: volte ao MyMoney e toque no WhatsApp.</p>
+          <label className={cn("flex items-center justify-between gap-3 rounded-xl border p-3 text-sm", !usarAtalho && "opacity-50")}>
+            <span>
+              Depois de salvar, abrir a conversa no WhatsApp
+              <span className="block text-xs text-muted-foreground">Com a mensagem pronta (e a foto copiada, se “Foto no WhatsApp” estiver ligada). Desligado, o iPhone fica parado no app Atalhos.</span>
+            </span>
+            <Switch checked={depoisWhats} disabled={!usarAtalho} onCheckedChange={(v) => (setDepoisWhats(v), gravarPref(ATALHO_DEPOIS_WHATS, v))} />
+          </label>
+          <p className="text-[11px] leading-snug text-muted-foreground">O iPhone não deixa o atalho rodar escondido nem voltar sozinho para o MyMoney: ele só consegue abrir outro aplicativo ao terminar.</p>
           <DialogFooter>
             <Button onClick={() => setAjudaAtalho(false)}>Pronto</Button>
           </DialogFooter>
