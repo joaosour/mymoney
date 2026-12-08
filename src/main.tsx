@@ -8,6 +8,7 @@ import { vigiarVersaoNova } from './lib/versaoNova'
 import { centralizarTrilhos } from './lib/trilho'
 import { queryClient } from './lib/queryClient'
 import { guardarConsultas, restaurarConsultas } from './lib/cacheConsultas'
+import { avisarTempoDeAbertura } from './lib/tempoAbertura'
 
 // iPhone instalado: correção escolhida para a faixa embaixo da barra (Configurações)
 aplicarModoTelaIos()
@@ -30,4 +31,5 @@ void Promise.race([restaurando, new Promise((ok) => setTimeout(ok, 300))]).then(
       <App />
     </StrictMode>,
   )
+  avisarTempoDeAbertura(queryClient)
 })

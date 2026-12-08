@@ -160,6 +160,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Painel do Brick: tocar num registro do detalhe de um card (vendas, compras, estoque, capital) abre o cadastro ou a venda em somente leitura, com a faixa “Toque aqui para editar”",
       "Interessados (iPhone): salvar o contato direto por um atalho do app Atalhos, sem a ficha “Criar Novo Contato”, com passo a passo na tela",
       "Abertura rápida do app: a tela já entra com os dados da última vez (guardados no aparelho) e atualiza por trás; o app fica guardado no aparelho e troca sozinho para a versão nova; telas mais usadas são baixadas com o app parado",
+      "A cada abertura, um aviso rápido mostra em quantos segundos o app abriu e em quantos os dados foram atualizados",
       "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
       "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",

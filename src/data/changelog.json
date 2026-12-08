@@ -2,17 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Abertura do app bem mais rápida",
+    "titulo": "Aviso do tempo de abertura do app",
     "itens": [
-      "Dados da última vez guardados no aparelho (IndexedDB): a tela abre já preenchida e a versão do servidor chega por trás",
-      "Service worker guarda a página e os arquivos do app: abre sem esperar a rede; confere a versão nova por trás e o app troca para ela sozinho (ou avisa, se estiver no meio de um formulário)",
-      "Pacote inicial menor: saiu a biblioteca de animação (troca de tela em CSS) e as bibliotecas base ficaram num arquivo à parte, que não é baixado de novo a cada publicação",
-      "Conexão com o banco aberta antes do app carregar; fundo escuro e indicador desde o primeiro instante; sem embaçado na abertura",
-      "Telas da barra de baixo baixadas com o app parado"
+      "A cada abertura, um aviso rápido mostra em quantos segundos a tela apareceu e em quantos os dados do servidor terminaram de atualizar"
     ]
   },
   {
-    "hash": "d8e7ea9",
+    "hash": "e087859",
+    "data": "2026-12-08",
+    "titulo": "Aviso do tempo de abertura do app",
+    "itens": [
+      "A cada abertura, um aviso rápido mostra em quantos segundos a tela apareceu e em quantos os dados do servidor terminaram de atualizar"
+    ]
+  },
+  {
+    "hash": "155ff55",
     "data": "2026-12-08",
     "titulo": "Abertura do app bem mais rápida",
     "itens": [
