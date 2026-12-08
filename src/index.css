@@ -648,3 +648,19 @@ html.teclado-aberto {
     display: none;
   }
 }
+
+/* Troca de tela: a tela nova entra com um leve fade (a primeira, ao abrir o app, não anima) */
+@keyframes entrada-tela {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.entrada-tela {
+  animation: entrada-tela 0.15s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrada-tela {
+    animation: none;
+  }
+}

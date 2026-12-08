@@ -18,9 +18,64 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <title>MyMoney</title>
+    <!-- Fundo escuro desde o primeiro instante (antes do CSS chegar): sem clarão ao abrir -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #050505;
+      }
+      #abrindo {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      #abrindo i {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid #ffffff22;
+        border-top-color: #ffffffaa;
+        animation: abrindo 0.7s linear infinite;
+      }
+      @keyframes abrindo {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+    <script>
+      // Um arquivo do app não carregou (versão guardada no aparelho já saiu do servidor):
+      // limpa o que está guardado e recarrega uma vez, para pegar a versão atual
+      addEventListener(
+        "error",
+        function (e) {
+          var t = e.target
+          if (!t || !t.tagName || ((t.src || t.href || "") + "").indexOf("/assets/") < 0) return
+          try {
+            var k = "mymoney:recarregou-arquivo"
+            if (Date.now() - (+sessionStorage.getItem(k) || 0) < 30000) return
+            sessionStorage.setItem(k, Date.now())
+          } catch (_) {}
+          var recarregar = function () {
+            location.reload()
+          }
+          if (self.caches)
+            caches
+              .keys()
+              .then(function (ks) {
+                return Promise.all(ks.map(function (n) { return caches.delete(n) }))
+              })
+              .then(recarregar, recarregar)
+          else recarregar()
+        },
+        true,
+      )
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="abrindo"><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

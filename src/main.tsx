@@ -6,6 +6,8 @@ import { aplicarModoTelaIos, aplicarPosicaoAcoes } from './lib/rolagem'
 import { registrarServiceWorker } from './lib/notificacoes'
 import { vigiarVersaoNova } from './lib/versaoNova'
 import { centralizarTrilhos } from './lib/trilho'
+import { queryClient } from './lib/queryClient'
+import { guardarConsultas, restaurarConsultas } from './lib/cacheConsultas'
 
 // iPhone instalado: correção escolhida para a faixa embaixo da barra (Configurações)
 aplicarModoTelaIos()
@@ -18,8 +20,14 @@ vigiarVersaoNova()
 // Filtros que deslizam para o lado: o item tocado vem para o centro
 centralizarTrilhos()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// Abre já com os dados da última vez (guardados no aparelho); a versão nova chega por trás.
+// Espera no máximo 300 ms por eles: se demorar, abre do jeito normal e eles entram depois.
+const restaurando = restaurarConsultas(queryClient)
+guardarConsultas(queryClient)
+void Promise.race([restaurando, new Promise((ok) => setTimeout(ok, 300))]).then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+})

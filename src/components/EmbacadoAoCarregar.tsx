@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useIsFetching } from "@tanstack/react-query"
 import { useLocation } from "react-router"
 
@@ -12,8 +12,14 @@ export function EmbacadoAoCarregar() {
   const { pathname } = useLocation()
   const buscando = useIsFetching()
   const [trocando, setTrocando] = useState(false)
+  const primeira = useRef(true)
 
   useEffect(() => {
+    // Ao abrir o app não embaça: a tela já entra com os dados guardados da última vez
+    if (primeira.current) {
+      primeira.current = false
+      return
+    }
     setTrocando(true)
     const limite = setTimeout(() => setTrocando(false), 1500)
     return () => clearTimeout(limite)

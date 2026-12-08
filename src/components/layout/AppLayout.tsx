@@ -1,5 +1,4 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent } from "react"
-import { AnimatePresence, motion } from "motion/react"
 import { NavLink, useLocation, useOutlet, useNavigate } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
 
@@ -92,6 +91,8 @@ function LinkLateral({ to, label, icon: Icon }: ItemNavegacao) {
 
 export function AppLayout() {
   const location = useLocation()
+  // A tela em que o app abriu entra sem animação (aparece na hora); as seguintes entram com o fade
+  const [telaDeAbertura] = useState(location.key)
   // A página como elemento (não <Outlet/>): durante a animação de saída a tela antiga continua
   // mostrando a página dela, em vez de já montar a nova (que montaria duas vezes).
   const pagina = useOutlet()
@@ -197,21 +198,13 @@ export function AppLayout() {
         id={ID_ROLAGEM}
         className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-6 md:px-8 md:pb-10"
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="mx-auto w-full min-w-0 max-w-6xl"
-          >
+        {/* Entrada suave ao trocar de tela, em CSS (a biblioteca de animação pesava na abertura do app) */}
+        <div key={location.pathname} className={cn("mx-auto w-full max-w-6xl min-w-0", location.key !== telaDeAbertura && "entrada-tela")}>
             {/* Trocar de tela limpa o erro (key) */}
             <ProtecaoErro key={location.pathname}>
               <Suspense fallback={<CarregandoTela />}>{pagina}</Suspense>
             </ProtecaoErro>
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </main>
 
       {/* Barra inferior (celular): 4 abas + "Mais" */}

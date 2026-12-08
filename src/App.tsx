@@ -1,4 +1,4 @@
-import { lazy } from "react"
+import { lazy, useEffect } from "react"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { queryClient } from "@/lib/queryClient"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
@@ -44,7 +44,31 @@ const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ d
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
 
+// As telas da barra de baixo, na ordem em que são adiantadas depois que o app abre
+const ADIANTAR = [
+  () => import("@/pages/lancamentos/LancamentosPage"),
+  () => import("@/pages/extrato/ExtratoPage"),
+  () => import("@/pages/brick/BrickPage"),
+  () => import("@/pages/faturas/FaturasPage"),
+]
+
 export default function App() {
+  // Com o app já aberto e parado, baixa as telas mais usadas uma a uma: o primeiro toque em cada
+  // aba abre na hora (e elas ficam guardadas no aparelho para a próxima abertura)
+  useEffect(() => {
+    let cancelado = false
+    const espera = setTimeout(async () => {
+      for (const baixar of ADIANTAR) {
+        if (cancelado) return
+        await baixar().catch(() => undefined)
+        await new Promise((ok) => setTimeout(ok, 400))
+      }
+    }, 2500)
+    return () => {
+      cancelado = true
+      clearTimeout(espera)
+    }
+  }, [])
   return (
     <QueryClientProvider client={queryClient}>
       <ModoProvider>
