@@ -65,6 +65,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Filtros que deslizam para o lado (contas, abas, chips): o item tocado vem para o centro da tela, e ao entrar na tela o item já marcado aparece centralizado",
       "Edição em lote (Extrato e Lançamentos): toque no ícone para selecionar; cada campo pode ficar como está, igual para todos ou ser editado um a um",
       "Adição rápida: sugere previstos parecidos enquanto digita e confirma o escolhido (valor, hora e data configuráveis); chave no Início para abrir com o app",
+      "Adição rápida: no topo, uma linha com cada etapa e o que já foi escolhido (toque volta para ela) e, tracejados, os campos fora das etapas (toque abre o campo ali mesmo); contas e cartões em cartões pequenos, dois por linha",
       "Ao confirmar um previsto em qualquer tela: pergunta se a data vira a de hoje; somado no banco pode ser subtraído se voltar para previsto",
       "Trocas/empréstimos: marcar o registro (fica fora das análises, mas no saldo), vincular a saída à volta e ver o que está em aberto no Início; carteira para dinheiro em espécie",
       "Local da transação: buscar o lugar, tocar no mapa ou usar a localização; mini mapa nos detalhes com tipo, data e hora",

@@ -2,13 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Aviso do tempo de abertura do app",
+    "titulo": "Adição rápida: progresso com as escolhas no topo e contas em duas colunas",
     "itens": [
-      "A cada abertura, um aviso rápido mostra em quantos segundos a tela apareceu e em quantos os dados do servidor terminaram de atualizar"
+      "No lugar das barrinhas, uma linha rolável com cada etapa e o valor já escolhido; tocar volta para a etapa.",
+      "Campos fora das etapas configuradas (origem, data, categoria, obs. etc.) aparecem tracejados na mesma linha; tocar abre o campo dentro do formulário e \"Pronto\" volta para a etapa em que estava. Substitui o bloco \"Mais campos\".",
+      "Lista de contas/cartões em cartões menores, dois por linha, com rolagem própria, para o botão Próximo continuar visível com o teclado aberto."
     ]
   },
   {
-    "hash": "e087859",
+    "hash": "af7edf2",
+    "data": "2026-12-08",
+    "titulo": "Adição rápida: progresso com as escolhas no topo e contas em duas colunas",
+    "itens": [
+      "No lugar das barrinhas, uma linha rolável com cada etapa e o valor já escolhido; tocar volta para a etapa.",
+      "Campos fora das etapas configuradas (origem, data, categoria, obs. etc.) aparecem tracejados na mesma linha; tocar abre o campo dentro do formulário e \"Pronto\" volta para a etapa em que estava. Substitui o bloco \"Mais campos\".",
+      "Lista de contas/cartões em cartões menores, dois por linha, com rolagem própria, para o botão Próximo continuar visível com o teclado aberto."
+    ]
+  },
+  {
+    "hash": "36b687c",
     "data": "2026-12-08",
     "titulo": "Aviso do tempo de abertura do app",
     "itens": [

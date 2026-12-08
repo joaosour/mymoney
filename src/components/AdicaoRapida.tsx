@@ -9,7 +9,6 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CreditCardIcon,
@@ -35,6 +34,7 @@ import { useCartoes, useCriarCompra } from "@/lib/api"
 import { ADICAO_RAPIDA_PADRAO, CONFIRMAR_PREVISTO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ModoValor, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
 import { normalizar } from "@/lib/api-movimentos"
 import { chaveNome } from "@/lib/categorias"
+import { useCategoriasTodas } from "@/lib/api-config"
 import { useContas } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataCurta, ehDataValida, hojeISO, nomeCompetencia, somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -45,6 +45,7 @@ import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { comHora, horaAgora } from "@/lib/hora"
 import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
+import { centralizarMarcado } from "@/lib/trilho"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
@@ -94,6 +95,23 @@ const NOMES_PASSO: Record<Passo, string> = {
   confirmarData: "Data",
 }
 
+// Nome curto de cada campo na fileira de progresso
+const ROTULO_CURTO: Record<Passo, string> = {
+  descricao: "Descrição",
+  tipo: "Tipo",
+  valor: "Valor",
+  data: "Data",
+  hora: "Hora",
+  categoria: "Categoria",
+  conta: "Conta",
+  cartao: "Cartão",
+  entidade: "Origem",
+  observacao: "Obs.",
+  parcelas: "Parcelas",
+  revisao: "Revisão",
+  confirmarData: "Data",
+}
+
 /** "mercado extra" → "Mercado extra" */
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
 
@@ -123,6 +141,7 @@ export function AdicaoRapida({
   const contas = useContas()
   const cartoes = useCartoes()
   const criarCompra = useCriarCompra()
+  const categorias = useCategoriasTodas()
 
   const [modo, setModo] = useState<ModoRapido>(modoInicial)
   // Confirmando um previsto (escolhido nas sugestões da descrição)
@@ -192,7 +211,9 @@ export function AdicaoRapida({
   })
   const [form, setForm] = useState<Form>(vazio)
   const [i, setI] = useState(0)
-  const [maisCampos, setMaisCampos] = useState(false)
+  // Campo aberto pela fileira de progresso que não é uma das etapas (ex.: Origem quando ela está
+  // desligada nas configurações): aparece no lugar da etapa e, ao concluir, volta para ela
+  const [avulso, setAvulso] = useState<Passo | null>(null)
   const [fila, setFila] = useState<NaFila[]>([])
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
   // O que foi salvo nesta sessão do formulário (lista em cadeia)
@@ -209,7 +230,9 @@ export function AdicaoRapida({
   }, [contaPadrao, cartaoPadrao])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
-  const passo = passos[Math.min(i, passos.length - 1)]
+  const etapa = passos[Math.min(i, passos.length - 1)]
+  /** O campo que está na tela: o avulso (aberto pela fileira de progresso) ou a etapa atual */
+  const passo = avulso ?? etapa
   const conta = contas.data?.find((c) => c.id === form.conta_id)
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? (modo === "conta" ? (conta?.entidade_padrao ?? "pessoal") : "pessoal")
@@ -239,13 +262,26 @@ export function AdicaoRapida({
     const t = setTimeout(focarPasso, 60)
     return () => clearTimeout(t)
   }, [aberto, i, passo, modo])
+  // A fileira de progresso acompanha: o campo atual fica à vista, no centro
+  const progresso = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (aberto) centralizarMarcado(progresso.current)
+  }, [aberto, i, avulso, modo])
 
   /**
    * Vai para outro passo já colocando o foco no campo dentro do mesmo toque/Enter:
    * no iPhone é a única forma de o teclado abrir (ou continuar aberto).
    */
   function irPara(k: number) {
-    flushSync(() => setI(k))
+    flushSync(() => {
+      setI(k)
+      setAvulso(null)
+    })
+    focarPasso()
+  }
+  /** Abre (ou fecha, com null) um campo que não é etapa, sem sair da etapa em que estava */
+  function irParaAvulso(p: Passo | null) {
+    flushSync(() => setAvulso(p))
     focarPasso()
   }
 
@@ -263,14 +299,16 @@ export function AdicaoRapida({
 
   function avancar() {
     if (!valido(passo)) return
+    if (avulso) return irParaAvulso(null)
     if (i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
     else if (prontoParaSalvar) salvar()
   }
-  const voltar = () => irPara(Math.max(0, i - 1))
+  const voltar = () => (avulso ? irParaAvulso(null) : irPara(Math.max(0, i - 1)))
   /** Escolheu uma opção (Despesa/Receita, conta, cartão...): já avança */
   function escolherEAvancar<K extends keyof Form>(k: K, v: Form[K]) {
     flushSync(() => set(k, v))
-    if (i < passos.length - 1) irPara(i + 1)
+    if (avulso) irParaAvulso(null)
+    else if (i < passos.length - 1) irPara(i + 1)
   }
   const aoEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -370,7 +408,6 @@ export function AdicaoRapida({
         confirmando ? { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id } : { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo },
       )
       setConfirmando(null)
-      setMaisCampos(false)
     })
     irPara(0)
   }
@@ -426,6 +463,7 @@ export function AdicaoRapida({
     setModo(item.modo)
     setForm(item.dados)
     setI(0)
+    setAvulso(null)
   }
 
   const erros = fila.filter((x) => x.estado !== "salvando")
@@ -613,12 +651,43 @@ export function AdicaoRapida({
     }
   }
 
-  // Campos que não são passos ficam em "Mais campos"
+  // Campos que não são etapas: aparecem na fileira de progresso e abrem ao toque
   const todos: Passo[] =
     modo === "conta"
       ? ["tipo", "data", "hora", "categoria", "conta", "entidade", "observacao"]
       : ["cartao", "parcelas", "data", "hora", "categoria", "entidade", "observacao"]
-  const extras = todos.filter((p) => !passos.includes(p))
+  const extras = todos.filter((p) => !passos.includes(p) && !(p === "data" && passos.includes("confirmarData")))
+
+  /** O que já está preenchido em cada campo, para a fileira de progresso (null = em branco) */
+  function resumo(p: Passo): string | null {
+    switch (p) {
+      case "descricao":
+        return form.descricao.trim() || null
+      case "tipo":
+        return form.tipo === "receita" ? "Receita" : "Despesa"
+      case "valor":
+        return form.valor ? formatarMoeda(form.valor) : null
+      case "data":
+      case "confirmarData":
+        return form.data === hojeISO() ? "Hoje" : ehDataValida(form.data) ? dataCurta(form.data) : null
+      case "hora":
+        return form.hora === SEM_HORA ? "Sem hora" : (horaValida(form.hora) ?? (form.data === hojeISO() ? "Agora" : "Sem hora"))
+      case "categoria":
+        return categorias.data?.find((c) => c.id === form.categoria_id)?.nome ?? null
+      case "conta":
+        return conta?.nome ?? null
+      case "cartao":
+        return cartao?.nome ?? null
+      case "entidade":
+        return entidade === "empresa" ? "Empresa" : "Pessoal"
+      case "observacao":
+        return form.observacao.trim() || null
+      case "parcelas":
+        return form.parcelas > 1 ? `${form.parcelas}x` : "À vista"
+      default:
+        return null
+    }
+  }
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
@@ -657,6 +726,7 @@ export function AdicaoRapida({
                 onClick={() => {
                   setModo(m)
                   setI(0)
+                  setAvulso(null)
                 }}
                 className={cn(
                   "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-muted-foreground",
@@ -700,16 +770,45 @@ export function AdicaoRapida({
           className="pointer-events-none absolute bottom-0 left-0 size-px text-base opacity-0"
         />
 
-        {/* Progresso */}
-        <div className="flex items-center gap-1">
-          {passos.map((p, k) => (
+        {/* Progresso: cada campo com o que já foi preenchido; tocar leva até ele. Os tracejados são
+            campos que não fazem parte das etapas (valem mesmo assim, com o valor mostrado). */}
+        <div ref={progresso} className="trilho -mx-4 flex gap-1.5 px-4">
+          {passos
+            .filter((p) => p !== "revisao")
+            .map((p) => {
+              const k = passos.indexOf(p)
+              const atual = !avulso && k === i
+              const valor = resumo(p)
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={atual}
+                  onClick={() => irPara(k)}
+                  className={cn(
+                    "flex h-7 max-w-40 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs whitespace-nowrap",
+                    atual ? "border-primary bg-primary font-medium text-primary-foreground" : k < i && valor ? "border-foreground/25 bg-foreground/10" : "text-muted-foreground",
+                  )}
+                >
+                  {k < i && valor && !atual && <CheckIcon className="size-3 shrink-0 text-emerald-400" strokeWidth={3} />}
+                  {valor ? <span className="truncate">{valor}</span> : ROTULO_CURTO[p]}
+                </button>
+              )
+            })}
+          {extras.map((p) => (
             <button
               key={p}
               type="button"
-              aria-label={NOMES_PASSO[p]}
-              onClick={() => setI(k)}
-              className={cn("h-1.5 flex-1 rounded-full transition-colors", k < i ? "bg-primary/60" : k === i ? "bg-primary" : "bg-muted")}
-            />
+              aria-pressed={avulso === p}
+              onClick={() => irParaAvulso(avulso === p ? null : p)}
+              className={cn(
+                "flex h-7 max-w-40 shrink-0 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs whitespace-nowrap text-muted-foreground",
+                avulso === p && "border-solid border-primary bg-primary font-medium text-primary-foreground",
+              )}
+            >
+              <span className="opacity-70">{ROTULO_CURTO[p]}</span>
+              {resumo(p) && <span className="truncate text-foreground/90 [[aria-pressed=true]_&]:text-primary-foreground">{resumo(p)}</span>}
+            </button>
           ))}
         </div>
 
@@ -736,12 +835,10 @@ export function AdicaoRapida({
         )}
 
         {/* Passo atual */}
-        <div className="relative grid min-h-36 content-end gap-2">
+        <div className="relative grid min-h-28 content-end gap-2">
           <p className="text-sm font-medium text-muted-foreground">
             {NOMES_PASSO[passo]}
-            <span className="ml-1 text-xs opacity-60">
-              {i + 1}/{passos.length}
-            </span>
+            <span className="ml-1 text-xs opacity-60">{avulso ? "fora das etapas" : `${i + 1}/${passos.length}`}</span>
           </p>
           {campo(passo)}
           {passo === "descricao" && parecidos.length > 0 && (
@@ -815,26 +912,6 @@ export function AdicaoRapida({
             </ul>
           </div>
         )}
-        {/* Mais campos (recolhido) */}
-        {extras.length > 0 && passo !== "revisao" && (
-          <div className="rounded-xl border">
-            <button type="button" onClick={() => setMaisCampos((v) => !v)} className="flex w-full items-center justify-between px-3 py-2 text-sm text-muted-foreground">
-              Mais campos ({extras.map((p) => NOMES_PASSO[p].toLowerCase()).join(", ")})
-              <ChevronDownIcon className={cn("size-4 transition-transform", maisCampos && "rotate-180")} />
-            </button>
-            {maisCampos && (
-              <div className="grid max-h-60 gap-3 overflow-y-auto border-t p-3">
-                {extras.map((p) => (
-                  <div key={p} className="grid gap-1.5">
-                    <p className="text-xs text-muted-foreground">{NOMES_PASSO[p]}</p>
-                    <CampoExtra p={p} form={form} set={set} contas={contas.data ?? []} cartoes={cartoes.data ?? []} modo={modo} entidade={entidade} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Fila: salvando / com erro / rascunhos */}
         {(erros.length > 0 || salvando > 0) && (
           <div className="grid gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5">
@@ -871,10 +948,14 @@ export function AdicaoRapida({
 
         {/* Botões ao alcance do polegar */}
         <div className="grid grid-cols-[auto_1fr] gap-2">
-          <Button type="button" variant="outline" size="lg" className="h-12" aria-label="Voltar" disabled={i === 0} onClick={voltar}>
+          <Button type="button" variant="outline" size="lg" className="h-12" aria-label="Voltar" disabled={i === 0 && !avulso} onClick={voltar}>
             <ChevronLeftIcon />
           </Button>
-          {passo === "revisao" || i === passos.length - 1 ? (
+          {avulso ? (
+            <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
+              <CheckIcon /> Pronto
+            </Button>
+          ) : passo === "revisao" || i === passos.length - 1 ? (
             // Salvar este e fechar, ou salvar e já começar o próximo (formulário continua aberto).
             // A ordem é configurável; o da direita fica em destaque.
             <div className="grid grid-cols-2 gap-2">
@@ -909,7 +990,11 @@ export function AdicaoRapida({
   )
 }
 
-/** Escolha por botões (sem teclado): tocar escolhe e já avança. A escolhida tem a borda girando. */
+/**
+ * Escolha por botões (sem teclado): tocar escolhe e já avança. A escolhida tem a borda girando.
+ * Com mais de duas opções (contas, cartões) os botões ficam menores, em duas colunas, e a lista
+ * rola por dentro: o botão Próximo continua à vista com o teclado aberto.
+ */
 function Escolha({
   opcoes,
   valor,
@@ -919,8 +1004,9 @@ function Escolha({
   valor: string | null
   onChange: (id: string) => void
 }) {
+  const muitas = opcoes.length > 2
   return (
-    <div className={cn("grid gap-2", opcoes.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
+    <div className={cn("grid grid-cols-2", muitas ? "max-h-[9.5rem] gap-1.5 overflow-y-auto overscroll-contain" : "gap-2")}>
       {opcoes.map((o) => {
         const ativa = valor === o.id
         return (
@@ -930,99 +1016,16 @@ function Escolha({
             onClick={() => onChange(o.id)}
             aria-pressed={ativa}
             className={cn(
-              "flex h-14 items-center justify-center gap-2 rounded-xl border text-base font-medium transition-colors",
+              "flex min-w-0 items-center gap-2 rounded-xl border font-medium transition-colors",
+              muitas ? "h-11 justify-start px-2.5 text-sm" : "h-14 justify-center text-base",
               ativa ? cn("borda-viva", o.classe ?? "border-primary bg-primary text-primary-foreground") : "text-muted-foreground",
             )}
           >
-            {o.icone}
-            {o.rotulo}
+            <span className="shrink-0">{o.icone}</span>
+            <span className="truncate">{o.rotulo}</span>
           </button>
         )
       })}
     </div>
   )
-}
-
-/** Campos opcionais (dentro de "Mais campos"). */
-function CampoExtra({
-  p,
-  form,
-  set,
-  contas,
-  cartoes,
-  modo,
-  entidade,
-}: {
-  p: Passo
-  form: Form
-  set: <K extends keyof Form>(k: K, v: Form[K]) => void
-  contas: Conta[]
-  cartoes: Cartao[]
-  modo: ModoRapido
-  entidade: Entidade
-}) {
-  const chip = (ativo: boolean) => cn("rounded-full border px-3 py-1.5 text-sm", ativo ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground")
-  switch (p) {
-    case "tipo":
-      return (
-        <div className="flex gap-1.5">
-          {(["despesa", "receita"] as const).map((t) => (
-            <button key={t} type="button" className={chip(form.tipo === t)} onClick={() => set("tipo", t)}>
-              {t === "despesa" ? "Despesa" : "Receita"}
-            </button>
-          ))}
-        </div>
-      )
-    case "data":
-      return <Input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
-    case "hora":
-      return (
-        <CampoHora
-          value={form.hora === SEM_HORA ? "" : form.hora}
-          onChange={(v) => set("hora", v)}
-          onNenhum={() => set("hora", SEM_HORA)}
-          placeholder={form.hora === SEM_HORA ? "sem hora" : `agora (${horaAgora()})`}
-        />
-      )
-    case "categoria":
-      return <ChipsCategoria tipo={modo === "conta" ? form.tipo : "despesa"} valor={form.categoria_id} onChange={(v) => set("categoria_id", v)} />
-    case "conta":
-      return (
-        <div className="flex flex-wrap gap-1.5">
-          {contas.map((c) => (
-            <button key={c.id} type="button" className={chip(form.conta_id === c.id)} onClick={() => set("conta_id", c.id)}>
-              {c.nome}
-            </button>
-          ))}
-        </div>
-      )
-    case "cartao":
-      return (
-        <div className="flex flex-wrap gap-1.5">
-          {cartoes.map((c) => (
-            <button key={c.id} type="button" className={chip(form.cartao_id === c.id)} onClick={() => set("cartao_id", c.id)}>
-              {c.nome}
-            </button>
-          ))}
-        </div>
-      )
-    case "entidade":
-      return (
-        <div className="flex gap-1.5">
-          {(["pessoal", "empresa"] as const).map((t) => (
-            <button key={t} type="button" className={chip(entidade === t)} onClick={() => set("entidade", t)}>
-              {t === "pessoal" ? "Pessoal" : "Empresa"}
-            </button>
-          ))}
-        </div>
-      )
-    case "observacao":
-      return <Input value={form.observacao} onChange={(e) => set("observacao", capitalizar(e.target.value))} placeholder="Opcional" />
-    case "parcelas":
-      return (
-        <Input type="number" inputMode="numeric" min={1} max={72} value={form.parcelas} onChange={(e) => set("parcelas", Math.max(1, Number(e.target.value) || 1))} />
-      )
-    default:
-      return null
-  }
 }
