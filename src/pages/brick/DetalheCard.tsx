@@ -53,6 +53,7 @@ export function DetalheCard({
   estoque,
   onFechar,
   onAbrirProduto,
+  onAbrirVenda,
 }: {
   qual: QualCard | null
   periodo: string
@@ -62,8 +63,10 @@ export function DetalheCard({
   comprados: ProdutoCompleto[]
   estoque: ProdutoCompleto[]
   onFechar: () => void
-  /** Estoque: tocar num aparelho abre o cadastro dele */
+  /** Tocar num aparelho (comprado ou em estoque) abre o cadastro dele */
   onAbrirProduto?: (p: ProdutoCompleto) => void
+  /** Tocar numa venda abre o registro dela */
+  onAbrirVenda?: (p: ProdutoCompleto) => void
 }) {
   const itens = useEstoqueAdicionais()
   const nomeItem = (id: number) => itens.data?.find((i) => i.id === id)?.nome ?? `Adicional ${id}`
@@ -94,6 +97,7 @@ export function DetalheCard({
           <p className="text-xs text-muted-foreground">Nenhuma venda no período.</p>
         ) : (
           <ul className="grid gap-1">
+            {onAbrirVenda && <li className="text-[11px] text-primary/80">Toque numa venda para abrir o registro dela.</li>}
             {t.map(({ p, valorTotal, lucroTotal, qtdAdic }) => (
               <Linha
                 key={p.id}
@@ -102,6 +106,7 @@ export function DetalheCard({
                 direita={formatarMoeda(lucro ? lucroTotal : valorTotal)}
                 subDireita={lucro ? `venda ${formatarMoeda(valorTotal)}` : `lucro ${formatarMoeda(lucroTotal)}`}
                 classe={lucro ? (lucroTotal >= 0 ? "text-emerald-400" : "text-rose-400") : undefined}
+                onClick={onAbrirVenda && (() => onAbrirVenda(p))}
               />
             ))}
           </ul>
@@ -153,9 +158,11 @@ export function DetalheCard({
           <p className="text-xs text-muted-foreground">Nenhum aparelho comprado no período.</p>
         ) : (
           <ul className="grid gap-1">
+            {onAbrirProduto && <li className="text-[11px] text-primary/80">Toque num aparelho para abrir o cadastro dele.</li>}
             {lista.map((p) => (
               <Linha
                 key={p.id}
+                onClick={onAbrirProduto && (() => onAbrirProduto(p))}
                 esquerda={p.produto ?? "Aparelho"}
                 sub={`${data10(p.dtcompra)} · ${STATUS_BRICK[p.status as StatusBrick]?.rotulo ?? p.status ?? "—"}${p.custo_adicional ? ` · + ${formatarMoeda(p.custo_adicional)} adicional` : ""}`}
                 direita={formatarMoeda(p.custo_total ?? 0)}

@@ -190,7 +190,8 @@ export function useVendasAReceber(produtos: ProdutoBrick[]) {
 // ---------------------------------------------------------------------------
 // Capital em Brick
 
-export type LinhaCapital = { chave: string; nome: string; sub?: string; valor: number }
+/** `produtoId`: a linha é um aparelho cadastrado (tocar abre o cadastro); `venda`: abre o registro da venda */
+export type LinhaCapital = { chave: string; nome: string; sub?: string; valor: number; produtoId?: number | null; venda?: boolean }
 export type GrupoCapital = { id: "saldo" | "estoque" | "caminho" | "voltando" | "receber"; nome: string; ajuda: string; total: number; qtd: number | null; linhas: LinhaCapital[] }
 
 export function useCapitalBrick(produtos: ProdutoCompleto[]) {
@@ -208,7 +209,7 @@ export function useCapitalBrick(produtos: ProdutoCompleto[]) {
     ]
     const lEstoque = produtos
       .filter((p) => emEstoque(p.status))
-      .map((p) => ({ chave: `p-${p.id}`, nome: p.produto ?? `Aparelho #${p.id}`, sub: `#${p.id}`, valor: r2(n(p.custo)) }))
+      .map((p) => ({ chave: `p-${p.id}`, nome: p.produto ?? `Aparelho #${p.id}`, sub: `#${p.id}`, valor: r2(n(p.custo)), produtoId: p.id }))
       .sort((a, b) => b.valor - a.valor)
     const lCaminho = dev.pedidos
       .filter((p) => p.status === "pendente" || p.status === "em_transito")
@@ -227,8 +228,9 @@ export function useCapitalBrick(produtos: ProdutoCompleto[]) {
       nome: d.nome,
       sub: `${d.tipo === "troca" ? "troca" : "reembolso"}${d.pedido ? ` · pedido #${d.pedido.id}` : ""}${d.prevista ? ` · volta ${d.prevista.split("-").reverse().slice(0, 2).join("/")}` : " · sem previsão"}`,
       valor: d.aVoltar,
+      produtoId: d.produto?.id ?? null,
     }))
-    const lReceber = receber.lista.map((v) => ({ chave: v.id, nome: v.nome, sub: `entra ${v.data.split("-").reverse().slice(0, 2).join("/")}`, valor: v.valor }))
+    const lReceber = receber.lista.map((v) => ({ chave: v.id, nome: v.nome, sub: `entra ${v.data.split("-").reverse().slice(0, 2).join("/")}`, valor: v.valor, produtoId: v.produtoId, venda: true }))
     return [
       { id: "saldo", nome: "Saldo na conta", ajuda: "Contas da empresa (saldo de hoje) e a carteira em dinheiro.", total: soma(lSaldo), qtd: null, linhas: lSaldo },
       { id: "estoque", nome: "Em estoque", ajuda: "Disponíveis, reservados e em consignação, pelo valor bruto de compra (sem frete, juros e custos adicionais).", total: soma(lEstoque), qtd: lEstoque.length, linhas: lEstoque },

@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
+import { FaixaTrava } from "@/components/FaixaTrava"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
 import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
@@ -43,6 +44,7 @@ export function VendaDialog({
   aberto,
   produto,
   transacao,
+  travado,
   onTrocarAparelho,
   onFechar,
 }: {
@@ -52,6 +54,8 @@ export function VendaDialog({
   transacao?: Transacao | null
   /** Editando uma venda: trocar só o aparelho (abre a escolha do aparelho certo) */
   onTrocarAparelho?: (p: ProdutoBrick) => void
+  /** Abrir só para consulta: os campos ficam travados até tocar na faixa do topo */
+  travado?: boolean
   onFechar: () => void
 }) {
   // A transação da venda abre logo depois de salvar: já deixa o formulário dela baixado
@@ -61,7 +65,7 @@ export function VendaDialog({
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
-        {aberto && <FormVenda key={produto?.id ?? transacao?.id ?? "escolher"} inicial={produto} transacao={transacao ?? null} onTrocarAparelho={onTrocarAparelho} onFechar={onFechar} />}
+        {aberto && <FormVenda key={produto?.id ?? transacao?.id ?? "escolher"} inicial={produto} transacao={transacao ?? null} travado={travado} onTrocarAparelho={onTrocarAparelho} onFechar={onFechar} />}
       </DialogContent>
     </Dialog>
   )
@@ -103,14 +107,17 @@ type RascunhoVenda = {
 function FormVenda({
   inicial,
   transacao,
+  travado,
   onTrocarAparelho,
   onFechar,
 }: {
   inicial: ProdutoBrick | null
   transacao: Transacao | null
+  travado?: boolean
   onTrocarAparelho?: (p: ProdutoBrick) => void
   onFechar: () => void
 }) {
+  const [bloqueado, setBloqueado] = useState(!!travado)
   const config = useConfiguracoes()
   const produtos = useProdutosBrick()
   const estoque = useEstoqueAdicionais()
@@ -290,7 +297,9 @@ function FormVenda({
               : "Produto em estoque que foi vendido."}
         </DialogDescription>
       </DialogHeader>
-      <div className="grid min-w-0 gap-4">
+      {travado && <FaixaTrava travado={bloqueado} onMudar={setBloqueado} />}
+      {/* fieldset desabilitado trava todos os campos de uma vez */}
+      <fieldset disabled={bloqueado} className="grid min-w-0 gap-4">
         <Secao titulo="Produto">
           {!inicial && (
             <Select value={produtoId ? String(produtoId) : ""} onValueChange={(v) => {
@@ -449,12 +458,12 @@ function FormVenda({
             <Linha rotulo="Lucro total" valor={formatarMoeda(lucroAparelho + lucroAdic)} destaque />
           </div>
         )}
-      </div>
+      </fieldset>
       <DialogFooter>
         <Button variant="outline" onClick={() => void sair()}>
-          Cancelar
+          {bloqueado ? "Fechar" : "Cancelar"}
         </Button>
-        <Button disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
+        <Button className={cn(bloqueado && "hidden")} disabled={salvando} onClickCapture={barrarSe(motivosSalvar)} onClick={() => void salvar()}>
           {salvando ? "Salvando..." : editando ? "Salvar venda" : "Registrar venda"}
         </Button>
       </DialogFooter>

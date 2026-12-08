@@ -4,6 +4,7 @@ import { CameraIcon, FileTextIcon, Loader2Icon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
+import { FaixaTrava } from "@/components/FaixaTrava"
 import { MoneyInput } from "@/components/MoneyInput"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
@@ -118,6 +119,7 @@ export function ProdutoDialog({
   editar,
   statusInicial,
   compraInicial,
+  travado,
   onFechar,
   onVenderAgora,
 }: {
@@ -127,13 +129,15 @@ export function ProdutoDialog({
   statusInicial?: StatusBrick
   /** Cadastrar já ligado a uma compra (aba Investimentos) */
   compraInicial?: CompraParaCadastro | null
+  /** Abrir só para consulta: os campos ficam travados até tocar na faixa do topo */
+  travado?: boolean
   onFechar: () => void
   onVenderAgora: (p: ProdutoBrick) => void
 }) {
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
-        {aberto && <FormProduto key={editar?.id ?? compraInicial?.transacaoId ?? "novo"} editar={editar} statusInicial={statusInicial} compraInicial={compraInicial} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
+        {aberto && <FormProduto key={editar?.id ?? compraInicial?.transacaoId ?? "novo"} editar={editar} statusInicial={statusInicial} compraInicial={compraInicial} travado={travado} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
       </DialogContent>
     </Dialog>
   )
@@ -186,15 +190,19 @@ function FormProduto({
   editar,
   statusInicial,
   compraInicial,
+  travado,
   onFechar,
   onVenderAgora,
 }: {
   editar: ProdutoCompleto | null
   statusInicial?: StatusBrick
   compraInicial?: CompraParaCadastro | null
+  travado?: boolean
   onFechar: () => void
   onVenderAgora: (p: ProdutoBrick) => void
 }) {
+  const comTrava = !!travado && !!editar
+  const [bloqueado, setBloqueado] = useState(comTrava)
   const invalidar = useInvalidarBrick()
   const invalidarTudo = useInvalidarTudo()
   const carteira = useCarteira()
@@ -475,7 +483,9 @@ function FormProduto({
         <DialogTitle>{editar ? "Editar produto" : "Cadastrar produto"}</DialogTitle>
         <DialogDescription>{editar ? `#${editar.id}` : "Aparelho comprado que entra no estoque."}</DialogDescription>
       </DialogHeader>
-      <div className="grid min-w-0 gap-4">
+      {comTrava && <FaixaTrava travado={bloqueado} onMudar={setBloqueado} />}
+      {/* fieldset desabilitado trava todos os campos de uma vez */}
+      <fieldset disabled={bloqueado} className="grid min-w-0 gap-4">
         <Secao titulo="Produto">
           <div className="grid gap-1.5">
             <Label htmlFor="bp-produto">Produto *</Label>
@@ -799,8 +809,8 @@ function FormProduto({
             />
           </label>
         )}
-      </div>
-      <DialogFooter className="flex-wrap">
+      </fieldset>
+      <DialogFooter className={cn("flex-wrap", bloqueado && "hidden")}>
         {editar && (
           <Button variant="ghost" className="mr-auto text-destructive" disabled={salvando} onClick={() => void excluir()}>
             <Trash2Icon /> Excluir
@@ -823,6 +833,13 @@ function FormProduto({
           {salvando ? "Salvando..." : venderAgora ? "Salvar e vender" : "Salvar"}
         </Button>
       </DialogFooter>
+      {bloqueado && (
+        <DialogFooter>
+          <Button variant="outline" onClick={onFechar}>
+            Fechar
+          </Button>
+        </DialogFooter>
+      )}
       <EscolherTransacao
         aberto={escolhendoCompra}
         titulo="Transação da compra"

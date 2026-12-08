@@ -131,8 +131,8 @@ export function BrickPage() {
   }, [aba])
   const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
-  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
-  const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null } | null>(null)
+  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro; travado?: boolean } | null>(null)
+  const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null; travado?: boolean } | null>(null)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
   const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
   // Venda registrada com o aparelho errado: escolher o aparelho certo
@@ -228,7 +228,7 @@ export function BrickPage() {
           <CardContent className="py-6 text-sm text-destructive">Não foi possível carregar o Brick: {produtos.error.message}</CardContent>
         </Card>
       ) : aba === "painel" ? (
-        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p })} />
+        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p, travado: true })} onEditarVenda={(p) => setVendaDialog({ produto: p, travado: true })} />
       ) : aba === "interessados" ? (
         <InteressadosBrick produtos={lista} />
       ) : aba === "devolucoes" ? (
@@ -296,6 +296,7 @@ export function BrickPage() {
         editar={produtoDialog?.editar ?? null}
         statusInicial={produtoDialog?.status}
         compraInicial={produtoDialog?.compra}
+        travado={produtoDialog?.travado}
         onFechar={() => setProdutoDialog(null)}
         onVenderAgora={(p) => setVendaDialog({ produto: p })}
       />
@@ -311,6 +312,7 @@ export function BrickPage() {
       <VendaDialog
         aberto={!!vendaDialog}
         produto={vendaDialog?.produto ?? null}
+        travado={vendaDialog?.travado}
         onTrocarAparelho={(p) => setTrocando(lista.find((x) => x.id === p.id) ?? null)}
         onFechar={() => setVendaDialog(null)}
       />

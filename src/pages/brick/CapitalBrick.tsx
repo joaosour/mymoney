@@ -10,7 +10,7 @@ import { dataCurta, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { useCapitalBrick, type GrupoCapital } from "./capital"
+import { useCapitalBrick, type GrupoCapital, type LinhaCapital } from "./capital"
 
 const CORES: Record<GrupoCapital["id"], string> = {
   saldo: "bg-emerald-500",
@@ -21,7 +21,20 @@ const CORES: Record<GrupoCapital["id"], string> = {
 }
 const aoTeclar = (f: () => void) => (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), f())
 
-export function CartoesCapital({ produtos, qual, onAbrirDevolucoes }: { produtos: ProdutoCompleto[]; qual: "capital" | "voltando"; onAbrirDevolucoes?: () => void }) {
+export function CartoesCapital({
+  produtos,
+  qual,
+  onAbrirDevolucoes,
+  onAbrirProduto,
+  onAbrirVenda,
+}: {
+  produtos: ProdutoCompleto[]
+  qual: "capital" | "voltando"
+  onAbrirDevolucoes?: () => void
+  /** Tocar num aparelho do detalhe abre o cadastro dele (ou a venda, nas vendas a receber) */
+  onAbrirProduto?: (p: ProdutoCompleto) => void
+  onAbrirVenda?: (p: ProdutoCompleto) => void
+}) {
   const c = useCapitalBrick(produtos)
   const [aberto, setAberto] = useState(false)
 
@@ -94,7 +107,20 @@ export function CartoesCapital({ produtos, qual, onAbrirDevolucoes }: { produtos
           <Barra grupos={c.grupos} />
           <div className="grid gap-2">
             {c.grupos.map((g) => (
-              <Grupo key={g.id} g={g} total={c.total} />
+              <Grupo
+                key={g.id}
+                g={g}
+                total={c.total}
+                onAbrir={(l) => {
+                  const p = l.produtoId ? produtos.find((x) => x.id === l.produtoId) : undefined
+                  const abrir = l.venda ? onAbrirVenda : onAbrirProduto
+                  if (!p || !abrir) return undefined
+                  return () => {
+                    setAberto(false)
+                    abrir(p)
+                  }
+                }}
+              />
             ))}
           </div>
         </DialogContent>
@@ -117,7 +143,7 @@ function Barra({ grupos }: { grupos: GrupoCapital[] }) {
   )
 }
 
-function Grupo({ g, total }: { g: GrupoCapital; total: number }) {
+function Grupo({ g, total, onAbrir }: { g: GrupoCapital; total: number; onAbrir: (l: LinhaCapital) => (() => void) | undefined }) {
   const [aberto, setAberto] = useState(false)
   const pct = total > 0 && g.total > 0 ? Math.round((g.total / total) * 100) : 0
   return (
@@ -141,15 +167,25 @@ function Grupo({ g, total }: { g: GrupoCapital; total: number }) {
             <p className="text-xs text-muted-foreground">Nada aqui agora.</p>
           ) : (
             <ul className="grid gap-1">
-              {g.linhas.map((l) => (
-                <li key={l.chave} className="flex min-w-0 items-start gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs">
+              {g.linhas.map((l) => {
+                const abrir = onAbrir(l)
+                return (
+                <li
+                  key={l.chave}
+                  role={abrir ? "button" : undefined}
+                  tabIndex={abrir ? 0 : undefined}
+                  onClick={abrir}
+                  onKeyDown={abrir && aoTeclar(abrir)}
+                  className={cn("flex min-w-0 items-start gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs", abrir && "cursor-pointer hover:bg-muted/70 active:bg-muted")}
+                >
                   <span className="min-w-0 flex-1">
                     <span className="block leading-snug break-words">{l.nome}</span>
                     {l.sub && <span className="block text-[11px] text-muted-foreground">{l.sub}</span>}
                   </span>
                   <span className={cn("shrink-0 font-medium tabular-nums", l.valor < 0 && "text-rose-400")}>{formatarMoeda(l.valor)}</span>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </div>

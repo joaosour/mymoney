@@ -145,7 +145,7 @@ export const SPEC_BRICK: SpecLayout = {
   ],
 }
 
-export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar, onAbrirDevolucoes, onEditarProduto }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void; onAbrirDevolucoes?: () => void; onEditarProduto?: (p: ProdutoCompleto) => void }) {
+export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar, onAbrirDevolucoes, onEditarProduto, onEditarVenda }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void; onAbrirDevolucoes?: () => void; onEditarProduto?: (p: ProdutoCompleto) => void; onEditarVenda?: (p: ProdutoCompleto) => void }) {
   const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
@@ -183,7 +183,7 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
   const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
 
   const blocos: Record<string, ReactNode> = {
-    capital: <CartoesCapital produtos={produtos} qual="capital" />,
+    capital: <CartoesCapital produtos={produtos} qual="capital" onAbrirProduto={onEditarProduto} onAbrirVenda={onEditarVenda} />,
     voltando: <CartoesCapital produtos={produtos} qual="voltando" onAbrirDevolucoes={onAbrirDevolucoes} />,
     saldo: <SaldoCompras />,
     // Meta (comparada com o lucro); em vários meses, a soma das metas
@@ -356,6 +356,13 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
           ((p) => {
             setDetalhe(null)
             onEditarProduto(p)
+          })
+        }
+        onAbrirVenda={
+          onEditarVenda &&
+          ((p) => {
+            setDetalhe(null)
+            onEditarVenda(p)
           })
         }
       />
