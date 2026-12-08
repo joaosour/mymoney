@@ -2,7 +2,7 @@
 // O período é um mês (o atual por padrão), vários meses ou todos. A meta é comparada com o LUCRO
 // (aparelhos + adicionais), como no Brick original.
 import { useMemo, useState, type ReactNode } from "react"
-import { BoxIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, type LucideIcon } from "lucide-react"
+import { BoxIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, TrophyIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -168,6 +168,7 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
   const totalMeta = metasDoPeriodo.reduce((a, x) => a + x.meta, 0)
   const temMeta = totalMeta > 0
   const pct = temMeta ? Math.round((m.lucro / totalMeta) * 100) : 0
+  const batida = temMeta && m.lucro >= totalMeta
   const mesesGrafico = useMemo(() => mesesDoGrafico(periodo, produtos), [periodo, produtos])
   const grafico = useMemo(
     () =>
@@ -187,10 +188,11 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
     saldo: <SaldoCompras />,
     // Meta (comparada com o lucro); em vários meses, a soma das metas
     meta: (
-      <Card className="min-w-0 gap-2 px-4 py-3">
+      <Card className={cn("min-w-0 gap-2 px-4 py-3", batida && "meta-batida")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium">
-            <TargetIcon className="size-4 text-muted-foreground" /> Meta de lucro {umMes ? "do mês" : "do período"}
+            {batida ? <TrophyIcon className="size-4 text-emerald-400" /> : <TargetIcon className="size-4 text-muted-foreground" />} Meta de lucro {umMes ? "do mês" : "do período"}
+            {batida && <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">Meta batida</span>}
           </p>
           <div className="flex gap-1">
             {umMes && (
@@ -206,16 +208,22 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
         {temMeta ? (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-lg font-semibold tabular-nums">
+              <p className={cn("font-semibold tracking-tight tabular-nums", batida ? "text-2xl text-emerald-300" : "text-lg")}>
                 {formatarMoeda(m.lucro)} <span className="text-sm font-normal text-muted-foreground">de {formatarMoeda(totalMeta)}</span>
               </p>
-              <span className={cn("text-sm font-medium", pct >= 100 ? "text-emerald-400" : "text-muted-foreground")}>{pct}%</span>
+              <span className={cn("font-semibold tabular-nums", batida ? "text-base text-emerald-300" : "text-sm text-muted-foreground")}>{pct}%</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className={cn("h-full rounded-full", pct >= 100 ? "bg-emerald-500" : "bg-primary")} style={{ width: `${Math.min(100, pct)}%` }} />
+            {/* Barra com um brilho que passa sem parar; batida, o preenchimento vira um degradê em movimento */}
+            <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className={cn("meta-barra h-full rounded-full transition-[width] duration-700", batida ? "meta-barra-batida" : "bg-primary")} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
             </div>
             <p className="text-xs text-muted-foreground">
-              {m.lucro >= totalMeta ? "Meta batida." : `Faltam ${formatarMoeda(totalMeta - m.lucro)}.`} Conta o lucro dos aparelhos e dos adicionais (como no Brick)
+              {batida ? (
+                <span className="font-medium text-emerald-300">{m.lucro - totalMeta > 0.005 ? `${formatarMoeda(m.lucro - totalMeta)} acima da meta.` : "Meta batida em cheio."}</span>
+              ) : (
+                `Faltam ${formatarMoeda(totalMeta - m.lucro)}.`
+              )}{" "}
+              Conta o lucro dos aparelhos e dos adicionais (como no Brick)
               {umMes ? "." : `; soma das metas de ${metasDoPeriodo.length} mês(es).`}
             </p>
           </>

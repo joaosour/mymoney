@@ -65,7 +65,7 @@ export function CartoesCapital({ produtos, qual, onAbrirDevolucoes }: { produtos
         </p>
         {c.carregando ? <Skeleton className="h-7 w-36" /> : <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", c.total < 0 && "text-rose-400")}>{formatarMoeda(c.total)}</p>}
         <Barra grupos={c.grupos} />
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
           {c.grupos.map((g) => (
             <div key={g.id} className="flex min-w-0 items-center justify-between gap-2">
               <dt className="flex min-w-0 items-center gap-1.5 text-muted-foreground">

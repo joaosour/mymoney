@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Brick: aba atual sempre à vista, lucro real junto da meta e estoque abre o cadastro",
+    "titulo": "Meta de lucro com barra animada e destaque quando a meta é batida",
     "itens": [
-      "Abas do Brick: a aba atual fica centralizada ao entrar e quando muda por outro caminho (ex.: cartão Voltando do fornecedor → Devoluções)",
-      "Painel: o lucro real passou para dentro do cartão da meta de lucro",
-      "Estoque agora: tocar num aparelho da lista abre o cadastro dele"
+      "Barra de progresso com um brilho que atravessa sem parar",
+      "Meta batida: troféu, selo \"Meta batida\", contorno e fundo verdes, valor maior, degradê em movimento na barra e quanto passou da meta",
+      "Sem animação para quem pede menos movimento no aparelho",
+      "Capital em Brick: nomes dos grupos inteiros no celular (uma coluna)"
     ]
   },
   {
-    "hash": "ec8a558",
+    "hash": "5a85b91",
+    "data": "2026-12-07",
+    "titulo": "Meta de lucro com barra animada e destaque quando a meta é batida",
+    "itens": [
+      "Barra de progresso com um brilho que atravessa sem parar",
+      "Meta batida: troféu, selo \"Meta batida\", contorno e fundo verdes, valor maior, degradê em movimento na barra e quanto passou da meta",
+      "Sem animação para quem pede menos movimento no aparelho",
+      "Capital em Brick: nomes dos grupos inteiros no celular (uma coluna)"
+    ]
+  },
+  {
+    "hash": "1e55292",
     "data": "2026-12-07",
     "titulo": "Brick: aba atual sempre à vista, lucro real junto da meta e estoque abre o cadastro",
     "itens": [
