@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 
 import { abrirAlbum } from "@/components/Album"
 import { EstoqueAvulso } from "./EstoqueAvulso"
+import { DevolucoesBrick } from "./DevolucoesBrick"
 import { HistoricoBrick } from "./HistoricoBrick"
 import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
@@ -34,7 +35,7 @@ import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { VendaDialog } from "./VendaForm"
 
-type Aba = "painel" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos"
+type Aba = "painel" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes"
 const ABAS: [Aba, string][] = [
   ["painel", "Painel"],
   ["investimentos", "Investimentos"],
@@ -42,6 +43,7 @@ const ABAS: [Aba, string][] = [
   ["produtos", "Produtos"],
   ["vendas", "Vendas"],
   ["pedidos", "Pedidos"],
+  ["devolucoes", "Devoluções"],
 ]
 type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
@@ -198,7 +200,15 @@ export function BrickPage() {
           <CardContent className="py-6 text-sm text-destructive">Não foi possível carregar o Brick: {produtos.error.message}</CardContent>
         </Card>
       ) : aba === "painel" ? (
-        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} />
+        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} />
+      ) : aba === "devolucoes" ? (
+        <DevolucoesBrick
+          produtos={lista}
+          onVerPedido={(id) => {
+            setPedidoAberto(id)
+            setAba("pedidos")
+          }}
+        />
       ) : aba === "vendas" ? (
         <HistoricoBrick
           produtos={lista}

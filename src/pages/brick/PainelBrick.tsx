@@ -21,6 +21,7 @@ import { LayoutBlocos, bloco, type SpecLayout } from "@/pages/inicio/Layout"
 
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 import { ResultadoReal } from "./ResultadoReal"
+import { CartoesCapital } from "./CapitalBrick"
 import { DetalheCard, type QualCard } from "./DetalheCard"
 import { SaldoCompras } from "./SaldoCompras"
 
@@ -119,6 +120,8 @@ export const SPEC_BRICK: SpecLayout = {
   campo: "layoutBrick",
   local: "mymoney:layout-brick",
   nomes: {
+    capital: "Capital em Brick",
+    voltando: "Voltando do fornecedor",
     saldo: "Saldo para compras",
     meta: "Meta de lucro",
     resultado: "Lucro real",
@@ -130,6 +133,8 @@ export const SPEC_BRICK: SpecLayout = {
     grafico: "Gráfico dos meses",
   },
   padrao: [
+    bloco("capital"),
+    bloco("voltando"),
     bloco("saldo"),
     bloco("meta"),
     bloco("resultado"),
@@ -142,7 +147,7 @@ export const SPEC_BRICK: SpecLayout = {
   ],
 }
 
-export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void }) {
+export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar, onAbrirDevolucoes }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void; onAbrirDevolucoes?: () => void }) {
   const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
@@ -179,6 +184,8 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
   const rotuloPeriodo = periodo.modo === "um" ? "mês" : "período"
 
   const blocos: Record<string, ReactNode> = {
+    capital: <CartoesCapital produtos={produtos} qual="capital" />,
+    voltando: <CartoesCapital produtos={produtos} qual="voltando" onAbrirDevolucoes={onAbrirDevolucoes} />,
     saldo: <SaldoCompras />,
     // Meta (comparada com o lucro); em vários meses, a soma das metas
     meta: (

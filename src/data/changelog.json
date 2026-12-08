@@ -2,16 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Campo de hora no novo lançamento, na compra do cartão e no item da fatura",
+    "titulo": "Brick: Capital em Brick, Voltando do fornecedor e aba Devoluções",
     "itens": [
-      "Novo lançamento e nova compra no cartão: campo Hora com os atalhos (Agora, −30min, −1h, −2h, −3h, Nenhum, +1h); vazio grava a hora de agora se a data for hoje",
-      "Edição do item da fatura: campo Hora (antes só dava para mudar deslizando o registro)",
-      "Compra parcelada e recorrente passam a gravar a hora (todas as parcelas com a hora da compra)",
-      "Adição rápida no cartão: \"Nenhum\" agora deixa mesmo sem hora"
+      "Painel: cartão Capital em Brick somando saldo na conta, estoque, pedidos a caminho, devolvido que ainda volta e vendas a receber; aparelhos pelo valor bruto de compra",
+      "Tocar no cartão abre cada grupo com os itens e a parte de cada um no total",
+      "Painel: cartão Voltando do fornecedor com a soma do bruto, a quantidade e a próxima previsão",
+      "Nova aba Devoluções: lista do que foi devolvido, data prevista de volta, marcar que a troca chegou, desfazer e registrar devolução nova",
+      "Previsão de volta também no reembolso (antes só na troca)"
     ]
   },
   {
-    "hash": "dc0beba",
+    "hash": "df98311",
+    "data": "2026-12-07",
+    "titulo": "Brick: Capital em Brick, Voltando do fornecedor e aba Devoluções",
+    "itens": [
+      "Painel: cartão Capital em Brick somando saldo na conta, estoque, pedidos a caminho, devolvido que ainda volta e vendas a receber; aparelhos pelo valor bruto de compra",
+      "Tocar no cartão abre cada grupo com os itens e a parte de cada um no total",
+      "Painel: cartão Voltando do fornecedor com a soma do bruto, a quantidade e a próxima previsão",
+      "Nova aba Devoluções: lista do que foi devolvido, data prevista de volta, marcar que a troca chegou, desfazer e registrar devolução nova",
+      "Previsão de volta também no reembolso (antes só na troca)"
+    ]
+  },
+  {
+    "hash": "15e9515",
     "data": "2026-12-07",
     "titulo": "Campo de hora no novo lançamento, na compra do cartão e no item da fatura",
     "itens": [

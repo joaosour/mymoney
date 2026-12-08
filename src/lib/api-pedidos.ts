@@ -410,13 +410,14 @@ export function sugerirLigacoes(pedido: Pedido, produtos: ProdutoBrick[], jaLiga
  * mandar outro (data prevista). Se já estiver no estoque, o produto muda de status junto.
  */
 export async function devolverItem(item: PedidoItem, produto: ProdutoBrick | undefined, d: { data: string; motivo: string; tipo: "reembolso" | "troca"; trocaPrevista: string | null }) {
-  checar(await db().from("pedido_itens").update({ devolvido_em: d.data, devolucao_motivo: d.motivo, devolucao_tipo: d.tipo, troca_prevista: d.tipo === "troca" ? d.trocaPrevista : null }).eq("id", item.id))
+  checar(await db().from("pedido_itens").update({ devolvido_em: d.data, devolucao_motivo: d.motivo, devolucao_tipo: d.tipo, troca_prevista: d.trocaPrevista }).eq("id", item.id))
   if (produto && emEstoque(produto.status))
     await atualizarProduto(produto.id, {
       status: d.tipo === "troca" ? "em_troca" : "devolvido",
       devolvido_em: d.data,
       devolucao_motivo: d.motivo,
-      troca_prevista: d.tipo === "troca" ? d.trocaPrevista : null,
+      // previsão de volta: do aparelho (troca) ou do dinheiro (reembolso)
+      troca_prevista: d.trocaPrevista,
     })
 }
 
