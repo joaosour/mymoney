@@ -2,7 +2,7 @@
 // contato e o que a pessoa quer (modelo, giga, cor, bateria, caixa), sinaliza "qualquer cor" e
 // "qualquer bateria", lista por data e deixa marcar quem já comprou ou perdeu o interesse.
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckIcon, CopyIcon, ImagePlusIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, XIcon, ZapIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ImagePlusIcon, ImageIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserPlusIcon, XIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { abrirAlbum } from "@/components/Album"
@@ -25,6 +25,7 @@ import {
   enviarFotoInteressado,
   excluirInteressado,
   formatarTelefone,
+  linkWhatsApp,
   mudarStatusInteressado,
   nomeDoAparelho,
   removerFotoInteressado,
@@ -33,6 +34,7 @@ import {
   soNumeros,
   textoParaCopiar,
   useInteressados,
+  vcardDoInteressado,
   type Caixa,
   type DadosInteressado,
   type FotoInteressado,
@@ -56,6 +58,36 @@ const CORES = ["Branco", "Branco/Rosé", "Preto", "Azul", "Gold", "Silver"]
 const BATERIAS_RAPIDAS = ["80%+", "90%+", "95%+"]
 const BATERIAS_UMA_A_UMA = Array.from({ length: 21 }, (_, k) => `${80 + k}%`)
 const MODO_RAPIDO = "mymoney:interessados-bateria-rapida"
+const LEVAR_FOTO = "mymoney:interessados-levar-foto"
+const lerPref = (chave: string, padrao: boolean) => {
+  try {
+    const v = localStorage.getItem(chave)
+    return v == null ? padrao : v === "sim"
+  } catch {
+    return padrao
+  }
+}
+const gravarPref = (chave: string, v: boolean) => {
+  try {
+    localStorage.setItem(chave, v ? "sim" : "nao")
+  } catch {
+    /* sem armazenamento: vale só agora */
+  }
+}
+
+/** A foto como PNG (o único formato de imagem que a área de transferência aceita) */
+async function fotoEmPng(url: string): Promise<Blob> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`foto indisponível (${r.status})`)
+  const blob = await r.blob()
+  if (blob.type === "image/png") return blob
+  const img = await createImageBitmap(blob)
+  const tela = document.createElement("canvas")
+  tela.width = img.width
+  tela.height = img.height
+  tela.getContext("2d")!.drawImage(img, 0, 0)
+  return new Promise((ok, erro) => tela.toBlob((b) => (b ? ok(b) : erro(new Error("não foi possível converter a foto"))), "image/png"))
+}
 const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 const diasDesde = (iso: string, hoje: string) => Math.round((new Date(`${hoje}T12:00:00`).getTime() - new Date(`${iso}T12:00:00`).getTime()) / 86_400_000)
@@ -99,6 +131,48 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   }, [todos])
   const bateriaTexto = q.data?.bateriaTexto ?? false
   const fotosOk = q.data?.fotosOk ?? false
+  // Ao abrir o WhatsApp, copiar a foto do registro para colar na conversa
+  const [levarFoto, setLevarFoto] = useState(() => lerPref(LEVAR_FOTO, true))
+
+  /** Abre a conversa com a mensagem pronta; com a opção ligada, a primeira foto vai copiada para colar */
+  async function abrirWhatsApp(i: Interessado) {
+    const link = linkWhatsApp(i)
+    const abrir = () => {
+      if (!window.open(link, "_blank", "noreferrer")) window.location.href = link
+    }
+    const foto = levarFoto ? i.fotos.find((f) => f.ehImagem) : undefined
+    if (!foto || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") return abrir()
+    try {
+      // A promessa vai dentro do item: o navegador exige que a cópia comece no próprio toque
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": fotoEmPng(foto.url) })])
+      toast.success("Foto copiada", { description: "Na conversa, toque e segure o campo de mensagem e escolha Colar." })
+    } catch (e) {
+      toast.warning("Não deu para copiar a foto", { description: (e as Error).message })
+    }
+    abrir()
+  }
+
+  /** Entrega um cartão de contato com o resumo no nome: o telefone abre a tela de novo contato preenchida */
+  async function salvarContato(i: Interessado) {
+    const arquivo = new File([vcardDoInteressado(i)], `${(i.nome || "interessado").replace(/[^\p{L}\p{N} _-]/gu, "")}.vcf`, { type: "text/vcard" })
+    try {
+      if (navigator.canShare?.({ files: [arquivo] })) {
+        await navigator.share({ files: [arquivo] })
+        return
+      }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return
+    }
+    const local = URL.createObjectURL(arquivo)
+    const a = document.createElement("a")
+    a.href = local
+    a.download = arquivo.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(local), 10_000)
+    toast.success("Contato baixado", { description: "Abra o arquivo para criar o contato com o nome já preenchido." })
+  }
 
   async function copiar(i: Interessado) {
     const texto = textoParaCopiar(i)
@@ -144,8 +218,8 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     }
   }
   async function excluir(i: Interessado) {
-    if (!(await perguntar({ titulo: "Excluir este registro?", descricao: `${i.nome || formatarTelefone(i.telefone) || "Sem nome"} · ${resumoDoInteresse(i)}`, sim: "Excluir", nao: "Cancelar" }))) return
-    await executar(() => excluirInteressado(i), "Registro excluído")
+    if (!(await perguntar({ titulo: "Excluir este registro?", descricao: `${i.nome || formatarTelefone(i.telefone) || "Sem nome"} · ${resumoDoInteresse(i)}`, sim: "Excluir", nao: "Cancelar" }))) return false
+    return executar(() => excluirInteressado(i), "Registro excluído")
   }
 
   return (
@@ -256,6 +330,17 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                         <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
                       </button>
                     ))}
+                    {numeros.length >= 10 && (
+                      <button
+                        type="button"
+                        aria-pressed={levarFoto}
+                        onClick={() => (setLevarFoto(!levarFoto), gravarPref(LEVAR_FOTO, !levarFoto))}
+                        title="Ao abrir o WhatsApp, a foto vai copiada para colar na conversa"
+                        className={cn("ml-auto flex h-7 shrink-0 items-center gap-1 self-center rounded-full border border-dashed px-2 text-[11px] font-medium text-muted-foreground", levarFoto && "border-solid border-foreground/40 bg-muted text-foreground")}
+                      >
+                        <ImageIcon className="size-3" /> Foto no WhatsApp
+                      </button>
+                    )}
                   </div>
                 )}
                 {/* Ações numa linha só */}
@@ -274,10 +359,10 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                       Ainda tem interesse
                     </Acao>
                   )}
-                  {numeros.length >= 10 && <Acao icon={MessageCircleIcon} href={`https://wa.me/55${numeros}`} title="Abrir no WhatsApp" />}
+                  {numeros.length >= 10 && <Acao icon={MessageCircleIcon} onClick={() => void abrirWhatsApp(i)} title="Abrir o WhatsApp com a mensagem pronta" />}
+                  {numeros.length >= 10 && <Acao icon={UserPlusIcon} onClick={() => void salvarContato(i)} title="Salvar contato com o resumo no nome" />}
                   <Acao icon={CopyIcon} onClick={() => void copiar(i)} title="Copiar resumo" />
                   <Acao icon={PencilIcon} onClick={() => setForm({ editar: i })} title="Editar" />
-                  <Acao icon={Trash2Icon} onClick={() => void excluir(i)} title="Excluir" />
                 </div>
               </li>
             )
@@ -295,6 +380,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
               onFechar={() => setForm(null)}
               fotosOk={fotosOk}
               onFotoRemovida={() => void invalidar()}
+              onExcluir={form.editar ? () => excluir(form.editar!) : undefined}
               onSalvar={salvar}
             />
           )}
@@ -370,6 +456,7 @@ function FormInteressado({
   fotosOk,
   onFechar,
   onFotoRemovida,
+  onExcluir,
   onSalvar,
 }: {
   inicial: Interessado | null
@@ -379,6 +466,7 @@ function FormInteressado({
   fotosOk: boolean
   onFechar: () => void
   onFotoRemovida: () => void
+  onExcluir?: () => Promise<boolean>
   onSalvar: (dados: DadosInteressado, arquivos: File[]) => Promise<boolean>
 }) {
   const [nome, setNome] = useState(inicial?.nome ?? "")
@@ -390,21 +478,8 @@ function FormInteressado({
   const [qualquerBateria, setQualquerBateria] = useState(inicial ? !inicial.bateria : true)
   const [bateria, setBateria] = useState(inicial?.bateria ?? "")
   // Modo rápido: só as faixas (80%+, 90%+, 95%+); desligado, de 1 em 1
-  const [rapido, setRapido] = useState(() => {
-    try {
-      return localStorage.getItem(MODO_RAPIDO) !== "nao"
-    } catch {
-      return true
-    }
-  })
-  const mudarRapido = (v: boolean) => {
-    setRapido(v)
-    try {
-      localStorage.setItem(MODO_RAPIDO, v ? "sim" : "nao")
-    } catch {
-      /* sem armazenamento: vale só agora */
-    }
-  }
+  const [rapido, setRapido] = useState(() => lerPref(MODO_RAPIDO, true))
+  const mudarRapido = (v: boolean) => (setRapido(v), gravarPref(MODO_RAPIDO, v))
   const [caixa, setCaixa] = useState<Caixa>(inicial?.caixa ?? "tanto_faz")
   const [data, setData] = useState(inicial?.data ?? hojeISO())
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "")
@@ -612,6 +687,11 @@ function FormInteressado({
         </div>
       </div>
       <DialogFooter>
+        {onExcluir && (
+          <Button variant="ghost" className="mr-auto text-destructive" disabled={salvando} onClick={() => void onExcluir().then((ok) => ok && onFechar())}>
+            <Trash2Icon /> Excluir
+          </Button>
+        )}
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>

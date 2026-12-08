@@ -122,6 +122,19 @@ export async function excluirInteressado(i: Pick<Interessado, "id" | "fotos">) {
   for (const f of i.fotos) await apagarDoBucket(f.path)
 }
 
+/** Mensagem que já vai escrita ao abrir o WhatsApp: "Olá, Maria, já comprou o seu iPhone 13?" */
+export const mensagemWhatsApp = (i: Pick<Interessado, "nome" | "modelo">) => `Olá, ${i.nome ? `${i.nome.trim()}, ` : ""}já comprou o seu ${i.modelo.trim()}?`
+export const linkWhatsApp = (i: Pick<Interessado, "nome" | "modelo" | "telefone">) => `https://wa.me/55${soNumeros(i.telefone)}?text=${encodeURIComponent(mensagemWhatsApp(i))}`
+
+/**
+ * Cartão de contato (.vcf) com o resumo no lugar do nome: ao abrir, o telefone mostra a tela de
+ * novo contato já preenchida. O WhatsApp não tem link para a tela dele de adicionar contato.
+ */
+export function vcardDoInteressado(i: Pick<Interessado, "nome" | "modelo" | "giga" | "cor" | "bateria" | "caixa" | "data" | "telefone">) {
+  const nome = textoParaCopiar(i).replace(/([\\;,])/g, "\\$1")
+  return ["BEGIN:VCARD", "VERSION:3.0", `N:${nome};;;;`, `FN:${nome}`, `TEL;TYPE=CELL:+55${soNumeros(i.telefone)}`, "END:VCARD"].join("\r\n")
+}
+
 /** Nome completo do aparelho pedido: "iPhone 13 128GB Branco 90%+" (a caixa fica de fora) */
 export const nomeDoAparelho = (i: { modelo: string; giga: string | null; cor: string | null; bateria: string | null }) =>
   [i.modelo.trim(), i.giga, i.cor, i.bateria].filter(Boolean).join(" ")

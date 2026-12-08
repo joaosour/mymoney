@@ -154,6 +154,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Interessados: filtro por modelo, cadastro por atalhos (modelo, giga, cor e bateria em faixas “90%+” ou de 1 em 1), ações coloridas numa linha só e botão que copia o resumo “08/12 - Interessado Nome iPhone 13 128GB Branco 90%+ X CX”",
       "Interessados: título completo do aparelho (modelo, giga, cor e bateria) montado enquanto se escolhem as opções, cartão sem cores e fotos anexadas ao registro (print da conversa)",
       "Álbum de fotos: botão de baixar a imagem para o aparelho (no iPhone abre Salvar imagem)",
+      "Interessados: WhatsApp abre com a mensagem “Olá, Nome, já comprou o seu iPhone 13?” e a foto do registro copiada para colar; botão de salvar o contato com o resumo no nome",
       "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
       "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",

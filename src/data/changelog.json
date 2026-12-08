@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: título completo, cartão sóbrio e fotos anexadas",
+    "titulo": "Interessados: mensagem pronta no WhatsApp e salvar contato",
     "itens": [
-      "Título do aparelho (modelo, giga, cor e bateria) na lista e no topo do formulário, montado conforme as opções são escolhidas; a caixa fica só nas etiquetas",
-      "Cartão e formulário sem as cores: etiquetas e ações neutras",
-      "Fotos no registro (print da conversa): anexar no formulário, miniaturas no cartão; migração 20261208000300_brick_interessado_fotos.sql",
-      "Álbum: botão de baixar a imagem para o aparelho"
+      "WhatsApp abre a conversa com \"Olá, Nome, já comprou o seu iPhone 13?\"",
+      "Opção \"Foto no WhatsApp\": copia a foto do registro para colar na conversa",
+      "Botão de salvar contato: cartão .vcf com o resumo no lugar do nome",
+      "Excluir passou para dentro do formulário de edição"
     ]
   },
   {
-    "hash": "fde9cc8",
+    "hash": "683d9f9",
+    "data": "2026-12-08",
+    "titulo": "Interessados: mensagem pronta no WhatsApp e salvar contato",
+    "itens": [
+      "WhatsApp abre a conversa com \"Olá, Nome, já comprou o seu iPhone 13?\"",
+      "Opção \"Foto no WhatsApp\": copia a foto do registro para colar na conversa",
+      "Botão de salvar contato: cartão .vcf com o resumo no lugar do nome",
+      "Excluir passou para dentro do formulário de edição"
+    ]
+  },
+  {
+    "hash": "a712754",
     "data": "2026-12-08",
     "titulo": "Interessados: título completo, cartão sóbrio e fotos anexadas",
     "itens": [
