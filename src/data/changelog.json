@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Acertar a diferença: \"Mais campos\" guarda ao fechar e o botão vira \"Empréstimo / troca\"",
+    "titulo": "Campo de hora no novo lançamento, na compra do cartão e no item da fatura",
     "itens": [
-      "Fechar o formulário completo no X (ou em \"Voltar\") não pergunta mais se descarta: o que foi preenchido volta para a linha, que fica resumida e é lançada junto com as outras; o lápis reabre o formulário como estava",
-      "Salvar dentro do formulário completo lança na hora e tira a linha da lista",
-      "O \"Meu / De outra pessoa\" da linha virou \"Empréstimo / troca\", o mesmo nome e a mesma função do formulário de lançamento"
+      "Novo lançamento e nova compra no cartão: campo Hora com os atalhos (Agora, −30min, −1h, −2h, −3h, Nenhum, +1h); vazio grava a hora de agora se a data for hoje",
+      "Edição do item da fatura: campo Hora (antes só dava para mudar deslizando o registro)",
+      "Compra parcelada e recorrente passam a gravar a hora (todas as parcelas com a hora da compra)",
+      "Adição rápida no cartão: \"Nenhum\" agora deixa mesmo sem hora"
     ]
   },
   {
-    "hash": "f83b7f9",
+    "hash": "dc0beba",
+    "data": "2026-12-07",
+    "titulo": "Campo de hora no novo lançamento, na compra do cartão e no item da fatura",
+    "itens": [
+      "Novo lançamento e nova compra no cartão: campo Hora com os atalhos (Agora, −30min, −1h, −2h, −3h, Nenhum, +1h); vazio grava a hora de agora se a data for hoje",
+      "Edição do item da fatura: campo Hora (antes só dava para mudar deslizando o registro)",
+      "Compra parcelada e recorrente passam a gravar a hora (todas as parcelas com a hora da compra)",
+      "Adição rápida no cartão: \"Nenhum\" agora deixa mesmo sem hora"
+    ]
+  },
+  {
+    "hash": "a254225",
     "data": "2026-12-07",
     "titulo": "Acertar a diferença: \"Mais campos\" guarda ao fechar e o botão vira \"Empréstimo / troca\"",
     "itens": [

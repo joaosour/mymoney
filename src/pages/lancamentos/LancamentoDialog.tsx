@@ -38,7 +38,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { temEmprestimos } from "@/lib/hora";
+import { temColunaHora, temEmprestimos } from "@/lib/hora";
+import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora";
 import { NIVEIS, type NivelAcerto } from "@/lib/emprestimos";
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -91,6 +92,8 @@ export type EstadoForm = {
   descricao: string;
   valor: number | null;
   data: string;
+  /** "HH:MM", "" (agora, se for hoje) ou SEM_HORA */
+  hora: string;
   status: "pendente" | "pago" | null;
   categoriaId: string;
   entidade: Entidade;
@@ -256,6 +259,7 @@ function LancamentoForm({
   const [descricao, setDescricao] = useState(ini("descricao", ""));
   const [valor, setValor] = useState<number | null>(ini("valor", null));
   const [data, setData] = useState(ini("data", hojeISO()));
+  const [hora, setHora] = useState(ini("hora", ""));
   const [status, setStatus] = useState<"pendente" | "pago" | null>(ini("status", null));
   const [categoriaId, setCategoriaId] = useState(ini("categoriaId", categoriaInicial ?? SEM_CATEGORIA));
   const [entidade, setEntidade] = useState<Entidade>(ini("entidade", conta.entidade_padrao ?? "pessoal"));
@@ -284,6 +288,7 @@ function LancamentoForm({
     !!valor &&
     valor > 0 &&
     !!data &&
+    horaAceita(hora) &&
     ocorrencias.length > 0 &&
     (!emprestado || emprestimoCom.trim() !== "");
   const formVazio = descricao.trim() === "" && !valor;
@@ -299,7 +304,7 @@ function LancamentoForm({
 
   useEffect(() => {
     estadoAtualRef.current = () => ({
-      natureza, descricao, valor, data, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
+      natureza, descricao, valor, data, hora, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
       emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos,
     });
     prontoRef.current = () => (formValido ? rascunhoAtual() : null);
@@ -312,6 +317,7 @@ function LancamentoForm({
       descricao: descricao.trim(),
       valor: valor!,
       data,
+      hora: temColunaHora() ? horaDoForm(hora, data) : undefined,
       status: statusEfetivo,
       categoria_id: categoriaId === SEM_CATEGORIA ? null : categoriaId,
       entidade,
@@ -330,6 +336,7 @@ function LancamentoForm({
   function limparParaProximo() {
     setDescricao("");
     setValor(null);
+    setHora("");
     setObservacao("");
     setRecorrente(false);
     setEmprestado(false);
@@ -352,6 +359,7 @@ function LancamentoForm({
     setDescricao(r.descricao);
     setValor(r.valor);
     setData(r.data);
+    setHora(r.hora ?? (r.hora === null && r.data === hojeISO() ? SEM_HORA : ""));
     setStatus(r.status);
     setCategoriaId(r.categoria_id ?? SEM_CATEGORIA);
     setEntidade(r.entidade);
@@ -526,6 +534,12 @@ function LancamentoForm({
               />
             </div>
           </div>
+          {temColunaHora() && (
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-hora">Hora</Label>
+              <CampoHoraNovo id="lanc-hora" value={hora} onChange={setHora} data={data} />
+            </div>
+          )}
         </SecaoForm>
 
         <SecaoForm titulo="Situação e dono">

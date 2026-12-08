@@ -9,6 +9,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { CampoLogo } from "@/components/EscolherLogo"
 import { CampoCategoria, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { HistoricoAlteracoes } from "@/components/HistoricoAlteracoes"
+import { CampoHora, horaValida } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { InfoDetalhe, TelaDetalhe, type LadoFluxo } from "@/components/TelaDetalhe"
 import { LogoTransacao } from "@/lib/logos"
@@ -34,6 +35,7 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { useAtualizarItemEGrupo } from "@/lib/api"
 import { AjustarParcelasDialog } from "./AjustarParcelasDialog"
+import { formatarHora, temColunaHora } from "@/lib/hora"
 import { competenciaDaData, dataLonga, ehDataValida, hojeISO, nomeCompetencia } from "@/lib/datas"
 import { nomeDe, type Cartao, type Entidade, type Transacao } from "@/lib/tipos"
 
@@ -42,6 +44,7 @@ type Form = {
   descricao: string
   valor: number | null
   data: string
+  hora: string
   outraData: boolean
   processamento: string
   categoria_id: string | null
@@ -57,6 +60,7 @@ function formDe(item: Transacao): Form {
     descricao: item.descricao,
     valor: item.valor,
     data: item.data,
+    hora: formatarHora(item.hora) ?? "",
     outraData: !!item.data_processamento && !item.parcela_numero && !item.recorrencia_id,
     processamento: item.data_processamento ?? hojeISO(),
     categoria_id: item.categoria_id,
@@ -104,7 +108,7 @@ export function DetalheItemFatura({
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
   const estorno = form.credito
   const importado = !!item.importacao_id
-  const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && ehDataValida(form.data) && (!form.outraData || ehDataValida(form.processamento))
+  const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && ehDataValida(form.data) && (form.hora === "" || !!horaValida(form.hora)) && (!form.outraData || ehDataValida(form.processamento))
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
   const parcelado = !!item.parcelamento_id
@@ -131,6 +135,7 @@ export function DetalheItemFatura({
           descricao: form.descricao.trim(),
           valor: form.valor!,
           data: form.data,
+          ...(temColunaHora() ? { hora: horaValida(form.hora) } : {}),
           // Em parcelas e recorrências a data de processamento é interna (define o mês): não mexe
           ...(item.parcela_numero || recorrente ? {} : { data_processamento: form.outraData ? form.processamento : null }),
           categoria_id: form.categoria_id,
@@ -247,6 +252,12 @@ export function DetalheItemFatura({
             <Input id="det-data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} />
           </div>
         </div>
+        {temColunaHora() && (
+          <div className="grid gap-2">
+            <Label htmlFor="det-hora">Hora</Label>
+            <CampoHora id="det-hora" value={form.hora} onChange={(v) => set("hora", v)} aria-invalid={form.hora !== "" && !horaValida(form.hora)} />
+          </div>
+        )}
 
         {!parcelado && (
           <div className="flex items-center justify-between gap-3 rounded-lg border p-3">

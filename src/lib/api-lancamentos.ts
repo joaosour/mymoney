@@ -164,6 +164,8 @@ export type Rascunho = {
   descricao: string
   valor: number
   data: string
+  /** Hora "HH:MM"; null = sem hora; sem o campo: a hora do registro, se a data for hoje */
+  hora?: string | null
   status: "pendente" | "pago"
   categoria_id: string | null
   entidade: Entidade
@@ -252,7 +254,7 @@ export function useCriarLancamentos() {
           observacao: r.observacao.trim() || null,
           etiquetas: r.etiquetas,
           recorrencia_id,
-        }, i === 0 && data === hoje ? horaAgora() : null))
+        }, i !== 0 ? null : r.hora !== undefined ? r.hora : data === hoje ? horaAgora() : null))
       })
       const criados = checar(await db().from("transacoes").insert(linhas).select("id"))
       for (const [k, r] of primeiraDe) {

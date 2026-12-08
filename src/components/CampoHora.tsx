@@ -2,6 +2,8 @@
 import { useRef, type ComponentProps } from "react"
 
 import { Input } from "@/components/ui/input"
+import { hojeISO } from "@/lib/datas"
+import { horaAgora } from "@/lib/hora"
 import { cn } from "@/lib/utils"
 
 /** "1432" → "14:32"; "9" → "9"; "930" → "9:30" (ainda digitando) */
@@ -19,6 +21,37 @@ export function horaValida(texto: string): string | null {
   const mi = Number(m[2])
   if (h > 23 || mi > 59) return null
   return `${String(h).padStart(2, "0")}:${m[2]}`
+}
+
+/** "Nenhum" num formulário de registro novo: fica sem hora (o campo vazio vira "agora" se a data for hoje) */
+export const SEM_HORA = "sem"
+
+/** O campo de hora de um registro novo está aceitável? (vazio, "Nenhum" ou hora completa) */
+export const horaAceita = (hora: string) => hora === "" || hora === SEM_HORA || !!horaValida(hora)
+
+/** Hora a gravar num registro novo: a digitada; vazio = agora (se a data for hoje); "Nenhum" = sem hora */
+export function horaDoForm(hora: string, data: string): string | null {
+  if (hora === SEM_HORA) return null
+  return horaValida(hora) ?? (data === hojeISO() ? horaAgora() : null)
+}
+
+/** Campo de hora de um registro novo: mostra o que será gravado se ficar vazio. */
+export function CampoHoraNovo({
+  value,
+  onChange,
+  data,
+  ...props
+}: Omit<ComponentProps<typeof CampoHora>, "value" | "onChange" | "onNenhum"> & { value: string; onChange: (hora: string) => void; data: string }) {
+  return (
+    <CampoHora
+      {...props}
+      value={value === SEM_HORA ? "" : value}
+      onChange={onChange}
+      onNenhum={() => onChange(SEM_HORA)}
+      aria-invalid={!horaAceita(value)}
+      placeholder={value === SEM_HORA || data !== hojeISO() ? "sem hora" : `agora (${horaAgora()})`}
+    />
+  )
 }
 
 export function CampoHora({

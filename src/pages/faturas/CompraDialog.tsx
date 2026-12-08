@@ -5,7 +5,9 @@ import { toast } from "sonner"
 
 import { CampoRecorrencia, fimDaRecorrencia, RECORRENCIA_INICIAL, type EstadoRecorrencia } from "@/components/CampoRecorrencia"
 import { CampoEtiquetas } from "@/components/campos"
+import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
+import { temColunaHora } from "@/lib/hora"
 import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { CampoCategoria } from "@/components/campos"
 import {
@@ -74,6 +76,8 @@ export type EstadoCompra = {
   valor: number | null
   credito: boolean
   data: string
+  /** "HH:MM", "" (agora, se for hoje) ou SEM_HORA */
+  hora: string
   outraData: boolean
   processamento: string
   categoriaId: string
@@ -223,6 +227,7 @@ function CompraForm({
   const [valor, setValor] = useState<number | null>(ini("valor", null))
   const [credito, setCredito] = useState(ini("credito", false))
   const [data, setData] = useState(ini("data", hojeISO()))
+  const [hora, setHora] = useState(ini("hora", ""))
   const [outraData, setOutraData] = useState(ini("outraData", false))
   const [processamento, setProcessamento] = useState(ini("processamento", hojeISO()))
   const [categoriaId, setCategoriaId] = useState(ini("categoriaId", SEM_CATEGORIA))
@@ -240,7 +245,7 @@ function CompraForm({
   const [salvando, setSalvando] = useState(false)
   useEffect(() => {
     estadoAtualRef.current = () => ({
-      cartaoId, descricao, apelido, valor, credito, data, outraData, processamento, categoriaId, entidade, etiquetas,
+      cartaoId, descricao, apelido, valor, credito, data, hora, outraData, processamento, categoriaId, entidade, etiquetas,
       parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos,
     })
     prontoRef.current = () => (formValido ? compraAtual() : null)
@@ -282,6 +287,7 @@ function CompraForm({
     !!valor &&
     valor > 0 &&
     dataOk &&
+    horaAceita(hora) &&
     processamentoOk &&
     parcelasValidas &&
     (!ehParcelada || (somaBate && parcelasPositivas)) &&
@@ -303,6 +309,7 @@ function CompraForm({
       credito,
       valor: valorBase,
       data,
+      hora: horaDoForm(hora, data),
       data_processamento: outraData && !parcelaAntiga ? processamento : null,
       categoria_id: categoriaId === SEM_CATEGORIA ? null : categoriaId,
       entidade,
@@ -340,6 +347,7 @@ function CompraForm({
     setDescricao("")
     setApelido("")
     setValor(null)
+    setHora("")
     setCredito(false)
     setParcelada(false)
     setModoValor("parcela")
@@ -366,6 +374,7 @@ function CompraForm({
     setApelido(d.apelido ?? "")
     setCredito(!!d.credito)
     setData(d.data)
+    setHora(d.hora ?? (d.hora === null && d.data === hojeISO() ? SEM_HORA : ""))
     setOutraData(!!d.data_processamento)
     if (d.data_processamento) setProcessamento(d.data_processamento)
     setCategoriaId(d.categoria_id ?? SEM_CATEGORIA)
@@ -513,6 +522,12 @@ function CompraForm({
           </div>
         </div>
         {!dataOk && <p className="-mt-2 text-xs text-destructive">Data incompleta ou inválida.</p>}
+        {temColunaHora() && (
+          <div className="grid gap-2">
+            <Label htmlFor="hora">Hora</Label>
+            <CampoHoraNovo id="hora" value={hora} onChange={setHora} data={data} />
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
           <Label htmlFor="credito" className="flex items-center gap-2 font-normal">

@@ -218,22 +218,25 @@ export function useCriarCompra() {
         status: "pago" as const,
       }
 
+      // Hora informada (null = sem hora); sem o campo: a hora do registro, se a data for hoje
+      const hora = c.hora !== undefined ? c.hora : c.data === hojeISO() ? horaAgora() : null
+
       if (!c.parcelamento && c.recorrenteAte) {
         // Assinatura/compra fixa: uma por mês, cada uma cai na fatura do seu mês
         const recorrencia_id = crypto.randomUUID()
-        const linhas = datasDaRecorrencia(c.data, c.recorrenteAte).map((data, i) => ({
+        const linhas = datasDaRecorrencia(c.data, c.recorrenteAte).map((data, i) => comHora({
           ...base,
           data,
           data_processamento: i === 0 ? c.data_processamento : null,
           recorrencia_id,
-        }))
+        }, i === 0 ? hora : null))
         checar(await db().from("transacoes").insert(linhas))
         avisarCompra(c, linhas[0].data_processamento ?? linhas[0].data, base.valor)
         return linhas.length
       }
 
       if (!c.parcelamento) {
-        const linha = comHora({ ...base, data_processamento: c.data_processamento }, c.hora ?? (c.data === hojeISO() ? horaAgora() : null))
+        const linha = comHora({ ...base, data_processamento: c.data_processamento }, hora)
         const pessoa = c.emprestimoCom?.trim()
         if (pessoa && temEmprestimos()) {
           const criada = checar(await db().from("transacoes").insert(linha).select("id").single())
@@ -278,7 +281,8 @@ export function useCriarCompra() {
       const ultima = lancarSeguintes ? total : atual
       const linhas = []
       for (let n = atual; n <= ultima; n++) {
-        linhas.push({
+        // Todas as parcelas são a mesma compra: mesma data e mesma hora
+        linhas.push(comHora({
           ...base,
           data_processamento:
             n === atual
@@ -288,7 +292,7 @@ export function useCriarCompra() {
           parcelamento_id: parcelamento!.id,
           parcela_numero: n,
           parcela_total: total,
-        })
+        }, hora))
       }
       checar(await db().from("transacoes").insert(linhas))
       avisarCompra(c, linhas[0].data_processamento ?? c.data, linhas[0].valor, competenciaAtual)

@@ -323,7 +323,7 @@ export function AdicaoRapida({
         valor: n > 1 ? dividirEmParcelas(d.valor!, n)[0] : d.valor!,
         data: d.data,
         data_processamento: null,
-        hora: horaValida(d.hora),
+        hora: horaDoForm(d.hora, d.data),
         categoria_id: d.categoria_id,
         entidade: d.entidade ?? "pessoal",
         etiquetas: [],

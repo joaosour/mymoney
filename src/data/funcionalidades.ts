@@ -37,6 +37,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Excluir o lançamento que originou um empréstimo apaga o empréstimo do Acerto de contas (e a volta prevista); o Desfazer traz tudo de volta",
       "Cadastro de produto: “Lançar a compra no extrato” — ao salvar, abre a transação da compra já preenchida e liga ao aparelho",
       "Lançamentos: dentro do dia, ordenados pela hora (mais tarde em cima)",
+      "Campo de hora (com atalhos Agora, −30min, −1h, Nenhum...) no novo lançamento, na nova compra do cartão e na edição do item da fatura; vazio grava a hora de agora se a data for hoje",
       "Lançamentos: previstos com faixa e fundo próprios (atrasados em âmbar) para achar de relance o que falta confirmar",
       "Recebi junto / Paguei junto: selecione vários lançamentos da mesma conta e una num movimento só (um Pix de R$ 3.950 para duas vendas); cada um continua separado, o detalhe mostra o total e os outros, dá para separar, e a importação do extrato reconhece o Pix pela soma",
       "Saldo informado do banco acompanha o app em qualquer fluxo (lançamento rápido, confirmar previsto, recebi junto, venda, pedido, edição de valor, exclusão, desfazer): se estava batendo e o saldo do app mudou, o do banco muda junto, numa gravação só; importação de extrato ou de fatura não mexe nele",
