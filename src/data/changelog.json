@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Meta de lucro com barra animada e destaque quando a meta é batida",
+    "titulo": "Meta de lucro em destaque também antes de ser batida",
     "itens": [
-      "Barra de progresso com um brilho que atravessa sem parar",
-      "Meta batida: troféu, selo \"Meta batida\", contorno e fundo verdes, valor maior, degradê em movimento na barra e quanto passou da meta",
-      "Sem animação para quem pede menos movimento no aparelho",
-      "Capital em Brick: nomes dos grupos inteiros no celular (uma coluna)"
+      "Cartão da meta sempre destacado: contorno e brilho violeta enquanto a meta está em andamento, verde quando é batida",
+      "Barra de progresso sempre em degradê em movimento, com o brilho passando"
     ]
   },
   {
-    "hash": "5a85b91",
+    "hash": "6d7410e",
+    "data": "2026-12-07",
+    "titulo": "Meta de lucro em destaque também antes de ser batida",
+    "itens": [
+      "Cartão da meta sempre destacado: contorno e brilho violeta enquanto a meta está em andamento, verde quando é batida",
+      "Barra de progresso sempre em degradê em movimento, com o brilho passando"
+    ]
+  },
+  {
+    "hash": "ab2f932",
     "data": "2026-12-07",
     "titulo": "Meta de lucro com barra animada e destaque quando a meta é batida",
     "itens": [

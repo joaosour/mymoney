@@ -146,7 +146,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Gráfico do painel com os valores de faturamento e lucro em cada mês (só mostra, não filtra)",
       "Organizar o painel do Brick como a tela inicial: ordem, tamanho, ocultar e containers com abas",
       "Abas do Brick: a aba atual fica sempre centralizada, ao entrar e quando muda por um cartão (ex.: Voltando do fornecedor → Devoluções)",
-      "Meta de lucro: barra de progresso com brilho em movimento contínuo; meta batida ganha destaque (troféu, selo, contorno verde, degradê em movimento e quanto passou da meta)",
+      "Meta de lucro: cartão sempre em destaque, com a barra de progresso em degradê e brilho em movimento contínuo (violeta/azul em andamento); meta batida vira verde, com troféu, selo e quanto passou da meta",
       "Painel: lucro real dentro do cartão da meta de lucro; no Estoque agora, tocar num aparelho abre o cadastro dele",
       "Painel: Capital em Brick (saldo na conta + estoque + pedidos a caminho + voltando do fornecedor + vendas a receber, aparelhos pelo valor bruto); tocar abre cada grupo com os itens",
       "Painel: Voltando do fornecedor (soma do bruto e quantidade dos devolvidos que ainda voltam, próxima previsão e previsões vencidas)",

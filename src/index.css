@@ -617,6 +617,20 @@ html.teclado-aberto {
   animation: meta-fluxo 5s linear infinite;
   box-shadow: 0 0 12px rgb(52 211 153 / 0.55);
 }
+/* Meta em andamento: mesmo destaque, em violeta/azul */
+.meta-barra-andando {
+  background-image: linear-gradient(90deg, #6366f1, #a78bfa, #38bdf8, #6366f1);
+  background-size: 200% 100%;
+  animation: meta-fluxo 5s linear infinite;
+  box-shadow: 0 0 12px rgb(129 140 248 / 0.55);
+}
+.meta-destaque {
+  border-color: rgb(129 140 248 / 0.4);
+  background-image: radial-gradient(130% 90% at 0% 0%, rgb(99 102 241 / 0.16), transparent 62%);
+  box-shadow:
+    0 0 0 1px rgb(129 140 248 / 0.12),
+    0 10px 32px -14px rgb(99 102 241 / 0.55);
+}
 .meta-batida {
   border-color: rgb(52 211 153 / 0.45);
   background-image: radial-gradient(130% 90% at 0% 0%, rgb(16 185 129 / 0.16), transparent 62%);
@@ -626,6 +640,7 @@ html.teclado-aberto {
 }
 @media (prefers-reduced-motion: reduce) {
   .meta-barra::after,
+  .meta-barra-andando,
   .meta-barra-batida {
     animation: none;
   }

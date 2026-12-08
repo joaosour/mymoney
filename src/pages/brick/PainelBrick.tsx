@@ -188,10 +188,10 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
     saldo: <SaldoCompras />,
     // Meta (comparada com o lucro); em vários meses, a soma das metas
     meta: (
-      <Card className={cn("min-w-0 gap-2 px-4 py-3", batida && "meta-batida")}>
+      <Card className={cn("min-w-0 gap-2 px-4 py-3", batida ? "meta-batida" : temMeta && "meta-destaque")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-medium">
-            {batida ? <TrophyIcon className="size-4 text-emerald-400" /> : <TargetIcon className="size-4 text-muted-foreground" />} Meta de lucro {umMes ? "do mês" : "do período"}
+            {batida ? <TrophyIcon className="size-4 text-emerald-400" /> : <TargetIcon className={cn("size-4", temMeta ? "text-violet-300" : "text-muted-foreground")} />} Meta de lucro {umMes ? "do mês" : "do período"}
             {batida && <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">Meta batida</span>}
           </p>
           <div className="flex gap-1">
@@ -208,14 +208,14 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
         {temMeta ? (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className={cn("font-semibold tracking-tight tabular-nums", batida ? "text-2xl text-emerald-300" : "text-lg")}>
+              <p className={cn("font-semibold tracking-tight tabular-nums", batida ? "text-2xl text-emerald-300" : "text-xl")}>
                 {formatarMoeda(m.lucro)} <span className="text-sm font-normal text-muted-foreground">de {formatarMoeda(totalMeta)}</span>
               </p>
-              <span className={cn("font-semibold tabular-nums", batida ? "text-base text-emerald-300" : "text-sm text-muted-foreground")}>{pct}%</span>
+              <span className={cn("font-semibold tabular-nums", batida ? "text-base text-emerald-300" : "text-sm text-violet-300")}>{pct}%</span>
             </div>
             {/* Barra com um brilho que passa sem parar; batida, o preenchimento vira um degradê em movimento */}
             <div className="h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className={cn("meta-barra h-full rounded-full transition-[width] duration-700", batida ? "meta-barra-batida" : "bg-primary")} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+              <div className={cn("meta-barra h-full rounded-full transition-[width] duration-700", batida ? "meta-barra-batida" : "meta-barra-andando")} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
             </div>
             <p className="text-xs text-muted-foreground">
               {batida ? (
