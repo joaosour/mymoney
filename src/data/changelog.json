@@ -2,18 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Brick: aba Interessados (clientes esperando um aparelho)",
+    "titulo": "Interessados: atalhos no cadastro, copiar resumo e cartão novo",
     "itens": [
-      "Cadastro do contato e do que a pessoa quer: modelo, armazenamento, cor, bateria mínima, caixa, data do pedido e observação",
-      "\"Qualquer cor\" e \"Qualquer bateria\" com selo próprio na lista",
-      "Lista por data (mais recentes ou mais antigos), busca e filtros: com interesse, compraram, sem interesse, todos",
-      "Botões na lista: já comprou, sem interesse, ainda tem interesse, WhatsApp, editar e excluir",
-      "Ao digitar o telefone, mostra os registros anteriores e as compras já feitas por esse contato (só informa)",
-      "Precisa da migração supabase/migrations/20261208000100_brick_interessados.sql"
+      "Filtro por modelo na lista (iPhone 13, 14, 15, 13 Pro e os que já existem)",
+      "Cadastro com fileiras de atalhos: modelo, giga, cor e bateria (modo Rápido: 80%+, 90%+, 95%+; desligado: de 80% a 100%, um a um)",
+      "Bateria passa a ser texto (\"85%\" ou \"90%+\"); migração 20261208000200_brick_interessados_bateria_texto.sql",
+      "Botão que copia \"DD/MM - Interessado Nome Modelo Giga Cor Bateria Caixa\", com \"X cor\", \"X%\" e \"X CX\" quando a pessoa não exigiu",
+      "Cartão reorganizado, com ações coloridas numa linha só"
     ]
   },
   {
-    "hash": "0838f77",
+    "hash": "84edca1",
+    "data": "2026-12-08",
+    "titulo": "Interessados: atalhos no cadastro, copiar resumo e cartão novo",
+    "itens": [
+      "Filtro por modelo na lista (iPhone 13, 14, 15, 13 Pro e os que já existem)",
+      "Cadastro com fileiras de atalhos: modelo, giga, cor e bateria (modo Rápido: 80%+, 90%+, 95%+; desligado: de 80% a 100%, um a um)",
+      "Bateria passa a ser texto (\"85%\" ou \"90%+\"); migração 20261208000200_brick_interessados_bateria_texto.sql",
+      "Botão que copia \"DD/MM - Interessado Nome Modelo Giga Cor Bateria Caixa\", com \"X cor\", \"X%\" e \"X CX\" quando a pessoa não exigiu",
+      "Cartão reorganizado, com ações coloridas numa linha só"
+    ]
+  },
+  {
+    "hash": "494d2f9",
     "data": "2026-12-08",
     "titulo": "Brick: aba Interessados (clientes esperando um aparelho)",
     "itens": [

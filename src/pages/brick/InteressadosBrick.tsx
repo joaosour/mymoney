@@ -2,7 +2,7 @@
 // contato e o que a pessoa quer (modelo, giga, cor, bateria, caixa), sinaliza "qualquer cor" e
 // "qualquer bateria", lista por data e deixa marcar quem já comprou ou perdeu o interesse.
 import { useMemo, useState } from "react"
-import { BatteryIcon, CheckIcon, MessageCircleIcon, PaletteIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, XIcon } from "lucide-react"
+import { BatteryIcon, BoxIcon, CheckIcon, CopyIcon, MessageCircleIcon, PaletteIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserIcon, XIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { barrarSe } from "@/components/Pecas"
@@ -17,6 +17,7 @@ import { useInvalidarBrick, type ProdutoBrick } from "@/lib/api-brick"
 import {
   NOMES_CAIXA,
   NOMES_STATUS,
+  SQL_BATERIA_TEXTO,
   SQL_INTERESSADOS,
   chaveTelefone,
   excluirInteressado,
@@ -25,6 +26,7 @@ import {
   resumoDoInteresse,
   salvarInteressado,
   soNumeros,
+  textoParaCopiar,
   useInteressados,
   type Caixa,
   type Interessado,
@@ -40,7 +42,14 @@ const FILTROS: [Filtro, string][] = [
   ["desistiu", "Sem interesse"],
   ["todos", "Todos"],
 ]
-const GIGAS = ["64GB", "128GB", "256GB", "512GB", "1TB"]
+// Atalhos do cadastro (o campo continua livre para digitar outro valor)
+const MODELOS = ["iPhone 13", "iPhone 14", "iPhone 15", "iPhone 13 Pro"]
+const GIGAS = ["128GB", "256GB"]
+const CORES = ["Branco", "Branco/Rosé", "Preto", "Azul", "Gold", "Silver"]
+const BATERIAS_RAPIDAS = ["80%+", "90%+", "95%+"]
+const BATERIAS_UMA_A_UMA = Array.from({ length: 21 }, (_, k) => `${80 + k}%`)
+const MODO_RAPIDO = "mymoney:interessados-bateria-rapida"
+const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 const diasDesde = (iso: string, hoje: string) => Math.round((new Date(`${hoje}T12:00:00`).getTime() - new Date(`${iso}T12:00:00`).getTime()) / 86_400_000)
 function haQuanto(iso: string, hoje: string) {
@@ -57,6 +66,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   const invalidar = useInvalidarBrick()
   const [filtro, setFiltro] = useState<Filtro>("ativo")
   const [busca, setBusca] = useState("")
+  const [modelo, setModelo] = useState<string | null>(null)
   const [antigosPrimeiro, setAntigosPrimeiro] = useState(false)
   const [form, setForm] = useState<{ editar: Interessado | null } | null>(null)
   const hoje = hojeISO()
@@ -69,11 +79,28 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     const filtrados = todos.filter(
       (i) =>
         (filtro === "todos" || i.status === filtro) &&
+        (!modelo || igual(i.modelo, modelo)) &&
         (!termo || [i.nome, i.modelo, i.giga, i.cor, i.observacao].some((c) => c?.toLowerCase().includes(termo)) || (numeros.length >= 3 && soNumeros(i.telefone).includes(numeros))),
     )
     // Já vem do mais recente para o mais antigo
     return antigosPrimeiro ? [...filtrados].reverse() : filtrados
-  }, [todos, filtro, busca, antigosPrimeiro])
+  }, [todos, filtro, busca, modelo, antigosPrimeiro])
+  // Modelos do filtro: os atalhos e os outros que já existem nos registros
+  const modelos = useMemo(() => {
+    const extras = todos.map((i) => i.modelo.trim()).filter((m) => m && !MODELOS.some((x) => igual(x, m)))
+    return [...MODELOS, ...new Set(extras)]
+  }, [todos])
+  const bateriaTexto = q.data?.bateriaTexto ?? false
+
+  async function copiar(i: Interessado) {
+    const texto = textoParaCopiar(i)
+    try {
+      await navigator.clipboard.writeText(texto)
+      toast.success("Copiado", { description: texto })
+    } catch {
+      toast.error("Não foi possível copiar", { description: texto })
+    }
+  }
   const qtd = (f: Filtro) => (f === "todos" ? todos.length : todos.filter((i) => i.status === f).length)
 
   async function executar(acao: () => Promise<unknown>, ok: string, desfazer?: () => Promise<unknown>) {
@@ -111,6 +138,11 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           </Button>
         </div>
         <p className="text-[11px] leading-snug text-muted-foreground">Quem pediu um aparelho que você não tinha. Quando chegar um parecido, é só chamar.</p>
+        {!ausente && q.data && !bateriaTexto && (
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200">
+            Para guardar a bateria como “85%” ou “90%+”, rode <code className="break-all">{SQL_BATERIA_TEXTO}</code> no SQL Editor do Supabase. Até lá o app grava só o número.
+          </p>
+        )}
         {ausente && (
           <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200">
             Falta criar a tabela no Supabase: rode o arquivo <code className="break-all">{SQL_INTERESSADOS}</code> no SQL Editor. Depois disso o cadastro é liberado.
@@ -127,6 +159,20 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
             className={cn("flex-1 shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground", filtro === v && "bg-primary text-primary-foreground")}
           >
             {r} <span className="tabular-nums opacity-70">{qtd(v)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="trilho -mx-1 flex gap-1.5 px-1">
+        {[null, ...modelos].map((m) => (
+          <button
+            key={m ?? "todos"}
+            type="button"
+            aria-pressed={modelo === m}
+            onClick={() => setModelo(m)}
+            className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground", modelo === m && "border-primary bg-primary text-primary-foreground")}
+          >
+            {m ?? "Todos os modelos"}
           </button>
         ))}
       </div>
@@ -154,19 +200,28 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           {lista.map((i) => {
             const numeros = soNumeros(i.telefone)
             return (
-              <li key={i.id} className={cn("grid gap-2 rounded-xl border px-3 py-2.5", i.status !== "ativo" && "opacity-75")}>
+              <li
+                key={i.id}
+                className={cn(
+                  "grid gap-2.5 rounded-xl border border-l-4 bg-card px-3 py-3",
+                  i.status === "ativo" ? "border-l-violet-400/70" : i.status === "comprou" ? "border-l-emerald-400/70 opacity-80" : "border-l-rose-400/70 opacity-70",
+                )}
+              >
                 <div className="flex min-w-0 items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm leading-snug font-semibold break-words">
-                      {i.modelo} {i.giga}
+                    <p className="text-base leading-tight font-semibold break-words">
+                      {i.modelo} {i.giga && <span className="font-medium text-muted-foreground">{i.giga}</span>}
                     </p>
-                    <p className="text-xs leading-snug break-words text-muted-foreground">
-                      {i.nome || "Sem nome"}
-                      {i.telefone ? ` · ${formatarTelefone(i.telefone)}` : ""}
+                    <p className="mt-1 flex items-center gap-1.5 text-xs leading-snug break-words text-muted-foreground">
+                      <UserIcon className="size-3.5 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="font-medium text-foreground">{i.nome || "Sem nome"}</span>
+                        {i.telefone ? ` · ${formatarTelefone(i.telefone)}` : ""}
+                      </span>
                     </p>
                   </div>
-                  <div className="shrink-0 text-right text-[11px] text-muted-foreground">
-                    <p className="font-medium text-foreground tabular-nums">{dataCurta(i.data)}</p>
+                  <div className="shrink-0 rounded-lg bg-muted/50 px-2 py-1 text-right text-[11px] leading-tight text-muted-foreground">
+                    <p className="font-semibold text-foreground tabular-nums">{dataCurta(i.data)}</p>
                     <p>{haQuanto(i.data, hoje)}</p>
                   </div>
                 </div>
@@ -174,10 +229,12 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                   <Selo icon={PaletteIcon} qualquer={!i.cor}>
                     {i.cor ?? "Qualquer cor"}
                   </Selo>
-                  <Selo icon={BatteryIcon} qualquer={!i.bateria_min}>
-                    {i.bateria_min ? `Bateria ${i.bateria_min}% ou mais` : "Qualquer bateria"}
+                  <Selo icon={BatteryIcon} qualquer={!i.bateria}>
+                    {i.bateria ? `Bateria ${i.bateria}` : "Qualquer bateria"}
                   </Selo>
-                  <span className={cn("rounded-full border px-2 py-0.5", i.caixa === "tanto_faz" ? "border-dashed text-muted-foreground" : "border-sky-500/50 bg-sky-500/15 text-sky-300")}>{NOMES_CAIXA[i.caixa]}</span>
+                  <Selo icon={BoxIcon} qualquer={i.caixa === "tanto_faz"}>
+                    {NOMES_CAIXA[i.caixa]}
+                  </Selo>
                   {i.status !== "ativo" && (
                     <span className={cn("rounded-full border px-2 py-0.5", i.status === "comprou" ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" : "border-rose-500/50 bg-rose-500/15 text-rose-300")}>
                       {NOMES_STATUS[i.status]}
@@ -185,37 +242,29 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                     </span>
                   )}
                 </div>
-                {i.observacao && <p className="text-xs leading-snug break-words text-muted-foreground">{i.observacao}</p>}
-                <div className="flex flex-wrap items-center gap-1">
+                {i.observacao && <p className="rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs leading-snug break-words text-muted-foreground">{i.observacao}</p>}
+                {/* Ações numa linha só (desliza para o lado se não couber) */}
+                <div className="flex items-center gap-1 overflow-x-auto border-t pt-2.5 [scrollbar-width:none]">
                   {i.status === "ativo" ? (
                     <>
-                      <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void marcar(i, "comprou")}>
-                        <CheckIcon /> Já comprou
-                      </Button>
-                      <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void marcar(i, "desistiu")}>
-                        <XIcon /> Sem interesse
-                      </Button>
+                      <Acao cor="verde" icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
+                        Comprou
+                      </Acao>
+                      <Acao cor="rosa" icon={XIcon} onClick={() => void marcar(i, "desistiu")}>
+                        Sem interesse
+                      </Acao>
                     </>
                   ) : (
-                    <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void marcar(i, "ativo")}>
-                      <RotateCcwIcon /> Ainda tem interesse
-                    </Button>
+                    <Acao cor="violeta" icon={RotateCcwIcon} onClick={() => void marcar(i, "ativo")}>
+                      Ainda tem interesse
+                    </Acao>
                   )}
                   {numeros.length >= 10 && (
-                    <Button size="sm" variant="ghost" className="h-7 px-2" asChild>
-                      <a href={`https://wa.me/55${numeros}`} target="_blank" rel="noreferrer">
-                        <MessageCircleIcon /> WhatsApp
-                      </a>
-                    </Button>
+                    <Acao cor="whats" icon={MessageCircleIcon} href={`https://wa.me/55${numeros}`} title="Abrir no WhatsApp" />
                   )}
-                  <span className="ml-auto flex gap-1">
-                    <Button size="icon-sm" variant="ghost" aria-label="Editar" onClick={() => setForm({ editar: i })}>
-                      <PencilIcon />
-                    </Button>
-                    <Button size="icon-sm" variant="ghost" aria-label="Excluir" onClick={() => void excluir(i)}>
-                      <Trash2Icon />
-                    </Button>
-                  </span>
+                  <Acao cor="azul" icon={CopyIcon} onClick={() => void copiar(i)} title="Copiar resumo" />
+                  <Acao cor="neutra" icon={PencilIcon} onClick={() => setForm({ editar: i })} title="Editar" />
+                  <Acao cor="neutra" icon={Trash2Icon} onClick={() => void excluir(i)} title="Excluir" />
                 </div>
               </li>
             )
@@ -231,7 +280,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
               todos={todos}
               produtos={produtos}
               onFechar={() => setForm(null)}
-              onSalvar={(dados) => executar(() => salvarInteressado(dados), form.editar ? "Registro atualizado" : "Interessado cadastrado")}
+              onSalvar={(dados) => executar(() => salvarInteressado(dados, bateriaTexto), form.editar ? "Registro atualizado" : "Interessado cadastrado")}
             />
           )}
         </DialogContent>
@@ -246,6 +295,53 @@ function Selo({ icon: Icon, qualquer, children }: { icon: typeof PaletteIcon; qu
     <span className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5", qualquer ? "border-dashed border-amber-400/60 bg-amber-400/10 text-amber-300" : "border-violet-500/50 bg-violet-500/15 text-violet-200")}>
       <Icon className="size-3" /> {children}
     </span>
+  )
+}
+
+const CORES_ACAO = {
+  verde: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
+  rosa: "border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20",
+  violeta: "border-violet-500/40 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20",
+  whats: "border-green-500/40 bg-green-500/10 text-green-300 hover:bg-green-500/20",
+  azul: "border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20",
+  neutra: "border-border text-muted-foreground hover:bg-muted/50",
+}
+
+/** Botão de ação do cartão: cor suave por tipo; sem texto vira só o ícone */
+function Acao({ cor, icon: Icon, children, href, onClick, title }: { cor: keyof typeof CORES_ACAO; icon: typeof CheckIcon; children?: React.ReactNode; href?: string; onClick?: () => void; title?: string }) {
+  const classe = cn("flex h-8 shrink-0 items-center gap-1 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors", children ? "grow justify-center px-2" : "w-8 justify-center", CORES_ACAO[cor])
+  const dentro = (
+    <>
+      <Icon className={cn("size-3.5 shrink-0", children && "hidden min-[400px]:block")} /> {children}
+    </>
+  )
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className={classe} title={title} aria-label={children ? undefined : title}>
+      {dentro}
+    </a>
+  ) : (
+    <button type="button" onClick={onClick} className={classe} title={title} aria-label={children ? undefined : title}>
+      {dentro}
+    </button>
+  )
+}
+
+/** Fileira de atalhos que desliza para o lado; o marcado fica destacado */
+function Atalhos({ opcoes, valor, onEscolher, rotulo }: { opcoes: string[]; valor: string; onEscolher: (v: string) => void; rotulo?: (v: string) => string }) {
+  return (
+    <div className="trilho -mx-1 flex gap-1.5 px-1">
+      {opcoes.map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={igual(valor, o)}
+          onClick={() => onEscolher(o)}
+          className={cn("shrink-0 rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums", igual(valor, o) && "border-solid border-primary bg-primary text-primary-foreground")}
+        >
+          {rotulo ? rotulo(o) : o}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -281,8 +377,24 @@ function FormInteressado({
   const [giga, setGiga] = useState(inicial?.giga ?? "")
   const [qualquerCor, setQualquerCor] = useState(inicial ? !inicial.cor : true)
   const [cor, setCor] = useState(inicial?.cor ?? "")
-  const [qualquerBateria, setQualquerBateria] = useState(inicial ? !inicial.bateria_min : true)
-  const [bateria, setBateria] = useState(inicial?.bateria_min ? String(inicial.bateria_min) : "")
+  const [qualquerBateria, setQualquerBateria] = useState(inicial ? !inicial.bateria : true)
+  const [bateria, setBateria] = useState(inicial?.bateria ?? "")
+  // Modo rápido: só as faixas (80%+, 90%+, 95%+); desligado, de 1 em 1
+  const [rapido, setRapido] = useState(() => {
+    try {
+      return localStorage.getItem(MODO_RAPIDO) !== "nao"
+    } catch {
+      return true
+    }
+  })
+  const mudarRapido = (v: boolean) => {
+    setRapido(v)
+    try {
+      localStorage.setItem(MODO_RAPIDO, v ? "sim" : "nao")
+    } catch {
+      /* sem armazenamento: vale só agora */
+    }
+  }
   const [caixa, setCaixa] = useState<Caixa>(inicial?.caixa ?? "tanto_faz")
   const [data, setData] = useState(inicial?.data ?? hojeISO())
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "")
@@ -293,13 +405,15 @@ function FormInteressado({
   const anteriores = useMemo(() => (chave ? todos.filter((i) => i.id !== inicial?.id && chaveTelefone(i.telefone) === chave) : []), [chave, todos, inicial])
   const compras = useMemo(() => (chave ? produtos.filter((p) => p.status === "vendido" && chaveTelefone(p.comprador_contato) === chave) : []), [chave, produtos])
 
-  const nBateria = Number(bateria)
+  // "85" → "85%"; "90+" ou "90%+" → "90%+"
+  const nBateria = Number(bateria.replace(/\D/g, ""))
+  const bateriaFinal = nBateria >= 1 && nBateria <= 100 ? `${nBateria}%${bateria.includes("+") ? "+" : ""}` : null
   const motivos = [
     !modelo.trim() || modelo.trim().toLowerCase() === "iphone" ? "informe o modelo" : null,
     !nome.trim() && soNumeros(telefone).length < 8 ? "informe o nome ou o telefone" : null,
     !ehDataValida(data) ? "data inválida" : null,
     !qualquerCor && !cor.trim() ? "informe a cor ou marque Qualquer cor" : null,
-    !qualquerBateria && !(nBateria >= 1 && nBateria <= 100) ? "informe a bateria (1 a 100) ou marque Qualquer" : null,
+    !qualquerBateria && !bateriaFinal ? "informe a bateria (1 a 100) ou marque Qualquer bateria" : null,
   ]
 
   return (
@@ -347,23 +461,12 @@ function FormInteressado({
         <div className="grid gap-1.5">
           <Label htmlFor="in-modelo">Modelo *</Label>
           <Input id="in-modelo" autoComplete="off" value={modelo} onChange={(e) => setModelo(e.target.value)} placeholder="iPhone 13 Pro" />
+          <Atalhos opcoes={MODELOS} valor={modelo} onEscolher={setModelo} rotulo={(m) => m.replace("iPhone ", "")} />
         </div>
         <div className="grid gap-1.5">
-          <Label>Armazenamento</Label>
-          <div className="flex flex-wrap gap-1">
-            {GIGAS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={giga === g}
-                onClick={() => setGiga(giga === g ? "" : g)}
-                className={cn("rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground", giga === g && "border-solid border-primary bg-primary text-primary-foreground")}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-muted-foreground">{giga ? "Toque de novo para deixar em aberto." : "Nenhum marcado: qualquer armazenamento."}</p>
+          <Label htmlFor="in-giga">Armazenamento</Label>
+          <Input id="in-giga" autoComplete="off" value={giga} onChange={(e) => setGiga(e.target.value)} placeholder="em aberto: qualquer armazenamento" />
+          <Atalhos opcoes={GIGAS} valor={giga} onEscolher={(g) => setGiga(igual(giga, g) ? "" : g)} rotulo={(g) => g.replace("GB", "")} />
         </div>
 
         <div className="grid gap-1.5">
@@ -372,29 +475,39 @@ function FormInteressado({
             <Alternar ligado={qualquerCor} onClick={() => setQualquerCor(!qualquerCor)}>
               Qualquer cor
             </Alternar>
-            <Input id="in-cor" autoComplete="off" disabled={qualquerCor} value={qualquerCor ? "" : cor} onChange={(e) => setCor(e.target.value)} placeholder={qualquerCor ? "sem preferência" : "Ex.: preto"} className="min-w-0" />
+            <Input id="in-cor" autoComplete="off" value={qualquerCor ? "" : cor} onChange={(e) => (setCor(e.target.value), setQualquerCor(false))} placeholder={qualquerCor ? "sem preferência" : "Ex.: preto"} className="min-w-0" />
           </div>
+          <Atalhos opcoes={CORES} valor={qualquerCor ? "" : cor} onEscolher={(c) => (setCor(c), setQualquerCor(false))} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="in-bat">Saúde da bateria (mínima)</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="in-bat">Saúde da bateria</Label>
+            <button
+              type="button"
+              aria-pressed={rapido}
+              onClick={() => mudarRapido(!rapido)}
+              className={cn("flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground", rapido && "border-solid border-sky-400/60 bg-sky-400/15 text-sky-300")}
+            >
+              <ZapIcon className="size-3" /> Rápido
+            </button>
+          </div>
           <div className="flex gap-2">
             <Alternar ligado={qualquerBateria} onClick={() => setQualquerBateria(!qualquerBateria)}>
               Qualquer bateria
             </Alternar>
-            <div className="relative min-w-0 flex-1">
-              <Input
-                id="in-bat"
-                inputMode="numeric"
-                autoComplete="off"
-                disabled={qualquerBateria}
-                value={qualquerBateria ? "" : bateria}
-                onChange={(e) => setBateria(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                placeholder={qualquerBateria ? "sem exigência" : "Ex.: 85"}
-                className="pr-7"
-              />
-              <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">%</span>
-            </div>
+            <Input
+              id="in-bat"
+              inputMode="numeric"
+              autoComplete="off"
+              value={qualquerBateria ? "" : bateria}
+              onChange={(e) => (setBateria(e.target.value.replace(/[^\d%+]/g, "").slice(0, 5)), setQualquerBateria(false))}
+              onBlur={() => bateriaFinal && setBateria(bateriaFinal)}
+              placeholder={qualquerBateria ? "sem exigência" : "Ex.: 85% ou 90%+"}
+              className="min-w-0"
+            />
           </div>
+          <Atalhos opcoes={rapido ? BATERIAS_RAPIDAS : BATERIAS_UMA_A_UMA} valor={qualquerBateria ? "" : bateria} onEscolher={(b) => (setBateria(b), setQualquerBateria(false))} />
+          <p className="text-[11px] text-muted-foreground">{rapido ? "Faixas: “90%+” é de 90% para cima." : "De 1 em 1: a porcentagem exata."}</p>
         </div>
         <div className="grid gap-1.5">
           <Label>Caixa</Label>
@@ -435,9 +548,9 @@ function FormInteressado({
               nome: nome.trim() || null,
               telefone: soNumeros(telefone) || null,
               modelo: modelo.trim(),
-              giga: giga || null,
+              giga: giga.trim() || null,
               cor: qualquerCor ? null : cor.trim(),
-              bateria_min: qualquerBateria ? null : nBateria,
+              bateria: qualquerBateria ? null : bateriaFinal,
               caixa,
               data,
               observacao: observacao.trim() || null,
