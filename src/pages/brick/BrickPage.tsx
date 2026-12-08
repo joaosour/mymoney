@@ -53,12 +53,21 @@ type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
 /** Onde o Brick estava: a aba aberta e a rolagem de cada aba (vale enquanto o app está aberto) */
 const memoria: { aba: Aba | null; rolagem: Partial<Record<Aba, number>> } = { aba: null, rolagem: {} }
+// A aba também fica guardada na sessão: se o celular recarregar o app (ao voltar de outro aplicativo), ele reabre nela
+const ABA_SALVA = "mymoney:brick-aba"
+const lerAbaSalva = () => {
+  try {
+    return sessionStorage.getItem(ABA_SALVA)
+  } catch {
+    return null
+  }
+}
 
 export function BrickPage() {
   const produtos = useProdutosBrick()
   const [params] = useSearchParams()
   const abaDaUrl = ABAS.find(([v]) => v === params.get("aba"))?.[0]
-  const [aba, setAba] = useState<Aba>(abaDaUrl ?? memoria.aba ?? "painel")
+  const [aba, setAba] = useState<Aba>(() => abaDaUrl ?? memoria.aba ?? ABAS.find(([v]) => v === lerAbaSalva())?.[0] ?? "painel")
   // Guarda a posição de cada aba e volta para ela ao reabrir o Brick ou trocar de aba
   const abaAtual = useRef(aba)
   const voltando = useRef(false)
@@ -81,6 +90,11 @@ export function BrickPage() {
   useEffect(() => {
     abaAtual.current = aba
     memoria.aba = aba
+    try {
+      sessionStorage.setItem(ABA_SALVA, aba)
+    } catch {
+      /* sem armazenamento: vale só enquanto o app está aberto */
+    }
     const area = areaDeRolagem()
     const y = memoria.rolagem[aba] ?? 0
     if (!area) return

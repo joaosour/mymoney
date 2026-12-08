@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Interessados: tela de informações, valor interessado e atalhos",
+    "titulo": "Interessados: WhatsApp direto no app e contato na agenda",
     "itens": [
-      "Toque no cartão abre as informações do registro (editar fica no botão)",
-      "Campo \"Valor interessado\" em reais; migração 20261208000400_brick_interessados_valor.sql",
-      "\"Qualquer cor\" e \"Qualquer bateria\" viram a primeira opção dos atalhos",
-      "Chave \"Preciso\" no lugar de \"Rápido\" (ligada: bateria de 1 em 1)",
-      "Observação no cartão como \"Obs.:\", ao lado das etiquetas quando cabe"
+      "No celular, o WhatsApp abre pelo endereço do aplicativo (whatsapp://), sem passar pelo navegador interno, que prendia o app e o recarregava",
+      "Brick guarda a aba na sessão e reabre nela se o app recarregar",
+      "Contato: o resumo vai só no campo nome (aparecia duas vezes) e, no iPhone, o botão abre a ficha para salvar na agenda; compartilhar ficou na tela de informações"
     ]
   },
   {
-    "hash": "5353308",
+    "hash": "0469ac1",
+    "data": "2026-12-08",
+    "titulo": "Interessados: WhatsApp direto no app e contato na agenda",
+    "itens": [
+      "No celular, o WhatsApp abre pelo endereço do aplicativo (whatsapp://), sem passar pelo navegador interno, que prendia o app e o recarregava",
+      "Brick guarda a aba na sessão e reabre nela se o app recarregar",
+      "Contato: o resumo vai só no campo nome (aparecia duas vezes) e, no iPhone, o botão abre a ficha para salvar na agenda; compartilhar ficou na tela de informações"
+    ]
+  },
+  {
+    "hash": "9fd4cdd",
     "data": "2026-12-08",
     "titulo": "Interessados: tela de informações, valor interessado e atalhos",
     "itens": [

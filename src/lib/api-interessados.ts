@@ -132,15 +132,21 @@ export async function excluirInteressado(i: Pick<Interessado, "id" | "fotos">) {
 
 /** Mensagem que já vai escrita ao abrir o WhatsApp: "Olá, Maria, já comprou o seu iPhone 13?" */
 export const mensagemWhatsApp = (i: Pick<Interessado, "nome" | "modelo">) => `Olá, ${i.nome ? `${i.nome.trim()}, ` : ""}já comprou o seu ${i.modelo.trim()}?`
-export const linkWhatsApp = (i: Pick<Interessado, "nome" | "modelo" | "telefone">) => `https://wa.me/55${soNumeros(i.telefone)}?text=${encodeURIComponent(mensagemWhatsApp(i))}`
+/**
+ * Link da conversa. `noApp` usa o endereço do próprio aplicativo (whatsapp://), que abre o WhatsApp
+ * direto, sem passar pelo navegador: no celular, o app instalado não sai da tela em que estava.
+ */
+export const linkWhatsApp = (i: Pick<Interessado, "nome" | "modelo" | "telefone">, noApp = false) =>
+  `${noApp ? "whatsapp://send?phone=" : "https://wa.me/"}55${soNumeros(i.telefone)}${noApp ? "&" : "?"}text=${encodeURIComponent(mensagemWhatsApp(i))}`
 
 /**
  * Cartão de contato (.vcf) com o resumo no lugar do nome: ao abrir, o telefone mostra a tela de
  * novo contato já preenchida. O WhatsApp não tem link para a tela dele de adicionar contato.
+ * O resumo vai só no campo "nome" (no sobrenome também, ele aparecia duas vezes).
  */
 export function vcardDoInteressado(i: Pick<Interessado, "nome" | "modelo" | "giga" | "cor" | "bateria" | "caixa" | "data" | "telefone">) {
   const nome = textoParaCopiar(i).replace(/([\\;,])/g, "\\$1")
-  return ["BEGIN:VCARD", "VERSION:3.0", `N:${nome};;;;`, `FN:${nome}`, `TEL;TYPE=CELL:+55${soNumeros(i.telefone)}`, "END:VCARD"].join("\r\n")
+  return ["BEGIN:VCARD", "VERSION:3.0", `N:;${nome};;;`, `FN:${nome}`, `TEL;TYPE=CELL:+55${soNumeros(i.telefone)}`, "END:VCARD"].join("\r\n")
 }
 
 /** Nome completo do aparelho pedido: "iPhone 13 128GB Branco 90%+" (a caixa fica de fora) */

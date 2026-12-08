@@ -2,7 +2,7 @@
 // contato e o que a pessoa quer (modelo, giga, cor, bateria, caixa), sinaliza "qualquer cor" e
 // "qualquer bateria", lista por data e deixa marcar quem já comprou ou perdeu o interesse.
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckIcon, CopyIcon, ImagePlusIcon, ImageIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserPlusIcon, XIcon, CrosshairIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ImagePlusIcon, ImageIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Share2Icon, Trash2Icon, UserPlusIcon, XIcon, CrosshairIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { abrirAlbum } from "@/components/Album"
@@ -80,6 +80,9 @@ const gravarPref = (chave: string, v: boolean) => {
   }
 }
 
+const NO_IPHONE = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+const NO_CELULAR = NO_IPHONE || /Android/i.test(navigator.userAgent)
+
 /** A foto como PNG (o único formato de imagem que a área de transferência aceita) */
 async function fotoEmPng(url: string): Promise<Blob> {
   const r = await fetch(url)
@@ -145,9 +148,10 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
 
   /** Abre a conversa com a mensagem pronta; com a opção ligada, a primeira foto vai copiada para colar */
   async function abrirWhatsApp(i: Interessado) {
-    const link = linkWhatsApp(i)
+    // No celular vai direto para o aplicativo: abrir a página do WhatsApp tirava o app da tela em que estava
     const abrir = () => {
-      if (!window.open(link, "_blank", "noreferrer")) window.location.href = link
+      if (NO_CELULAR) window.location.href = linkWhatsApp(i, true)
+      else window.open(linkWhatsApp(i), "_blank", "noreferrer")
     }
     const foto = levarFoto ? i.fotos.find((f) => f.ehImagem) : undefined
     if (!foto || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") return abrir()
@@ -161,25 +165,29 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     abrir()
   }
 
-  /** Entrega um cartão de contato com o resumo no nome: o telefone abre a tela de novo contato preenchida */
-  async function salvarContato(i: Interessado) {
+  /**
+   * Cartão de contato com o resumo no nome. O padrão é abrir no próprio telefone (tela de novo
+   * contato já preenchida); com `compartilhar`, abre o menu de compartilhar do aparelho.
+   */
+  async function salvarContato(i: Interessado, compartilhar = false) {
     const arquivo = new File([vcardDoInteressado(i)], `${(i.nome || "interessado").replace(/[^\p{L}\p{N} _-]/gu, "")}.vcf`, { type: "text/vcard" })
-    try {
-      if (navigator.canShare?.({ files: [arquivo] })) {
-        await navigator.share({ files: [arquivo] })
-        return
-      }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return
+    if (compartilhar && navigator.canShare?.({ files: [arquivo] })) {
+      await navigator.share({ files: [arquivo] }).catch(() => undefined)
+      return
     }
     const local = URL.createObjectURL(arquivo)
+    setTimeout(() => URL.revokeObjectURL(local), 60_000)
+    // iPhone: abrir o cartão mostra a ficha do contato com "Criar Novo Contato"
+    if (NO_IPHONE) {
+      window.location.href = local
+      return
+    }
     const a = document.createElement("a")
     a.href = local
     a.download = arquivo.name
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(local), 10_000)
     toast.success("Contato baixado", { description: "Abra o arquivo para criar o contato com o nome já preenchido." })
   }
 
@@ -381,7 +389,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                     </Acao>
                   )}
                   {numeros.length >= 10 && <Acao icon={MessageCircleIcon} onClick={() => void abrirWhatsApp(i)} title="Abrir o WhatsApp com a mensagem pronta" />}
-                  {numeros.length >= 10 && <Acao icon={UserPlusIcon} onClick={() => void salvarContato(i)} title="Salvar contato com o resumo no nome" />}
+                  {numeros.length >= 10 && <Acao icon={UserPlusIcon} onClick={() => void salvarContato(i)} title="Salvar na agenda do telefone, com o resumo no nome" />}
                   <Acao icon={CopyIcon} onClick={() => void copiar(i)} title="Copiar resumo" />
                   <Acao icon={PencilIcon} onClick={() => setForm({ editar: i })} title="Editar" />
                 </div>
@@ -443,6 +451,9 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                     </Acao>
                     <Acao icon={UserPlusIcon} onClick={() => void salvarContato(detalhe)}>
                       Salvar contato
+                    </Acao>
+                    <Acao icon={Share2Icon} onClick={() => void salvarContato(detalhe, true)}>
+                      Compartilhar contato
                     </Acao>
                   </>
                 )}
