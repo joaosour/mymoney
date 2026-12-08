@@ -13,9 +13,15 @@ export type QualCard = "faturamento" | "lucro" | "vendidos" | "investido" | "est
 
 const data10 = (d: string | null | undefined) => (d ? dataCurta(d.slice(0, 10)) : "—")
 
-function Linha({ esquerda, sub, direita, subDireita, classe }: { esquerda: ReactNode; sub?: ReactNode; direita: ReactNode; subDireita?: ReactNode; classe?: string }) {
+function Linha({ esquerda, sub, direita, subDireita, classe, onClick }: { esquerda: ReactNode; sub?: ReactNode; direita: ReactNode; subDireita?: ReactNode; classe?: string; onClick?: () => void }) {
   return (
-    <li className="flex min-w-0 items-start gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-xs">
+    <li
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => onClick && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
+      className={cn("flex min-w-0 items-start gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-xs", onClick && "cursor-pointer hover:bg-muted/70 active:bg-muted")}
+    >
       <span className="min-w-0 flex-1">
         <span className="block leading-snug break-words">{esquerda}</span>
         {sub && <span className="block text-[11px] text-muted-foreground">{sub}</span>}
@@ -46,6 +52,7 @@ export function DetalheCard({
   comprados,
   estoque,
   onFechar,
+  onAbrirProduto,
 }: {
   qual: QualCard | null
   periodo: string
@@ -55,6 +62,8 @@ export function DetalheCard({
   comprados: ProdutoCompleto[]
   estoque: ProdutoCompleto[]
   onFechar: () => void
+  /** Estoque: tocar num aparelho abre o cadastro dele */
+  onAbrirProduto?: (p: ProdutoCompleto) => void
 }) {
   const itens = useEstoqueAdicionais()
   const nomeItem = (id: number) => itens.data?.find((i) => i.id === id)?.nome ?? `Adicional ${id}`
@@ -167,6 +176,7 @@ export function DetalheCard({
           <p className="text-xs text-muted-foreground">Nada em estoque.</p>
         ) : (
           <ul className="grid gap-1">
+            {onAbrirProduto && <li className="text-[11px] text-primary/80">Toque num aparelho para abrir o cadastro dele.</li>}
             {lista.map((p) => (
               <Linha
                 key={p.id}
@@ -174,6 +184,7 @@ export function DetalheCard({
                 sub={`${STATUS_BRICK[p.status as StatusBrick]?.rotulo ?? p.status} · desde ${data10(p.dtcompra)}`}
                 direita={formatarMoeda(p.preco_venda ?? 0)}
                 subDireita={`custo ${formatarMoeda(p.custo_total ?? 0)} · lucro ${formatarMoeda((p.preco_venda ?? 0) - (p.custo_total ?? 0))}`}
+                onClick={onAbrirProduto && (() => onAbrirProduto(p))}
               />
             ))}
           </ul>

@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils"
 
 import { abrirAlbum } from "@/components/Album"
 import { EstoqueAvulso } from "./EstoqueAvulso"
+import { centralizarMarcado } from "@/lib/trilho"
+
 import { DevolucoesBrick } from "./DevolucoesBrick"
 import { HistoricoBrick } from "./HistoricoBrick"
 import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
@@ -101,6 +103,16 @@ export function BrickPage() {
       area.removeEventListener("wheel", parar)
     }
   }, [aba])
+  // A aba atual sempre à vista no trilho: ao entrar (sem animação) e quando ela muda por outro caminho
+  // (ex.: o cartão "Voltando do fornecedor" leva para Devoluções)
+  const trilhoAbas = useRef<HTMLDivElement>(null)
+  const primeiraVez = useRef(true)
+  useEffect(() => {
+    const suave = !primeiraVez.current
+    primeiraVez.current = false
+    const quadro = requestAnimationFrame(() => centralizarMarcado(trilhoAbas.current, suave))
+    return () => cancelAnimationFrame(quadro)
+  }, [aba])
   const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
   const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro } | null>(null)
@@ -165,7 +177,7 @@ export function BrickPage() {
           </>
         }
       >
-        <div className="trilho -mx-1 flex gap-1 rounded-xl border p-1">
+        <div ref={trilhoAbas} className="trilho -mx-1 flex gap-1 rounded-xl border p-1">
           {ABAS.map(([v, r]) => (
             <button
               key={v}
@@ -200,7 +212,7 @@ export function BrickPage() {
           <CardContent className="py-6 text-sm text-destructive">Não foi possível carregar o Brick: {produtos.error.message}</CardContent>
         </Card>
       ) : aba === "painel" ? (
-        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} />
+        <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p })} />
       ) : aba === "devolucoes" ? (
         <DevolucoesBrick
           produtos={lista}

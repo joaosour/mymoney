@@ -123,8 +123,7 @@ export const SPEC_BRICK: SpecLayout = {
     capital: "Capital em Brick",
     voltando: "Voltando do fornecedor",
     saldo: "Saldo para compras",
-    meta: "Meta de lucro",
-    resultado: "Lucro real",
+    meta: "Meta de lucro e lucro real",
     faturamento: "Faturamento",
     lucro: "Lucro",
     vendidos: "Vendidos",
@@ -137,7 +136,6 @@ export const SPEC_BRICK: SpecLayout = {
     bloco("voltando"),
     bloco("saldo"),
     bloco("meta"),
-    bloco("resultado"),
     bloco("faturamento", "metade"),
     bloco("lucro", "metade"),
     bloco("vendidos", "metade"),
@@ -147,7 +145,7 @@ export const SPEC_BRICK: SpecLayout = {
   ],
 }
 
-export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar, onAbrirDevolucoes }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void; onAbrirDevolucoes?: () => void }) {
+export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar, onAbrirDevolucoes, onEditarProduto }: { produtos: ProdutoCompleto[]; organizando?: boolean; onConcluirOrganizar?: () => void; onAbrirDevolucoes?: () => void; onEditarProduto?: (p: ProdutoCompleto) => void }) {
   const [periodo, setPeriodo] = useState<Periodo>(periodoAtual)
   const metas = useMetas()
   const [editandoMeta, setEditandoMeta] = useState(false)
@@ -224,9 +222,10 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
         ) : (
           <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
         )}
+        {/* Lucro real no mesmo cartão: é a mesma leitura (lucro do período), já com as perdas */}
+        <ResultadoReal embutido periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />
       </Card>
     ),
-    resultado: <ResultadoReal periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />,
     faturamento: (
       <Indicador
           titulo="Faturamento"
@@ -344,6 +343,13 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
         comprados={m.listaComprados}
         estoque={produtos.filter((p) => emEstoque(p.status))}
         onFechar={() => setDetalhe(null)}
+        onAbrirProduto={
+          onEditarProduto &&
+          ((p) => {
+            setDetalhe(null)
+            onEditarProduto(p)
+          })
+        }
       />
 
       <MetaDialog aberto={editandoMeta} mes={umMes ?? primeiroDiaDoMes(hojeISO())} valorAtual={metaMes?.meta ?? null} onFechar={() => setEditandoMeta(false)} />

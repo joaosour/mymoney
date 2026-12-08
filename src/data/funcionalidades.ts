@@ -145,6 +145,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Painel por período: um mês (sempre começa no atual), vários meses ou todos os períodos; meta de lucro, faturamento e lucro (aparelhos e adicionais), vendidos, investido e estoque",
       "Gráfico do painel com os valores de faturamento e lucro em cada mês (só mostra, não filtra)",
       "Organizar o painel do Brick como a tela inicial: ordem, tamanho, ocultar e containers com abas",
+      "Abas do Brick: a aba atual fica sempre centralizada, ao entrar e quando muda por um cartão (ex.: Voltando do fornecedor → Devoluções)",
+      "Painel: lucro real dentro do cartão da meta de lucro; no Estoque agora, tocar num aparelho abre o cadastro dele",
       "Painel: Capital em Brick (saldo na conta + estoque + pedidos a caminho + voltando do fornecedor + vendas a receber, aparelhos pelo valor bruto); tocar abre cada grupo com os itens",
       "Painel: Voltando do fornecedor (soma do bruto e quantidade dos devolvidos que ainda voltam, próxima previsão e previsões vencidas)",
       "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",

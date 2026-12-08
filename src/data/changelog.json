@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-07",
-    "titulo": "Pedido: frete previsto sem transação não trava mais o pedido",
+    "titulo": "Brick: aba atual sempre à vista, lucro real junto da meta e estoque abre o cadastro",
     "itens": [
-      "Pedido já salvo e sem alterações: o botão vira \"Concluir\" e só fecha (antes barrava com \"nenhuma alteração para salvar\")",
-      "Quando só o frete falta ligar, o aviso diz isso e não oferece mais jogar a diferença nos juros",
-      "Lista de pedidos: aviso \"Falta ligar o frete (valor previsto)\" até a transação do frete ser ligada"
+      "Abas do Brick: a aba atual fica centralizada ao entrar e quando muda por outro caminho (ex.: cartão Voltando do fornecedor → Devoluções)",
+      "Painel: o lucro real passou para dentro do cartão da meta de lucro",
+      "Estoque agora: tocar num aparelho da lista abre o cadastro dele"
     ]
   },
   {
-    "hash": "9975c2c",
+    "hash": "ec8a558",
+    "data": "2026-12-07",
+    "titulo": "Brick: aba atual sempre à vista, lucro real junto da meta e estoque abre o cadastro",
+    "itens": [
+      "Abas do Brick: a aba atual fica centralizada ao entrar e quando muda por outro caminho (ex.: cartão Voltando do fornecedor → Devoluções)",
+      "Painel: o lucro real passou para dentro do cartão da meta de lucro",
+      "Estoque agora: tocar num aparelho da lista abre o cadastro dele"
+    ]
+  },
+  {
+    "hash": "28e1c17",
     "data": "2026-12-07",
     "titulo": "Pedido: frete previsto sem transação não trava mais o pedido",
     "itens": [

@@ -15,6 +15,12 @@ function centralizar(trilho: Element, item: Element, suave = true) {
 const MARCADO = "[data-state=on], [data-state=active], [aria-pressed=true], [aria-selected=true], .bg-primary, .bg-accent"
 const jaVistos = new WeakSet<Element>()
 
+/** Leva o item marcado de um trilho para o centro (ex.: a aba mudou sem toque no trilho). */
+export function centralizarMarcado(trilho: Element | null, suave = true) {
+  const item = trilho?.querySelector(MARCADO)
+  if (trilho && item) centralizar(trilho, item, suave)
+}
+
 /** Trilhos que acabaram de aparecer: já abrem com o item marcado no centro (sem animação). */
 function centralizarNovos() {
   for (const trilho of document.querySelectorAll(".trilho")) {

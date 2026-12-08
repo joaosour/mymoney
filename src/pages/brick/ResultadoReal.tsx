@@ -1,5 +1,5 @@
 // Resultado real do período: lucro, prejuízos, uso pessoal do dinheiro da empresa e o lucro real (sem as saidinhas).
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ElementType } from "react"
 import { AlertOctagonIcon, UserIcon, WalletCardsIcon } from "lucide-react"
 
 import { PainelTransacoes } from "@/components/transacoes"
@@ -13,7 +13,9 @@ import { cn } from "@/lib/utils"
 
 import { noPeriodo, type Periodo } from "./FiltroPeriodo"
 
-export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Periodo; lucroBruto: number; prejuizo: number }) {
+/** `embutido`: sem o cartão em volta, para entrar dentro de outro (a meta de lucro) */
+export function ResultadoReal({ periodo, lucroBruto, prejuizo, embutido = false }: { periodo: Periodo; lucroBruto: number; prejuizo: number; embutido?: boolean }) {
+  const Caixa: ElementType = embutido ? "div" : Card
   const transacoes = useTransacoesEmpresa()
   const prejuizos = usePrejuizos()
   const [aberto, setAberto] = useState<"pessoal" | "prejuizo" | null>(null)
@@ -30,11 +32,11 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
 
   return (
     <>
-      <Card className="min-w-0 gap-2 px-4 py-3">
+      <Caixa className={embutido ? "grid min-w-0 gap-2 border-t pt-3" : "min-w-0 gap-2 px-4 py-3"}>
         <p className="flex items-center justify-between gap-2 text-sm font-medium">
           Lucro real <WalletCardsIcon className="size-4 text-muted-foreground" />
         </p>
-        <p className={cn("text-2xl font-semibold tracking-tight tabular-nums", lucroReal < 0 ? "text-red-400" : "text-green-400")}>{formatarMoeda(lucroReal)}</p>
+        <p className={cn("font-semibold tracking-tight tabular-nums", embutido ? "text-lg" : "text-2xl", lucroReal < 0 ? "text-red-400" : "text-green-400")}>{formatarMoeda(lucroReal)}</p>
         <p className="text-[11px] text-muted-foreground">Lucro das vendas − prejuízos − uso pessoal do dinheiro da empresa que ainda não voltou.</p>
         <dl className="grid gap-1 text-xs">
           <div className="flex justify-between gap-2">
@@ -57,7 +59,7 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo }: { periodo: Peri
         <p className="text-[11px] text-muted-foreground">
           Já corrigido (voltou para a empresa): {formatarMoeda(uso.corrigido)}, fora da conta. Toque numa linha para ver a lista.
         </p>
-      </Card>
+      </Caixa>
 
       <PainelTransacoes
         conteudo={
