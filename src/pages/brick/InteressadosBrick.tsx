@@ -15,9 +15,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { useInvalidarBrick, type ProdutoBrick } from "@/lib/api-brick"
 import {
   NOMES_CAIXA,
+  NOME_ATALHO_CONTATO,
   NOMES_STATUS,
   SQL_BATERIA_TEXTO,
   SQL_FOTOS_INTERESSADO,
@@ -27,6 +29,7 @@ import {
   enviarFotoInteressado,
   excluirInteressado,
   formatarTelefone,
+  linkAtalhoContato,
   linkWhatsApp,
   mudarStatusInteressado,
   nomeDoAparelho,
@@ -64,6 +67,7 @@ const BATERIAS_RAPIDAS = ["80%+", "90%+", "95%+"]
 const BATERIAS_UMA_A_UMA = Array.from({ length: 21 }, (_, k) => `${80 + k}%`)
 const MODO_RAPIDO = "mymoney:interessados-bateria-rapida"
 const LEVAR_FOTO = "mymoney:interessados-levar-foto"
+const USAR_ATALHO = "mymoney:interessados-atalho-contato"
 const lerPref = (chave: string, padrao: boolean) => {
   try {
     const v = localStorage.getItem(chave)
@@ -145,6 +149,9 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   const detalhe = detalheId == null ? null : (todos.find((i) => i.id === detalheId) ?? null)
   // Ao abrir o WhatsApp, copiar a foto do registro para colar na conversa
   const [levarFoto, setLevarFoto] = useState(() => lerPref(LEVAR_FOTO, true))
+  // iPhone: salvar o contato por um atalho do app Atalhos (sem a ficha "Criar Novo Contato")
+  const [usarAtalho, setUsarAtalho] = useState(() => lerPref(USAR_ATALHO, false))
+  const [ajudaAtalho, setAjudaAtalho] = useState(false)
 
   /** Abre a conversa com a mensagem pronta; com a opção ligada, a primeira foto vai copiada para colar */
   async function abrirWhatsApp(i: Interessado) {
@@ -173,6 +180,10 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     const arquivo = new File([vcardDoInteressado(i)], `${(i.nome || "interessado").replace(/[^\p{L}\p{N} _-]/gu, "")}.vcf`, { type: "text/vcard" })
     if (compartilhar && navigator.canShare?.({ files: [arquivo] })) {
       await navigator.share({ files: [arquivo] }).catch(() => undefined)
+      return
+    }
+    if (NO_IPHONE && usarAtalho) {
+      window.location.href = linkAtalhoContato(i)
       return
     }
     const local = URL.createObjectURL(arquivo)
@@ -252,6 +263,11 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           </Button>
         </div>
         <p className="text-[11px] leading-snug text-muted-foreground">Quem pediu um aparelho que você não tinha. Quando chegar um parecido, é só chamar.</p>
+        {NO_IPHONE && (
+          <button type="button" onClick={() => setAjudaAtalho(true)} className="justify-self-start text-left text-[11px] text-muted-foreground underline underline-offset-2">
+            Salvar contato direto, sem a ficha do iPhone: {usarAtalho ? "atalho ligado" : "configurar atalho"}
+          </button>
+        )}
         {!ausente && q.data && !bateriaTexto && (
           <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200">
             Para guardar a bateria como “85%” ou “90%+”, rode <code className="break-all">{SQL_BATERIA_TEXTO}</code> no SQL Editor do Supabase. Até lá o app grava só o número.
@@ -401,6 +417,44 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           })}
         </ul>
       )}
+
+      <Dialog open={ajudaAtalho} onOpenChange={setAjudaAtalho}>
+        <DialogContent className="overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Salvar contato por atalho</DialogTitle>
+            <DialogDescription>O iPhone só cria o contato direto, sem mostrar a ficha, por um atalho do app Atalhos. Crie uma vez e ligue a opção abaixo.</DialogDescription>
+          </DialogHeader>
+          <ol className="grid list-decimal gap-1.5 pl-5 text-xs leading-snug text-muted-foreground">
+            <li>
+              Abra o app <strong className="text-foreground">Atalhos</strong>, toque em <strong className="text-foreground">+</strong> e dê o nome exato{" "}
+              <strong className="text-foreground">{NOME_ATALHO_CONTATO}</strong>.
+            </li>
+            <li>
+              Adicione a ação <strong className="text-foreground">Dividir Texto</strong>. No texto, escolha <strong className="text-foreground">Entrada do Atalho</strong>; no separador, escolha{" "}
+              <strong className="text-foreground">Personalizado</strong> e digite a barra <strong className="text-foreground">|</strong>.
+            </li>
+            <li>
+              Adicione <strong className="text-foreground">Obter Item da Lista</strong> duas vezes, as duas apontando para o resultado de Dividir Texto: uma com{" "}
+              <strong className="text-foreground">Primeiro Item</strong> e a outra com <strong className="text-foreground">Último Item</strong>.
+            </li>
+            <li>
+              Adicione <strong className="text-foreground">Adicionar Novo Contato</strong>: em Nome, ponha o primeiro item; toque na seta, em Telefone, e ponha o último item.
+            </li>
+            <li>Salve. Na primeira vez o iPhone pergunta se pode rodar o atalho e criar contatos: permita.</li>
+          </ol>
+          <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
+            <span>
+              Usar o atalho no botão de contato
+              <span className="block text-xs text-muted-foreground">Desligado, o botão abre a ficha com “Criar Novo Contato”.</span>
+            </span>
+            <Switch checked={usarAtalho} onCheckedChange={(v) => (setUsarAtalho(v), gravarPref(USAR_ATALHO, v))} />
+          </label>
+          <p className="text-[11px] leading-snug text-muted-foreground">Depois de salvar, o iPhone fica no app Atalhos: volte ao MyMoney e toque no WhatsApp.</p>
+          <DialogFooter>
+            <Button onClick={() => setAjudaAtalho(false)}>Pronto</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalheId(null)}>
         <DialogContent className="overflow-y-auto sm:max-w-md">

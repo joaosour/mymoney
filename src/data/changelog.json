@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Brick: edição de produto e de venda sempre abre travada",
+    "titulo": "Interessados: salvar contato direto por atalho do iPhone",
     "itens": [
-      "Botão Editar das abas Estoque, Produtos e Vendas também abre em somente leitura, com a faixa \"Toque aqui para editar\"",
-      "As fotos continuam abrindo no álbum com o formulário travado"
+      "Opção (só no iPhone) para o botão de contato chamar o atalho \"Salvar Interessado\" do app Atalhos, que cria o contato sem a ficha",
+      "Passo a passo para criar o atalho na própria tela"
     ]
   },
   {
-    "hash": "ce7d098",
+    "hash": "86cd537",
+    "data": "2026-12-08",
+    "titulo": "Interessados: salvar contato direto por atalho do iPhone",
+    "itens": [
+      "Opção (só no iPhone) para o botão de contato chamar o atalho \"Salvar Interessado\" do app Atalhos, que cria o contato sem a ficha",
+      "Passo a passo para criar o atalho na própria tela"
+    ]
+  },
+  {
+    "hash": "6acf6d1",
     "data": "2026-12-08",
     "titulo": "Brick: edição de produto e de venda sempre abre travada",
     "itens": [

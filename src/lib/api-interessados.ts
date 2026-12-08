@@ -149,6 +149,15 @@ export function vcardDoInteressado(i: Pick<Interessado, "nome" | "modelo" | "gig
   return ["BEGIN:VCARD", "VERSION:3.0", `N:;${nome};;;`, `FN:${nome}`, `TEL;TYPE=CELL:+55${soNumeros(i.telefone)}`, "END:VCARD"].join("\r\n")
 }
 
+/** Nome do atalho que a pessoa cria no app Atalhos do iPhone (tem de ser exatamente este) */
+export const NOME_ATALHO_CONTATO = "Salvar Interessado"
+/**
+ * Chama o atalho do iPhone que cria o contato sem passar pela ficha. Ele recebe um texto só,
+ * "nome|telefone", e separa pela barra.
+ */
+export const linkAtalhoContato = (i: Parameters<typeof textoParaCopiar>[0] & Pick<Interessado, "telefone">) =>
+  `shortcuts://run-shortcut?name=${encodeURIComponent(NOME_ATALHO_CONTATO)}&input=text&text=${encodeURIComponent(`${textoParaCopiar(i).replace(/\|/g, "/")}|+55${soNumeros(i.telefone)}`)}`
+
 /** Nome completo do aparelho pedido: "iPhone 13 128GB Branco 90%+" (a caixa fica de fora) */
 export const nomeDoAparelho = (i: { modelo: string; giga: string | null; cor: string | null; bateria: string | null }) =>
   [i.modelo.trim(), i.giga, i.cor, i.bateria].filter(Boolean).join(" ")
