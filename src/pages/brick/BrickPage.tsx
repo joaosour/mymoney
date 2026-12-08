@@ -242,7 +242,7 @@ export function BrickPage() {
       ) : aba === "vendas" ? (
         <HistoricoBrick
           produtos={lista}
-          onEditarVenda={(p) => setVendaDialog({ produto: p })}
+          onEditarVenda={(p) => setVendaDialog({ produto: p, travado: true })}
           onTrocarAparelho={setTrocando}
           onLancarTransacao={(p) => abrirTransacaoDaVenda({ produto: p, valor: totaisDaVenda(p).valorTotal, data: (p.data_venda ?? "").slice(0, 10) || hojeISO() })}
         />
@@ -255,7 +255,7 @@ export function BrickPage() {
             setPedidoAberto(id)
             setAba("pedidos")
           }}
-          onEditar={(p) => setProdutoDialog({ editar: p })}
+          onEditar={(p) => setProdutoDialog({ editar: p, travado: true })}
           onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
           onVender={(p) => setVendaDialog({ produto: p })}
         />
@@ -283,7 +283,7 @@ export function BrickPage() {
                 setPedidoAberto(id)
                 setAba("pedidos")
               }}
-              onEditar={(p) => setProdutoDialog({ editar: p })}
+              onEditar={(p) => setProdutoDialog({ editar: p, travado: true })}
               onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
               onVender={(p) => setVendaDialog({ produto: p })}
             />

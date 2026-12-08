@@ -332,10 +332,11 @@ function FormVenda({
               )}
               {"arquivos" in produto && produto.arquivos.filter((a) => a.ehImagem).length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto">
+                  {/* div em vez de botão: continua abrindo com o formulário travado */}
                   {produto.arquivos.map((a, k) => (
-                    <button key={a.id} type="button" onClick={() => abrirAlbum(produto.arquivos, k, produto.produto ?? "Fotos")} className="size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                    <div role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()} key={a.id} onClick={() => abrirAlbum(produto.arquivos, k, produto.produto ?? "Fotos")} className="cursor-pointer size-14 shrink-0 overflow-hidden rounded-md bg-muted">
                       {a.ehImagem ? <img src={a.url} alt="" loading="lazy" className="size-full object-cover" /> : <FileTextIcon className="m-auto size-5 text-muted-foreground" />}
-                    </button>
+                    </div>
                   ))}
                 </div>
               )}

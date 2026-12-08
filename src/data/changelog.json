@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Painel do Brick: registros do detalhe abrem travados para edição",
+    "titulo": "Brick: edição de produto e de venda sempre abre travada",
     "itens": [
-      "Tocar num registro do detalhe de um card abre o registro: venda em Faturamento, Lucro e Vendidos; cadastro do aparelho em Investido, Estoque agora e nos grupos do Capital em Brick",
-      "Aberto por ali, o formulário começa em somente leitura, com a faixa \"Toque aqui para editar\" (a mesma das telas de lançamento)"
+      "Botão Editar das abas Estoque, Produtos e Vendas também abre em somente leitura, com a faixa \"Toque aqui para editar\"",
+      "As fotos continuam abrindo no álbum com o formulário travado"
     ]
   },
   {
-    "hash": "86aebe6",
+    "hash": "ce7d098",
+    "data": "2026-12-08",
+    "titulo": "Brick: edição de produto e de venda sempre abre travada",
+    "itens": [
+      "Botão Editar das abas Estoque, Produtos e Vendas também abre em somente leitura, com a faixa \"Toque aqui para editar\"",
+      "As fotos continuam abrindo no álbum com o formulário travado"
+    ]
+  },
+  {
+    "hash": "49416f7",
     "data": "2026-12-08",
     "titulo": "Painel do Brick: registros do detalhe abrem travados para edição",
     "itens": [

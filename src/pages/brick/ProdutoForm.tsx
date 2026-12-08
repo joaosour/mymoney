@@ -772,9 +772,10 @@ function FormProduto({
             <div className="grid grid-cols-4 gap-1.5">
               {arquivos.map((a, k) => (
                 <div key={a.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
-                  <button type="button" aria-label="Abrir no álbum" onClick={() => abrirAlbum(arquivos, k, form.produto || "Fotos e documentos")} className="flex size-full items-center justify-center text-muted-foreground">
+                  {/* div em vez de botão: continua abrindo com o formulário travado */}
+<div role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()} aria-label="Abrir no álbum" onClick={() => abrirAlbum(arquivos, k, form.produto || "Fotos e documentos")} className="cursor-pointer flex size-full items-center justify-center text-muted-foreground">
                     {a.ehImagem ? <img src={a.url} alt="" loading="lazy" className="size-full object-cover" /> : <FileTextIcon className="size-6" />}
-                  </button>
+                  </div>
                   <button type="button" aria-label="Remover arquivo" onClick={() => void remover(a)} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
                     <Trash2Icon className="size-3.5" />
                   </button>
