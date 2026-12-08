@@ -30,6 +30,7 @@ import { centralizarMarcado } from "@/lib/trilho"
 
 import { DevolucoesBrick } from "./DevolucoesBrick"
 import { HistoricoBrick } from "./HistoricoBrick"
+import { InteressadosBrick } from "./InteressadosBrick"
 import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
 import { PedidoDialog } from "./PedidoForm"
@@ -37,7 +38,7 @@ import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { VendaDialog } from "./VendaForm"
 
-type Aba = "painel" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes"
+type Aba = "painel" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
 const ABAS: [Aba, string][] = [
   ["painel", "Painel"],
   ["investimentos", "Investimentos"],
@@ -46,6 +47,7 @@ const ABAS: [Aba, string][] = [
   ["vendas", "Vendas"],
   ["pedidos", "Pedidos"],
   ["devolucoes", "Devoluções"],
+  ["interessados", "Interessados"],
 ]
 type FiltroEstoque = "estoque" | StatusBrick | "todos"
 
@@ -213,6 +215,8 @@ export function BrickPage() {
         </Card>
       ) : aba === "painel" ? (
         <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p })} />
+      ) : aba === "interessados" ? (
+        <InteressadosBrick produtos={lista} />
       ) : aba === "devolucoes" ? (
         <DevolucoesBrick
           produtos={lista}

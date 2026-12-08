@@ -1,15 +1,32 @@
 [
   {
     "hash": "",
-    "data": "2026-12-07",
-    "titulo": "Meta de lucro em destaque também antes de ser batida",
+    "data": "2026-12-08",
+    "titulo": "Brick: aba Interessados (clientes esperando um aparelho)",
     "itens": [
-      "Cartão da meta sempre destacado: contorno e brilho violeta enquanto a meta está em andamento, verde quando é batida",
-      "Barra de progresso sempre em degradê em movimento, com o brilho passando"
+      "Cadastro do contato e do que a pessoa quer: modelo, armazenamento, cor, bateria mínima, caixa, data do pedido e observação",
+      "\"Qualquer cor\" e \"Qualquer bateria\" com selo próprio na lista",
+      "Lista por data (mais recentes ou mais antigos), busca e filtros: com interesse, compraram, sem interesse, todos",
+      "Botões na lista: já comprou, sem interesse, ainda tem interesse, WhatsApp, editar e excluir",
+      "Ao digitar o telefone, mostra os registros anteriores e as compras já feitas por esse contato (só informa)",
+      "Precisa da migração supabase/migrations/20261208000100_brick_interessados.sql"
     ]
   },
   {
-    "hash": "6d7410e",
+    "hash": "0838f77",
+    "data": "2026-12-08",
+    "titulo": "Brick: aba Interessados (clientes esperando um aparelho)",
+    "itens": [
+      "Cadastro do contato e do que a pessoa quer: modelo, armazenamento, cor, bateria mínima, caixa, data do pedido e observação",
+      "\"Qualquer cor\" e \"Qualquer bateria\" com selo próprio na lista",
+      "Lista por data (mais recentes ou mais antigos), busca e filtros: com interesse, compraram, sem interesse, todos",
+      "Botões na lista: já comprou, sem interesse, ainda tem interesse, WhatsApp, editar e excluir",
+      "Ao digitar o telefone, mostra os registros anteriores e as compras já feitas por esse contato (só informa)",
+      "Precisa da migração supabase/migrations/20261208000100_brick_interessados.sql"
+    ]
+  },
+  {
+    "hash": "03222ad",
     "data": "2026-12-07",
     "titulo": "Meta de lucro em destaque também antes de ser batida",
     "itens": [

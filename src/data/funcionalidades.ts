@@ -150,6 +150,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Painel: lucro real dentro do cartão da meta de lucro; no Estoque agora, tocar num aparelho abre o cadastro dele",
       "Painel: Capital em Brick (saldo na conta + estoque + pedidos a caminho + voltando do fornecedor + vendas a receber, aparelhos pelo valor bruto); tocar abre cada grupo com os itens",
       "Painel: Voltando do fornecedor (soma do bruto e quantidade dos devolvidos que ainda voltam, próxima previsão e previsões vencidas)",
+      "Aba Interessados no Brick: clientes que pediram um aparelho em falta (contato, modelo, giga, cor, bateria mínima, caixa e data), selos de “qualquer cor” e “qualquer bateria”, lista por data, marcar já comprou / sem interesse, WhatsApp e aviso quando o telefone já tem registros ou compras anteriores",
       "Aba Devoluções no Brick: o que foi devolvido ao fornecedor, o que ainda volta (troca ou reembolso), data prevista de volta, marcar que chegou, mudar o tipo (troca ↔ reembolso), desfazer e registrar devolução nova",
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel e em Investimentos",
       "Investimentos: cada compra da empresa (extrato ou cartão, parcelada conta uma vez) com barra de progresso (verde vendido, azul em estoque, vermelho devolvido), quanto já voltou, filtro Pendentes/Quitados e vários aparelhos por transação",
