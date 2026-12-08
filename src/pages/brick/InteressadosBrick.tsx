@@ -2,10 +2,11 @@
 // contato e o que a pessoa quer (modelo, giga, cor, bateria, caixa), sinaliza "qualquer cor" e
 // "qualquer bateria", lista por data e deixa marcar quem já comprou ou perdeu o interesse.
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckIcon, CopyIcon, ImagePlusIcon, ImageIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserPlusIcon, XIcon, ZapIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ImagePlusIcon, ImageIcon, MessageCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, UserPlusIcon, XIcon, CrosshairIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { abrirAlbum } from "@/components/Album"
+import { MoneyInput } from "@/components/MoneyInput"
 import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
@@ -21,6 +22,7 @@ import {
   SQL_BATERIA_TEXTO,
   SQL_FOTOS_INTERESSADO,
   SQL_INTERESSADOS,
+  SQL_VALOR_INTERESSADO,
   chaveTelefone,
   enviarFotoInteressado,
   excluirInteressado,
@@ -42,6 +44,7 @@ import {
   type StatusInteressado,
 } from "@/lib/api-interessados"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
+import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 type Filtro = StatusInteressado | "todos"
@@ -55,6 +58,8 @@ const FILTROS: [Filtro, string][] = [
 const MODELOS = ["iPhone 13", "iPhone 14", "iPhone 15", "iPhone 13 Pro"]
 const GIGAS = ["128GB", "256GB"]
 const CORES = ["Branco", "Branco/Rosé", "Preto", "Azul", "Gold", "Silver"]
+const QUALQUER_COR = "Qualquer cor"
+const QUALQUER_BATERIA = "Qualquer bateria"
 const BATERIAS_RAPIDAS = ["80%+", "90%+", "95%+"]
 const BATERIAS_UMA_A_UMA = Array.from({ length: 21 }, (_, k) => `${80 + k}%`)
 const MODO_RAPIDO = "mymoney:interessados-bateria-rapida"
@@ -131,6 +136,10 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   }, [todos])
   const bateriaTexto = q.data?.bateriaTexto ?? false
   const fotosOk = q.data?.fotosOk ?? false
+  const valorOk = q.data?.valorOk ?? false
+  // Toque no cartão: tela de informações (o registro vem da lista, para acompanhar as mudanças)
+  const [detalheId, setDetalheId] = useState<number | null>(null)
+  const detalhe = detalheId == null ? null : (todos.find((i) => i.id === detalheId) ?? null)
   // Ao abrir o WhatsApp, copiar a foto do registro para colar na conversa
   const [levarFoto, setLevarFoto] = useState(() => lerPref(LEVAR_FOTO, true))
 
@@ -205,7 +214,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
   /** Grava o registro e, em seguida, envia as fotos escolhidas no formulário */
   async function salvar(dados: DadosInteressado, arquivos: File[]) {
     try {
-      const id = await salvarInteressado(dados, bateriaTexto)
+      const id = await salvarInteressado(dados, { bateriaTexto, valorOk })
       const falhas: string[] = []
       for (const f of arquivos) await enviarFotoInteressado(id, f).catch((e: Error) => falhas.push(e.message))
       await invalidar()
@@ -297,7 +306,13 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
           {lista.map((i) => {
             const numeros = soNumeros(i.telefone)
             return (
-              <li key={i.id} className={cn("grid gap-2 rounded-xl border border-foreground/20 bg-linear-to-b from-foreground/[0.09] to-foreground/[0.04] px-3 py-3 shadow-sm", i.status !== "ativo" && "opacity-70")}>
+              <li
+                key={i.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setDetalheId(i.id)}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && setDetalheId(i.id)}
+                className={cn("grid cursor-pointer gap-2 rounded-xl border border-foreground/20 bg-linear-to-b from-foreground/[0.09] to-foreground/[0.04] px-3 py-3 shadow-sm", i.status !== "ativo" && "opacity-70")}>
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] leading-snug font-semibold break-words">{nomeDoAparelho(i)}</p>
@@ -321,10 +336,16 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                       {i.resolvido_em ? ` em ${dataCurta(i.resolvido_em)}` : ""}
                     </Selo>
                   )}
+                  {i.valor != null && <Selo>{formatarMoeda(i.valor)}</Selo>}
+                  {/* Cabe ao lado das etiquetas se for curta; senão desce para a linha de baixo */}
+                  {i.observacao && (
+                    <span className="min-w-0 self-center text-xs leading-snug break-words">
+                      <span className="font-medium text-foreground">Obs.:</span> {i.observacao}
+                    </span>
+                  )}
                 </div>
-                {i.observacao && <p className="text-xs leading-snug break-words text-muted-foreground">{i.observacao}</p>}
                 {i.fotos.length > 0 && (
-                  <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                  <div onClick={(e) => e.stopPropagation()} className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
                     {i.fotos.map((f, k) => (
                       <button key={f.id} type="button" aria-label="Abrir foto" onClick={() => abrirAlbum(i.fotos, k, i.nome || nomeDoAparelho(i))} className="size-12 shrink-0 overflow-hidden rounded-md bg-muted">
                         <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
@@ -344,7 +365,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
                   </div>
                 )}
                 {/* Ações numa linha só */}
-                <div className="flex items-center gap-1 overflow-x-auto border-t border-foreground/10 pt-2.5 [scrollbar-width:none]">
+                <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 overflow-x-auto border-t border-foreground/10 pt-2.5 [scrollbar-width:none]">
                   {i.status === "ativo" ? (
                     <>
                       <Acao tom="verde" icon={CheckIcon} onClick={() => void marcar(i, "comprou")}>
@@ -370,6 +391,78 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
         </ul>
       )}
 
+      <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalheId(null)}>
+        <DialogContent className="overflow-y-auto sm:max-w-md">
+          {detalhe && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{nomeDoAparelho(detalhe)}</DialogTitle>
+                <DialogDescription>
+                  {NOMES_STATUS[detalhe.status]}
+                  {detalhe.resolvido_em ? ` em ${dataCurta(detalhe.resolvido_em)}` : ""} · pediu em {dataCurta(detalhe.data)} ({haQuanto(detalhe.data, hoje)})
+                </DialogDescription>
+              </DialogHeader>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                {(
+                  [
+                    ["Nome", detalhe.nome || "Sem nome"],
+                    ["Telefone", formatarTelefone(detalhe.telefone) || "Não informado"],
+                    ["Modelo", detalhe.modelo],
+                    ["Armazenamento", detalhe.giga ?? "Qualquer"],
+                    ["Cor", detalhe.cor ?? "Qualquer cor"],
+                    ["Bateria", detalhe.bateria ?? "Qualquer bateria"],
+                    ["Caixa", NOMES_CAIXA[detalhe.caixa]],
+                    ["Valor interessado", detalhe.valor != null ? formatarMoeda(detalhe.valor) : "Não informado"],
+                    ["Obs.", detalhe.observacao || "Nenhuma"],
+                  ] as const
+                ).map(([r, v]) => (
+                  <div key={r} className="contents">
+                    <dt className="text-muted-foreground">{r}</dt>
+                    <dd className="min-w-0 text-right font-medium break-words">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {detalhe.fotos.length > 0 && (
+                <div className="grid gap-1.5">
+                  <p className="text-xs text-muted-foreground">Fotos · toque para abrir e baixar</p>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {detalhe.fotos.map((f, k) => (
+                      <button key={f.id} type="button" aria-label="Abrir foto" onClick={() => abrirAlbum(detalhe.fotos, k, detalhe.nome || nomeDoAparelho(detalhe))} className="aspect-square overflow-hidden rounded-md bg-muted">
+                        <img src={f.url} alt="" loading="lazy" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs break-words text-muted-foreground">{textoParaCopiar(detalhe)}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {soNumeros(detalhe.telefone).length >= 10 && (
+                  <>
+                    <Acao icon={MessageCircleIcon} onClick={() => void abrirWhatsApp(detalhe)}>
+                      WhatsApp
+                    </Acao>
+                    <Acao icon={UserPlusIcon} onClick={() => void salvarContato(detalhe)}>
+                      Salvar contato
+                    </Acao>
+                  </>
+                )}
+                <Acao icon={CopyIcon} onClick={() => void copiar(detalhe)}>
+                  Copiar
+                </Acao>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDetalheId(null)}>
+                  Fechar
+                </Button>
+                <Button onClick={() => (setForm({ editar: detalhe }), setDetalheId(null))}>
+                  <PencilIcon /> Editar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="overflow-y-auto sm:max-w-md">
           {form && (
@@ -379,6 +472,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
               produtos={produtos}
               onFechar={() => setForm(null)}
               fotosOk={fotosOk}
+              valorOk={valorOk}
               onFotoRemovida={() => void invalidar()}
               onExcluir={form.editar ? () => excluir(form.editar!) : undefined}
               onSalvar={salvar}
@@ -442,24 +536,12 @@ function Atalhos({ opcoes, valor, onEscolher, rotulo }: { opcoes: string[]; valo
   )
 }
 
-function Alternar({ ligado, onClick, children }: { ligado: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ligado}
-      onClick={onClick}
-      className={cn("shrink-0 rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground", ligado && "border-solid border-primary bg-primary text-primary-foreground")}
-    >
-      {children}
-    </button>
-  )
-}
-
 function FormInteressado({
   inicial,
   todos,
   produtos,
   fotosOk,
+  valorOk,
   onFechar,
   onFotoRemovida,
   onExcluir,
@@ -470,6 +552,8 @@ function FormInteressado({
   produtos: ProdutoBrick[]
   /** A tabela das fotos já existe no banco? */
   fotosOk: boolean
+  /** A coluna do valor interessado já existe no banco? */
+  valorOk: boolean
   onFechar: () => void
   onFotoRemovida: () => void
   onExcluir?: () => Promise<boolean>
@@ -487,6 +571,7 @@ function FormInteressado({
   const [rapido, setRapido] = useState(() => lerPref(MODO_RAPIDO, true))
   const mudarRapido = (v: boolean) => (setRapido(v), gravarPref(MODO_RAPIDO, v))
   const [caixa, setCaixa] = useState<Caixa>(inicial?.caixa ?? "tanto_faz")
+  const [valor, setValor] = useState<number | null>(inicial?.valor ?? null)
   const [data, setData] = useState(inicial?.data ?? hojeISO())
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "")
   const [salvando, setSalvando] = useState(false)
@@ -589,30 +674,23 @@ function FormInteressado({
 
         <div className="grid gap-1.5">
           <Label htmlFor="in-cor">Cor</Label>
-          <div className="flex gap-2">
-            <Alternar ligado={qualquerCor} onClick={() => setQualquerCor(!qualquerCor)}>
-              Qualquer cor
-            </Alternar>
-            <Input id="in-cor" autoComplete="off" value={qualquerCor ? "" : cor} onChange={(e) => (setCor(e.target.value), setQualquerCor(false))} placeholder={qualquerCor ? "sem preferência" : "Ex.: preto"} className="min-w-0" />
-          </div>
-          <Atalhos opcoes={CORES} valor={qualquerCor ? "" : cor} onEscolher={(c) => (setCor(c), setQualquerCor(false))} />
+          <Input id="in-cor" autoComplete="off" value={qualquerCor ? "" : cor} onChange={(e) => (setCor(e.target.value), setQualquerCor(false))} placeholder={qualquerCor ? "sem preferência" : "Ex.: preto"} />
+          <Atalhos opcoes={[QUALQUER_COR, ...CORES]} valor={qualquerCor ? QUALQUER_COR : cor} onEscolher={(c) => (c === QUALQUER_COR ? setQualquerCor(true) : (setCor(c), setQualquerCor(false)))} />
         </div>
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="in-bat">Saúde da bateria</Label>
             <button
               type="button"
-              aria-pressed={rapido}
+              aria-pressed={!rapido}
+              title="Alterna entre faixas (90%+) e a porcentagem exata, de 1 em 1"
               onClick={() => mudarRapido(!rapido)}
-              className={cn("flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground", rapido && "border-solid border-foreground/40 bg-muted text-foreground")}
+              className={cn("flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground", !rapido && "border-solid border-foreground/40 bg-muted text-foreground")}
             >
-              <ZapIcon className="size-3" /> Rápido
+              <CrosshairIcon className="size-3" /> Preciso
             </button>
           </div>
-          <div className="flex gap-2">
-            <Alternar ligado={qualquerBateria} onClick={() => setQualquerBateria(!qualquerBateria)}>
-              Qualquer bateria
-            </Alternar>
+          <div className="grid">
             <Input
               id="in-bat"
               inputMode="numeric"
@@ -621,11 +699,14 @@ function FormInteressado({
               onChange={(e) => (setBateria(e.target.value.replace(/[^\d%+]/g, "").slice(0, 5)), setQualquerBateria(false))}
               onBlur={() => bateriaFinal && setBateria(bateriaFinal)}
               placeholder={qualquerBateria ? "sem exigência" : "Ex.: 85% ou 90%+"}
-              className="min-w-0"
             />
           </div>
-          <Atalhos opcoes={rapido ? BATERIAS_RAPIDAS : BATERIAS_UMA_A_UMA} valor={qualquerBateria ? "" : bateria} onEscolher={(b) => (setBateria(b), setQualquerBateria(false))} />
-          <p className="text-[11px] text-muted-foreground">{rapido ? "Faixas: “90%+” é de 90% para cima." : "De 1 em 1: a porcentagem exata."}</p>
+          <Atalhos
+            opcoes={[QUALQUER_BATERIA, ...(rapido ? BATERIAS_RAPIDAS : BATERIAS_UMA_A_UMA)]}
+            valor={qualquerBateria ? QUALQUER_BATERIA : bateria}
+            onEscolher={(b) => (b === QUALQUER_BATERIA ? setQualquerBateria(true) : (setBateria(b), setQualquerBateria(false)))}
+          />
+          <p className="text-[11px] text-muted-foreground">{rapido ? "Faixas: “90%+” é de 90% para cima. Ligue Preciso para a porcentagem exata." : "Preciso: a porcentagem exata, de 1 em 1."}</p>
         </div>
         <div className="grid gap-1.5">
           <Label>Caixa</Label>
@@ -643,13 +724,24 @@ function FormInteressado({
             ))}
           </div>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="in-data">Pediu em</Label>
-          <Input id="in-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="in-valor">Valor interessado</Label>
+            <MoneyInput id="in-valor" value={valor} onValueChange={setValor} disabled={!valorOk} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="in-data">Pediu em</Label>
+            <Input id="in-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
         </div>
+        {!valorOk && (
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Para guardar o valor, rode <code className="break-all">{SQL_VALOR_INTERESSADO}</code> no SQL Editor do Supabase.
+          </p>
+        )}
         <div className="grid gap-1.5">
           <Label htmlFor="in-obs">Observação</Label>
-          <Input id="in-obs" autoComplete="off" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: paga à vista, quer até R$ 2.500" />
+          <Input id="in-obs" autoComplete="off" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: paga à vista, tem pressa" />
         </div>
         <div className="grid gap-1.5">
           <Label>Fotos</Label>
@@ -716,6 +808,7 @@ function FormInteressado({
               cor: qualquerCor ? null : cor.trim(),
               bateria: qualquerBateria ? null : bateriaFinal,
               caixa,
+              valor,
               data,
               observacao: observacao.trim() || null,
               status: inicial?.status ?? "ativo",

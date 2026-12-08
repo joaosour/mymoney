@@ -20,6 +20,8 @@ export type Interessado = {
   /** Bateria desejada: "85%" (exata) ou "90%+" (dessa faixa para cima); null = qualquer */
   bateria: string | null
   caixa: Caixa
+  /** Quanto a pessoa disse que pagaria, em reais; null = não falou */
+  valor: number | null
   data: string
   observacao: string | null
   status: StatusInteressado
@@ -32,6 +34,7 @@ export const NOMES_STATUS: Record<StatusInteressado, string> = { ativo: "Com int
 export const NOMES_CAIXA: Record<Caixa, string> = { com: "Com caixa", sem: "Sem caixa", tanto_faz: "Caixa tanto faz" }
 export const SQL_INTERESSADOS = "supabase/migrations/20261208000100_brick_interessados.sql"
 export const SQL_BATERIA_TEXTO = "supabase/migrations/20261208000200_brick_interessados_bateria_texto.sql"
+export const SQL_VALOR_INTERESSADO = "supabase/migrations/20261208000400_brick_interessados_valor.sql"
 export const SQL_FOTOS_INTERESSADO = "supabase/migrations/20261208000300_brick_interessado_fotos.sql"
 
 function db() {
@@ -47,11 +50,13 @@ export function useInteressados() {
       const r = await db().from("brick_interessados").select("*").order("data", { ascending: false }).order("id", { ascending: false }).limit(5000)
       if (r.error) {
         // Migração ainda não rodada: lista vazia e aviso na tela
-        if (tabelaAusente(r.error.message)) return { lista: [] as Interessado[], ausente: true, bateriaTexto: false, fotosOk: false }
+        if (tabelaAusente(r.error.message)) return { lista: [] as Interessado[], ausente: true, bateriaTexto: false, fotosOk: false, valorOk: false }
         throw new Error(r.error.message)
       }
       // A bateria virou texto ("90%+") numa migração à parte: enquanto ela não roda, a coluna antiga é um número
       const bateriaTexto = !(await db().from("brick_interessados").select("bateria").limit(1)).error
+      // O valor interessado também veio numa migração à parte
+      const valorOk = !(await db().from("brick_interessados").select("valor").limit(1)).error
       // Fotos: tabela à parte, também opcional (sem ela o botão de anexar fica desligado)
       const f = await db().from("brick_interessado_fotos").select("id, interessado_id, url, path").order("criado_em").limit(10000)
       const fotos = new Map<number, FotoInteressado[]>()
@@ -60,16 +65,19 @@ export function useInteressados() {
       const lista = ((r.data ?? []) as (Omit<Interessado, "fotos"> & { bateria_min?: number | string | null })[]).map(({ bateria_min, ...i }): Interessado => ({
         ...i,
         fotos: fotos.get(i.id) ?? [],
+        valor: i.valor == null ? null : Number(i.valor),
         bateria: i.bateria ?? (bateria_min == null ? null : /%/.test(String(bateria_min)) ? String(bateria_min) : `${bateria_min}%+`),
       }))
-      return { lista, ausente: false, bateriaTexto, fotosOk: !f.error }
+      return { lista, ausente: false, bateriaTexto, fotosOk: !f.error, valorOk }
     },
   })
 }
 
 /** Grava e devolve o id do registro (para anexar as fotos de um cadastro novo) */
-export async function salvarInteressado(i: DadosInteressado, bateriaTexto: boolean): Promise<number> {
-  const { id, bateria, ...resto } = i
+export async function salvarInteressado(i: DadosInteressado, { bateriaTexto, valorOk }: { bateriaTexto: boolean; valorOk: boolean }): Promise<number> {
+  const { id, bateria, valor, ...campos } = i
+  // Sem a coluna do valor no banco, ele fica de fora
+  const resto = valorOk ? { ...campos, valor } : campos
   // Sem a migração da bateria em texto: grava só o número, na coluna antiga
   const dados: Record<string, unknown> = bateriaTexto ? { ...resto, bateria } : { ...resto, bateria_min: bateria ? Number(bateria.replace(/\D/g, "")) || null : null }
   if (id) {
