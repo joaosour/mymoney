@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 import { DOMINIO_DO_BANCO } from "@/data/marcas"
+import type { VisualBanco } from "@/lib/api-extrato"
 import { aparenciaDe, urlDoLogo, useVisualBancos } from "@/lib/logos"
 
 export type InfoBanco = { id: string; nome: string; cor: string; texto: string; sigla: string }
@@ -51,6 +52,46 @@ export function useNomeBanco(id: string | null | undefined) {
 
 const TAMANHOS = { sm: "size-6 text-[10px] rounded-md", md: "size-9 text-xs rounded-lg", lg: "size-11 text-sm rounded-xl" }
 
+/** Logo (imagem) no formato do contêiner, com a cor de fundo e o encaixe escolhidos. */
+export function ImagemBanco({
+  src,
+  nome,
+  fundo,
+  margem,
+  className,
+  onError,
+}: {
+  src: string
+  nome: string
+  fundo: string
+  margem: boolean
+  className?: string
+  onError?: () => void
+}) {
+  return (
+    <span
+      aria-label={nome}
+      title={nome}
+      className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden select-none", className)}
+      style={{ backgroundColor: fundo }}
+    >
+      <img src={src} alt={nome} loading="lazy" decoding="async" className={cn("size-full", margem ? "object-contain p-[16%]" : "scale-[1.04] object-cover")} onError={onError} />
+    </span>
+  )
+}
+
+/** Imagem, fundo e encaixe de um banco a partir do que foi escolhido (ou do padrão da marca). */
+export function visualDoLogo(pref: VisualBanco | undefined, dominioPadrao: string | undefined, nome: string) {
+  if (pref?.modo === "sigla") return null
+  const dominio = pref?.dominio ?? dominioPadrao
+  const src = pref?.imagem ?? (dominio ? urlDoLogo(dominio) : undefined)
+  if (!src) return null
+  const ap = dominio && !pref?.imagem ? aparenciaDe(dominio, nome) : null
+  // Logo que é só desenho fica sobre branco com folga; com fundo próprio, preenche tudo
+  const margem = pref?.margem ?? !!ap?.glifo
+  return { src, margem, fundo: pref?.fundo ?? (ap?.glifo ? "#ffffff" : (ap?.fundo ?? "#ffffff")) }
+}
+
 export function BancoLogo({
   banco,
   tamanho = "md",
@@ -66,28 +107,8 @@ export function BancoLogo({
   // Sigla ou logo: o que você escolheu em Configurações → Bancos (padrão: logo se o banco for conhecido)
   const visual = useVisualBancos()
   const pref = banco ? visual[banco] : undefined
-  const dominio = pref?.modo === "sigla" ? undefined : (pref?.dominio ?? (banco ? DOMINIO_DO_BANCO[banco] : undefined))
-  if (dominio && !erro) {
-    const ap = aparenciaDe(dominio, info.nome)
-    return (
-      <span
-        aria-label={info.nome}
-        title={info.nome}
-        className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden select-none", TAMANHOS[tamanho], className)}
-        // Logo com fundo próprio preenche tudo; logo que é só desenho fica sobre branco
-        style={{ backgroundColor: ap.glifo ? "#ffffff" : (ap.fundo ?? "#ffffff") }}
-      >
-        <img
-          src={urlDoLogo(dominio)}
-          alt={info.nome}
-          loading="lazy"
-          decoding="async"
-          className={cn("size-full", ap.glifo ? "object-contain p-[16%]" : "scale-[1.04] object-cover")}
-          onError={() => setErro(true)}
-        />
-      </span>
-    )
-  }
+  const v = visualDoLogo(pref, banco ? DOMINIO_DO_BANCO[banco] : undefined, info.nome)
+  if (v && !erro) return <ImagemBanco {...v} nome={info.nome} className={cn(TAMANHOS[tamanho], className)} onError={() => setErro(true)} />
   return (
     <span
       aria-label={info.nome}

@@ -114,6 +114,18 @@ export const ADICAO_RAPIDA_PADRAO: ConfigAdicaoRapida = {
   teclado: "sempre",
 }
 
+export type VisualBanco = {
+  modo: "sigla" | "logo"
+  /** Site de onde vem o logo */
+  dominio?: string
+  /** Imagem própria (data URL já reduzida); vale mais que o site */
+  imagem?: string
+  /** Cor atrás do logo (padrão: a da marca ou branco) */
+  fundo?: string
+  /** true = logo inteiro com folga; false = preenche o formato (padrão: conforme a marca) */
+  margem?: boolean
+}
+
 export type Configuracoes = {
   dataInicio: string
   titular: string | null
@@ -130,8 +142,8 @@ export type Configuracoes = {
   layoutBrick: unknown
   /** Deslizar por tela (lib/deslizar.ts) */
   deslizarPaginas: unknown
-  /** Aparência dos bancos: sigla ou logo (e qual site) */
-  bancosVisual: Record<string, { modo: "sigla" | "logo"; dominio?: string }>
+  /** Aparência dos bancos: sigla ou logo (do site ou imagem própria), cor de fundo e encaixe */
+  bancosVisual: Record<string, VisualBanco>
   /** Logos escolhidos: texto da descrição → site da marca */
   regrasLogo: { padrao: string; dominio: string; nome: string }[]
   /** Como digitar valores em todos os campos de valor do app */

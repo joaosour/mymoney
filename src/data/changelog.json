@@ -2,17 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-08",
-    "titulo": "Adição rápida: folha sempre encostada no teclado, sem sobra vazia embaixo",
+    "titulo": "Bancos: logo próprio, cor de fundo e encaixe personalizáveis",
     "itens": [
-      "Nas etapas com campo de digitar (descrição, hora, valor, obs.) a folha",
-      "ocupava a altura toda e o conteúdo ficava no topo, deixando um vazio entre",
-      "o botão Próximo e o teclado. Agora ela tem só a altura do conteúdo em todas",
-      "as etapas; o espaço que sobra fica em cima, com a tela de trás embaçada.",
-      "Listas longas (categoria) continuam rolando por dentro."
+      "Configurações → Bancos → editar: \"Enviar imagem\" aceita qualquer imagem do aparelho, reduz para 160 px (WebP, PNG onde não houver) e salva junto das configurações; também aceita o site do banco ou o link de uma imagem.",
+      "Cor de fundo do logo e encaixe (preencher ou com margem), com prévia nos três tamanhos usados nas listas e botão para voltar ao padrão.",
+      "Bancos da lista fixa em uso por contas/cartões (ex.: Flash) passam a aparecer na lista para poderem ser editados; salvar cadastra o banco.",
+      "BancoLogo usa a mesma regra em todo o app (contas, cartões, extrato, adição rápida)."
     ]
   },
   {
-    "hash": "48b8035",
+    "hash": "e906419",
+    "data": "2026-12-08",
+    "titulo": "Bancos: logo próprio, cor de fundo e encaixe personalizáveis",
+    "itens": [
+      "Configurações → Bancos → editar: \"Enviar imagem\" aceita qualquer imagem do aparelho, reduz para 160 px (WebP, PNG onde não houver) e salva junto das configurações; também aceita o site do banco ou o link de uma imagem.",
+      "Cor de fundo do logo e encaixe (preencher ou com margem), com prévia nos três tamanhos usados nas listas e botão para voltar ao padrão.",
+      "Bancos da lista fixa em uso por contas/cartões (ex.: Flash) passam a aparecer na lista para poderem ser editados; salvar cadastra o banco.",
+      "BancoLogo usa a mesma regra em todo o app (contas, cartões, extrato, adição rápida)."
+    ]
+  },
+  {
+    "hash": "c5bf386",
     "data": "2026-12-08",
     "titulo": "Adição rápida: folha sempre encostada no teclado, sem sobra vazia embaixo",
     "itens": [
