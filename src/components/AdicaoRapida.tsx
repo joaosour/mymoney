@@ -693,6 +693,8 @@ export function AdicaoRapida({
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent
         showCloseButton={false}
+        // Folha só da altura do conteúdo, encostada no teclado (sem sobra vazia embaixo)
+        data-folha-baixa
         // Tocar num botão não tira o foco do campo: o teclado não fecha entre os passos
         onMouseDown={(e) => {
           const alvo = e.target as HTMLElement
