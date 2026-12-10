@@ -231,7 +231,8 @@ function FormProduto({
   const [salvando, setSalvando] = useState(false)
   const [venderAgora, setVenderAgora] = useState(salvo?.venderAgora ?? false)
   // Lançar a compra no extrato ao salvar (abre a transação da compra já preenchida)
-  const [lancarCompra, setLancarCompra] = useState(salvo?.lancarCompra ?? true)
+  // (no cadastro já vem ligado; na edição fica desligado até você ligar)
+  const [lancarCompra, setLancarCompra] = useState(salvo?.lancarCompra ?? !editar)
   useEffect(() => {
     if (salvo)
       avisarRascunhoRecuperado(() => {
@@ -249,6 +250,11 @@ function FormProduto({
   const compra = form.compra_transacao_id ? transacoes.data?.find((t) => t.id === form.compra_transacao_id) : undefined
 
   const custoTotal = r2((form.custo ?? 0) + (form.custo_adicional ?? 0))
+  // O que sai da conta (vai para o extrato): sem pagamento detalhado, o custo todo; com ele, tudo
+  // menos o dinheiro (sai da carteira) e o cartão (vai para a fatura)
+  const foraDaConta = r2(linhasPag.filter((l) => l.metodo !== "pix" && l.valor > 0).reduce((a, l) => a + l.valor, 0))
+  const valorNoExtrato = Math.max(0, r2(custoTotal - foraDaConta))
+  const comCompraNoExtrato = lancarCompra && !form.compra_transacao_id && valorNoExtrato > 0
   // Pedido de fornecedor deste aparelho: na edição, o item ligado a ele; no cadastro, o item escolhido
   const itensLivres: { pedido: Pedido; item: PedidoItem }[] = editar
     ? []
@@ -342,6 +348,7 @@ function FormProduto({
         }
         await enviarPendentes(editar.id)
         await invalidar()
+        const lancarAgora = comCompraNoExtrato
         avisarFeito({
           mensagem: devolvido && editar.status !== "devolvido" ? "Marcado como devolvido" : "Produto atualizado",
           linhas: [form.produto.trim()],
@@ -355,6 +362,8 @@ function FormProduto({
           },
         })
         onFechar()
+        // Lançar a compra também na edição: abre a transação da compra já preenchida
+        if (lancarAgora) abrirTransacaoDaVenda({ produto: { ...editar, ...campos() }, valor: valorNoExtrato, data: form.dtcompra, tipo: "compra" })
       } else {
         const novo = await criarProduto(campos())
         try {
@@ -375,7 +384,7 @@ function FormProduto({
           desfazer: () => excluirProduto(novo.id),
         })
         // Lançar a compra: abre a transação da compra (já preenchida) e, se marcou Vendido, a venda depois
-        const comCompra = lancarCompra && !form.compra_transacao_id && linhasPag.length === 0 && custoTotal > 0
+        const comCompra = comCompraNoExtrato
         if (comCompra) {
           // "Salvar e limpar": o formulário continua aberto (limpo) por baixo da transação
           if (depois === "limpar" && !venderAgora) {
@@ -383,7 +392,7 @@ function FormProduto({
             setArquivos([])
           } else onFechar()
           abrirTransacaoDaVenda(
-            { produto: novo, valor: custoTotal, data: form.dtcompra, tipo: "compra" },
+            { produto: novo, valor: valorNoExtrato, data: form.dtcompra, tipo: "compra" },
             venderAgora ? () => onVenderAgora(novo) : undefined,
           )
         } else if (venderAgora) {
@@ -605,19 +614,17 @@ function FormProduto({
                 Ligar a uma transação (extrato ou cartão)
               </Button>
               <p className="text-[11px] text-muted-foreground">Vários aparelhos podem ser da mesma transação. Assim a aba Investimentos mostra quanto já voltou.</p>
-              {!editar && (
-                <label className="mt-1 flex items-center justify-between gap-3 rounded-lg border p-2.5 text-sm">
-                  <span className="min-w-0">
-                    Lançar a compra no extrato
-                    <span className="block text-xs text-muted-foreground">
-                      {linhasPag.length > 0
-                        ? "Com o pagamento detalhado abaixo, a compra não é lançada aqui."
-                        : "Ao salvar, abre a transação da compra já preenchida (conta, valor, data) e liga ao aparelho."}
-                    </span>
+              <label className="mt-1 flex items-center justify-between gap-3 rounded-lg border p-2.5 text-sm">
+                <span className="min-w-0">
+                  Lançar a compra no extrato
+                  <span className="block text-xs text-muted-foreground">
+                    {custoTotal > 0 && valorNoExtrato === 0
+                      ? "Pago todo em dinheiro (carteira) ou cartão: nada sai da conta."
+                      : `Ao salvar, abre a transação da compra já preenchida (conta, ${valorNoExtrato > 0 ? formatarMoeda(valorNoExtrato) : "valor"}, data) e liga ao aparelho.${foraDaConta > 0 ? " O que foi em dinheiro ou cartão fica de fora." : ""}`}
                   </span>
-                  <Switch checked={lancarCompra && linhasPag.length === 0} disabled={linhasPag.length > 0} onCheckedChange={setLancarCompra} />
-                </label>
-              )}
+                </span>
+                <Switch checked={lancarCompra && !(custoTotal > 0 && valorNoExtrato === 0)} disabled={custoTotal > 0 && valorNoExtrato === 0} onCheckedChange={setLancarCompra} />
+              </label>
             </div>
           )}
         </Secao>

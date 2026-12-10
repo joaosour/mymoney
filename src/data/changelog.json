@@ -1,16 +1,28 @@
 [
   {
     "hash": "",
-    "data": "2026-12-09",
-    "titulo": "Adição rápida: tocar em Centavos converte o que foi digitado no Inteiro",
+    "data": "2026-12-10",
+    "titulo": "Brick: lançar a compra no extrato com pagamento detalhado e na edição",
     "itens": [
-      "Sai o botão Converter. Com algo digitado no modo Inteiro, tocar em",
-      "Centavos transforma o número em centavos (2000 → R$ 20,00); no modo",
-      "Centavos a digitação segue igual, e voltar para Inteiro mantém o valor."
+      "Com \"Pagamento da compra\" preenchido (ex.: Pix), a chave \"Lançar a compra no",
+      "extrato\" era ignorada e nada ia para o extrato. Agora lança o que sai da conta",
+      "(custo menos dinheiro da carteira e cartão). A chave também aparece ao editar",
+      "um produto sem transação da compra ligada (começa desligada)."
     ]
   },
   {
-    "hash": "aaddecf",
+    "hash": "459405a",
+    "data": "2026-12-10",
+    "titulo": "Brick: lançar a compra no extrato com pagamento detalhado e na edição",
+    "itens": [
+      "Com \"Pagamento da compra\" preenchido (ex.: Pix), a chave \"Lançar a compra no",
+      "extrato\" era ignorada e nada ia para o extrato. Agora lança o que sai da conta",
+      "(custo menos dinheiro da carteira e cartão). A chave também aparece ao editar",
+      "um produto sem transação da compra ligada (começa desligada)."
+    ]
+  },
+  {
+    "hash": "5600c89",
     "data": "2026-12-09",
     "titulo": "Adição rápida: tocar em Centavos converte o que foi digitado no Inteiro",
     "itens": [
