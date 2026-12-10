@@ -1,16 +1,28 @@
 [
   {
     "hash": "",
-    "data": "2026-12-08",
-    "titulo": "Logos próprios guardados no bucket do app",
+    "data": "2026-12-09",
+    "titulo": "Adição rápida: botão Converter no campo de valor",
     "itens": [
-      "A imagem escolhida (arquivo ou link) continua sendo baixada uma única vez e reduzida para 160 px; ao salvar, o arquivo sobe para o bucket \"fotos\", pasta \"logos\", e a configuração guarda só o endereço dele.",
-      "Trocar ou remover o logo apaga do bucket o arquivo que saiu de uso; se a gravação falhar, o arquivo recém-enviado também é apagado.",
-      "Vale para o logo do banco, da conta e do cartão."
+      "Terceiro botão ao lado de Inteiro / Centavos: divide o que foi digitado",
+      "por 100 sem trocar o modo (no modo inteiro, 2000 → R$ 20,00), para poder",
+      "ficar sempre no inteiro e digitar os centavos junto quando precisar.",
+      "Botões um pouco mais estreitos para o valor continuar com espaço."
     ]
   },
   {
-    "hash": "baa77f6",
+    "hash": "ca5c8c7",
+    "data": "2026-12-09",
+    "titulo": "Adição rápida: botão Converter no campo de valor",
+    "itens": [
+      "Terceiro botão ao lado de Inteiro / Centavos: divide o que foi digitado",
+      "por 100 sem trocar o modo (no modo inteiro, 2000 → R$ 20,00), para poder",
+      "ficar sempre no inteiro e digitar os centavos junto quando precisar.",
+      "Botões um pouco mais estreitos para o valor continuar com espaço."
+    ]
+  },
+  {
+    "hash": "179264a",
     "data": "2026-12-08",
     "titulo": "Logos próprios guardados no bucket do app",
     "itens": [
