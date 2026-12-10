@@ -24,8 +24,8 @@ const paraTexto = (v: number | null) => (v == null ? "" : v.toFixed(2).replace("
  * Campo de valor em reais. Dois jeitos de digitar (padrão em Configurações):
  * - inteiro: "5" vale R$ 5,00 e a vírgula marca os centavos ("5,25");
  * - centavos: só números, como numa maquininha (1234 → 12,34).
- * Com `alternar`, mostra os dois botões ao lado para trocar na hora e um terceiro, "Converter",
- * que transforma o que foi digitado em centavos (no modo inteiro, 2000 → R$ 20,00).
+ * Com `alternar`, mostra os dois botões ao lado para trocar na hora. Passar de Inteiro para
+ * Centavos com algo digitado converte o número em centavos (2000 → R$ 20,00).
  */
 export function MoneyInput({
   value,
@@ -41,7 +41,7 @@ export function MoneyInput({
   onValueChange: (valor: number | null) => void
   /** Força um modo (senão usa o padrão do app) */
   modo?: ModoValor
-  /** Mostra os botões Inteiro / Centavos / Converter ao lado */
+  /** Mostra os botões Inteiro / Centavos ao lado */
   alternar?: boolean
   onModoChange?: (m: ModoValor) => void
 }) {
@@ -58,19 +58,13 @@ export function MoneyInput({
   }
 
   const trocar = (m: ModoValor) => {
+    // De Inteiro para Centavos: o que foi digitado vira centavos (2000 → R$ 20,00)
+    const v = modo === "reais" && m === "centavos" && value != null ? Math.round(value) / 100 : value
     setModoLocal(m)
     onModoChange?.(m)
-    setUltimo(value)
-    setTexto(paraTexto(value))
-  }
-
-  /** Converter: o número digitado vira centavos (divide por 100), sem trocar o modo */
-  const converter = () => {
-    if (value == null) return
-    const v = Math.round(value) / 100
     setUltimo(v)
     setTexto(paraTexto(v))
-    onValueChange(v)
+    if (v !== value) onValueChange(v)
   }
 
   return (
@@ -116,7 +110,7 @@ export function MoneyInput({
         )}
       </div>
       {alternar && (
-        <div className="grid shrink-0 grid-cols-3 gap-0.5 rounded-lg border p-0.5" role="group" aria-label="Como digitar o valor">
+        <div className="grid shrink-0 grid-cols-2 gap-0.5 rounded-lg border p-0.5" role="group" aria-label="Como digitar o valor">
           {(
             [
               ["reais", "Inteiro", "5 = R$ 5,00"],
@@ -130,22 +124,11 @@ export function MoneyInput({
               aria-pressed={modo === m}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => trocar(m)}
-              className={cn("rounded-md px-1.5 text-xs font-medium text-muted-foreground", modo === m && "bg-primary text-primary-foreground")}
+              className={cn("rounded-md px-2 text-xs font-medium text-muted-foreground", modo === m && "bg-primary text-primary-foreground")}
             >
               {rotulo}
             </button>
           ))}
-          <button
-            type="button"
-            title="Converte o digitado em centavos: 2000 → R$ 20,00"
-            aria-label="Converter em centavos"
-            disabled={value == null || value < 1}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={converter}
-            className="rounded-md px-1.5 text-xs font-medium text-sky-300 active:bg-sky-500/20 disabled:opacity-40"
-          >
-            Converter
-          </button>
         </div>
       )}
     </div>

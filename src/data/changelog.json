@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-09",
-    "titulo": "Adição rápida: botão Converter no campo de valor",
+    "titulo": "Adição rápida: tocar em Centavos converte o que foi digitado no Inteiro",
     "itens": [
-      "Terceiro botão ao lado de Inteiro / Centavos: divide o que foi digitado",
-      "por 100 sem trocar o modo (no modo inteiro, 2000 → R$ 20,00), para poder",
-      "ficar sempre no inteiro e digitar os centavos junto quando precisar.",
-      "Botões um pouco mais estreitos para o valor continuar com espaço."
+      "Sai o botão Converter. Com algo digitado no modo Inteiro, tocar em",
+      "Centavos transforma o número em centavos (2000 → R$ 20,00); no modo",
+      "Centavos a digitação segue igual, e voltar para Inteiro mantém o valor."
     ]
   },
   {
-    "hash": "ca5c8c7",
+    "hash": "aaddecf",
+    "data": "2026-12-09",
+    "titulo": "Adição rápida: tocar em Centavos converte o que foi digitado no Inteiro",
+    "itens": [
+      "Sai o botão Converter. Com algo digitado no modo Inteiro, tocar em",
+      "Centavos transforma o número em centavos (2000 → R$ 20,00); no modo",
+      "Centavos a digitação segue igual, e voltar para Inteiro mantém o valor."
+    ]
+  },
+  {
+    "hash": "eb048ad",
     "data": "2026-12-09",
     "titulo": "Adição rápida: botão Converter no campo de valor",
     "itens": [
