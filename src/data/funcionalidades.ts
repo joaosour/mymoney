@@ -249,6 +249,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Converter o VR em Pix: quanto saiu do VR, quanto caiu no banco e a taxa; liga ao Pix que já veio no extrato",
       "Pagar conta pelo Home office completando com transferência do banco, e ligando ao previsto já lançado",
       "Pagar pelo Flash ao confirmar a conta (ex.: Energia): ajusta o valor, usa o saldo do Home office, manda a Premiação pelo banco e completa o que falta; mostra o resumo e lança as transferências e a conta de uma vez",
+      "Pagar pelo Flash na ordem em que acontece (a diferença primeiro, a Premiação vai ao banco e volta, a conta por último), cada passo 1 minuto antes do seguinte para ficar em ordem no extrato",
       "Pix para/da Flash Tecnologia no extrato aparecem para ligar (saída → Home office; entrada → Premiação)",
     ],
   },

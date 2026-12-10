@@ -24,7 +24,7 @@ import { dataCurta, hojeISO } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
 import { chaveDaConta, fecharPagarPeloFlash, ouvirPedidoFlash, pedidoFlash } from "@/lib/pagarPeloFlash"
-import { comHora, horaAgora } from "@/lib/hora"
+import { comHora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -74,23 +74,42 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
     contaOrigem && !ehFlash(contaOrigem) ? contaOrigem.id : (bancos.find((c) => c.banco === "nubank")?.id ?? bancos[0]?.id ?? null),
   )
   const banco = lista.find((c) => c.id === bancoId) ?? null
-  const [juntar, setJuntar] = useState(true)
+  const [juntar, setJuntar] = useState(false)
   const [lembrar, setLembrar] = useState(true)
   const [salvando, setSalvando] = useState(false)
 
   // As transações que vão ser lançadas
+  // Na ordem em que acontece. Separado: primeiro a diferença (banco → Home office), depois a
+  // Premiação vai ao banco e volta ao Home office; junto: Premiação → banco e um Pix só de volta.
+  // Por último, a conta paga.
+  type Passo = { titulo: string; de: Conta; para: Conta | null; valor: number; descricao: string }
   const plano = useMemo(() => {
-    const p: { de: string; para: string; valor: number; titulo: string }[] = []
-    if (!ho || !banco) return p
-    if (premiacao > 0 && pr) p.push({ titulo: "Premiação para o banco", de: pr.nome, para: banco.nome, valor: premiacao })
-    if (juntar && premiacao + falta > 0) p.push({ titulo: "Banco para o Home office", de: banco.nome, para: ho.nome, valor: r2(premiacao + falta) })
-    else {
-      if (premiacao > 0) p.push({ titulo: "Premiação de volta ao Flash", de: banco.nome, para: ho.nome, valor: premiacao })
-      if (falta > 0) p.push({ titulo: "O que faltava", de: banco.nome, para: ho.nome, valor: falta })
+    const p: Passo[] = []
+    if (!ho) return p
+    if (banco) {
+      if (juntar) {
+        if (premiacao > 0 && pr) p.push({ titulo: "Premiação para o banco", de: pr, para: banco, valor: premiacao, descricao: "Pix da premiação Flash" })
+        if (premiacao + falta > 0) p.push({ titulo: "Banco para o Home office", de: banco, para: ho, valor: r2(premiacao + falta), descricao: `Recarga Flash Home office (${nomeDe(item)})` })
+      } else {
+        if (falta > 0) p.push({ titulo: "O que faltava", de: banco, para: ho, valor: falta, descricao: `Recarga Flash Home office (${nomeDe(item)})` })
+        if (premiacao > 0 && pr) {
+          p.push({ titulo: "Premiação para o banco", de: pr, para: banco, valor: premiacao, descricao: "Pix da premiação Flash" })
+          p.push({ titulo: "Premiação de volta ao Flash", de: banco, para: ho, valor: premiacao, descricao: "Recarga Flash Home office (premiação)" })
+        }
+      }
     }
-    if (valor) p.push({ titulo: `${nomeDe(item)} paga`, de: ho.nome, para: "conta paga", valor })
+    if (valor) p.push({ titulo: `${nomeDe(item)} paga`, de: ho, para: null, valor, descricao: nomeDe(item) })
     return p
   }, [ho, pr, banco, premiacao, falta, juntar, valor, item])
+  // Hora de cada passo: a conta na hora de agora e cada passo anterior 1 minuto antes (ordem certa no extrato)
+  const horasDoPlano = (n: number) => {
+    if (data !== hojeISO()) return Array<string | null>(n).fill(null)
+    const agora = new Date()
+    return Array.from({ length: n }, (_, i) => {
+      const d = new Date(agora.getTime() - (n - 1 - i) * 60_000)
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+    })
+  }
 
   const motivo = !ho
     ? "Configure a conta do Flash Home office (tela Flash)"
@@ -114,23 +133,17 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
     setSalvando(true)
     try {
       const marco = await marcoSeguro()
-      const hora = data === hojeISO() ? horaAgora() : null
       const status = data > hojeISO() ? "pendente" : "pago"
+      const horas = horasDoPlano(plano.length)
+      const hora = horas[horas.length - 1] ?? null
       const novas: Record<string, unknown>[] = []
-      const transferir = (de: string, para: string, v: number, descricao: string) => {
+      plano.forEach((p, i) => {
+        if (!p.para) return
         const vinculo = crypto.randomUUID()
-        const base = { descricao, valor: v, data, status, entidade: "pessoal", etiquetas: [], vinculo_id: vinculo }
-        novas.push(comHora({ ...base, natureza: "transferencia_saida", conta_id: de }, hora))
-        novas.push(comHora({ ...base, natureza: "transferencia_entrada", conta_id: para }, hora))
-      }
-      if (banco) {
-        if (premiacao > 0 && pr) transferir(pr.id, banco.id, premiacao, "Pix da premiação Flash")
-        if (juntar && premiacao + falta > 0) transferir(banco.id, ho.id, r2(premiacao + falta), `Recarga Flash Home office (${nomeDe(item)})`)
-        else {
-          if (premiacao > 0) transferir(banco.id, ho.id, premiacao, "Recarga Flash Home office (premiação)")
-          if (falta > 0) transferir(banco.id, ho.id, falta, `Recarga Flash Home office (${nomeDe(item)})`)
-        }
-      }
+        const base = { descricao: p.descricao, valor: p.valor, data, status, entidade: "pessoal", etiquetas: [], vinculo_id: vinculo }
+        novas.push(comHora({ ...base, natureza: "transferencia_saida", conta_id: p.de.id }, horas[i]))
+        novas.push(comHora({ ...base, natureza: "transferencia_entrada", conta_id: p.para.id }, horas[i]))
+      })
       if (novas.length) {
         const r = await supabase.from("transacoes").insert(novas)
         if (r.error) throw new Error(r.error.message)
@@ -159,13 +172,14 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
           </DialogDescription>
         </DialogHeader>
         <ol className="grid gap-2">
-          {plano.map((p, i) => (
+          {plano.map((p, i, l) => (
             <li key={i} className="flex items-center gap-3 rounded-xl border bg-muted/20 px-3 py-2.5">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{p.titulo}</p>
                 <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  {p.de} <ArrowRightIcon className="size-3 shrink-0" /> {p.para}
+                  {horasDoPlano(l.length)[i] && <span className="tabular-nums">{horasDoPlano(l.length)[i]} ·</span>}
+                  {p.de.nome} <ArrowRightIcon className="size-3 shrink-0" /> {p.para?.nome ?? "conta paga"}
                 </p>
               </div>
               <span className="shrink-0 text-sm font-semibold tabular-nums">{formatarMoeda(p.valor)}</span>
@@ -260,7 +274,7 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
                 <span className="min-w-0">
                   Mandar tudo de uma vez para o Flash
                   <span className="block text-xs text-muted-foreground">
-                    {juntar ? `Um Pix de ${formatarMoeda(r2(premiacao + falta))}` : `Dois Pix: ${formatarMoeda(premiacao)} e ${formatarMoeda(falta)}`}
+                    {juntar ? `Um Pix de ${formatarMoeda(r2(premiacao + falta))}` : `Separado: primeiro ${formatarMoeda(falta)} e depois a premiação (${formatarMoeda(premiacao)})`}
                   </span>
                 </span>
                 <Switch checked={juntar} onCheckedChange={setJuntar} />

@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-10",
-    "titulo": "Campos de valor digitam em centavos, sem vírgula",
+    "titulo": "Pagar pelo Flash: passos na ordem real e com minutos escalonados",
     "itens": [
-      "Fora da adição rápida (que continua com Inteiro/Centavos), todo campo de valor",
-      "preenche os centavos sozinho conforme digita: 45000 vira R$ 450,00."
+      "Separado (agora o padrão): primeiro a diferença banco → Home office, depois",
+      "Premiação → banco → Home office e por último a conta. Cada passo fica 1 minuto",
+      "antes do seguinte (a conta na hora de agora), e o resumo mostra os horários."
     ]
   },
   {
-    "hash": "c48477a",
+    "hash": "2ea779f",
+    "data": "2026-12-10",
+    "titulo": "Pagar pelo Flash: passos na ordem real e com minutos escalonados",
+    "itens": [
+      "Separado (agora o padrão): primeiro a diferença banco → Home office, depois",
+      "Premiação → banco → Home office e por último a conta. Cada passo fica 1 minuto",
+      "antes do seguinte (a conta na hora de agora), e o resumo mostra os horários."
+    ]
+  },
+  {
+    "hash": "af1f72d",
     "data": "2026-12-10",
     "titulo": "Campos de valor digitam em centavos, sem vírgula",
     "itens": [
