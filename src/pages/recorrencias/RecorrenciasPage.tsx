@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, PencilIcon, RepeatIcon, WalletIcon, XCircleIcon } from "lucide-react"
+import { ChevronDownIcon, PencilIcon, RepeatIcon, SearchIcon, WalletIcon, XCircleIcon } from "lucide-react"
 import { EditarRecorrenciaDialog } from "./EditarRecorrencia"
 import { ConfigPrevistos } from "@/pages/notificacoes/NotificacoesPage"
 import { temLembretes } from "@/lib/hora"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { combinaTransacao } from "@/components/Pecas"
+import { chaveNome } from "@/lib/categorias"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
@@ -42,6 +44,21 @@ const mesCurto = (iso: string) =>
     .replace(". de ", "/")
     .replace(".", "")
 
+/** Dia do mês em que a série cai (pela próxima; encerrada, pela última) */
+const diaDa = (s: Serie) => Number((s.proxima?.data ?? s.ocorrencias.at(-1)?.data ?? s.fim).slice(8, 10))
+
+/** Busca: nome, original, categoria, conta/cartão, valor, dia ("10", "dia 10") ou data ("10/12") */
+function combinaSerie(q: string, s: Serie) {
+  const texto = q.trim()
+  if (!texto) return true
+  if (combinaTransacao(texto, { descricao: s.descricao, apelido: s.apelido ?? s.nome, categoria: s.categoria ? { nome: s.categoria } : null }, s.valorAtual, chaveNome)) return true
+  if (chaveNome(s.onde.nome).includes(chaveNome(texto))) return true
+  const dia = texto.match(/^(?:dia\s*)?(\d{1,2})$/i)
+  if (dia && Number(dia[1]) === diaDa(s)) return true
+  if (/^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/.test(texto)) return s.ocorrencias.some((o) => dataCurta(o.data).startsWith(texto) || `${o.data.slice(8, 10)}/${o.data.slice(5, 7)}/${o.data.slice(0, 4)}`.startsWith(texto))
+  return false
+}
+
 export function RecorrenciasPage() {
   const recorrencias = useRecorrencias()
   const [filtro, setFiltro] = useState<Filtro>("ativas")
@@ -60,7 +77,14 @@ export function RecorrenciasPage() {
     }
   }, [recorrencias.data])
 
-  const lista = filtro === "ativas" ? ativas : encerradas
+  const [busca, setBusca] = useState("")
+  const lista = (filtro === "ativas" ? ativas : encerradas).filter((s) => combinaSerie(busca, s))
+  // Agrupadas pelo dia do mês em que caem (1 → 31)
+  const porDia = useMemo(() => {
+    const mapa = new Map<number, Serie[]>()
+    for (const s of lista) mapa.set(diaDa(s), [...(mapa.get(diaDa(s)) ?? []), s])
+    return [...mapa.entries()].sort((a, b) => a[0] - b[0])
+  }, [lista])
 
   return (
     <>
@@ -83,10 +107,17 @@ export function RecorrenciasPage() {
         </CardContent>
       </Card>
 
-      <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)} className="mb-4">
+      <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)} className="mb-3">
         <ToggleGroupItem value="ativas">Ativas ({ativas.length})</ToggleGroupItem>
         <ToggleGroupItem value="encerradas">Encerradas ({encerradas.length})</ToggleGroupItem>
       </ToggleGroup>
+
+      <div className="relative mb-3">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, categoria, conta, valor, dia ou data" className="h-9 pl-9" />
+      </div>
+
+      {!recorrencias.isLoading && lista.length > 0 && <MapaDoMes porDia={porDia} />}
 
       {recorrencias.isLoading ? (
         <div className="grid gap-2">
@@ -105,16 +136,18 @@ export function RecorrenciasPage() {
               <RepeatIcon className="size-5 text-muted-foreground" />
             </div>
             <p className="max-w-72 text-sm text-muted-foreground">
-              {filtro === "ativas"
+              {busca.trim()
+                ? "Nada encontrado com essa busca."
+                : filtro === "ativas"
                 ? "Nenhuma recorrência ativa. Ligue “Repetir todo mês” ao lançar uma compra no cartão ou um lançamento na conta."
                 : "Nenhuma recorrência encerrada."}
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-3">
-          {lista.map((s) => (
-            <SerieCard key={s.id} serie={s} onCancelar={() => setCancelando(s)} onEditar={() => setEditando(s)} />
+        <div className="grid grid-cols-1 gap-5">
+          {porDia.map(([dia, series]) => (
+            <GrupoDoDia key={dia} dia={dia} series={series} onCancelar={setCancelando} onEditar={setEditando} />
           ))}
         </div>
       )}
@@ -132,6 +165,100 @@ export function RecorrenciasPage() {
       <CancelarDialog serie={cancelando} onClose={() => setCancelando(null)} />
       <EditarRecorrenciaDialog serie={editando} onFechar={() => setEditando(null)} />
     </>
+  )
+}
+
+/** Os dias do mês (1 a 31) com bolinhas onde cai alguma recorrência; tocar leva ao dia */
+function MapaDoMes({ porDia }: { porDia: [number, Serie[]][] }) {
+  const hoje = Number(hojeISO().slice(8, 10))
+  const mapa = new Map(porDia)
+  return (
+    <Card className="mb-4 gap-0 py-0">
+      <CardContent className="grid grid-cols-7 gap-1 p-3 sm:grid-cols-[repeat(16,minmax(0,1fr))]">
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+          const series = mapa.get(d) ?? []
+          const saidas = series.filter((s) => s.natureza === "despesa").length
+          const entradas = series.length - saidas
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={!series.length}
+              onClick={() => document.getElementById(`rec-dia-${d}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className={cn(
+                "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg text-xs tabular-nums",
+                series.length ? "bg-muted/60 font-semibold text-foreground" : "text-muted-foreground/50",
+                d === hoje && "ring-2 ring-violet-500/70",
+              )}
+            >
+              {d}
+              <span className="flex h-1.5 gap-0.5">
+                {saidas > 0 && <span className="size-1.5 rounded-full bg-rose-400" />}
+                {entradas > 0 && <span className="size-1.5 rounded-full bg-emerald-400" />}
+                {series.length > 2 && <span className="size-1.5 rounded-full bg-muted-foreground" />}
+              </span>
+            </button>
+          )
+        })}
+      </CardContent>
+    </Card>
+  )
+}
+
+function GrupoDoDia({ dia, series, onCancelar, onEditar }: { dia: number; series: Serie[]; onCancelar: (s: Serie) => void; onEditar: (s: Serie) => void }) {
+  const hoje = Number(hojeISO().slice(8, 10))
+  const saidas = series.filter((s) => s.natureza === "despesa").reduce((a, s) => a + s.valorAtual, 0)
+  const entradas = series.filter((s) => s.natureza === "receita").reduce((a, s) => a + s.valorAtual, 0)
+  return (
+    <section id={`rec-dia-${dia}`} className="scroll-mt-24">
+      <div className="mb-1.5 flex items-center gap-3 px-1">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 flex-col items-center justify-center rounded-xl border bg-card leading-none",
+            dia === hoje && "border-violet-500/70 bg-violet-500/15",
+          )}
+        >
+          <span className="text-[9px] text-muted-foreground uppercase">dia</span>
+          <span className="text-base font-semibold tabular-nums">{String(dia).padStart(2, "0")}</span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">
+            Todo dia {dia}
+            {dia === hoje && <Badge className="ml-2 h-4 px-1.5 text-[10px]">Hoje</Badge>}
+            {dia > hoje && dia - hoje <= 3 && <span className="ml-2 text-xs text-amber-300">em {dia - hoje} dia{dia - hoje > 1 ? "s" : ""}</span>}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {series.length} recorrência{series.length > 1 ? "s" : ""}
+            {saidas > 0 && <span className="text-rose-400"> · − {formatarMoeda(saidas)}</span>}
+            {entradas > 0 && <span className="text-emerald-400"> · + {formatarMoeda(entradas)}</span>}
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-2 border-l-2 border-muted pl-3 ml-5">
+        {series.map((s) => (
+          <SerieCard key={s.id} serie={s} onCancelar={() => onCancelar(s)} onEditar={() => onEditar(s)} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function SituacaoNoMes({ serie: s }: { serie: Serie }) {
+  const hoje = hojeISO()
+  const o = s.ocorrencias.find((x) => primeiroDiaDoMes(x.data) === primeiroDiaDoMes(hoje))
+  if (!o) return null
+  const [rotulo, classe] =
+    o.status === "pago"
+      ? ["paga este mês", "border-emerald-500/40 text-emerald-400"]
+      : o.data < hoje
+        ? ["atrasada", "border-amber-500/50 text-amber-400"]
+        : o.data === hoje
+          ? ["vence hoje", "border-violet-500/60 text-violet-300"]
+          : ["em aberto", "border-dashed border-indigo-400/60 text-indigo-300"]
+  return (
+    <Badge variant="outline" className={cn("h-5 px-1.5", classe)}>
+      {rotulo}
+    </Badge>
   )
 }
 
@@ -156,6 +283,7 @@ function SerieCard({ serie: s, onCancelar, onEditar }: { serie: Serie; onCancela
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>{s.onde.nome}</span>
             {s.categoria && <span>· {s.categoria}</span>}
+            <SituacaoNoMes serie={s} />
             {s.entidade === "empresa" && (
               <Badge variant="outline" className="h-5 border-sky-500/40 px-1.5 text-sky-400">
                 Empresa

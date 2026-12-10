@@ -36,6 +36,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Importação de fatura do cartão: também mostra a compra já lançada (mesmo valor e data, vem desmarcada), marcar/desmarcar todos e seletor por dia",
       "Excluir o lançamento que originou um empréstimo apaga o empréstimo do Acerto de contas (e a volta prevista); o Desfazer traz tudo de volta",
       "Cadastro de produto: “Lançar a compra no extrato” — ao salvar, abre a transação da compra já preenchida e liga ao aparelho",
+      "iPhone: a transação da compra já vem com a categoria “Compra iPhone” e a da venda com “Venda iPhone”",
       "Lançar a compra no extrato também ao editar o produto, e com pagamento detalhado lança a parte em Pix (dinheiro e cartão ficam de fora)",
       "Lançamentos: dentro do dia, ordenados pela hora (mais tarde em cima)",
       "Campo de hora (com atalhos Agora, −30min, −1h, Nenhum...) no novo lançamento, na nova compra do cartão e na edição do item da fatura; vazio grava a hora de agora se a data for hoje",
@@ -62,7 +63,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Pendências: aviso ao abrir o app (depois da adição rápida, se ela abrir junto), faixa no Início e tela para pagar, ajustar valor ou adiar (data única ou proporcional); lembrar mais tarde com horário e cancelamento",
       "Conferir saldos: lançamentos novos somam sozinhos no saldo do banco (com Desfazer; ou Perguntar/Nunca em Configurações); informe o saldo que aparece no banco (contas) e o total das faturas; o app mostra lado a lado com o calculado e a diferença, e pergunta se soma cada novo lançamento no valor do banco; no Extrato, uma linha fina mostra o saldo do banco e a diferença; somar a diferença, somar/tirar valor e lançar o que falta em lote",
       "Lançar o que falta: mostra app, banco e como fica depois, dizendo se falta entrada ou saída (e avisa quando a diferença aumenta); valor em branco com botão “Usar R$ X”; “Mais um” repete a data e leva o cursor da descrição para a data e o valor; “De outra pessoa” manda para o Acerto de contas (em conta e em compra no cartão); “Mais campos” abre o formulário completo já com o que foi digitado na linha; fechar no X (ou Voltar) guarda tudo na linha para lançar depois junto com as outras; o botão da linha chama “Empréstimo / troca”, igual ao do formulário",
-      "Registro confirmado com data anterior ao saldo inicial da conta: aviso no Extrato e em “Lançar o que falta” dizendo que ele não entra no saldo, com botão para contar a partir da data dele",
+      "Registro confirmado com data anterior ao saldo inicial da conta: aviso no Extrato e em “Lançar o que falta” dizendo que ele não entra no saldo, com botão para contar a partir da data dele; “Está certo” esconde o aviso até mudar algo",
       "Filtros que deslizam para o lado (contas, abas, chips): o item tocado vem para o centro da tela, e ao entrar na tela o item já marcado aparece centralizado",
       "Edição em lote (Extrato e Lançamentos): toque no ícone para selecionar; cada campo pode ficar como está, igual para todos ou ser editado um a um",
       "Adição rápida: sugere previstos parecidos enquanto digita e confirma o escolhido (valor, hora e data configuráveis); chave no Início para abrir com o app",
@@ -100,6 +101,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     rota: "/lancamentos",
     itens: [
       "Receitas e despesas por conta, do mais recente ao mais antigo, com totais do mês",
+      "Adiar um lançamento (deslizar ou três pontinhos): quantos dias, só este ou este e os próximos previstos da série",
+      "Tocar de novo em Lançamentos na barra rola até hoje (ou o dia mais perto), em vez de ir ao topo",
       "Vários lançamentos de uma vez (lista) antes de salvar",
       "Previsto ou confirmado, com destaque para os atrasados",
       "Recorrência mensal por quantidade de meses ou até uma data",
@@ -244,6 +247,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Crédito do mês (VR, Home office e premiação de uma vez); Pix da premiação para o banco; adicionar saldo ao Home office",
       "Converter o VR em Pix: quanto saiu do VR, quanto caiu no banco e a taxa; liga ao Pix que já veio no extrato",
       "Pagar conta pelo Home office completando com transferência do banco, e ligando ao previsto já lançado",
+      "Pagar pelo Flash ao confirmar a conta (ex.: Energia): ajusta o valor, usa o saldo do Home office, manda a Premiação pelo banco e completa o que falta; mostra o resumo e lança as transferências e a conta de uma vez",
       "Pix para/da Flash Tecnologia no extrato aparecem para ligar (saída → Home office; entrada → Premiação)",
     ],
   },
@@ -280,7 +284,12 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
   {
     area: "Recorrências",
     rota: "/recorrencias",
-    itens: ["Assinaturas e contas fixas com próximas ocorrências", "Cancelar tudo, daqui para frente ou um intervalo de meses"],
+    itens: [
+      "Assinaturas e contas fixas com próximas ocorrências",
+      "Cancelar tudo, daqui para frente ou um intervalo de meses",
+      "Agrupadas pelo dia do mês em que caem, com o mapa dos dias (1 a 31) e a situação de cada uma neste mês",
+      "Busca por nome, categoria, conta, valor, dia ou data",
+    ],
   },
   {
     area: "Configurações",

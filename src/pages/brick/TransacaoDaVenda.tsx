@@ -3,7 +3,7 @@
 // liga à venda (brick_pagamentos). O que vem preenchido é ajustável em Configurações → Brick.
 // Também serve para a compra (tipo "compra"): ao cadastrar um aparelho, lança a despesa da compra
 // já preenchida e liga ao produto (transação da compra).
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { CheckCircle2Icon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useInvalidarTudo, type ProdutoBrick } from "@/lib/api-brick"
 import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, type ConfigVendaTransacao } from "@/lib/api-extrato"
+import { useCategorias } from "@/lib/api"
 import { useContas } from "@/lib/api-lancamentos"
 import { ligarTransacao } from "@/lib/api-pedidos"
 import { hojeISO, somarDias } from "@/lib/datas"
@@ -103,6 +104,16 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   )
   // Categoria e etiquetas padrão são as da venda (receita): na compra começam vazias
   const [categoriaId, setCategoriaId] = useState<string | null>(compra ? null : cfg.categoriaId)
+  // iPhone: categoria "Compra iPhone" / "Venda iPhone" (as do Brick) já vem marcada, se existir
+  const categorias = useCategorias(compra ? "despesa" : "receita")
+  const [tocouCategoria, setTocouCategoria] = useState(false)
+  const ehIphone = /iphone/i.test(`${venda.produto.produto ?? ""} ${venda.produto.categoria ?? ""}`)
+  useEffect(() => {
+    if (tocouCategoria || !ehIphone || categoriaId || !categorias.data) return
+    const nome = compra ? /^compra\s*(de\s*)?iphone/i : /^venda\s*(de\s*)?iphone/i
+    const achada = categorias.data.find((c) => nome.test(c.nome.trim()))
+    if (achada) setCategoriaId(achada.id)
+  }, [categorias.data, tocouCategoria, ehIphone, categoriaId, compra])
   const [entidade, setEntidade] = useState<Entidade>(compra ? "empresa" : cfg.entidade)
   const [etiquetas, setEtiquetas] = useState<string[]>(compra ? [] : cfg.etiquetas)
   const [salvando, setSalvando] = useState(false)
@@ -253,7 +264,14 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
         </div>
         <div className="grid gap-1.5">
           <Label>Categoria</Label>
-          <CampoCategoria tipo={compra ? "despesa" : "receita"} valor={categoriaId} onChange={setCategoriaId} />
+          <CampoCategoria
+            tipo={compra ? "despesa" : "receita"}
+            valor={categoriaId}
+            onChange={(v) => {
+              setTocouCategoria(true)
+              setCategoriaId(v)
+            }}
+          />
         </div>
         <div className="grid gap-1.5">
           <Label>Etiquetas</Label>

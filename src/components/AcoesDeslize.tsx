@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react"
 import {
   BanknoteIcon,
   BriefcaseIcon,
+  CalendarClockIcon,
   CalendarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -21,6 +22,7 @@ import {
 import { toast } from "sonner"
 
 import { CategoriaDialog, HoraDialog } from "@/components/AcoesRapidasRegistro"
+import { AdiarDialog } from "@/components/AdiarDialog"
 import type { LadoDeslize, VisualAcaoDeslize } from "@/components/Deslizavel"
 import { MoneyInput } from "@/components/MoneyInput"
 import { MoverContaDialog } from "@/components/MoverConta"
@@ -65,6 +67,8 @@ export function visualDaAcao(a: AcaoDeslize, t?: Transacao): VisualAcaoDeslize {
       return t?.status === "pendente"
         ? { ...base, rotulo: "Confirmar", icone: <CircleCheckIcon className={ICONE} />, classe: "bg-lime-600" }
         : { ...base, rotulo: t ? "Previsto" : base.rotulo, icone: t ? <UndoIcon className={ICONE} /> : <CircleCheckIcon className={ICONE} />, classe: t ? "bg-zinc-500" : "bg-lime-600" }
+    case "adiar":
+      return { ...base, icone: <CalendarClockIcon className={ICONE} />, classe: "bg-fuchsia-700" }
     case "fatura-anterior":
       return { ...base, icone: <ChevronLeftIcon className={ICONE} />, classe: "bg-orange-600" }
     case "fatura-seguinte":
@@ -86,7 +90,7 @@ type Opcoes = {
 export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
   const cfg = useConfigDeslize()
   const lados = cfg.paginas[pagina]
-  const [aberta, setAberta] = useState<{ acao: "hora" | "categoria" | "data" | "titulo" | "valor" | "banco"; t: Transacao } | null>(null)
+  const [aberta, setAberta] = useState<{ acao: "hora" | "categoria" | "data" | "titulo" | "valor" | "banco" | "adiar"; t: Transacao } | null>(null)
   const atualizar = useAtualizarLancamento()
 
   // Data, valor e banco de transferência/pagamento de fatura mexem nos dois lados: abre o formulário
@@ -119,6 +123,7 @@ export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
         })()
         return
       }
+      case "adiar":
       case "hora":
       case "titulo":
       case "valor":
@@ -142,6 +147,7 @@ export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
   const t = aberta?.t
   const dialogos: ReactNode = (
     <>
+      <AdiarDialog item={aberta?.acao === "adiar" && t ? t : null} onFechar={fechar} />
       {aberta?.acao === "hora" && t && <HoraDialog item={t} onFechar={fechar} />}
       {aberta?.acao === "categoria" && t && <CategoriaDialog item={t} onFechar={fechar} onReabrir={() => setAberta({ acao: "categoria", t })} />}
       {t && <MoverContaDialog item={t} aberto={aberta?.acao === "banco"} onFechar={fechar} />}

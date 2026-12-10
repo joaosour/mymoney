@@ -252,6 +252,10 @@ export type ConfigFlash = {
   creditos: Record<CarteiraFlash, number>
   /** Texto que aparece no extrato dos bancos nos Pix para/da Flash */
   reconhecer: string
+  /** Contas (recorrência ou nome) que, ao confirmar, abrem "Pagar pelo Flash" */
+  pagarPeloFlash?: string[]
+  /** Contas de consumo que você paga de outro jeito: não perguntar */
+  naoPerguntar?: string[]
 }
 export const FLASH_PADRAO: ConfigFlash = {
   contaId: null,

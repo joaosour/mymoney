@@ -1,5 +1,6 @@
 // Lista de pendências com ações rápidas (pagar, editar valor, adiar) — usada na tela
 // Pendências, no aviso ao abrir o app e na faixa do Início.
+import { confirmarPeloFlashSeFor } from "@/lib/pagarPeloFlash"
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, Link2Icon, PencilIcon, XIcon } from "lucide-react"
@@ -68,6 +69,8 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
 
   async function confirmar(p: Pendencia) {
     if (p.tipo === "fatura") return setPagandoFatura(p)
+    // Conta paga pelo Flash (ex.: Energia): o fluxo lança as transferências e a conta
+    if (await confirmarPeloFlashSeFor(p.item)) return
     const data = await dataAoConfirmar(p.item.data)
     const marco = await marcoSeguro()
     try {

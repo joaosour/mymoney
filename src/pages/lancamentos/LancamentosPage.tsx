@@ -9,6 +9,7 @@ import { LembreteDoRegistroDialog } from "@/components/Lembretes"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CalendarClockIcon,
   CheckIcon,
   CircleDashedIcon,
   CreditCardIcon,
@@ -18,7 +19,7 @@ import {
   PlusIcon,
   RepeatIcon,
   Trash2Icon,
-  WalletIcon, BellPlusIcon, SearchIcon } from "lucide-react"
+  WalletIcon, BellPlusIcon, SearchIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
 
@@ -75,6 +76,8 @@ import { PagarFaturaDialog } from "./PagarFaturaDialog"
 import { ehCancelamento } from "@/components/ExclusaoBrick"
 import { Deslizavel } from "@/components/Deslizavel"
 import { useAcoesDeslize } from "@/components/AcoesDeslize"
+import { AdiarDialog } from "@/components/AdiarDialog"
+import { abrirPagarPeloFlash, confirmarPeloFlashSeFor, temFlashHomeOffice } from "@/lib/pagarPeloFlash"
 
 type Filtro = "todos" | "receitas" | "despesas" | "previstos"
 
@@ -132,6 +135,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
   const selecao = useSelecao()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
+  const [adiando, setAdiando] = useState<Transacao | null>(null)
   // Deslizar um registro: ações de cada lado em Configurações → Deslizar registros
   const deslize = useAcoesDeslize("lancamentos", {
     onExcluir: (t) => {
@@ -202,6 +206,18 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   }, [movimentos, filtro, busca])
   // Ao entrar na tela: rola até hoje (ou o dia com movimento mais perto de hoje)
   const rolouParaHoje = useRef(false)
+  // Tocar de novo em Lançamentos na barra: volta ao mês atual e rola até hoje (não ao topo)
+  const [irParaHoje, setIrParaHoje] = useState(0)
+  useEffect(() => {
+    const aoRetocar = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "/lancamentos") return
+      rolouParaHoje.current = false
+      setMes(primeiroDiaDoMes(hojeISO()))
+      setIrParaHoje((n) => n + 1)
+    }
+    window.addEventListener("mymoney:aba-retocada", aoRetocar)
+    return () => window.removeEventListener("mymoney:aba-retocada", aoRetocar)
+  }, [])
   useEffect(() => {
     if (rolouParaHoje.current || lancamentos.isLoading || faturas.isLoading || grupos.length === 0 || mes !== primeiroDiaDoMes(hoje)) return
     const dist = (d: string) => Math.abs(Date.parse(d) - Date.parse(hoje))
@@ -215,7 +231,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       // Desconta o cabeçalho fixo do topo
       const fixo = area.querySelector<HTMLElement>(".sticky")
       const topo = fixo ? fixo.getBoundingClientRect().bottom : area.getBoundingClientRect().top
-      area.scrollTo({ top: Math.max(0, area.scrollTop + el.getBoundingClientRect().top - topo - 8) })
+      area.scrollTo({ top: Math.max(0, area.scrollTop + el.getBoundingClientRect().top - topo - 8), behavior: irParaHoje ? "smooth" : "auto" })
       // Rastro de luz verde em volta do cartão do dia (some sozinho)
       const cartao = el.querySelector<HTMLElement>("[data-cartao-dia]")
       if (cartao) {
@@ -226,7 +242,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       }
     }, 120)
     return () => clearTimeout(t)
-  }, [grupos, lancamentos.isLoading, faturas.isLoading, mes, hoje])
+  }, [grupos, lancamentos.isLoading, faturas.isLoading, mes, hoje, irParaHoje])
 
   const visiveisParaSelecao = grupos.flatMap(([, l]) => l.flatMap((m) => (m.tipo === "lancamento" ? [m.item] : [])))
 
@@ -241,6 +257,8 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
 
   async function alternarStatus(item: Transacao) {
     const novo = item.status === "pago" ? "pendente" : "pago"
+    // Conta paga pelo Flash (ex.: Energia): abre o fluxo que lança as transferências e a conta
+    if (novo === "pago" && (await confirmarPeloFlashSeFor(item))) return
     // Confirmar: pergunta se a data vira hoje. Voltar: data prevista de antes e hora (Configurações)
     const extra =
       novo === "pago"
@@ -366,6 +384,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                         onAbrir={() => (selecao.ativo ? selecao.alternar(m.item.id) : setDetalhe({ item: m.item, editar: false }))}
                         marcado={selecao.ativo ? selecao.ids.has(m.item.id) : undefined}
                         onEditar={() => setDetalhe({ item: m.item, editar: true })}
+                        onAdiar={() => setAdiando(m.item)}
                         onExcluir={() => {
                           setEscopoExclusao("este")
                           setExcluindo(m.item)
@@ -392,6 +411,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contas={contas} />
 
       {deslize.dialogos}
+      <AdiarDialog item={adiando} onFechar={() => setAdiando(null)} />
       {detalhe && (
         <DetalheLancamento
           key={detalhe.item.id}
@@ -480,6 +500,7 @@ function LinhaLancamento({
   onAbrir,
   onAlternarStatus,
   onEditar,
+  onAdiar,
   onExcluir,
   marcado,
   deslizar,
@@ -491,6 +512,7 @@ function LinhaLancamento({
   onAbrir: () => void
   onAlternarStatus: () => void
   onEditar: () => void
+  onAdiar: () => void
   onExcluir: () => void
   /** Ações ao deslizar (fora do modo seleção) */
   deslizar?: Omit<ComponentProps<typeof Deslizavel>, "children">
@@ -620,6 +642,14 @@ function LinhaLancamento({
             <DropdownMenuItem onSelect={onAlternarStatus}>
               {previsto ? <CheckIcon /> : <CircleDashedIcon />}
               {previsto ? "Marcar como confirmado" : "Voltar para previsto"}
+            </DropdownMenuItem>
+            {previsto && item.natureza === "despesa" && !item.cartao_id && temFlashHomeOffice() && (
+              <DropdownMenuItem onSelect={() => void abrirPagarPeloFlash(item)}>
+                <ZapIcon /> Pagar pelo Flash
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={onAdiar}>
+              <CalendarClockIcon /> Adiar
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setLembrete(true)}>
               <BellPlusIcon /> Lembrete (notificação)

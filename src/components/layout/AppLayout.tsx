@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type MouseEvent } from "react"
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react"
 import { NavLink, useLocation, useOutlet, useNavigate } from "react-router"
 import { EllipsisIcon, WalletIcon } from "lucide-react"
 
@@ -19,6 +19,8 @@ import { supabaseConfigurado } from "@/lib/supabase"
 import { useNavegacao } from "@/lib/useNavegacao"
 import { AlbumGlobal } from "@/components/Album"
 import { VendaGlobal } from "@/components/VendaGlobal"
+import { ouvirPedidoFlash, pedidoFlash } from "@/lib/pagarPeloFlash"
+const PagarPeloFlashGlobal = lazy(() => import("@/components/PagarPeloFlash"))
 import type { ItemNavegacao } from "@/navigation"
 import { pedirReabrirRapida } from "@/lib/rascunhoRapida"
 import { lerCache } from "@/lib/cacheLocal"
@@ -63,7 +65,8 @@ function aoTocarAba(to: string, atual: string) {
   return (e: MouseEvent<HTMLAnchorElement>) => {
     if (atual !== to) return
     e.preventDefault()
-    rolarParaTopo(true)
+    // Lançamentos é a exceção: a própria tela rola até hoje (ou o dia mais perto)
+    if (to !== "/lancamentos") rolarParaTopo(true)
     // Avisa a tela (ex.: Faturas volta todos os cartões para o mês atual)
     window.dispatchEvent(new CustomEvent("mymoney:aba-retocada", { detail: to }))
   }
@@ -91,6 +94,10 @@ function LinkLateral({ to, label, icon: Icon }: ItemNavegacao) {
 
 export function AppLayout() {
   const location = useLocation()
+  // "Pagar pelo Flash": a janela só é baixada na primeira vez que alguém pede, e fica montada depois
+  const pedidoDoFlash = useSyncExternalStore(ouvirPedidoFlash, pedidoFlash)
+  const [flashAberto, setFlashAberto] = useState(false)
+  if (pedidoDoFlash && !flashAberto) setFlashAberto(true)
   // A tela em que o app abriu entra sem animação (aparece na hora); as seguintes entram com o fade
   const [telaDeAbertura] = useState(location.key)
   // A página como elemento (não <Outlet/>): durante a animação de saída a tela antiga continua
@@ -238,6 +245,13 @@ export function AppLayout() {
       <ProtecaoErro discreto reiniciarCom={location.pathname}><DecisoesBrick /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><AlbumGlobal /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><VendaGlobal /></ProtecaoErro>
+      {flashAberto && (
+        <ProtecaoErro discreto reiniciarCom={location.pathname}>
+          <Suspense fallback={null}>
+            <PagarPeloFlashGlobal />
+          </Suspense>
+        </ProtecaoErro>
+      )}
       <ProtecaoErro discreto reiniciarCom={location.pathname}><PainelLembrete /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><BotoesColar /></ProtecaoErro>
 
