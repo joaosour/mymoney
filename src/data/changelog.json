@@ -2,18 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-10",
-    "titulo": "Adiar lançamentos, Recorrências por dia, Pagar pelo Flash e ajustes",
+    "titulo": "Campos de valor digitam em centavos, sem vírgula",
     "itens": [
-      "Lançamentos: ação \"Adiar\" no deslizar (no lugar de Pessoal/Empresa) e nos três pontinhos; pergunta quantos dias e, se for recorrência, só este (padrão) ou este e os próximos previstos",
-      "Tocar de novo em Lançamentos na barra rola até hoje em vez do topo",
-      "Recorrências: busca (nome, categoria, conta, valor, dia, data), agrupadas pelo dia do mês com mapa 1-31 e a situação de cada uma neste mês",
-      "Extrato: aviso de registros antes do saldo inicial ganha \"Está certo\"",
-      "Brick: categoria \"Compra iPhone\"/\"Venda iPhone\" já marcada na transação",
-      "Pagar pelo Flash: ao confirmar conta de consumo (ex.: Energia), ajusta o valor, usa o Home office, manda a Premiação pelo banco, completa o que falta, mostra o resumo e lança tudo de uma vez"
+      "Fora da adição rápida (que continua com Inteiro/Centavos), todo campo de valor",
+      "preenche os centavos sozinho conforme digita: 45000 vira R$ 450,00."
     ]
   },
   {
-    "hash": "3ca68dc",
+    "hash": "c48477a",
+    "data": "2026-12-10",
+    "titulo": "Campos de valor digitam em centavos, sem vírgula",
+    "itens": [
+      "Fora da adição rápida (que continua com Inteiro/Centavos), todo campo de valor",
+      "preenche os centavos sozinho conforme digita: 45000 vira R$ 450,00."
+    ]
+  },
+  {
+    "hash": "8a7a1ac",
     "data": "2026-12-10",
     "titulo": "Adiar lançamentos, Recorrências por dia, Pagar pelo Flash e ajustes",
     "itens": [

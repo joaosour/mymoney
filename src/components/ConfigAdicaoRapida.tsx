@@ -82,7 +82,7 @@ export function ConfigAdicaoRapida() {
               onClick={() =>
                 salvar
                   .mutateAsync({ chave: "modo_valor", valor: v })
-                  .then(() => toast.success("Padrão do valor salvo", { description: "Vale para todos os campos de valor do app" }))
+                  .then(() => toast.success("Padrão do valor salvo", { description: "Vale para a adição rápida" }))
                   .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
               }
               className={cn("rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground", (config.data?.modoValor ?? "reais") === v && "bg-primary text-primary-foreground")}
@@ -91,7 +91,7 @@ export function ConfigAdicaoRapida() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">Vale para todos os campos de valor do app. No inteiro, use vírgula para os centavos (5,25). Dá para trocar no próprio campo da adição rápida.</p>
+        <p className="text-xs text-muted-foreground">Vale para a adição rápida. No inteiro, use vírgula para os centavos (5,25). Dá para trocar no próprio campo. Os outros formulários digitam sempre em centavos (45000 = R$ 450,00).</p>
       </div>
       <div className="grid gap-2">
         <p className="text-sm">Teclado nos passos de botão</p>

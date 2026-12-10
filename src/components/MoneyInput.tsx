@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 const fmt = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Modo de digitar valores escolhido em Configurações (vale para todo o app). */
+/** Modo de digitar valores escolhido para a adição rápida (Configurar adição rápida). */
 export function useModoValor(): ModoValor {
   return useConfiguracoes().data?.modoValor ?? "reais"
 }
@@ -21,7 +21,8 @@ function lerReais(texto: string): number | null {
 const paraTexto = (v: number | null) => (v == null ? "" : v.toFixed(2).replace(".", ","))
 
 /**
- * Campo de valor em reais. Dois jeitos de digitar (padrão em Configurações):
+ * Campo de valor em reais. Nos formulários digita sempre em centavos (1234 → 12,34, sem vírgula).
+ * A adição rápida (`alternar`) usa o modo escolhido e pode trocar na hora. Dois jeitos de digitar:
  * - inteiro: "5" vale R$ 5,00 e a vírgula marca os centavos ("5,25");
  * - centavos: só números, como numa maquininha (1234 → 12,34).
  * Com `alternar`, mostra os dois botões ao lado para trocar na hora. Passar de Inteiro para
@@ -47,7 +48,7 @@ export function MoneyInput({
 }) {
   const padrao = useModoValor()
   const [modoLocal, setModoLocal] = useState<ModoValor | null>(null)
-  const modo = modoFixo ?? modoLocal ?? padrao
+  const modo = modoFixo ?? modoLocal ?? (alternar ? padrao : "centavos")
 
   // Em "inteiro" o texto é do usuário (5, 5,2...): só reescreve quando o valor muda por fora
   const [texto, setTexto] = useState(() => paraTexto(value))
