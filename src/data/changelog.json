@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-10",
-    "titulo": "Extrato: transferências em ordem e com quem enviou → quem recebeu",
+    "titulo": "Extrato: transferência mais limpa",
     "itens": [
-      "Ordenação: os dois lados da mesma transferência no mesmo horário ficam juntos, com quem enviou embaixo e quem recebeu em cima (vale para o que já foi lançado, sem mexer nos dados)",
-      "Linha de transferência: selo Enviou/Recebeu, ícone com seta para fora/dentro e a rota com logos \"Nubank → Flash Home Office\", também com conta filtrada"
+      "Tira o selo Enviou/Recebeu, a linha de logos e o azul. A transferência mostra",
+      "o logo do banco da linha com uma seta (vermelha saiu, verde entrou), o texto",
+      "\"Enviado para X\" / \"Recebido de X\" e o valor em vermelho/verde."
     ]
   },
   {
-    "hash": "01339c6",
+    "hash": "4e8a368",
+    "data": "2026-12-10",
+    "titulo": "Extrato: transferência mais limpa",
+    "itens": [
+      "Tira o selo Enviou/Recebeu, a linha de logos e o azul. A transferência mostra",
+      "o logo do banco da linha com uma seta (vermelha saiu, verde entrou), o texto",
+      "\"Enviado para X\" / \"Recebido de X\" e o valor em vermelho/verde."
+    ]
+  },
+  {
+    "hash": "1f14779",
     "data": "2026-12-10",
     "titulo": "Extrato: transferências em ordem e com quem enviou → quem recebeu",
     "itens": [

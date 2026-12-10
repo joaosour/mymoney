@@ -5,7 +5,6 @@ import {
   ArrowDownIcon,
   ArrowDownLeftIcon,
   ArrowLeftRightIcon,
-  ArrowRightIcon,
   ArrowUpRightIcon,
   ArrowUpIcon,
   ChevronLeftIcon,
@@ -804,7 +803,7 @@ function LinhaExtrato({
       <button
         type="button"
         onClick={onAbrir}
-        className={cn("flex w-full flex-wrap items-center gap-x-3 px-4 py-3 text-left transition-colors hover:bg-muted/30", marcado && "bg-primary/10")}
+        className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30", marcado && "bg-primary/10")}
       >
         {marcado !== undefined && <CaixaSelecao marcado={marcado} />}
         <div
@@ -815,6 +814,20 @@ function LinhaExtrato({
             onIcone()
           }}
         >
+          {transf ? (
+            // Transferência: o banco desta linha, com a seta dizendo se o dinheiro saiu ou entrou
+            <>
+              <BancoLogo banco={conta.banco} de={conta.id} className="size-9 rounded-full" />
+              <span
+                className={cn(
+                  "absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full ring-2 ring-card",
+                  entrada ? "bg-emerald-500 text-white" : "bg-rose-500 text-white",
+                )}
+              >
+                {entrada ? <ArrowDownLeftIcon className="size-3" strokeWidth={3} /> : <ArrowUpRightIcon className="size-3" strokeWidth={3} />}
+              </span>
+            </>
+          ) : (
           <LogoTransacao
             item={t}
             className="size-9 rounded-full"
@@ -822,25 +835,24 @@ function LinhaExtrato({
               <div
                 className={cn(
                   "flex size-9 items-center justify-center rounded-full",
-                  transf ? "bg-sky-500/15 text-sky-400" : fatura ? "bg-orange-500/15 text-orange-400" : entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
+                  fatura ? "bg-orange-500/15 text-orange-400" : entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400",
                 )}
               >
-                {transf ? (
-                  outraConta ? entrada ? <ArrowDownLeftIcon className="size-4" /> : <ArrowUpRightIcon className="size-4" /> : <ArrowLeftRightIcon className="size-4" />
-                ) : fatura ? <CreditCardIcon className="size-4" /> : entrada ? <ArrowUpIcon className="size-4" /> : <ArrowDownIcon className="size-4" />}
+                {fatura ? <CreditCardIcon className="size-4" /> : entrada ? <ArrowUpIcon className="size-4" /> : <ArrowDownIcon className="size-4" />}
               </div>
             }
           />
-          {mostrarConta && <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
+          )}
+          {mostrarConta && !transf && <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="absolute -right-1 -bottom-1 size-4 rounded text-[7px] ring-2 ring-card" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{nomeDe(t)}</p>
           {t.apelido && <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{t.descricao}</p>}
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {t.hora && <span className="tabular-nums">{formatarHora(t.hora)} ·</span>}
-            {transf && outraConta ? (
-              <span className={cn("rounded px-1 text-[10px] font-medium uppercase", entrada ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400")}>
-                {entrada ? "recebeu" : "enviou"}
+            {transf ? (
+              <span className="min-w-0 truncate">
+                {outraConta ? (entrada ? `Recebido de ${outraConta.nome}` : `Enviado para ${outraConta.nome}`) : entrada ? "Transferência recebida" : "Transferência enviada"}
               </span>
             ) : (
               <span>{transf ? "Transferência" : fatura ? "Pagamento de fatura" : rotuloCategoria}</span>
@@ -860,30 +872,15 @@ function LinhaExtrato({
         <span
           className={cn(
             "shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums",
-            transf ? "text-sky-400" : entrada ? "text-emerald-400" : "text-rose-400",
+            entrada ? "text-emerald-400" : "text-rose-400",
           )}
         >
           {entrada ? "+ " : "− "}
           {formatarMoeda(t.valor)}
         </span>
-        {/* Linha inteira (embaixo do valor também), para os nomes das contas caberem */}
-        {transf && outraConta && <RotaTransferencia de={entrada ? outraConta : conta} para={entrada ? conta : outraConta} recebeu={entrada} />}
       </button>
       </Deslizavel>
     </li>
-  )
-}
-
-/** "Nubank → Flash Home Office": quem mandou e quem recebeu, com os logos (a conta desta linha em destaque) */
-function RotaTransferencia({ de, para, recebeu }: { de: Conta; para: Conta; recebeu: boolean }) {
-  return (
-    <span className="mt-1 flex min-w-0 basis-full items-center gap-1 pl-12 text-[11px] text-muted-foreground">
-      <BancoLogo banco={de.banco} de={de.id} tamanho="sm" className="size-4 shrink-0 rounded text-[7px]" />
-      <span className={cn("truncate", !recebeu && "text-foreground")}>{de.nome}</span>
-      <ArrowRightIcon className="size-3 shrink-0 text-sky-400" />
-      <BancoLogo banco={para.banco} de={para.id} tamanho="sm" className="size-4 shrink-0 rounded text-[7px]" />
-      <span className={cn("truncate", recebeu && "text-foreground")}>{para.nome}</span>
-    </span>
   )
 }
 

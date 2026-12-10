@@ -116,7 +116,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     rota: "/extrato",
     itens: [
       "Importação de extratos Nubank (CSV e PDF) e Mercado Pago (PDF), com conferência de saldo",
-      "Transferências mostram quem enviou e quem recebeu (selo Enviou/Recebeu, seta e logos “Nubank → Flash Home Office”)",
+      "Transferências: logo do banco da linha com seta vermelha (saiu) ou verde (entrou), “Enviado para…/Recebido de…” e valor vermelho na saída e verde na entrada",
       "Os dois lados de uma transferência no mesmo horário ficam em ordem: quem enviou embaixo e quem recebeu logo em cima",
       "Detecção de duplicados, conciliação com previstos e pagamentos de fatura",
       "Etiqueta iPhone automática e transferências entre contas próprias reconhecidas",
