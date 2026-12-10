@@ -58,15 +58,24 @@ export function horaNoTexto(texto: string): string | null {
  * Ordem "mais recente no topo": data (desc); no mesmo dia, os com hora primeiro (hora desc);
  * os sem hora depois, na ordem em que foram adicionados (o último adicionado em cima).
  */
-export function compararRecentes(
-  a: { data: string; hora?: string | null; criado_em: string },
-  b: { data: string; hora?: string | null; criado_em: string },
-) {
+type ItemOrdem = { data: string; hora?: string | null; criado_em: string; natureza?: string; vinculo_id?: string | null; id?: string }
+
+export function compararRecentes(a: ItemOrdem, b: ItemOrdem) {
   if (a.data !== b.data) return a.data < b.data ? 1 : -1
   const ha = a.hora ? a.hora.slice(0, 5) : null
   const hb = b.hora ? b.hora.slice(0, 5) : null
   if (ha && hb && ha !== hb) return ha < hb ? 1 : -1
   if (ha && !hb) return -1
   if (!ha && hb) return 1
-  return a.criado_em < b.criado_em ? 1 : a.criado_em > b.criado_em ? -1 : 0
+  // Os dois lados da mesma transferência no mesmo horário: quem enviou embaixo, quem recebeu
+  // logo em cima (o dinheiro sai antes de chegar)
+  if (a.vinculo_id && a.vinculo_id === b.vinculo_id && a.natureza !== b.natureza) {
+    if (a.natureza === "transferencia_entrada") return -1
+    if (b.natureza === "transferencia_entrada") return 1
+  }
+  if (a.criado_em !== b.criado_em) return a.criado_em < b.criado_em ? 1 : -1
+  // Criados juntos: os lados de uma transferência ficam lado a lado, sempre na mesma ordem
+  const va = a.vinculo_id ?? a.id ?? ""
+  const vb = b.vinculo_id ?? b.id ?? ""
+  return va < vb ? 1 : va > vb ? -1 : 0
 }
