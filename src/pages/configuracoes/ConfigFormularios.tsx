@@ -213,7 +213,7 @@ export function AtalhoConfigConfig() {
       <span>
         Mostrar o botão de configurações nas áreas
         <span className="block text-[11px] text-muted-foreground">
-          Uma engrenagem no topo do Início, Extrato, Lançamentos, Faturas, Brick, Classificar e no “Mais” abre ali mesmo as opções daquela área.
+          Uma engrenagem no topo do Início, Extrato, Lançamentos, Faturas, Brick, Classificar, Recorrências e no “Mais” abre ali mesmo as opções daquela área.
         </span>
       </span>
       <Switch checked={mostrar} onCheckedChange={gravarAtalhoConfig} />

@@ -20,6 +20,7 @@ import {
   RepeatIcon,
   SettingsIcon,
   TrendingUpIcon,
+  LifeBuoyIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -40,6 +41,7 @@ export const navegacao: ItemNavegacao[] = [
 /** Demais áreas: no celular ficam no botão "Mais"; no desktop, na barra lateral. */
 export const navegacaoMais: ItemNavegacao[] = [
   { to: "/projecao", label: "Projeção", icon: TrendingUpIcon },
+  { to: "/cobertura", label: "Cobertura do saldo", icon: LifeBuoyIcon },
   { to: "/calendario", label: "Calendário", icon: CalendarDaysIcon },
   { to: "/classificar", label: "Classificar registros", icon: TagsIcon },
   { to: "/brick", label: "Brick (iPhones)", icon: BoxesIcon },

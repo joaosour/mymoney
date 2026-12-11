@@ -196,10 +196,14 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
               )}
             >
               <TrendingDownIcon className="size-4 shrink-0" />
-              <span>
+              <span className="min-w-0 flex-1">
                 Menor saldo: <strong className="tabular-nums">{formatarMoeda(resumo.minimo.saldo)}</strong> em{" "}
                 {dataCurta(resumo.minimo.data)}
               </span>
+              {/* Separado em Pessoal e Empresa, e quanto vender para cobrir */}
+              <button type="button" onClick={() => navigate("/cobertura")} className="shrink-0 text-xs font-medium text-primary underline-offset-2 hover:underline">
+                {resumo.minimo.saldo < 0 ? "Entender e cobrir" : "Pessoal × Empresa"}
+              </button>
             </div>
             <ChartContainer config={configGrafico} className="aspect-auto h-44 w-full px-2 pb-2">
               <AreaChart data={validos} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>

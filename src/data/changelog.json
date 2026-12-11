@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-11",
-    "titulo": "Data de recorrente pergunta só este ou toda a recorrência; adiar vários",
+    "titulo": "Recorrências: calendário fixo e rolagem certa; nova tela Cobertura do saldo",
     "itens": [
-      "lib/dataRecorrente: pergunta única (Só este / Toda a recorrência / Cancelar) e move os próximos previstos da série os mesmos dias",
-      "Aplicada no detalhe do lançamento, deslizar → Data, pendências atrasadas, edição em lote e classificar",
-      "AdiarDialog aceita vários registros, com modo Dias ou Nova data",
-      "Barra de seleção ganha o botão Adiar"
+      "Recorrências: tocar num dia deixa \"Todo dia N\" visível (desconta cabeçalho e calendário fixo); calendário preso abaixo do cabeçalho ao rolar, com botão Fixo/Solto; engrenagem da tela com a opção e as notificações",
+      "PageHeader publica a altura em --altura-cabecalho",
+      "Cobertura do saldo (/cobertura): Pessoal, Empresa e Tudo lado a lado, saldo de cada conta por uso no pior dia, maiores saídas e quanto vender (estoque, troca, a caminho) ou arrumar até o primeiro dia negativo",
+      "Projeção: atalho \"Entender e cobrir\" no menor saldo"
     ]
   },
   {
-    "hash": "a04e122",
+    "hash": "da29e0a",
+    "data": "2026-12-11",
+    "titulo": "Recorrências: calendário fixo e rolagem certa; nova tela Cobertura do saldo",
+    "itens": [
+      "Recorrências: tocar num dia deixa \"Todo dia N\" visível (desconta cabeçalho e calendário fixo); calendário preso abaixo do cabeçalho ao rolar, com botão Fixo/Solto; engrenagem da tela com a opção e as notificações",
+      "PageHeader publica a altura em --altura-cabecalho",
+      "Cobertura do saldo (/cobertura): Pessoal, Empresa e Tudo lado a lado, saldo de cada conta por uso no pior dia, maiores saídas e quanto vender (estoque, troca, a caminho) ou arrumar até o primeiro dia negativo",
+      "Projeção: atalho \"Entender e cobrir\" no menor saldo"
+    ]
+  },
+  {
+    "hash": "338de8a",
     "data": "2026-12-11",
     "titulo": "Data de recorrente pergunta só este ou toda a recorrência; adiar vários",
     "itens": [

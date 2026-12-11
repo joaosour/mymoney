@@ -31,6 +31,7 @@ export function PageHeader({
   const { pathname } = useLocation()
   const nomeProprio = useNomeDaTela(pathname)
   const sentinela = useRef<HTMLDivElement>(null)
+  const cabecalho = useRef<HTMLElement>(null)
   const [ocultas, setOcultas] = useOcultarDescricoes()
   const [rolado, setRolado] = useState(false)
 
@@ -42,10 +43,25 @@ export function PageHeader({
     return () => io.disconnect()
   }, [])
 
+  // Altura do cabeçalho fixo numa variável de CSS: o que gruda logo abaixo (calendário das
+  // recorrências) e a rolagem até um item usam para não ficar escondido atrás dele
+  useEffect(() => {
+    const el = cabecalho.current
+    if (!el) return
+    const html = document.documentElement
+    const ro = new ResizeObserver(() => html.style.setProperty("--altura-cabecalho", `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      html.style.removeProperty("--altura-cabecalho")
+    }
+  }, [])
+
   return (
     <>
       <div ref={sentinela} aria-hidden className="h-px" />
       <header
+        ref={cabecalho}
         className={cn(
           // Fundo sólido (sem sombra desfocada por cima do conteúdo)
           "sticky top-0 z-30 -mx-4 mb-4 border-b bg-background px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-3 transition-[border-color] md:-mx-8 md:px-8 md:pt-4",

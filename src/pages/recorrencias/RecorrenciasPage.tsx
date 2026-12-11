@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { ChevronDownIcon, PencilIcon, RepeatIcon, SearchIcon, WalletIcon, XCircleIcon } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDownIcon, PencilIcon, PinIcon, PinOffIcon, RepeatIcon, SearchIcon, WalletIcon, XCircleIcon } from "lucide-react"
 import { EditarRecorrenciaDialog } from "./EditarRecorrencia"
 import { ConfigPrevistos } from "@/pages/notificacoes/NotificacoesPage"
 import { temLembretes } from "@/lib/hora"
@@ -35,6 +35,8 @@ import {
 import { dataCurta, hojeISO, nomeCompetencia, primeiroDiaDoMes } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { useCalendarioFixo } from "@/lib/prefRecorrencias"
+import { areaDeRolagem } from "@/lib/rolagem"
 
 type Filtro = "ativas" | "encerradas"
 
@@ -168,40 +170,79 @@ export function RecorrenciasPage() {
   )
 }
 
-/** Os dias do mês (1 a 31) com bolinhas onde cai alguma recorrência; tocar leva ao dia */
+/**
+ * Os dias do mês (1 a 31) com bolinhas onde cai alguma recorrência; tocar leva ao dia.
+ * Fixo (padrão, em Configurações): gruda logo abaixo do cabeçalho e só a lista rola.
+ * O alfinete solta/prende na hora, sem mudar a configuração.
+ */
 function MapaDoMes({ porDia }: { porDia: [number, Serie[]][] }) {
   const hoje = Number(hojeISO().slice(8, 10))
   const mapa = new Map(porDia)
+  const fixoConfig = useCalendarioFixo()
+  const [fixo, setFixo] = useState(fixoConfig)
+  useEffect(() => setFixo(fixoConfig), [fixoConfig])
+  const ref = useRef<HTMLDivElement>(null)
+
+  /** Rola até o dia deixando o título "Todo dia N" visível abaixo do cabeçalho (e do calendário fixo) */
+  function irPara(d: number) {
+    const area = areaDeRolagem()
+    const alvo = document.getElementById(`rec-dia-${d}`)
+    if (!area || !alvo) return
+    const cab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--altura-cabecalho")) || 0
+    const cal = fixo ? (ref.current?.offsetHeight ?? 0) : 0
+    const topo = area.scrollTop + alvo.getBoundingClientRect().top - area.getBoundingClientRect().top - cab - cal - 12
+    area.scrollTo({ top: Math.max(0, topo), behavior: "smooth" })
+  }
+
   return (
-    <Card className="mb-4 gap-0 py-0">
-      <CardContent className="grid grid-cols-7 gap-1 p-3 sm:grid-cols-[repeat(16,minmax(0,1fr))]">
-        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-          const series = mapa.get(d) ?? []
-          const saidas = series.filter((s) => s.natureza === "despesa").length
-          const entradas = series.length - saidas
-          return (
-            <button
-              key={d}
-              type="button"
-              disabled={!series.length}
-              onClick={() => document.getElementById(`rec-dia-${d}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className={cn(
-                "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg text-xs tabular-nums",
-                series.length ? "bg-muted/60 font-semibold text-foreground" : "text-muted-foreground/50",
-                d === hoje && "ring-2 ring-violet-500/70",
-              )}
-            >
-              {d}
-              <span className="flex h-1.5 gap-0.5">
-                {saidas > 0 && <span className="size-1.5 rounded-full bg-rose-400" />}
-                {entradas > 0 && <span className="size-1.5 rounded-full bg-emerald-400" />}
-                {series.length > 2 && <span className="size-1.5 rounded-full bg-muted-foreground" />}
-              </span>
-            </button>
-          )
-        })}
-      </CardContent>
-    </Card>
+    <div ref={ref} className={cn("mb-4", fixo && "sticky top-[var(--altura-cabecalho,0px)] z-20 -mx-4 bg-background px-4 pb-2 md:-mx-8 md:px-8")}>
+      <Card className="relative gap-0 py-0">
+        <button
+          type="button"
+          onClick={() => setFixo((f) => !f)}
+          aria-pressed={fixo}
+          aria-label={fixo ? "Soltar o calendário (rola junto)" : "Fixar o calendário no topo"}
+          title={fixo ? "Soltar o calendário (rola junto)" : "Fixar o calendário no topo"}
+          className={cn(
+            // No canto de baixo, onde sobram casas vazias depois do 31
+            "absolute right-2 bottom-2 z-10 flex h-8 items-center gap-1 rounded-lg border bg-card px-2 text-[11px] shadow-sm",
+            fixo ? "text-violet-300" : "text-muted-foreground",
+          )}
+        >
+          {fixo ? <PinIcon className="size-3.5" /> : <PinOffIcon className="size-3.5" />}
+          {fixo ? "Fixo" : "Solto"}
+        </button>
+        <CardContent className={cn("grid grid-cols-7 gap-1 sm:grid-cols-[repeat(16,minmax(0,1fr))]", fixo ? "p-2" : "p-3")}>
+          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+            const series = mapa.get(d) ?? []
+            const saidas = series.filter((s) => s.natureza === "despesa").length
+            const entradas = series.length - saidas
+            return (
+              <button
+                key={d}
+                type="button"
+                disabled={!series.length}
+                onClick={() => irPara(d)}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 rounded-lg text-xs tabular-nums",
+                  // Fixo: mais baixo, para sobrar tela para a lista
+                  fixo ? "h-9" : "aspect-square",
+                  series.length ? "bg-muted/60 font-semibold text-foreground" : "text-muted-foreground/50",
+                  d === hoje && "ring-2 ring-violet-500/70",
+                )}
+              >
+                {d}
+                <span className="flex h-1.5 gap-0.5">
+                  {saidas > 0 && <span className="size-1.5 rounded-full bg-rose-400" />}
+                  {entradas > 0 && <span className="size-1.5 rounded-full bg-emerald-400" />}
+                  {series.length > 2 && <span className="size-1.5 rounded-full bg-muted-foreground" />}
+                </span>
+              </button>
+            )
+          })}
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 

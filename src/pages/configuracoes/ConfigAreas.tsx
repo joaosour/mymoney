@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { ConfigBotoesSalvar, ConfigDataAoConfirmar, ConfigTelaInicial, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { AreaConfig } from "@/lib/configArea"
+import { ConfigRecorrencias } from "@/pages/recorrencias/ConfigRecorrencias"
 import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
 import { DeslizarConfig } from "./ConfigDeslizar"
@@ -118,6 +119,8 @@ export function ConfigDaArea({ area }: { area: AreaConfig }) {
           <ImportarConfig />
         </Bloco>
       )
+    case "recorrencias":
+      return <ConfigRecorrencias />
     case "formularios":
       return (
         <>
