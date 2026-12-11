@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -128,7 +129,12 @@ export function ClassificarPage() {
         await atualizarItem.mutateAsync({ item: atual, campos, aplicarNoGrupo: !!atual.parcelamento_id })
       } else {
         const { apelido, ...resto } = campos
+        // Data de um recorrente: só este ou toda a recorrência
+        const mudancaData = resto.data !== atual.data ? [{ item: atual, data: resto.data }] : []
+        const escopoData = await perguntarEscopoDaData(mudancaData)
+        if (!escopoData) return false
         await atualizarLanc.mutateAsync({ item: atual, escopo: "este", campos: resto })
+        if (escopoData === "serie") await moverProximosDaSerie(mudancaData)
         if (apelido !== (atual.apelido ?? null)) await atualizarItem.mutateAsync({ item: atual, campos: { apelido }, aplicarNoGrupo: false })
       }
       return true

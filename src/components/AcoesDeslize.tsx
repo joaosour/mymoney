@@ -23,6 +23,7 @@ import { toast } from "sonner"
 
 import { CategoriaDialog, HoraDialog } from "@/components/AcoesRapidasRegistro"
 import { AdiarDialog } from "@/components/AdiarDialog"
+import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import type { LadoDeslize, VisualAcaoDeslize } from "@/components/Deslizavel"
 import { MoneyInput } from "@/components/MoneyInput"
 import { MoverContaDialog } from "@/components/MoverConta"
@@ -137,10 +138,15 @@ export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
 
   /** Salva campos simples com Desfazer (data, nome, valor) */
   async function salvar(t: Transacao, campos: CamposLancamento, mensagem: string) {
+    // Data de um recorrente: só este ou toda a recorrência
+    const mudanca = campos.data ? [{ item: t, data: campos.data }] : []
+    const escopoData = await perguntarEscopoDaData(mudanca)
+    if (!escopoData) return
     const marco = await marcoSeguro()
     await atualizar.mutateAsync({ item: t, campos, escopo: "este" })
+    const outros = escopoData === "serie" ? await moverProximosDaSerie(mudanca) : 0
     await recarregarTudo()
-    avisarComDesfazer(mensagem, marco)
+    avisarComDesfazer(outros ? `${mensagem} (+${outros} da recorrência)` : mensagem, marco)
   }
 
   const fechar = () => setAberta(null)

@@ -1,12 +1,13 @@
 // Seleção de vários registros de uma vez para mudar categoria (e outros campos) em massa.
 import { useCallback, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Link2Icon, PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarClockIcon, Link2Icon, PencilIcon, CheckIcon, EllipsisVerticalIcon, ListChecksIcon, TagIcon, TagsIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { ehCancelamento, excluirComBrick } from "@/components/ExclusaoBrick"
 
+import { AdiarDialog } from "@/components/AdiarDialog"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
 import { JuntarRecebimentoDialog } from "@/components/RecebimentoJunto"
@@ -176,6 +177,7 @@ export function BarraSelecao({
   const contagem = useContagemAplicar()
   const [editando, setEditando] = useState(false)
   const [juntando, setJuntando] = useState(false)
+  const [adiando, setAdiando] = useState(false)
   const [confirmarExcluir, setConfirmarExcluir] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
   const [categoria, setCategoria] = useState<string | null>(null)
@@ -228,7 +230,7 @@ export function BarraSelecao({
             <Link2Icon /> {ehEntrada(selecionados[0].natureza) ? "Recebi junto" : "Paguei junto"} (um Pix de {formatarMoeda(selecionados.reduce((a, t) => a + t.valor, 0))})
           </Button>
         )}
-        <div className="grid grid-cols-5 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-[11px] max-sm:[&>button>svg]:hidden">
+        <div className="grid grid-cols-6 gap-1 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:px-1 [&>button]:text-[11px] max-sm:[&>button>svg]:hidden">
           <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEditando(true)}>
             <PencilIcon /> Editar
           </Button>
@@ -262,6 +264,9 @@ export function BarraSelecao({
           >
             <TagIcon /> {todosIphone ? "− iPhone" : "+ iPhone"}
           </Button>
+          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => setAdiando(true)}>
+            <CalendarClockIcon /> Adiar
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -273,6 +278,15 @@ export function BarraSelecao({
           </Button>
         </div>
       </div>
+
+      <AdiarDialog
+        itens={adiando ? selecionados : null}
+        onFechar={() => setAdiando(false)}
+        onFeito={() => {
+          setAdiando(false)
+          selecao.sair()
+        }}
+      />
 
       {juntando && (
         <JuntarRecebimentoDialog

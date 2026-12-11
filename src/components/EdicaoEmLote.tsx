@@ -1,5 +1,6 @@
 // Editar vários registros de uma vez. Para cada campo: não mudar, igual para todos, ou um a um
 // (aí cada registro da lista ganha o seu campo).
+import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -142,6 +143,13 @@ export function EdicaoEmLoteDialog({
       const viramConfirmados = itens.filter((t) => t.status === "pendente" && novoStatus(t) === "pago" && !emTodos.includes("data") && !emCada.includes("data"))
       const comOutraData = viramConfirmados.filter((t) => t.data !== hojeISO())
       const paraHoje = comOutraData.length > 0 && (await dataAoConfirmar(comOutraData[0].data, comOutraData.length)) === hojeISO()
+      // Data nova de recorrentes: só estes ou toda a recorrência
+      const mudancasData = itens.flatMap((t) => {
+        const d = emCada.includes("data") ? cada[t.id].data : emTodos.includes("data") ? todos.data : null
+        return d && ehDataValida(d) && d !== t.data ? [{ item: t, data: d }] : []
+      })
+      const escopoData = await perguntarEscopoDaData(mudancasData)
+      if (!escopoData) return
       const marco = await marcoSeguro()
       const ids = itens.map((t) => t.id)
       const comuns = colunas(todos, emTodos)
@@ -176,6 +184,7 @@ export function EdicaoEmLoteDialog({
             if (r.error) throw new Error(r.error.message)
           }
         }
+      if (escopoData === "serie") await moverProximosDaSerie(mudancasData)
       // Pagamentos de fatura mudaram de situação/valor: recalcula as faturas
       await recalcularFaturasDe(itens)
       await atualizarQuitacaoDe(itens)

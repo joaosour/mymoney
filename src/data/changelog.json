@@ -1,16 +1,28 @@
 [
   {
     "hash": "",
-    "data": "2026-12-10",
-    "titulo": "Extrato: transferência mais limpa",
+    "data": "2026-12-11",
+    "titulo": "Data de recorrente pergunta só este ou toda a recorrência; adiar vários",
     "itens": [
-      "Tira o selo Enviou/Recebeu, a linha de logos e o azul. A transferência mostra",
-      "o logo do banco da linha com uma seta (vermelha saiu, verde entrou), o texto",
-      "\"Enviado para X\" / \"Recebido de X\" e o valor em vermelho/verde."
+      "lib/dataRecorrente: pergunta única (Só este / Toda a recorrência / Cancelar) e move os próximos previstos da série os mesmos dias",
+      "Aplicada no detalhe do lançamento, deslizar → Data, pendências atrasadas, edição em lote e classificar",
+      "AdiarDialog aceita vários registros, com modo Dias ou Nova data",
+      "Barra de seleção ganha o botão Adiar"
     ]
   },
   {
-    "hash": "4e8a368",
+    "hash": "a04e122",
+    "data": "2026-12-11",
+    "titulo": "Data de recorrente pergunta só este ou toda a recorrência; adiar vários",
+    "itens": [
+      "lib/dataRecorrente: pergunta única (Só este / Toda a recorrência / Cancelar) e move os próximos previstos da série os mesmos dias",
+      "Aplicada no detalhe do lançamento, deslizar → Data, pendências atrasadas, edição em lote e classificar",
+      "AdiarDialog aceita vários registros, com modo Dias ou Nova data",
+      "Barra de seleção ganha o botão Adiar"
+    ]
+  },
+  {
+    "hash": "ef97a85",
     "data": "2026-12-10",
     "titulo": "Extrato: transferência mais limpa",
     "itens": [

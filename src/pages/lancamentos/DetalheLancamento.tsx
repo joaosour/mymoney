@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
@@ -118,6 +119,10 @@ export function DetalheLancamento({
       const volta = item.status === "pago" && form.status === "pendente" ? await aoVoltarParaPrevisto({ id: item.id, data: form.data, hora: form.hora || null }) : null
       const dataFinal = item.status === "pendente" && form.status === "pago" ? await dataAoConfirmar(form.data) : (volta?.data ?? form.data)
       const horaFinal = volta && "hora" in volta ? "" : form.hora
+      // Data mudada à mão num recorrente: só este ou toda a recorrência
+      const mudancaData = form.data !== item.data && dataFinal === form.data ? [{ item, data: form.data }] : []
+      const escopoData = await perguntarEscopoDaData(mudancaData)
+      if (!escopoData) return
       const marco = await marcoSeguro()
       const n = await atualizar.mutateAsync({
         item,
@@ -144,8 +149,9 @@ export function DetalheLancamento({
           observacao: form.observacao.trim() || null,
         },
       })
+      const outros = escopoData === "serie" ? await moverProximosDaSerie(mudancaData) : 0
       apagarRascunho(chaveRascunho)
-      avisarComDesfazer(n > 1 ? `${n} lançamentos atualizados` : "Alterações salvas", marco)
+      avisarComDesfazer(n + outros > 1 ? `${n + outros} lançamentos atualizados` : "Alterações salvas", marco)
       setBloqueado(true)
       onFechar()
     } catch (e) {

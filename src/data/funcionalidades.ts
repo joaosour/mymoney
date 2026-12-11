@@ -102,7 +102,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     rota: "/lancamentos",
     itens: [
       "Receitas e despesas por conta, do mais recente ao mais antigo, com totais do mês",
-      "Adiar um lançamento (deslizar ou três pontinhos): quantos dias, só este ou este e os próximos previstos da série",
+      "Adiar um ou vários lançamentos (deslizar, três pontinhos ou “Adiar” na seleção): quantos dias ou uma nova data, só estes ou toda a recorrência",
+      "Mudar a data de um registro recorrente em qualquer tela (detalhe, deslizar, pendências atrasadas, edição em lote, classificar) pergunta: só este ou toda a recorrência",
       "Tocar de novo em Lançamentos na barra rola até hoje (ou o dia mais perto), em vez de ir ao topo",
       "Vários lançamentos de uma vez (lista) antes de salvar",
       "Previsto ou confirmado, com destaque para os atrasados",

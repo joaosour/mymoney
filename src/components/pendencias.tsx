@@ -20,7 +20,8 @@ import { useAlterarVencimento, useCartoes } from "@/lib/api"
 import { useAtualizarLancamento } from "@/lib/api-lancamentos"
 import { diasDeAtraso, type Pendencia, reativarPendencia, silenciarPendencia } from "@/lib/api-pendencias"
 import { dataCurta, dataLonga, ehDataValida, hojeISO, partesISO, somarDias } from "@/lib/datas"
-import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
+import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
+import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { formatarMoeda } from "@/lib/format"
 import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
 import { nomeDe } from "@/lib/tipos"
@@ -252,6 +253,10 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
         itens={marcados}
         onFechar={() => setAdiando(false)}
         onAdiar={async (novaData) => {
+          // Recorrentes: só estes ou toda a recorrência
+          const mudancas = marcados.flatMap((p) => (p.tipo === "lancamento" ? [{ item: p.item, data: novaData(p) }] : []))
+          const escopoData = await perguntarEscopoDaData(mudancas)
+          if (!escopoData) return
           const marco = await marcoSeguro()
           try {
             for (const p of marcados) {
@@ -262,7 +267,10 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
                 if (cartao) await alterarVencimento.mutateAsync({ cartao, competencia: p.fatura.competencia, data })
               }
             }
-            avisarComDesfazer(marcados.length > 1 ? `${marcados.length} pendências adiadas` : "Pendência adiada", marco)
+            const outros = escopoData === "serie" ? await moverProximosDaSerie(mudancas) : 0
+            if (outros) await recarregarTudo()
+            const base = marcados.length > 1 ? `${marcados.length} pendências adiadas` : "Pendência adiada"
+            avisarComDesfazer(outros ? `${base} (+${outros} da recorrência)` : base, marco)
             setSelecionados(new Set())
             setAdiando(false)
           } catch (e) {
