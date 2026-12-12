@@ -328,7 +328,7 @@ export function AnaliseBrick({ produtos, onAbrirVenda }: { produtos: ProdutoComp
       explicacao: (
         <>
           O uso pessoal são saídas do dinheiro da empresa marcadas como pessoais. “A repor”, “ignorado” e “permitido” abatem do lucro real; “corrigido” (já voltou
-          para a empresa) não. Toque num registro para ver ou corrigir; Voltar traz de volta para cá.
+          para a empresa) e “já resolvido” (acertado por fora, sem lançamento) não. Toque num registro para ver ou corrigir; Voltar traz de volta para cá.
         </>
       ),
       // Só as linhas com valor (as zeradas só poluem)
@@ -338,7 +338,7 @@ export function AnaliseBrick({ produtos, onAbrirVenda }: { produtos: ProdutoComp
         { rotulo: "Uso pessoal · a repor", valor: -somaUso("pendente"), classe: "text-amber-300" },
         { rotulo: "Uso pessoal · ignorado", valor: -somaUso("ignorado"), classe: "text-amber-300" },
         { rotulo: "Uso pessoal · permitido", valor: -somaUso("permitido"), classe: "text-amber-300" },
-        { rotulo: "Corrigido (já voltou, fora da conta)", valor: somaUso("corrigido"), classe: "text-muted-foreground" },
+        { rotulo: "Corrigido ou resolvido (fora da conta)", valor: somaUso("corrigido"), classe: "text-muted-foreground" },
       ] as LinhaPainel[])
         .filter((x) => x.rotulo === "Lucro das vendas" || Math.abs(Number(x.valor)) > 0.005)
         .concat({ rotulo: "Lucro real", valor: l.real, destaque: true, classe: l.real < 0 ? "text-rose-300" : "text-emerald-300" }),

@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { STATUS_BRICK, atualizarProduto, emEstoque, useInvalidarBrick, useInvalidarTudo, type ProdutoCompleto, type StatusBrick } from "@/lib/api-brick"
 import { usePedidos } from "@/lib/api-pedidos"
 import { valoresNaCompra } from "@/lib/brick-investimentos"
+import { desfazerResolucao, resolverSemLancamento } from "@/lib/resolucao"
 import { calcularInvestimentos, agruparCompras, ehSaida, lancarCorrecaoUsoPessoal, marcarUsoPessoal, ocultarDosInvestimentos, useInvestimentos, type Compra, type Investimento } from "@/lib/brick-investimentos"
 import { chaveNome } from "@/lib/categorias"
 import { dataCurta, dataLonga } from "@/lib/datas"
@@ -540,9 +541,22 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
   const ignorado = soma("ignorado")
   const grupos = agrupar(lista, (c) => chaveData(c.principal.data), (c) => c.total, true)
 
+  async function resolvido(c: Compra) {
+    try {
+      for (const t of c.parcelas) await resolverSemLancamento(t)
+      await invalidarTudo()
+      toast.success("Marcado como já resolvido", { description: `${nomeDe(c.principal)} · ${formatarMoeda(c.total)} · não abate mais do lucro real` })
+    } catch (e) {
+      toast.error("Não foi possível atualizar", { description: (e as Error).message })
+    }
+  }
+  const rotulo = (c: Compra, s: string) => (s === "pendente" ? "A repor" : s === "corrigido" ? (c.principal.uso_pessoal_correcao_id ? "Corrigido" : "Resolvido") : "Ignorado")
+
   async function acao(c: Compra, s: Transacao["uso_pessoal"], ok: string) {
     try {
-      await marcarUsoPessoal(c.parcelas.map((x) => x.id), s)
+      // Resolvido/corrigido voltando: desfaz também o "fora dos gastos" e a ligação com a volta
+      if (s === "pendente" && c.principal.uso_pessoal === "corrigido") for (const t of c.parcelas) await desfazerResolucao(t)
+      else await marcarUsoPessoal(c.parcelas.map((x) => x.id), s)
       await invalidarTudo()
       toast.success(ok, { description: `${nomeDe(c.principal)} · ${formatarMoeda(c.total)}` })
     } catch (e) {
@@ -556,7 +570,7 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
     <div className="grid min-w-0 grid-cols-1 gap-3">
       <Card className="min-w-0 gap-2 px-3.5 py-3 sm:px-4">
         <p className="text-sm font-medium">Uso pessoal via empresa</p>
-        <p className="text-xs text-muted-foreground">Saídas da empresa que na verdade foram gasto seu. Corrija mandando o valor de volta ou ignore, mas fica o controle.</p>
+        <p className="text-xs text-muted-foreground">Saídas da empresa que na verdade foram gasto seu. Corrija mandando o valor de volta, marque “já resolvido” se já acertou por fora (sem lançamento) ou ignore, mas fica o controle.</p>
         <div className="grid grid-cols-3 gap-2 text-xs">
           <div className="min-w-0">
             <span className="block truncate text-muted-foreground">A repor</span>
@@ -615,7 +629,7 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-semibold tabular-nums">{formatarMoeda(c.total)}</p>
                       <span className={cn("rounded-full border px-1.5 py-px text-[10px]", s === "pendente" ? "border-amber-500/40 text-amber-300" : s === "corrigido" ? "border-green-500/40 text-green-300" : "border-border text-muted-foreground")}>
-                        {s === "pendente" ? "A repor" : s === "corrigido" ? "Corrigido" : "Ignorado"}
+                        {rotulo(c, s)}
                       </span>
                     </div>
                   </div>
@@ -624,6 +638,9 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
                       <>
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setCorrecao([c])}>
                           <BanknoteIcon /> Corrigir
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 text-xs text-emerald-300" onClick={() => void resolvido(c)}>
+                          Já resolvido
                         </Button>
                         <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void acao(c, "ignorado", "Ignorado (continua no controle)")}>
                           Ignorar
@@ -679,6 +696,9 @@ function UsoPessoal({ pessoais: todasMarcadas, ocultas, busca, onBusca }: { pess
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="ghost" className="h-7 text-xs text-emerald-300" onClick={() => void resolvido(c)}>
+                  Já resolvido
+                </Button>
                 <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void acao(c, "pendente", "Voltou para a repor")}>
                   <Undo2Icon /> Tratar como a repor
                 </Button>

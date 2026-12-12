@@ -2,18 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Brick → Análise: comparar mês com mês, rótulos e lucro real detalhado",
+    "titulo": "Empréstimo / troca: marcar como já resolvido (com ou sem lançamento)",
     "itens": [
-      "Comparação sempre entre dois meses escolhidos (Mês × Comparar com), com a chave \"Só até o dia de hoje\" ou meses inteiros",
-      "Dia a dia: rótulo pequeno só no último ponto de cada mês; Mês a mês: total de cada mês da operação com rótulos, os dois meses em destaque (sai o 6/12/24 meses e o ano anterior)",
-      "Números em blocos do mesmo tamanho; meta com barra e \"feito/falta\"",
-      "Toque num mês do lucro real abre vendas, prejuízos e o uso pessoal do mês por situação; cada registro abre para corrigir e Voltar volta ao mesmo ponto; aparelho vendido abre a venda",
-      "Tabelas: 1ª coluna fixa com fundo sólido (nada aparece por trás ao rolar para o lado)",
-      "Fundos com tom leve (verde, azul, lilás) e área dos botões destacada"
+      "ainda vai voltar: Acerto de contas (como antes);",
+      "já resolvido, sem lançamento: como \"já paguei\" no DDA. Sai dos gastos e, na empresa, não abate mais do lucro real do Brick;",
+      "já voltou: ligar ao registro da volta (mesmo valor primeiro; toque escolhe e o botão confirma) ou cadastrar a volta (de fora ou de outra conta sua)."
     ]
   },
   {
-    "hash": "54803b2",
+    "hash": "11a3538",
+    "data": "2026-12-12",
+    "titulo": "Empréstimo / troca: marcar como já resolvido (com ou sem lançamento)",
+    "itens": [
+      "ainda vai voltar: Acerto de contas (como antes);",
+      "já resolvido, sem lançamento: como \"já paguei\" no DDA. Sai dos gastos e, na empresa, não abate mais do lucro real do Brick;",
+      "já voltou: ligar ao registro da volta (mesmo valor primeiro; toque escolhe e o botão confirma) ou cadastrar a volta (de fora ou de outra conta sua)."
+    ]
+  },
+  {
+    "hash": "3370b55",
     "data": "2026-12-12",
     "titulo": "Brick → Análise: comparar mês com mês, rótulos e lucro real detalhado",
     "itens": [
