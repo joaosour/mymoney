@@ -1087,14 +1087,10 @@ function SecaoPreferencias() {
         </Card>
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Aplicar categoria sozinho</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Ao escolher a categoria (deslizando no extrato ou em vários registros), o botão Aplicar enche e salva sozinho depois deste
-              tempo. “Esperar” para a contagem.
-            </p>
+            <CardTitle className="text-sm font-medium">Escolher categoria</CardTitle>
+            <p className="text-xs text-muted-foreground">Ao escolher a categoria (deslizando no extrato ou em vários registros), toque em Aplicar para salvar.</p>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <TempoAplicarConfig />
             <FecharTecladoConfig />
           </CardContent>
         </Card>
@@ -1469,31 +1465,6 @@ function RaioBuscaConfig() {
   )
 }
 
-export function TempoAplicarConfig() {
-  const config = useConfiguracoes()
-  const salvar = useSalvarConfiguracao()
-  const atual = config.data?.tempoAplicar ?? 2.5
-  const gravar = (v: number) =>
-    salvar
-      .mutateAsync({ chave: "tempo_aplicar", valor: v })
-      .then(() => toast.success(v ? `Aplica sozinho em ${String(v).replace(".", ",")} s` : "Não aplica sozinho (só no botão)"))
-      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
-  return (
-    <div className="flex flex-wrap gap-1">
-      {[1, 1.5, 2, 2.5, 3, 4, 5, 0].map((v) => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => gravar(v)}
-          className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground tabular-nums", atual === v && "border-primary bg-primary text-primary-foreground")}
-        >
-          {v ? `${String(v).replace(".", ",")} s` : "Desligado"}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function FecharTecladoConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
@@ -1502,7 +1473,7 @@ export function FecharTecladoConfig() {
     <label className="flex items-center justify-between gap-3 text-sm">
       <span>
         Ao escolher ou criar pela busca, fechar o teclado e rolar até os botões
-        <span className="block text-xs text-muted-foreground">Assim você vê o Aplicar enchendo e pode tocar em Esperar/Cancelar.</span>
+        <span className="block text-xs text-muted-foreground">Assim o botão Aplicar fica à vista.</span>
       </span>
       <Switch
         checked={ligado}

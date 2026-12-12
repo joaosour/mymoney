@@ -271,7 +271,8 @@ export type ConteudoPainel = {
   extra?: ReactNode
   itens: Transacao[]
   carregando?: boolean
-  vazio?: string
+  /** Texto da lista vazia (null: não mostra nada, quando o conteúdo é só o extra) */
+  vazio?: string | null
   /** Registro para destacar e rolar até ele ao abrir */
   destaque?: string
 }
@@ -347,7 +348,7 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
                 ))}
               </div>
             ) : grupos.size === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{conteudo?.vazio ?? "Nenhuma transação."}</p>
+              conteudo?.vazio === null ? null : <p className="py-6 text-center text-sm text-muted-foreground">{conteudo?.vazio ?? "Nenhuma transação."}</p>
             ) : (
               <>
                 <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">

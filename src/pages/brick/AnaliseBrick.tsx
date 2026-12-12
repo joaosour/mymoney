@@ -82,7 +82,15 @@ function rotuloNoPonto(indice: number, cor: string, metrica: Metrica) {
   return Rotulo
 }
 
-export function AnaliseBrick({ produtos, onAbrirVenda }: { produtos: ProdutoCompleto[]; onAbrirVenda?: (p: ProdutoCompleto) => void }) {
+export function AnaliseBrick({
+  produtos,
+  onAbrirVenda,
+  onAbrirProduto,
+}: {
+  produtos: ProdutoCompleto[]
+  onAbrirVenda?: (p: ProdutoCompleto) => void
+  onAbrirProduto?: (p: ProdutoCompleto) => void
+}) {
   const hoje = hojeISO()
   const mesAtual = primeiroDiaDoMes(hoje)
   const hojeDia = partesISO(hoje).dia
@@ -306,7 +314,14 @@ export function AnaliseBrick({ produtos, onAbrirVenda }: { produtos: ProdutoComp
         />
       </Card>
 
-      <HistoricoVendas vendas={vendas.filter((v) => v.venda.slice(0, 7) === mes.slice(0, 7))} titulo={`Vendas de ${nomeCompetencia(mes)}`} />
+      <HistoricoVendas
+        vendas={vendas.filter((v) => v.venda.slice(0, 7) === mes.slice(0, 7))}
+        titulo={`Vendas de ${nomeCompetencia(mes)}`}
+        mes={nomeCompetencia(mes)}
+        produtos={produtos}
+        onAbrirVenda={onAbrirVenda}
+        onAbrirProduto={onAbrirProduto}
+      />
 
       <PainelTransacoes conteudo={aberto ? conteudoDoMes(aberto) : null} onFechar={() => setAberto(null)} />
     </div>
@@ -559,8 +574,30 @@ function Tabela({
 
 const CHAVES_ORDEM: ((v: VendaAnalise) => number | string)[] = [(v) => v.nome, (v) => v.venda, (v) => v.dias ?? -1, (v) => v.custo, (v) => v.valor, (v) => v.lucroReal, (v) => v.margem]
 
-function HistoricoVendas({ vendas, titulo }: { vendas: VendaAnalise[]; titulo: string }) {
+type PainelVendas = "aparelhos" | "estoque" | "margem"
+
+function HistoricoVendas({
+  vendas,
+  titulo,
+  mes,
+  produtos,
+  onAbrirVenda,
+  onAbrirProduto,
+}: {
+  vendas: VendaAnalise[]
+  titulo: string
+  mes: string
+  produtos: ProdutoCompleto[]
+  onAbrirVenda?: (p: ProdutoCompleto) => void
+  onAbrirProduto?: (p: ProdutoCompleto) => void
+}) {
   const [ordem, setOrdem] = useState({ col: 1, desc: true })
+  const [painel, setPainel] = useState<PainelVendas | null>(null)
+  const produtoDe = (id: number) => produtos.find((p) => p.id === id)
+  const abrirVenda = (id: number) => {
+    const p = produtoDe(id)
+    if (p && onAbrirVenda) onAbrirVenda(p)
+  }
   const ordenadas = useMemo(() => {
     const k = CHAVES_ORDEM[ordem.col]
     return [...vendas].sort((a, b) => {
@@ -583,20 +620,21 @@ function HistoricoVendas({ vendas, titulo }: { vendas: VendaAnalise[]; titulo: s
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2">
-            <Kpi rotulo="Aparelhos" detalhe="vendidos" cor="text-foreground">
+            <KpiBotao onClick={() => setPainel("aparelhos")} rotulo="Aparelhos" detalhe="vendidos">
               {String(vendas.length)}
-            </Kpi>
-            <Kpi rotulo="Em estoque" detalhe="média até vender" cor="text-foreground">
+            </KpiBotao>
+            <KpiBotao onClick={() => setPainel("estoque")} rotulo="Em estoque" detalhe="média até vender">
               {mediaDias === null ? "—" : `${mediaDias} dia${mediaDias === 1 ? "" : "s"}`}
-            </Kpi>
-            <Kpi rotulo="Margem" detalhe="média" cor="text-foreground">
+            </KpiBotao>
+            <KpiBotao onClick={() => setPainel("margem")} rotulo="Margem" detalhe="média">
               {valor > 0 ? `${((lucro / valor) * 100).toFixed(1).replace(".", ",")}%` : "—"}
-            </Kpi>
+            </KpiBotao>
           </div>
           <Tabela
             colunas={["Aparelho", "Venda", "Dias", "Custo", "Vendido", "Lucro", "Margem"]}
             ordem={ordem}
             onOrdenar={(col) => setOrdem((o) => ({ col, desc: o.col === col ? !o.desc : col !== 0 }))}
+            onLinha={onAbrirVenda ? (i) => abrirVenda(ordenadas[i].id) : undefined}
             linhas={ordenadas.map((v) => [
               <span key="n" title={v.nome}>
                 <span className="text-muted-foreground">#{v.id}</span> {v.nome}
@@ -614,8 +652,93 @@ function HistoricoVendas({ vendas, titulo }: { vendas: VendaAnalise[]; titulo: s
             ])}
           />
           {vendas.some((v) => v.prejuizo > 0) && <p className="text-[10px] text-muted-foreground">* lucro real: já desconta o prejuízo ligado ao aparelho.</p>}
+          <p className="text-[10px] text-muted-foreground">Toque numa linha para abrir a venda, ou num quadro para ver a lista.</p>
         </>
       )}
+      <PainelTransacoes conteudo={painel ? conteudoVendas(painel) : null} onFechar={() => setPainel(null)} />
     </Card>
+  )
+
+  /** Listas dos quadros: vendidos no mês, dias em estoque (e o que ainda está disponível) e margem */
+  function conteudoVendas(qual: PainelVendas): ConteudoPainel {
+    const disponiveis = produtos
+      .filter((p) => p.status === "disponivel" || p.status === "reservado" || p.status === "em_consignacao")
+      .map((p) => ({ p, dias: p.dtcompra ? Math.max(0, Math.round((Date.parse(hojeISO()) - Date.parse(p.dtcompra.slice(0, 10))) / 864e5)) : null }))
+      .sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1))
+    const lista =
+      qual === "estoque" ? [...vendas].sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1)) : qual === "margem" ? [...vendas].sort((a, b) => b.margem - a.margem) : [...vendas].sort((a, b) => b.venda.localeCompare(a.venda))
+    const valorDe = (v: VendaAnalise) =>
+      qual === "estoque" ? (v.dias === null ? "—" : `${v.dias} dia${v.dias === 1 ? "" : "s"}`) : qual === "margem" ? `${v.margem.toLocaleString("pt-BR")}%` : formatarMoeda(v.lucroReal)
+    return {
+      titulo: qual === "aparelhos" ? `Vendidos · ${mes}` : qual === "estoque" ? `Dias em estoque · ${mes}` : `Margem · ${mes}`,
+      subtitulo: qual === "estoque" ? "Do mais demorado para o mais rápido, e o que ainda está à venda" : "Toque para abrir a venda",
+      linhas: [
+        { rotulo: "Aparelhos vendidos", valor: String(vendas.length) },
+        ...(qual === "estoque" ? [{ rotulo: "Média até vender", valor: mediaDias === null ? "—" : `${mediaDias} dias` }, { rotulo: "Disponíveis agora", valor: String(disponiveis.length) }] : []),
+        ...(qual === "margem" ? [{ rotulo: "Vendido", valor: valor }, { rotulo: "Lucro real", valor: lucro, classe: "text-emerald-300" }] : []),
+        ...(qual === "aparelhos" ? [{ rotulo: "Vendido", valor: valor }, { rotulo: "Lucro real", valor: lucro, classe: "text-emerald-300" }] : []),
+      ],
+      extra: (
+        <div className="grid gap-1.5">
+          <ul className="grid gap-1">
+            {lista.map((v) => (
+              <li key={v.id}>
+                <button
+                  type="button"
+                  disabled={!onAbrirVenda || !produtoDe(v.id)}
+                  onClick={() => abrirVenda(v.id)}
+                  className="flex w-full items-center gap-2 rounded-lg bg-violet-500/[0.06] px-2.5 py-2 text-left text-xs ring-1 ring-violet-400/10 enabled:hover:bg-violet-500/10"
+                >
+                  <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(v.venda)}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="text-muted-foreground">#{v.id}</span> {v.nome}
+                  </span>
+                  <span className={cn("shrink-0 tabular-nums", qual === "estoque" && (v.dias ?? 0) > 30 && "text-amber-300")}>{valorDe(v)}</span>
+                  <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {qual === "estoque" && (
+            <>
+              <p className="mt-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Ainda à venda · {disponiveis.length}</p>
+              {disponiveis.length === 0 && <p className="text-xs text-muted-foreground">Nenhum aparelho disponível.</p>}
+              <ul className="grid gap-1">
+                {disponiveis.map(({ p, dias }) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      disabled={!onAbrirProduto}
+                      onClick={() => onAbrirProduto?.(p)}
+                      className="flex w-full items-center gap-2 rounded-lg bg-emerald-500/[0.06] px-2.5 py-2 text-left text-xs ring-1 ring-emerald-400/10 enabled:hover:bg-emerald-500/10"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-muted-foreground">#{p.id}</span> {p.produto ?? `Aparelho #${p.id}`}
+                      </span>
+                      <span className={cn("shrink-0 tabular-nums", (dias ?? 0) > 30 && "text-amber-300")}>{dias === null ? "—" : `${dias} dia${dias === 1 ? "" : "s"}`}</span>
+                      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      ),
+      itens: [],
+      vazio: null,
+    }
+  }
+}
+
+/** Quadro de número que abre uma lista ao tocar */
+function KpiBotao({ rotulo, detalhe, onClick, children }: { rotulo: string; detalhe: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="relative min-w-0 rounded-lg text-left transition-transform hover:brightness-125 active:scale-[0.98]">
+      <Kpi rotulo={rotulo} detalhe={detalhe} cor="text-foreground">
+        {children}
+      </Kpi>
+      <ChevronRightIcon className="absolute top-2 right-1.5 size-3.5 text-muted-foreground" />
+    </button>
   )
 }

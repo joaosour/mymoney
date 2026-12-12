@@ -10,9 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarHora, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
-import { useConfiguracoes } from "@/lib/api-extrato"
 import { gravarPreferencia } from "@/lib/preferencias"
-import { cn } from "@/lib/utils"
 import { ehEntrada, nomeDe, type Transacao } from "@/lib/tipos"
 
 function useAtualizarUm() {
@@ -79,72 +77,6 @@ export function HoraDialog({ item, onFechar }: { item: Transacao; onFechar: () =
   )
 }
 
-// ---------- Botão que aplica sozinho ----------
-
-/**
- * Botão "Aplicar" com contagem: enquanto `contando`, fica verde e uma faixa enche da esquerda
- * para a direita (tempo em Configurações); ao completar, chama `onAplicar` sozinho. Tocar antes aplica na hora.
- */
-export function BotaoAplicarAuto({
-  segundos = 2.5,
-  contando,
-  chave,
-  disabled,
-  onAplicar,
-  rotulo = "Aplicar",
-}: {
-  contando: boolean
-  /** Muda a cada nova escolha (recomeça a contagem) */
-  chave: number
-  disabled?: boolean
-  onAplicar: () => void
-  rotulo?: string
-  /** Tempo até aplicar sozinho */
-  segundos?: number
-}) {
-  return (
-    <Button
-      disabled={disabled}
-      onClick={onAplicar}
-      className={cn("relative overflow-hidden", contando && "bg-emerald-600 text-white ring-2 ring-emerald-400/60 hover:bg-emerald-600")}
-    >
-      {contando && (
-        <span
-          key={chave}
-          aria-hidden
-          className="encher-botao absolute inset-y-0 left-0 bg-emerald-900/70"
-          style={{ animationDuration: `${segundos}s` }}
-          onAnimationEnd={onAplicar}
-        />
-      )}
-      <span className="relative">{contando ? "Aplicando…" : rotulo}</span>
-    </Button>
-  )
-}
-
-/** Estado da contagem: escolher algo recomeça; "Esperar" desliga até fechar a janela. */
-export function useContagemAplicar() {
-  // Tempo em Configurações → Preferências (0 = não aplica sozinho)
-  const segundos = useConfiguracoes().data?.tempoAplicar ?? 2.5
-  const [autoLigado, setAuto] = useState(true)
-  const auto = autoLigado && segundos > 0
-  const [chave, setChave] = useState(0)
-  return {
-    contando: auto && chave > 0,
-    chave,
-    segundos,
-    escolheu: (diferente: boolean) => (auto && diferente ? setChave((k) => k + 1) : setChave(0)),
-    esperar: () => {
-      setAuto(false)
-      setChave(0)
-    },
-    reiniciar: () => {
-      setAuto(true)
-      setChave(0)
-    },
-  }
-}
-
 // ---------- Categorias usadas por último (aparecem em destaque no topo) ----------
 
 const CHAVE_RECENTES = "mymoney:categorias-recentes"
@@ -165,21 +97,14 @@ export function registrarCategoriaRecente(id: string | null) {
 }
 
 /**
- * Trocar a categoria de um registro. Ao escolher, o botão Aplicar enche (tempo em Configurações) e salva
- * sozinho; tocar em Cancelar durante isso para a contagem e deixa você escolher com calma.
+ * Trocar a categoria de um registro: escolhe e toca em Aplicar (não aplica sozinho).
  * Ao salvar a janela fecha na hora; se der erro, ela abre de novo.
  */
 export function CategoriaDialog({ item, onFechar, onReabrir, focarBusca }: { item: Transacao; onFechar: () => void; onReabrir?: () => void; focarBusca?: boolean }) {
   const atualizar = useAtualizarUm()
   const tipo = ehEntrada(item.natureza) ? "receita" : "despesa"
   const [categoria, setCategoria] = useState<string | null>(item.categoria_id)
-  const contagem = useContagemAplicar()
-
-  const escolher = (v: string | null) => {
-    setCategoria(v)
-    // Escolheu algo diferente: começa (ou recomeça) a contagem para aplicar sozinho
-    contagem.escolheu(v !== item.categoria_id)
-  }
+  const escolher = (v: string | null) => setCategoria(v)
 
   const aplicado = useRef(false)
   const aplicar = () => {
@@ -222,17 +147,12 @@ export function CategoriaDialog({ item, onFechar, onReabrir, focarBusca }: { ite
           <ChipsCategoria tipo={tipo} valor={categoria} onChange={escolher} focarBusca={focarBusca} />
         </div>
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              // Durante a contagem: só para (fica aberto para escolher com calma)
-              if (contagem.contando) contagem.esperar()
-              else onFechar()
-            }}
-          >
-            {contagem.contando ? "Esperar" : "Cancelar"}
+          <Button variant="outline" onClick={onFechar}>
+            Cancelar
           </Button>
-          <BotaoAplicarAuto segundos={contagem.segundos} contando={contagem.contando} chave={contagem.chave} disabled={categoria === item.categoria_id} onAplicar={aplicar} />
+          <Button disabled={categoria === item.categoria_id} onClick={aplicar}>
+            Aplicar
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -12,7 +12,7 @@ import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { EdicaoEmLoteDialog } from "@/components/EdicaoEmLote"
 import { JuntarRecebimentoDialog } from "@/components/RecebimentoJunto"
 import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
-import { BotaoAplicarAuto, registrarCategoriaRecente, useContagemAplicar } from "@/components/AcoesRapidasRegistro"
+import { registrarCategoriaRecente } from "@/components/AcoesRapidasRegistro"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -174,7 +174,6 @@ export function BarraSelecao({
 }) {
   const lote = useAtualizarEmLote()
   const [escolhendo, setEscolhendo] = useState(false)
-  const contagem = useContagemAplicar()
   const [editando, setEditando] = useState(false)
   const [juntando, setJuntando] = useState(false)
   const [adiando, setAdiando] = useState(false)
@@ -234,10 +233,7 @@ export function BarraSelecao({
           <Button size="sm" disabled={!n || lote.isPending} onClick={() => setEditando(true)}>
             <PencilIcon /> Editar
           </Button>
-          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => {
-              contagem.reiniciar()
-              setEscolhendo(true)
-            }}>
+          <Button size="sm" variant="outline" disabled={!n || lote.isPending} onClick={() => setEscolhendo(true)}>
             <TagsIcon /> Categoria
           </Button>
           <Button
@@ -392,28 +388,24 @@ export function BarraSelecao({
             <ChipsCategoria
               tipo={tipoCategoria}
               valor={categoria}
-              onChange={(v) => {
-                setCategoria(v)
-                contagem.escolheu(v !== null)
-              }}
+              onChange={setCategoria}
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => (contagem.contando ? contagem.esperar() : setEscolhendo(false))}>
-              {contagem.contando ? "Esperar" : "Cancelar"}
+            <Button variant="outline" onClick={() => setEscolhendo(false)}>
+              Cancelar
             </Button>
-            <BotaoAplicarAuto
-              segundos={contagem.segundos}
-              contando={contagem.contando}
-              chave={contagem.chave}
+            <Button
               disabled={lote.isPending}
-              onAplicar={() => {
+              onClick={() => {
                 if (!escolhendo) return
                 setEscolhendo(false)
                 registrarCategoriaRecente(categoria)
                 void aplicar({ itens: selecionados, campos: { categoria_id: categoria } }, categoria ? "Categoria alterada" : "Categoria removida")
               }}
-            />
+            >
+              Aplicar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

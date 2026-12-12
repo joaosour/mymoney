@@ -12,7 +12,7 @@ import { FormConfigClassificacao } from "@/pages/classificar/ConfigClassificacao
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
 import { DeslizarConfig } from "./ConfigDeslizar"
 import { AtalhoConfigConfig, ColarConfig, ImportarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
-import { FecharTecladoConfig, OrdemFiltrosConfig, OrigemRecentesConfig, TempoAplicarConfig } from "./ConfiguracoesPage"
+import { FecharTecladoConfig, OrdemFiltrosConfig, OrigemRecentesConfig } from "./ConfiguracoesPage"
 
 function Bloco({ titulo, descricao, children }: { titulo: string; descricao?: string; children: ReactNode }) {
   return (
@@ -66,8 +66,7 @@ export function ConfigDaArea({ area }: { area: AreaConfig }) {
             <OrdemFiltrosConfig />
           </Bloco>
           {deslizar("extrato")}
-          <Bloco titulo="Aplicar categoria sozinho">
-            <TempoAplicarConfig />
+          <Bloco titulo="Escolher categoria">
             <FecharTecladoConfig />
           </Bloco>
         </>

@@ -232,7 +232,7 @@ export function BrickPage() {
       ) : aba === "painel" ? (
         <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p, travado: true })} onEditarVenda={(p) => setVendaDialog({ produto: p, travado: true })} />
       ) : aba === "analise" ? (
-        <AnaliseBrick produtos={lista} onAbrirVenda={(p) => setVendaDialog({ produto: p, travado: true })} />
+        <AnaliseBrick produtos={lista} onAbrirVenda={(p) => setVendaDialog({ produto: p, travado: true })} onAbrirProduto={(p) => setProdutoDialog({ editar: p, travado: true })} />
       ) : aba === "interessados" ? (
         <InteressadosBrick produtos={lista} />
       ) : aba === "devolucoes" ? (

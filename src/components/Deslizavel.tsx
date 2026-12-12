@@ -2,7 +2,8 @@
 // - Deslize curto: a linha fica aberta mostrando os botões das ações daquele lado (até 4).
 //   Tocar num botão faz a ação; tocar na linha (ou rolar a tela) fecha.
 // - Deslize longo (se ligado): passando do ponto, o botão da 1ª ação toma o espaço todo, o ícone
-//   cresce e o fundo acende: soltando ali, essa ação é feita.
+//   cresce e o fundo acende: soltando ali, essa ação é feita. Com uma ação só no lado, o ponto
+//   fica perto (~1/3 da linha): um deslize um pouco mais longo já faz a ação.
 // Rolar para cima/baixo continua normal. Só uma linha fica aberta por vez.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
@@ -68,10 +69,12 @@ export function Deslizavel({
     return m.length === n && n ? m.reduce((a, b) => a + b, 0) : n * BOTAO
   }
   const revelar = (_n: number, lado: LadoDeslize) => revelarLado(lado)
-  // Ponto do deslize longo: depois dos botões, mas sempre alcançável (até ~82% da linha)
+  // Ponto do deslize longo: depois dos botões, mas sempre alcançável (até ~82% da linha).
+  // Com uma ação só no lado (ex.: Classificar), basta um deslize um pouco maior que o botão (~1/3 da linha)
   const limiteLongo = (n: number, lado: LadoDeslize) => {
     const w = largura()
     const r = revelar(n, lado)
+    if (n === 1) return Math.max(r + 24, Math.min(w * 0.32, w * 0.82))
     return Math.max(r + 16, Math.min(Math.max(r + 48, w * 0.6), w * 0.82))
   }
 

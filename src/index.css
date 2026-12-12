@@ -370,15 +370,6 @@
   overscroll-behavior-x: none;
 }
 
-/* Botão que "enche" antes de agir sozinho (ex.: Aplicar categoria em 1,3 s) */
-@keyframes encher-botao {
-  from { width: 0%; }
-  to { width: 100%; }
-}
-.encher-botao {
-  animation: encher-botao 2.5s linear forwards;
-}
-
 /* Avisos: o "Desfazer" ocupa a altura toda do aviso, à direita (fácil de acertar e longe
    do resto do aviso, que fecha ao tocar) */
 [data-sonner-toaster] [data-sonner-toast] {
