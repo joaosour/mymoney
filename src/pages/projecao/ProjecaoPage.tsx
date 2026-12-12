@@ -6,6 +6,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "rec
 import { MesNavegador } from "@/components/MesNavegador"
 import { useCartoes } from "@/lib/api"
 import { gravarPreferencia } from "@/lib/preferencias"
+import { abaAoAbrir, CHAVE_ULTIMA_ABA, type AbaProjecao } from "@/lib/prefProjecao"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
@@ -67,21 +68,13 @@ type Dia = DiaProjecao<Movimento | MovimentoSimulado>
 
 const configGrafico = { saldo: { label: "Saldo", color: "var(--chart-2)" } } satisfies ChartConfig
 
-type Aba = "banco" | "pessoal-empresa"
-const CHAVE_ABA = "mymoney:projecao-aba"
+type Aba = AbaProjecao
+const CHAVE_ABA = CHAVE_ULTIMA_ABA
 
 function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const hoje = hojeISO()
-  // Aba: a do link (?aba=) ou a última usada
-  const [aba, setAbaEstado] = useState<Aba>(() => {
-    const doLink = new URLSearchParams(window.location.search).get("aba")
-    if (doLink === "pessoal-empresa" || doLink === "banco") return doLink
-    try {
-      return localStorage.getItem(CHAVE_ABA) === "pessoal-empresa" ? "pessoal-empresa" : "banco"
-    } catch {
-      return "banco"
-    }
-  })
+  // Aba: a do link (?aba=), a configurada (engrenagem) ou a última usada
+  const [aba, setAbaEstado] = useState<Aba>(() => abaAoAbrir(new URLSearchParams(window.location.search).get("aba")))
   const setAba = (a: Aba) => {
     setAbaEstado(a)
     gravarPreferencia(CHAVE_ABA, a)

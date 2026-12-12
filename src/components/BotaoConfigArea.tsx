@@ -19,6 +19,7 @@ const TITULOS: Record<AreaConfig, string> = {
   formularios: "Formulários",
   importar: "Configurações da importação",
   recorrencias: "Configurações das Recorrências",
+  projecao: "Configurações da Projeção",
 }
 
 export function BotaoConfigArea({ area, className, sempre }: { area: AreaConfig; className?: string; /** Mostra mesmo com o atalho desligado */ sempre?: boolean }) {

@@ -31,7 +31,7 @@ function Selo({ contaId }: { contaId: string }) {
   }
   return bate ? (
     <span role="link" tabIndex={0} onClick={abrir} title="Confere com o saldo do banco" aria-label="Confere com o banco" className="inline-flex">
-      <BadgeCheckIcon className="size-4 fill-white/90 text-emerald-600" />
+      <BadgeCheckIcon className="size-4 text-emerald-400" />
     </span>
   ) : (
     <span
@@ -50,7 +50,6 @@ function Selo({ contaId }: { contaId: string }) {
 
 function Cartao({
   cor,
-  texto,
   logo,
   nome,
   subtitulo,
@@ -61,7 +60,6 @@ function Cartao({
   indice,
 }: {
   cor: string
-  texto: string
   logo: ReactNode
   nome: string
   subtitulo: string
@@ -74,16 +72,16 @@ function Cartao({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-2xl p-3.5 shadow-[0_-6px_16px_-6px_rgb(0_0_0/0.7)] ring-1 ring-white/10 transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-[0.99]",
+        "relative overflow-hidden rounded-2xl p-3.5 text-white shadow-[0_-8px_18px_-8px_rgb(0_0_0/0.9)] transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-[0.99]",
       )}
       style={
         {
           height: ALTURA,
           marginTop: primeiro ? 0 : FAIXA - ALTURA,
           zIndex: indice,
-          color: texto,
-          // Cor do banco com brilho no canto e um degradê para o escuro
-          background: `radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.22), transparent 55%), linear-gradient(135deg, ${cor}, color-mix(in oklab, ${cor} 55%, black))`,
+          // Cartão escuro; a cor do banco só num brilho no canto, num filete no topo e na borda
+          background: `radial-gradient(90% 140% at 100% 0%, color-mix(in oklab, ${cor} 32%, transparent), transparent 60%), radial-gradient(60% 80% at 0% 100%, color-mix(in oklab, ${cor} 10%, transparent), transparent 70%), linear-gradient(160deg, oklch(0.22 0.005 265), oklch(0.15 0.004 265))`,
+          boxShadow: `inset 0 1px 0 color-mix(in oklab, ${cor} 55%, transparent), inset 0 0 0 1px color-mix(in oklab, ${cor} 22%, rgb(255 255 255 / 0.06)), 0 -8px 18px -8px rgb(0 0 0 / 0.9)`,
         } as CSSProperties
       }
     >
@@ -92,7 +90,7 @@ function Cartao({
         <span className="flex size-[22px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 ring-1 ring-black/10">{logo}</span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight">{nome}</span>
         {selo}
-        <span className={cn("shrink-0 text-[15px] font-semibold tracking-tight tabular-nums", saldo < -0.005 && "rounded-md bg-black/35 px-1.5 text-rose-200")}>
+        <span className={cn("shrink-0 text-[15px] font-semibold tracking-tight tabular-nums", saldo < -0.005 && "text-rose-400")}>
           {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
         </span>
       </div>
@@ -100,10 +98,10 @@ function Cartao({
       <div className={cn("absolute inset-x-3.5 bottom-3 flex items-end justify-between", !ultimo && "opacity-0")}>
         <span className="grid gap-1">
           {/* chip */}
-          <span className="h-5 w-7 rounded-[5px] bg-gradient-to-br from-amber-200/90 to-amber-500/80 ring-1 ring-black/15" />
-          <span className="text-[11px] opacity-80">{subtitulo}</span>
+          <span className="h-5 w-7 rounded-[5px] bg-gradient-to-br from-zinc-200/80 to-zinc-500/70 ring-1 ring-black/20" />
+          <span className="text-[11px] text-white/60">{subtitulo}</span>
         </span>
-        <span className="text-[10px] tracking-[0.2em] uppercase opacity-70">saldo hoje</span>
+        <span className="text-[10px] tracking-[0.2em] text-white/45 uppercase">saldo hoje</span>
       </div>
     </div>
   )
@@ -130,7 +128,6 @@ export function CarteiraDeContas({ itens, semCarteira, onCarteira }: { itens: { 
                 primeiro={i === 0}
                 ultimo={i === n - 1}
                 cor={dinheiro ? "#059669" : info.cor}
-                texto={dinheiro ? "#ffffff" : info.texto}
                 logo={dinheiro ? <BanknoteIcon className="size-3.5 text-emerald-700" /> : <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-[22px] rounded-full" />}
                 nome={c.nome}
                 subtitulo={dinheiro ? "dinheiro em espécie" : c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"}
@@ -148,7 +145,6 @@ export function CarteiraDeContas({ itens, semCarteira, onCarteira }: { itens: { 
               primeiro={itens.length === 0}
               ultimo
               cor="#059669"
-              texto="#ffffff"
               logo={<BanknoteIcon className="size-3.5 text-emerald-700" />}
               nome="Carteira (dinheiro)"
               subtitulo="dinheiro em espécie"

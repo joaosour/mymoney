@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Início: saldos em cartões empilhados e faixa de ponta a ponta",
+    "titulo": "Projeção: aba inicial configurável e seletor de banco corrigido; cartões escuros",
     "itens": [
-      "Saldos das contas como cartões empilhados (carteira): cor do banco, logo, nome, saldo e selo de verificado (ou a diferença com o banco); o último aparece inteiro; Carteira em dinheiro também vira cartão; total das contas em cima",
-      "Faixa Tudo certo / pendências de ponta a ponta, sem bordas laterais, com a luz correndo nas bordas de cima e de baixo"
+      "Pessoal × Empresa: a lista do seletor de banco abria no canto da tela (Select sem valor para alinhar); agora abre logo abaixo do botão",
+      "Engrenagem na Projeção e item em Configurações para escolher a aba que abre primeiro: Geral, Pessoal × Empresa ou a última usada",
+      "Cartões de saldo do Início escuros, com a cor do banco só num brilho no canto e na borda; selo de verificado verde"
     ]
   },
   {
-    "hash": "d75c3ee",
+    "hash": "17f305b",
+    "data": "2026-12-12",
+    "titulo": "Projeção: aba inicial configurável e seletor de banco corrigido; cartões escuros",
+    "itens": [
+      "Pessoal × Empresa: a lista do seletor de banco abria no canto da tela (Select sem valor para alinhar); agora abre logo abaixo do botão",
+      "Engrenagem na Projeção e item em Configurações para escolher a aba que abre primeiro: Geral, Pessoal × Empresa ou a última usada",
+      "Cartões de saldo do Início escuros, com a cor do banco só num brilho no canto e na borda; selo de verificado verde"
+    ]
+  },
+  {
+    "hash": "5103822",
     "data": "2026-12-12",
     "titulo": "Início: saldos em cartões empilhados e faixa de ponta a ponta",
     "itens": [

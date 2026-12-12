@@ -158,7 +158,7 @@ export function PessoalEmpresa({
                         <span className="truncate text-xs">{c.nome}</span>
                       </span>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                       {candidatas.map((x) => (
                         <SelectItem key={x.id} value={x.id}>
                           {x.nome}
