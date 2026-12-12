@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
-import { AlertTriangleIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftRightIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfigNotificacoes, LembreteDialog, ListaLembretes } from "@/components/Lembretes"
@@ -15,6 +15,7 @@ import { temLembretes } from "@/lib/hora"
 import { excluirLembrete, useInvalidarLembretes, useProximosLembretes, type Lembrete } from "@/lib/notificacoes"
 import { descreverRegra, horasDoAviso, useNotificacoesAuto, type AvisoDiario as AvisoDiarioT, type NotificacoesAuto, type RegraLembrete } from "@/lib/notificacoesAuto"
 import { supabase } from "@/lib/supabase"
+import { ALERTA_BANCO_PADRAO } from "@/lib/alertaBanco"
 import { DESCRICOES } from "@/navigation"
 import { cn } from "@/lib/utils"
 
@@ -233,6 +234,7 @@ export function ConfigPrevistos() {
 
 function AvisosAutomaticos() {
   const { atual, gravar } = useNotificacoesAuto()
+  const alerta = { ...ALERTA_BANCO_PADRAO, ...(atual.alertaBanco ?? {}) }
   const salvar = (novo: NotificacoesAuto) =>
     void gravar(novo)
       .then(() => toast.success("Notificações salvas"))
@@ -261,6 +263,26 @@ function AvisosAutomaticos() {
       </Cartao>
       <Cartao titulo="Previstos e recorrentes" descricao="Antes da data de cada conta a pagar ou a receber em aberto.">
         <ConfigPrevistos />
+      </Cartao>
+      <Cartao titulo="Alerta de banco (Pessoal × Empresa)" descricao="Quando um banco não vai dar conta da sua parte num dia (a mesma conta da Projeção). Agendado ao abrir o Início neste aparelho.">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>Avisar antes</span>
+          <Switch checked={alerta.ativo} onCheckedChange={(ativo) => salvar({ ...atual, alertaBanco: { ...alerta, ativo } })} />
+        </label>
+        {alerta.ativo && (
+          <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Input
+              type="number"
+              min={1}
+              max={10}
+              className="campo-compacto h-8 w-16"
+              value={alerta.dias}
+              onChange={(e) => salvar({ ...atual, alertaBanco: { ...alerta, dias: Math.max(1, Math.min(10, Number(e.target.value) || 3)) } })}
+            />
+            dia(s) antes, às
+            <Input type="time" step={60} className="campo-compacto h-8 w-28" value={alerta.hora} onChange={(e) => e.target.value && salvar({ ...atual, alertaBanco: { ...alerta, hora: e.target.value } })} />
+          </label>
+        )}
       </Cartao>
       <Cartao titulo="Faturas" descricao="Antes do vencimento das faturas ainda não pagas.">
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -331,6 +353,7 @@ const POR_PAGINA = 30
 /** Tipo do aviso pela chave (ex.: "saldos:2026-12-12") ou lembrete criado por você */
 function tipoDoAviso(l: Lembrete): { icone: LucideIcon; cor: string; rotulo: string } {
   const chave = (l as Lembrete & { chave?: string | null }).chave ?? ""
+  if (chave.startsWith("alerta-banco")) return { icone: ArrowLeftRightIcon, cor: "text-rose-300 bg-rose-500/15", rotulo: "Alerta de banco" }
   if (chave.startsWith("resumo")) return { icone: ListIcon, cor: "text-sky-300 bg-sky-500/15", rotulo: "Resumo do dia" }
   if (chave.startsWith("saldos")) return { icone: LandmarkIcon, cor: "text-emerald-300 bg-emerald-500/15", rotulo: "Saldos" }
   if (chave.startsWith("atrasados")) return { icone: AlertTriangleIcon, cor: "text-amber-300 bg-amber-500/15", rotulo: "Atrasados" }

@@ -10,6 +10,7 @@ import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Modo } from "@/lib/modo"
 import { useResumoPessoalEmpresa, type Uso } from "@/lib/pessoalEmpresa"
+import { useAgendarAlertasDeBanco } from "@/lib/alertaBanco"
 import { cn } from "@/lib/utils"
 
 type Tom = "rose" | "amber" | "sky" | "emerald"
@@ -63,6 +64,8 @@ export function AvisosInicio({
 }) {
   const navigate = useNavigate()
   const resumo = useResumoPessoalEmpresa(hoje, fim)
+  // Notificação dias antes do dia em que um banco não dá conta (Mais → Notificações)
+  useAgendarAlertasDeBanco(resumo, hoje)
   const usos: Uso[] = modo === "tudo" ? ["pessoal", "empresa"] : [modo]
   const irPara = (dia?: string) => navigate(`/projecao?aba=pessoal-empresa${dia ? `&dia=${dia}` : ""}`)
 

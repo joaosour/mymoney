@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Pessoal × Empresa: registrar o repasse com revisão antes",
+    "titulo": "Notificação de alerta de banco 3 dias antes",
     "itens": [
-      "Botão \"Registrar repasse\" no banco que manda; abre uma revisão (sai de, entra em, valor editável, data, situação e por quê) e só grava ao confirmar: transferência prevista com etiqueta \"repasse\", com Desfazer",
-      "A simulação desconta o repasse já registrado no dia (não conta duas vezes); registrado a menor, o resto continua sugerido",
-      "Testes dos dois casos"
+      "Quando um banco não vai dar conta da sua parte (Pessoal × Empresa), agenda um lembrete 3 dias antes às 09:00 (ou na hora, se já passou)",
+      "Atualiza o texto/valor e apaga o pendente se o problema sumir",
+      "Agendado ao abrir o Início, só no aparelho com notificações ativas; quem envia é o servidor (lembretes pendentes)",
+      "Card em Notificações para ligar/desligar, dias antes e horário; ícone próprio no histórico; testes do agendamento"
     ]
   },
   {
-    "hash": "daecc68",
+    "hash": "1cc0302",
+    "data": "2026-12-12",
+    "titulo": "Notificação de alerta de banco 3 dias antes",
+    "itens": [
+      "Quando um banco não vai dar conta da sua parte (Pessoal × Empresa), agenda um lembrete 3 dias antes às 09:00 (ou na hora, se já passou)",
+      "Atualiza o texto/valor e apaga o pendente se o problema sumir",
+      "Agendado ao abrir o Início, só no aparelho com notificações ativas; quem envia é o servidor (lembretes pendentes)",
+      "Card em Notificações para ligar/desligar, dias antes e horário; ícone próprio no histórico; testes do agendamento"
+    ]
+  },
+  {
+    "hash": "d4c2298",
     "data": "2026-12-12",
     "titulo": "Pessoal × Empresa: registrar o repasse com revisão antes",
     "itens": [

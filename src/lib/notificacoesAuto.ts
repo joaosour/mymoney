@@ -20,6 +20,8 @@ export type NotificacoesAuto = {
   atrasados: AvisoDiario
   previstos: { ativo: boolean; alcance: "recorrentes" | "todos"; regras: RegraLembrete[] }
   faturas: { ativo: boolean; regras: RegraLembrete[] }
+  /** Alerta de banco do Pessoal × Empresa: dias antes e horário (lib/alertaBanco) */
+  alertaBanco?: { ativo: boolean; dias: number; hora: string }
   /** Registros (transação, recorrência ou fatura) que não devem mais gerar avisos */
   silenciados: string[]
 }

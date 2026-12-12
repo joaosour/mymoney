@@ -283,6 +283,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Aba Pessoal × Empresa: banco pessoal e banco da empresa lado a lado, dia a dia; fatura dividida em parte pessoal e parte da empresa, com o repasse entre os bancos no dia; alerta no dia em que um banco não dá conta (quanto falta, por quê, se o outro banco cobre)",
       "Simulações compartilhadas entre as abas da Projeção: aparelhos marcados (estoque, troca, a caminho, com data e botão Sugerir) e entradas avulsas",
       "Pessoal × Empresa: botão Registrar repasse no dia; tela de revisão (de onde, para onde, valor editável, data e por quê) e só grava ao confirmar, como transferência prevista com etiqueta repasse; repasse registrado não conta duas vezes na projeção",
+      "Notificação de alerta de banco: quando um banco não vai dar conta da sua parte, avisa 3 dias antes às 09:00 (dias e hora ajustáveis em Notificações); atualiza ou apaga sozinho se o problema mudar",
       "Pessoal × Empresa: cada registro do dia numa linha com fundo leve, nome e valor alinhados",
       "Prévia dentro do simulador: mostra o pior dia (negativo, ou o menor saldo) dos próximos 3 meses, com botões de mês, e o saldo muda enquanto você digita o valor; avisa quanto ainda falta para não ficar negativo",
       "No simulador: entradas incluídas aparecem logo abaixo do menor saldo (toque para editar, X para tirar, Limpar para zerar), com os dias em volta do pior dia e o saldo de antes riscado",
