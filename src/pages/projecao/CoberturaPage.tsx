@@ -1,136 +1,173 @@
-// Cobertura do saldo: separa a projeção em Pessoal e Empresa (sem filtrar), mostra de que conta e
-// de que movimentos vem o negativo e responde quanto vender do estoque (ou quanto arrumar) até o
-// dia em que o saldo fica negativo.
+// Cobertura do saldo: uma mini projeção por conta (Nubank = pessoal, Mercado Pago = empresa...),
+// igual à Projeção filtrada naquela conta, com cada movimento e o saldo depois dele. Mostra quando a
+// conta fica negativa e como cobrir: transferindo da outra conta, vendendo aparelhos ou arrumando o
+// que faltar.
 import { useMemo, useState } from "react"
-import { Link } from "react-router"
-import { AlertTriangleIcon, BriefcaseIcon, CheckCircle2Icon, CreditCardIcon, LayersIcon, PackageIcon, TrendingDownIcon, UserIcon } from "lucide-react"
+import { useNavigate } from "react-router"
+import { AlertTriangleIcon, ArrowRightIcon, CheckCircle2Icon, ChevronDownIcon, CreditCardIcon, PackageIcon } from "lucide-react"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { MesNavegador } from "@/components/MesNavegador"
+import { salvarConta } from "@/components/SeletorConta"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useCartoes } from "@/lib/api"
 import { emEstoque, useProdutosBrick } from "@/lib/api-brick"
-import { useContas, useFaturasAPagar, useLancamentos, type FaturaAPagar } from "@/lib/api-lancamentos"
+import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { nomeDoItem, usePedidos } from "@/lib/api-pedidos"
-import { restanteNoModo } from "@/lib/composicao"
 import { dataCurta, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { contasNoModo, ehEmpresa, noModo } from "@/lib/modo"
-import { contaPagadora, movimentosDe, periodoNecessario, projetar, projetarContas, type DiaProjecao, type Movimento } from "@/lib/projecao"
-import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { ehEmpresa, useModo } from "@/lib/modo"
+import { contaPagadora, movimentosDe, periodoNecessario, projetar, type DiaProjecao, type Movimento } from "@/lib/projecao"
+import { nomeDe, type Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
-type Bolso = "tudo" | "pessoal" | "empresa"
-const BOLSOS: { id: Bolso; nome: string; icone: typeof UserIcon }[] = [
-  { id: "pessoal", nome: "Pessoal", icone: UserIcon },
-  { id: "empresa", nome: "Empresa", icone: BriefcaseIcon },
-  { id: "tudo", nome: "Tudo junto", icone: LayersIcon },
-]
 const r2 = (v: number) => Math.round(v * 100) / 100
+const ehFlash = (c: Conta) => /flash/i.test(`${c.banco ?? ""} ${c.nome}`)
 
-type Resumo = { dias: DiaProjecao[]; hoje: number; minimo: DiaProjecao; primeiroNegativo: DiaProjecao | null; fim: number }
-
-function resumir(dias: DiaProjecao[]): Resumo | null {
-  const validos = dias.filter((d) => !Number.isNaN(d.saldo))
-  if (!validos.length) return null
-  const minimo = validos.reduce((m, d) => (d.saldo < m.saldo ? d : m), validos[0])
-  return { dias: validos, hoje: validos[0].saldo, minimo, primeiroNegativo: validos.find((d) => d.saldo < -0.005) ?? null, fim: validos[validos.length - 1].saldo }
+type Analise = {
+  conta: Conta
+  /** Saldo no fim de ontem (antes dos movimentos de hoje) */
+  inicial: number
+  dias: DiaProjecao[]
+  minimo: DiaProjecao
+  primeiroNegativo: DiaProjecao | null
+  fim: number
 }
 
-/** Movimentos de um bolso: lançamentos do modo e só a parte do modo de cada fatura */
-function movimentosDoBolso(b: Bolso, lancamentos: Transacao[], faturas: FaturaAPagar[], contaDaFatura: (f: FaturaAPagar) => string | null): Movimento[] {
-  const lanc = lancamentos.filter((t) => noModo(b, t))
-  const fats = b === "tudo" ? faturas : faturas.map((f) => ({ ...f, restante: restanteNoModo(f, b) })).filter((f) => f.restante > 0.005)
-  return movimentosDe(lanc, fats, contaDaFatura)
+/** Dia anterior ao primeiro negativo (o dinheiro precisa estar lá), nunca antes de hoje */
+const prazoDe = (a: Analise) => {
+  const d = somarDias((a.primeiroNegativo ?? a.minimo).data, -1)
+  return d < hojeISO() ? hojeISO() : d
 }
-
-type Fonte = "estoque" | "troca" | "caminho"
-type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
 
 export function CoberturaPage() {
   const hoje = hojeISO()
   const contas = useContas()
   const cartoes = useCartoes()
+  const { modo } = useModo()
   const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
+  const [comFlash, setComFlash] = useState(false)
   const fim = somarDias(somarMeses(mes, 1), -1)
-  const lista = useMemo(() => contas.data ?? [], [contas.data])
-  const { desde, ate } = periodoNecessario(lista, hoje, fim < hoje ? hoje : fim)
+  const todas = useMemo(() => contas.data ?? [], [contas.data])
+  const { desde, ate } = periodoNecessario(todas, hoje, fim)
+  // Sem o filtro Pessoal/Empresa: cada conta inteira, como na Projeção no modo Tudo
   const lancamentos = useLancamentos(desde, ate, null, { semModo: true })
   const faturas = useFaturasAPagar(desde, ate, { semModo: true })
 
-  const calculo = useMemo(() => {
-    if (!lista.length || !lancamentos.data || !faturas.data || fim < hoje) return null
-    const pagadora = contaPagadora(cartoes.data ?? [], lista)
-    const movs = Object.fromEntries(BOLSOS.map((b) => [b.id, movimentosDoBolso(b.id, lancamentos.data!, faturas.data!, pagadora)])) as Record<Bolso, Movimento[]>
-    const resumos = Object.fromEntries(BOLSOS.map((b) => [b.id, resumir(projetarContas(contasNoModo(lista, b.id), movs[b.id], hoje, fim))])) as Record<Bolso, Resumo | null>
-    // Cada conta em cada bolso, dia a dia (para a tabela por conta)
-    const porConta = lista.map((c) => ({
-      conta: c,
-      pessoal: projetar(contasNoModo([c], "pessoal")[0], movs.pessoal.filter((m) => m.contaId === c.id), hoje, fim),
-      empresa: projetar(contasNoModo([c], "empresa")[0], movs.empresa.filter((m) => m.contaId === c.id), hoje, fim),
-    }))
-    return { movs, resumos, porConta }
-  }, [lista, cartoes.data, lancamentos.data, faturas.data, hoje, fim])
+  const analises = useMemo((): Analise[] => {
+    if (!lancamentos.data || !faturas.data) return []
+    const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], todas))
+    return todas
+      .filter((c) => comFlash || !ehFlash(c))
+      .map((c) => {
+        const dias = projetar(c, movs.filter((m) => m.contaId === c.id), hoje, fim).filter((d) => !Number.isNaN(d.saldo))
+        if (!dias.length) return null
+        const minimo = dias.reduce((m, d) => (d.saldo < m.saldo ? d : m), dias[0])
+        return {
+          conta: c,
+          inicial: r2(dias[0].saldo - dias[0].saldoDia),
+          dias,
+          minimo,
+          primeiroNegativo: dias.find((d) => d.saldo < -0.005) ?? null,
+          fim: dias[dias.length - 1].saldo,
+        }
+      })
+      .filter((a): a is Analise => !!a)
+      // Pessoal primeiro (Nubank), depois empresa (Mercado Pago)
+      .sort((a, b) => (a.conta.entidade_padrao === b.conta.entidade_padrao ? 0 : a.conta.entidade_padrao === "pessoal" ? -1 : 1))
+  }, [lancamentos.data, faturas.data, cartoes.data, todas, comFlash, hoje, fim])
 
-  // Bolso analisado: o primeiro que fica negativo (Tudo, depois Pessoal, depois Empresa)
-  const [escolhido, setEscolhido] = useState<Bolso | null>(null)
-  const alvo: Bolso =
-    escolhido ?? (["tudo", "pessoal", "empresa"] as Bolso[]).find((b) => (calculo?.resumos[b]?.minimo.saldo ?? 0) < 0) ?? "tudo"
-  const resumoAlvo = calculo?.resumos[alvo] ?? null
+  const negativas = analises.filter((a) => a.primeiroNegativo)
   const carregando = contas.isLoading || lancamentos.isLoading || faturas.isLoading
 
   return (
     <>
       <PageHeader
         titulo="Cobertura do saldo"
-        descricao="A projeção separada em Pessoal e Empresa, sem precisar filtrar: de onde vem o negativo e quanto vender (ou arrumar) para cobrir até o dia certo."
+        descricao="Cada conta com a sua mini projeção (igual à Projeção filtrada nela): o que entra, o que sai, quando fica negativa e como cobrir."
       >
         <MesNavegador mes={mes} onChange={(m) => setMes(m < primeiroDiaDoMes(hoje) ? primeiroDiaDoMes(hoje) : m)} solto />
       </PageHeader>
 
       {carregando ? (
         <div className="grid gap-3">
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-48 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
         </div>
       ) : lancamentos.error || faturas.error ? (
         <Card className="border-destructive/40">
           <CardContent className="py-6 text-sm text-destructive">{(lancamentos.error ?? faturas.error)!.message}</CardContent>
         </Card>
-      ) : !calculo ? (
-        <Card className="border-dashed">
-          <CardContent className="py-6 text-sm text-muted-foreground">Nada para projetar neste período.</CardContent>
-        </Card>
       ) : (
         <div className="grid gap-4">
-          <p className="px-1 text-xs text-muted-foreground">
-            De hoje ({dataCurta(hoje)}) até {dataCurta(fim)} ({nomeMes(mes)}), todas as contas. Pessoal + Empresa = Tudo junto. Toque num bolso para analisar.
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {BOLSOS.map((b) => (
-              <CartaoBolso key={b.id} bolso={b} resumo={calculo.resumos[b.id]} ativo={alvo === b.id} onClick={() => setEscolhido(b.id)} />
-            ))}
+          <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
+            <span>
+              De hoje ({dataCurta(hoje)}) até {dataCurta(fim)} ({nomeMes(mes)}).
+            </span>
+            <label className="flex shrink-0 items-center gap-2">
+              Flash <Switch checked={comFlash} onCheckedChange={setComFlash} />
+            </label>
           </div>
 
-          {resumoAlvo && (
-            <>
-              <Diagnostico bolso={alvo} resumos={calculo.resumos} />
-              <PorConta porConta={calculo.porConta} dia={resumoAlvo.minimo.data} bolso={alvo} />
-              <OQueDerruba resumo={resumoAlvo} bolso={alvo} />
-              <ComoCobrir resumo={resumoAlvo} bolso={alvo} resumos={calculo.resumos} />
-            </>
-          )}
-          <p className="px-1 text-center text-xs text-muted-foreground">
-            Para ver dia a dia com filtros e simular vendas, use a{" "}
-            <Link to="/projecao" className="text-primary underline-offset-2 hover:underline">
-              Projeção
-            </Link>
-            .
-          </p>
+          {/* Resumo: uma linha por conta */}
+          <Card className="gap-0 py-0">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 border-b px-4 py-2 text-[11px] font-medium text-muted-foreground uppercase">
+              <span>Conta</span>
+              <span className="text-right">Hoje</span>
+              <span className="text-right">Menor saldo</span>
+            </div>
+            <ul className="divide-y">
+              {analises.map((a) => (
+                <li key={a.conta.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-2.5 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <BancoLogo banco={a.conta.banco} de={a.conta.id} className="size-7 shrink-0 rounded-full" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{a.conta.nome}</span>
+                      <span className="block text-[11px] text-muted-foreground">{a.conta.entidade_padrao === "empresa" ? "empresa" : "pessoal"}</span>
+                    </span>
+                  </span>
+                  <Dinheiro valor={a.dias[0].saldo} className="text-right" />
+                  <span className="text-right leading-tight">
+                    <Dinheiro valor={a.minimo.saldo} className={cn("block font-semibold", a.minimo.saldo >= 0 && "text-emerald-400")} />
+                    <span className="text-[11px] text-muted-foreground">{dataCurta(a.minimo.data)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          {/* Resposta direta */}
+          <Card className={cn("py-0", negativas.length ? "border-rose-500/40" : "border-emerald-500/30")}>
+            <CardContent className="grid gap-1.5 p-4 text-sm">
+              {negativas.length === 0 ? (
+                <p className="flex items-start gap-2">
+                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" /> Nenhuma conta fica negativa até {dataCurta(fim)}.
+                </p>
+              ) : (
+                negativas.map((a) => (
+                  <p key={a.conta.id} className="flex items-start gap-2">
+                    <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-400" />
+                    <span>
+                      <strong>{a.conta.nome}</strong> fica negativo em {dataCurta(a.primeiroNegativo!.data)} e chega a{" "}
+                      <Dinheiro valor={a.minimo.saldo} className="font-semibold" /> em {dataCurta(a.minimo.data)}. Precisa de{" "}
+                      <strong className="tabular-nums">{formatarMoeda(-a.minimo.saldo)}</strong> até {dataCurta(prazoDe(a))}.
+                    </span>
+                  </p>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {negativas.map((a) => (
+            <ComoCobrir key={a.conta.id} alvo={a} outras={analises.filter((x) => x.conta.id !== a.conta.id)} />
+          ))}
+
+          {analises.map((a) => (
+            <MiniProjecao key={a.conta.id} analise={a} modoTudo={modo === "tudo"} />
+          ))}
         </div>
       )}
     </>
@@ -141,200 +178,125 @@ function Dinheiro({ valor, className }: { valor: number; className?: string }) {
   return <span className={cn("tabular-nums whitespace-nowrap", valor < -0.005 && "text-rose-400", className)}>{formatarMoeda(valor)}</span>
 }
 
-function CartaoBolso({ bolso, resumo, ativo, onClick }: { bolso: (typeof BOLSOS)[number]; resumo: Resumo | null; ativo: boolean; onClick: () => void }) {
-  const Icone = bolso.icone
-  const negativo = !!resumo && resumo.minimo.saldo < -0.005
+/** Texto curto do que é do outro uso dentro de uma fatura (ex.: iPhone pago no cartão pessoal) */
+function parteDoOutroUso(m: Movimento, conta: Conta): string | null {
+  if (m.tipo !== "fatura" || !m.fatura.composicao) return null
+  const c = m.fatura.composicao
+  if (conta.entidade_padrao === "pessoal" && c.empresa > 0.005)
+    return `inclui ${formatarMoeda(c.empresa)} da empresa${c.iphone > 0.005 ? ` (iPhone ${formatarMoeda(c.iphone)})` : ""}`
+  if (conta.entidade_padrao === "empresa" && c.pessoal > 0.005) return `inclui ${formatarMoeda(c.pessoal)} pessoal`
+  return null
+}
+
+/** A conta dia a dia: saldo de hoje, cada movimento e o saldo depois de cada dia */
+function MiniProjecao({ analise: a, modoTudo }: { analise: Analise; modoTudo: boolean }) {
+  const navigate = useNavigate()
+  const [aberta, setAberta] = useState(!!a.primeiroNegativo)
+  const comMovimento = a.dias.filter((d) => d.movimentos.length > 0)
+  const entradas = a.dias.reduce((s, d) => s + d.entradas, 0)
+  const saidas = a.dias.reduce((s, d) => s + d.saidas, 0)
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "grid min-w-0 gap-1 rounded-xl border bg-card p-2.5 text-left text-xs shadow-sm transition-colors",
-        ativo && "border-primary ring-1 ring-primary",
-        negativo ? "bg-rose-500/5" : "",
-      )}
-    >
-      <span className="flex items-center gap-1 font-medium">
-        <Icone className="size-3.5 shrink-0" /> <span className="truncate">{bolso.nome}</span>
-      </span>
-      {resumo ? (
-        <>
-          <span className="text-[10px] text-muted-foreground">menor saldo</span>
-          <Dinheiro valor={resumo.minimo.saldo} className={cn("text-sm font-semibold", !negativo && "text-emerald-400")} />
-          <span className="text-[10px] text-muted-foreground">em {dataCurta(resumo.minimo.data)}</span>
-          <span className="mt-1 border-t pt-1 text-[10px] text-muted-foreground">
-            fim do mês <Dinheiro valor={resumo.fim} className="text-foreground" />
+    <Card className="gap-0 py-0">
+      <button type="button" onClick={() => setAberta(!aberta)} className="flex items-center gap-3 px-4 py-3 text-left">
+        <BancoLogo banco={a.conta.banco} de={a.conta.id} className="size-8 shrink-0 rounded-full" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">Mini projeção · {a.conta.nome}</span>
+          <span className="block text-[11px] text-muted-foreground">
+            entra {formatarMoeda(entradas)} · sai {formatarMoeda(saidas)} · fim do mês {formatarMoeda(a.fim)}
           </span>
-        </>
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      )}
-    </button>
-  )
-}
-
-/** Frase que explica o resultado: qual bolso puxa para baixo e se o outro cobre */
-function Diagnostico({ bolso, resumos }: { bolso: Bolso; resumos: Record<Bolso, Resumo | null> }) {
-  const r = resumos[bolso]!
-  const p = resumos.pessoal
-  const e = resumos.empresa
-  const dia = r.minimo.data
-  const saldoEm = (x: Resumo | null) => x?.dias.find((d) => d.data === dia)?.saldo ?? 0
-  const sp = saldoEm(p)
-  const se = saldoEm(e)
-  const ok = r.minimo.saldo >= -0.005
-  return (
-    <Card className={cn("py-0", ok ? "border-emerald-500/30" : "border-rose-500/40")}>
-      <CardContent className="grid gap-2 p-4 text-sm">
-        <p className="flex items-start gap-2 font-medium">
-          {ok ? <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" /> : <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-400" />}
-          {ok
-            ? `${BOLSOS.find((b) => b.id === bolso)!.nome}: não fica negativo até o fim do período.`
-            : `${BOLSOS.find((b) => b.id === bolso)!.nome}: fica negativo a partir de ${dataCurta(r.primeiroNegativo!.data)}; o pior é ${dataCurta(dia)}.`}
-        </p>
-        {bolso === "tudo" ? (
-          <p className="text-xs text-muted-foreground">
-            Em {dataCurta(dia)}: Pessoal <Dinheiro valor={sp} className="font-medium text-foreground" /> + Empresa{" "}
-            <Dinheiro valor={se} className="font-medium text-foreground" /> = <Dinheiro valor={r.minimo.saldo} className="font-medium text-foreground" />.{" "}
-            {sp < 0 && se < 0
-              ? "Os dois bolsos estão negativos nesse dia."
-              : sp < 0
-                ? se > 0
-                  ? `O negativo vem do Pessoal; a Empresa tem ${formatarMoeda(se)} nesse dia${se + sp >= 0 ? " e cobriria." : ", mas não cobre tudo."}`
-                  : "O negativo vem do Pessoal."
-                : se < 0
-                  ? sp > 0
-                    ? `O negativo vem da Empresa; o Pessoal tem ${formatarMoeda(sp)} nesse dia${se + sp >= 0 ? " e cobriria." : ", mas não cobre tudo."}`
-                    : "O negativo vem da Empresa."
-                  : ""}
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            O outro bolso ({bolso === "pessoal" ? "Empresa" : "Pessoal"}) tem <Dinheiro valor={bolso === "pessoal" ? se : sp} className="font-medium text-foreground" /> em {dataCurta(dia)}.
-            {" "}Conta que é de um uso e paga coisa do outro (ex.: Nubank pagando fatura com iPhone) aparece abaixo, por conta.
-          </p>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-/** Saldo de cada conta no dia, separado em Pessoal e Empresa */
-function PorConta({ porConta, dia, bolso }: { porConta: { conta: Conta; pessoal: DiaProjecao[]; empresa: DiaProjecao[] }[]; dia: string; bolso: Bolso }) {
-  const linhas = porConta
-    .map(({ conta, pessoal, empresa }) => {
-      const p = pessoal.find((d) => d.data === dia)?.saldo ?? Number.NaN
-      const e = empresa.find((d) => d.data === dia)?.saldo ?? Number.NaN
-      return { conta, p: Number.isNaN(p) ? 0 : p, e: Number.isNaN(e) ? 0 : e }
-    })
-    .filter((l) => Math.abs(l.p) > 0.005 || Math.abs(l.e) > 0.005)
-  const tot = linhas.reduce((a, l) => ({ p: a.p + l.p, e: a.e + l.e }), { p: 0, e: 0 })
-  return (
-    <Card className="gap-0 py-0">
-      <div className="border-b px-4 py-2.5">
-        <p className="text-sm font-medium">Por conta em {dataCurta(dia)}</p>
-        <p className="text-[11px] text-muted-foreground">
-          Quanto de cada conta é pessoal e quanto é da empresa nesse dia. Negativo numa coluna = aquela conta pagou mais desse uso do que tinha dele.
-        </p>
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3 px-4 py-2 text-[11px] font-medium text-muted-foreground uppercase">
-        <span>Conta</span>
-        <span className={cn("text-right", bolso === "pessoal" && "text-foreground")}>Pessoal</span>
-        <span className={cn("text-right", bolso === "empresa" && "text-foreground")}>Empresa</span>
-        <span className={cn("text-right", bolso === "tudo" && "text-foreground")}>Total</span>
-      </div>
-      <ul className="divide-y">
-        {linhas.map(({ conta, p, e }) => (
-          <li key={conta.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-3 px-4 py-2 text-xs">
-            <span className="flex min-w-0 items-center gap-2">
-              <BancoLogo banco={conta.banco} de={conta.id} tamanho="sm" className="size-5 shrink-0 rounded" />
-              <span className="truncate">{conta.nome}</span>
-            </span>
-            <Dinheiro valor={r2(p)} className="text-right" />
-            <Dinheiro valor={r2(e)} className="text-right" />
-            <Dinheiro valor={r2(p + e)} className="text-right font-semibold" />
-          </li>
-        ))}
-        <li className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-3 bg-muted/30 px-4 py-2 text-xs font-semibold">
-          <span>Total</span>
-          <Dinheiro valor={r2(tot.p)} className="text-right" />
-          <Dinheiro valor={r2(tot.e)} className="text-right" />
-          <Dinheiro valor={r2(tot.p + tot.e)} className="text-right" />
-        </li>
-      </ul>
-    </Card>
-  )
-}
-
-/** As maiores saídas de hoje até o pior dia do bolso */
-function OQueDerruba({ resumo, bolso }: { resumo: Resumo; bolso: Bolso }) {
-  const saidas = resumo.dias
-    .filter((d) => d.data <= resumo.minimo.data)
-    .flatMap((d) => d.movimentos)
-    .filter((m) => !m.entrada)
-    .sort((a, b) => b.valor - a.valor)
-  const entradas = resumo.dias.filter((d) => d.data <= resumo.minimo.data).reduce((a, d) => a + d.entradas, 0)
-  const totalSaidas = saidas.reduce((a, m) => a + m.valor, 0)
-  const [todas, setTodas] = useState(false)
-  const visiveis = todas ? saidas : saidas.slice(0, 8)
-  return (
-    <Card className="gap-0 py-0">
-      <div className="border-b px-4 py-2.5">
-        <p className="flex items-center gap-1.5 text-sm font-medium">
-          <TrendingDownIcon className="size-4 text-rose-400" /> O que puxa para baixo até {dataCurta(resumo.minimo.data)}
-        </p>
-        <p className="text-[11px] text-muted-foreground">
-          Saídas {formatarMoeda(totalSaidas)} · entradas {formatarMoeda(entradas)} · saldo hoje {formatarMoeda(resumo.hoje)}
-          {bolso !== "tudo" && " (só a parte deste bolso de cada fatura)"}
-        </p>
-      </div>
-      {saidas.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-muted-foreground">Nenhuma saída no período.</p>
-      ) : (
-        <ul className="divide-y">
-          {visiveis.map((m) => (
-            <li key={m.tipo === "fatura" ? m.fatura.id : m.item.id} className="flex items-center gap-2 px-4 py-2 text-xs">
-              <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(m.data).slice(0, 5)}</span>
-              {m.tipo === "fatura" && <CreditCardIcon className="size-3.5 shrink-0 text-orange-400" />}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome}` : nomeDe(m.item)}</span>
-                {m.tipo === "fatura" && bolso === "tudo" && m.fatura.composicao && (
-                  <span className="block text-[10px] text-muted-foreground">
-                    pessoal {formatarMoeda(m.fatura.composicao.pessoal)} · empresa {formatarMoeda(m.fatura.composicao.empresa)}
-                  </span>
-                )}
-              </span>
-              {m.tipo === "lancamento" && bolso === "tudo" && (
-                <Badge variant="outline" className="h-4 shrink-0 px-1 text-[9px]">
-                  {ehEmpresa(m.item) ? "empresa" : "pessoal"}
-                </Badge>
-              )}
-              {!m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">confirmado</span>}
-              <span className="shrink-0 text-rose-400 tabular-nums">− {formatarMoeda(m.valor)}</span>
+        </span>
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberta && "rotate-180")} />
+      </button>
+      {aberta && (
+        <>
+          <ul className="divide-y border-t text-xs">
+            <li className="flex justify-between bg-muted/30 px-4 py-2 font-medium">
+              <span>Saldo antes de hoje</span>
+              <Dinheiro valor={a.inicial} />
             </li>
-          ))}
-        </ul>
-      )}
-      {saidas.length > 8 && (
-        <button type="button" onClick={() => setTodas(!todas)} className="border-t px-4 py-2 text-xs text-primary">
-          {todas ? "Mostrar só as maiores" : `Ver todas as ${saidas.length} saídas`}
-        </button>
+            {comMovimento.length === 0 && <li className="px-4 py-3 text-muted-foreground">Nenhum movimento no período.</li>}
+            {comMovimento.map((d) => (
+              <li key={d.data} className={cn("px-4 py-2", d.saldo < -0.005 && "bg-rose-500/5")}>
+                <p className="mb-1 text-[11px] font-medium text-muted-foreground">{dataCurta(d.data)}</p>
+                {d.movimentos.map((m) => {
+                  const nota = parteDoOutroUso(m, a.conta)
+                  const outroUso = m.tipo === "lancamento" && (ehEmpresa(m.item) ? "empresa" : "pessoal") !== a.conta.entidade_padrao
+                  return (
+                    <div key={m.tipo === "fatura" ? m.fatura.id : m.item.id} className="flex items-start gap-2 py-0.5">
+                      {m.tipo === "fatura" && <CreditCardIcon className="mt-0.5 size-3.5 shrink-0 text-orange-400" />}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">
+                          {m.tipo === "fatura" ? `Fatura ${m.fatura.cartao_nome} (${nomeMes(m.fatura.competencia)})` : nomeDe(m.item)}
+                          {!m.previsto && <span className="ml-1 text-[10px] text-muted-foreground">confirmado</span>}
+                        </span>
+                        {nota && <span className="block text-[10px] text-amber-300">{nota}</span>}
+                        {outroUso && <span className="block text-[10px] text-amber-300">{a.conta.entidade_padrao === "pessoal" ? "da empresa" : "pessoal"}, nesta conta</span>}
+                      </span>
+                      <span className={cn("shrink-0 tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
+                        {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}
+                      </span>
+                    </div>
+                  )
+                })}
+                <p className="mt-1 flex justify-between border-t border-dashed pt-1 font-medium">
+                  <span className="text-muted-foreground">saldo</span>
+                  <Dinheiro valor={d.saldo} />
+                </p>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => {
+              salvarConta(a.conta.id)
+              navigate("/projecao")
+            }}
+            className="flex items-center justify-center gap-1 border-t px-4 py-2.5 text-xs text-primary"
+          >
+            Conferir na Projeção ({a.conta.nome}) <ArrowRightIcon className="size-3.5" />
+          </button>
+          {!modoTudo && (
+            <p className="px-4 pb-2.5 text-center text-[10px] text-amber-300">
+              Aqui a conta entra inteira. Para bater com a Projeção, deixe o modo em “Tudo” lá em cima.
+            </p>
+          )}
+        </>
       )}
     </Card>
   )
 }
 
+type Fonte = "estoque" | "troca" | "caminho"
+type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
 const ROTULO_FONTE: Record<Fonte, string> = { estoque: "Em estoque", troca: "Voltando do fornecedor (troca)", caminho: "A caminho (pedidos)" }
 
-/** Quanto vender (ou arrumar) para o bolso não ficar negativo */
-function ComoCobrir({ resumo, bolso, resumos }: { resumo: Resumo; bolso: Bolso; resumos: Record<Bolso, Resumo | null> }) {
+/** Quanto falta numa conta e de onde pode vir: outra conta, venda de aparelhos ou dinheiro de fora */
+function ComoCobrir({ alvo, outras }: { alvo: Analise; outras: Analise[] }) {
   const produtos = useProdutosBrick()
   const pedidos = usePedidos()
   const [fontes, setFontes] = useState<Record<Fonte, boolean>>({ estoque: true, troca: false, caminho: false })
+  const [usarTransferencia, setUsarTransferencia] = useState(true)
   const [manual, setManual] = useState<Set<string> | null>(null)
-  const falta = r2(Math.max(0, -resumo.minimo.saldo))
-  // Precisa entrar antes do primeiro dia negativo
-  const prazo = resumo.primeiroNegativo?.data ?? resumo.minimo.data
+  const falta = r2(-alvo.minimo.saldo)
+  const prazo = prazoDe(alvo)
+
+  // Quanto cada outra conta pode mandar sem ela mesma ficar negativa (do prazo em diante)
+  const doadoras = outras
+    .map((o) => ({ conta: o.conta, livre: r2(Math.max(0, Math.min(...o.dias.filter((d) => d.data >= prazo).map((d) => d.saldo)))) }))
+    .filter((o) => o.livre > 0.005)
+    .sort((x, y) => y.livre - x.livre)
+  const transferencias: { conta: Conta; valor: number }[] = []
+  if (usarTransferencia) {
+    let resto = falta
+    for (const d of doadoras) {
+      if (resto <= 0.005) break
+      const v = r2(Math.min(resto, d.livre))
+      transferencias.push({ conta: d.conta, valor: v })
+      resto = r2(resto - v)
+    }
+  }
+  const porTransferencia = r2(transferencias.reduce((s, t) => s + t.valor, 0))
+  const faltaDepoisTransf = r2(Math.max(0, falta - porTransferencia))
 
   const itens = useMemo((): ItemVenda[] => {
     const lista: ItemVenda[] = []
@@ -355,103 +317,83 @@ function ComoCobrir({ resumo, bolso, resumos }: { resumo: Resumo; bolso: Bolso; 
       const chegada = (ped.data_entrega_prevista ?? "").slice(0, 10) || null
       for (const i of ped.itens) {
         if (i.produto_id || i.devolvido_em) continue
-        lista.push({
-          chave: `i-${i.id}`,
-          nome: nomeDoItem(i),
-          preco: i.preco_venda_previsto ?? 0,
-          fonte: "caminho",
-          nota: `pedido #${ped.id}${chegada ? `, chega ${dataCurta(chegada)}` : ""}`,
-          disponivel: chegada,
-        })
+        lista.push({ chave: `i-${i.id}`, nome: nomeDoItem(i), preco: i.preco_venda_previsto ?? 0, fonte: "caminho", nota: `pedido #${ped.id}${chegada ? `, chega ${dataCurta(chegada)}` : ""}`, disponivel: chegada })
       }
     }
     return lista.filter((i) => i.preco > 0).sort((a, b) => b.preco - a.preco)
   }, [produtos.data, pedidos.data])
 
   const elegiveis = itens.filter((i) => fontes[i.fonte])
-  const chegaDepois = (i: ItemVenda) => !!i.disponivel && i.disponivel >= prazo
-  // Sugestão: os de maior valor que chegam a tempo, até cobrir (menos aparelhos possível)
-  const sugeridos = useMemo(() => {
-    const s = new Set<string>()
+  const chegaTarde = (i: ItemVenda) => !!i.disponivel && i.disponivel > prazo
+  // Sugestão: os de maior valor que chegam a tempo, até cobrir o que a transferência não cobriu
+  const sugeridos = new Set<string>()
+  {
     let soma = 0
-    for (const i of elegiveis.filter((x) => !chegaDepois(x))) {
-      if (soma >= falta) break
-      s.add(i.chave)
+    for (const i of elegiveis) {
+      if (soma >= faltaDepoisTransf - 0.005) break
+      if (chegaTarde(i)) continue
+      sugeridos.add(i.chave)
       soma += i.preco
     }
-    return s
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elegiveis.map((i) => i.chave).join(), falta, prazo])
+  }
   const marcados = manual ?? sugeridos
-  const escolhidos = elegiveis.filter((i) => marcados.has(i.chave))
-  const soma = r2(escolhidos.reduce((a, i) => a + i.preco, 0))
-  const depois = r2(resumo.minimo.saldo + soma)
-  const aindaFalta = r2(Math.max(0, falta - soma))
-  const outro: Bolso | null = bolso === "pessoal" ? "empresa" : bolso === "empresa" ? "pessoal" : null
-  const sobraOutro = outro ? (resumos[outro]?.dias.find((d) => d.data === resumo.minimo.data)?.saldo ?? 0) : 0
+  const vendas = elegiveis.filter((i) => marcados.has(i.chave))
+  const porVenda = r2(vendas.reduce((s, i) => s + i.preco, 0))
+  const aindaFalta = r2(Math.max(0, falta - porTransferencia - porVenda))
+  const ficaEm = r2(alvo.minimo.saldo + porTransferencia + porVenda)
 
-  if (falta <= 0)
-    return (
-      <Card className="border-emerald-500/30 py-0">
-        <CardContent className="p-4 text-sm text-emerald-300">Não precisa cobrir nada: o menor saldo é {formatarMoeda(resumo.minimo.saldo)}.</CardContent>
-      </Card>
-    )
-
-  const alternar = (chave: string) =>
-    setManual(() => {
-      const n = new Set(marcados)
-      if (n.has(chave)) n.delete(chave)
-      else n.add(chave)
-      return n
-    })
+  const alternar = (chave: string) => {
+    const n = new Set(marcados)
+    if (n.has(chave)) n.delete(chave)
+    else n.add(chave)
+    setManual(n)
+  }
 
   return (
     <Card className="gap-0 border-violet-500/40 py-0">
-      <div className="grid gap-1 border-b px-4 py-3">
+      <div className="grid gap-0.5 border-b px-4 py-3">
         <p className="flex items-center gap-1.5 text-sm font-medium">
-          <PackageIcon className="size-4 text-violet-300" /> Como cobrir {formatarMoeda(falta)}
+          <PackageIcon className="size-4 text-violet-300" /> Cobrir o {alvo.conta.nome}: {formatarMoeda(falta)} até {dataCurta(prazo)}
         </p>
-        <p className="text-xs text-muted-foreground">
-          Precisa entrar até <strong className="text-foreground">{dataCurta(somarDias(prazo, -1) < hojeISO() ? hojeISO() : somarDias(prazo, -1))}</strong> (o saldo fica negativo em{" "}
-          {dataCurta(prazo)}). Cobrindo o pior dia ({dataCurta(resumo.minimo.data)}), o mês inteiro fica positivo.
-        </p>
+        <p className="text-[11px] text-muted-foreground">Cobrindo o pior dia ({dataCurta(alvo.minimo.data)}), a conta não fica negativa no período.</p>
       </div>
 
-      <div className="grid gap-2 border-b px-4 py-3">
-        <p className="text-[11px] font-medium text-muted-foreground uppercase">Considerar</p>
+      {/* 1. Outra conta */}
+      <div className="grid gap-1.5 border-b px-4 py-3 text-sm">
+        <label className="flex items-center justify-between gap-3">
+          <span className="font-medium">1. Transferir de outra conta</span>
+          <Switch checked={usarTransferencia} onCheckedChange={(v) => (setUsarTransferencia(v), setManual(null))} />
+        </label>
+        {doadoras.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Nenhuma outra conta tem sobra do dia {dataCurta(prazo)} em diante.</p>
+        ) : (
+          doadoras.map((d) => (
+            <p key={d.conta.id} className="flex items-center gap-2 text-xs text-muted-foreground">
+              <BancoLogo banco={d.conta.banco} de={d.conta.id} tamanho="sm" className="size-4 rounded" />
+              <span className="flex-1">
+                {d.conta.nome} pode mandar até <strong className="text-foreground">{formatarMoeda(d.livre)}</strong> sem ficar negativo
+              </span>
+            </p>
+          ))
+        )}
+      </div>
+
+      {/* 2. Vender aparelhos */}
+      <div className="grid gap-1.5 border-b px-4 py-3 text-sm">
+        <p className="font-medium">2. Vender aparelhos</p>
         {(Object.keys(ROTULO_FONTE) as Fonte[]).map((f) => {
           const n = itens.filter((i) => i.fonte === f)
           return (
-            <label key={f} className="flex items-center justify-between gap-3 text-sm">
+            <label key={f} className="flex items-center justify-between gap-3 text-xs">
               <span>
-                {ROTULO_FONTE[f]}{" "}
-                <span className="text-xs text-muted-foreground">
-                  ({n.length} · {formatarMoeda(n.reduce((a, i) => a + i.preco, 0))})
-                </span>
+                {ROTULO_FONTE[f]} <span className="text-muted-foreground">({n.length} · {formatarMoeda(n.reduce((s, i) => s + i.preco, 0))})</span>
               </span>
-              <Switch
-                checked={fontes[f]}
-                onCheckedChange={(v) => {
-                  setFontes((x) => ({ ...x, [f]: v }))
-                  setManual(null)
-                }}
-              />
+              <Switch checked={fontes[f]} onCheckedChange={(v) => (setFontes((x) => ({ ...x, [f]: v })), setManual(null))} />
             </label>
           )
         })}
-      </div>
-
-      {elegiveis.length > 0 && (
-        <div className="grid gap-1 border-b px-4 py-3">
-          <p className="flex items-center justify-between text-[11px] font-medium text-muted-foreground uppercase">
-            <span>{manual ? "Sua escolha" : "Sugestão: menos aparelhos possível"}</span>
-            {manual && (
-              <button type="button" className="text-primary normal-case" onClick={() => setManual(null)}>
-                Voltar à sugestão
-              </button>
-            )}
-          </p>
-          <ul className="grid gap-1">
+        {elegiveis.length > 0 && (
+          <ul className="mt-1 grid gap-1">
             {elegiveis.map((i) => {
               const on = marcados.has(i.chave)
               return (
@@ -464,9 +406,9 @@ function ComoCobrir({ resumo, bolso, resumos }: { resumo: Resumo; bolso: Bolso; 
                     <span className={cn("size-3.5 shrink-0 rounded border", on && "border-violet-400 bg-violet-400")} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{i.nome}</span>
-                      <span className={cn("block text-[10px]", chegaDepois(i) ? "text-amber-300" : "text-muted-foreground")}>
+                      <span className={cn("block text-[10px]", chegaTarde(i) ? "text-amber-300" : "text-muted-foreground")}>
                         {i.nota}
-                        {chegaDepois(i) && " · chega tarde para este prazo"}
+                        {chegaTarde(i) && " · chega depois do prazo"}
                       </span>
                     </span>
                     <span className="shrink-0 tabular-nums">{formatarMoeda(i.preco)}</span>
@@ -475,44 +417,40 @@ function ComoCobrir({ resumo, bolso, resumos }: { resumo: Resumo; bolso: Bolso; 
               )
             })}
           </ul>
-        </div>
-      )}
+        )}
+        {vendas.length > 0 && alvo.conta.entidade_padrao === "pessoal" && (
+          <p className="text-[11px] text-amber-300">A venda entra na conta da empresa: depois é só transferir para o {alvo.conta.nome}.</p>
+        )}
+      </div>
 
-      {/* O cálculo */}
+      {/* A conta */}
       <div className="grid gap-1 px-4 py-3 text-xs">
         <p className="flex justify-between">
-          <span>Menor saldo ({dataCurta(resumo.minimo.data)})</span>
-          <Dinheiro valor={resumo.minimo.saldo} />
+          <span>Pior saldo do {alvo.conta.nome} ({dataCurta(alvo.minimo.data)})</span>
+          <Dinheiro valor={alvo.minimo.saldo} />
         </p>
-        {escolhidos.map((i) => (
-          <p key={i.chave} className="flex justify-between text-muted-foreground">
+        {transferencias.map((t) => (
+          <p key={t.conta.id} className="flex justify-between text-muted-foreground">
+            <span>+ transferência do {t.conta.nome}</span>
+            <span className="text-emerald-400 tabular-nums">+ {formatarMoeda(t.valor)}</span>
+          </p>
+        ))}
+        {vendas.map((i) => (
+          <p key={i.chave} className="flex justify-between gap-2 text-muted-foreground">
             <span className="truncate">+ venda {i.nome}</span>
-            <span className="text-emerald-400 tabular-nums">+ {formatarMoeda(i.preco)}</span>
+            <span className="shrink-0 text-emerald-400 tabular-nums">+ {formatarMoeda(i.preco)}</span>
           </p>
         ))}
         <p className="flex justify-between border-t pt-1 font-semibold">
           <span>Fica em</span>
-          <Dinheiro valor={depois} className={depois >= 0 ? "text-emerald-400" : ""} />
+          <Dinheiro valor={ficaEm} className={ficaEm >= 0 ? "text-emerald-400" : ""} />
         </p>
-        {bolso === "pessoal" && escolhidos.length > 0 && (
-          <p className="mt-1 text-[11px] text-amber-300">A venda dos aparelhos entra na Empresa: para cobrir o Pessoal, transfira (retirada) para a conta pessoal.</p>
-        )}
-        {aindaFalta > 0 ? (
+        {aindaFalta > 0.005 ? (
           <p className="mt-2 rounded-lg bg-rose-500/10 px-3 py-2 text-rose-200">
-            {escolhidos.length ? "Mesmo com essas vendas, ainda" : elegiveis.length ? "Sem vendas marcadas," : "Sem itens para vender,"} faltam{" "}
-            <strong>{formatarMoeda(aindaFalta)}</strong>: é o que você precisa arrumar de outra fonte até {dataCurta(somarDias(prazo, -1) < hojeISO() ? hojeISO() : somarDias(prazo, -1))}.
-            {outro && sobraOutro > 0.005 && (
-              <span className="mt-1 block text-rose-100/80">
-                {outro === "empresa" ? "A Empresa" : "O Pessoal"} tem {formatarMoeda(sobraOutro)} nesse dia
-                {sobraOutro >= aindaFalta ? ": uma transferência entre os bolsos cobre o que falta." : ": ajuda, mas não cobre tudo."}
-              </span>
-            )}
+            Ainda faltam <strong>{formatarMoeda(aindaFalta)}</strong>: é o que você precisa arrumar de fora até {dataCurta(prazo)}.
           </p>
         ) : (
-          <p className="mt-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-200">
-            Vendendo {escolhidos.length === 1 ? "este aparelho" : `estes ${escolhidos.length} aparelhos`} pelo preço previsto até a data, o saldo não fica negativo (sobra{" "}
-            {formatarMoeda(depois)} no pior dia).
-          </p>
+          <p className="mt-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-200">Coberto: o {alvo.conta.nome} não fica negativo no período.</p>
         )}
       </div>
     </Card>

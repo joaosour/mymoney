@@ -267,7 +267,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Movimentos do dia nunca cortam o valor no celular: o nome encurta e o valor fica inteiro",
       "Simular entrada: venda de um aparelho do estoque ou de pedido a caminho, ou um valor avulso, com valor, data e conta, para ver como fica o saldo (nada é gravado; some ao sair da tela)",
       "Simular várias entradas de uma vez: \"Incluir e simular outra\" mantém a janela aberta (com data e conta) para somar mais aparelhos ou valores avulsos, mostrando o que já está na simulação",
-      "Cobertura do saldo: projeção separada em Pessoal, Empresa e Tudo (sem filtrar), saldo de cada conta por uso no pior dia, as saídas que puxam para baixo e quanto vender do estoque, da troca ou de pedidos a caminho (ou quanto arrumar) até o dia em que fica negativo",
+      "Cobertura do saldo: mini projeção de cada conta (igual à Projeção filtrada nela), com cada movimento, o saldo depois de cada dia e o que é do outro uso (ex.: iPhone na fatura do Nubank); quando fica negativa, quanto precisa e até quando, cobrindo com transferência de outra conta, venda de aparelhos (estoque, troca, a caminho) ou dinheiro de fora",
       "Prévia dentro do simulador: mostra o pior dia (negativo, ou o menor saldo) dos próximos 3 meses, com botões de mês, e o saldo muda enquanto você digita o valor; avisa quanto ainda falta para não ficar negativo",
       "No simulador: entradas incluídas aparecem logo abaixo do menor saldo (toque para editar, X para tirar, Limpar para zerar), com os dias em volta do pior dia e o saldo de antes riscado",
     ],

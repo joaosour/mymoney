@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-11",
-    "titulo": "Recorrências: calendário fixo e rolagem certa; nova tela Cobertura do saldo",
+    "titulo": "Cobertura do saldo refeita: mini projeção por conta",
     "itens": [
-      "Recorrências: tocar num dia deixa \"Todo dia N\" visível (desconta cabeçalho e calendário fixo); calendário preso abaixo do cabeçalho ao rolar, com botão Fixo/Solto; engrenagem da tela com a opção e as notificações",
-      "PageHeader publica a altura em --altura-cabecalho",
-      "Cobertura do saldo (/cobertura): Pessoal, Empresa e Tudo lado a lado, saldo de cada conta por uso no pior dia, maiores saídas e quanto vender (estoque, troca, a caminho) ou arrumar até o primeiro dia negativo",
-      "Projeção: atalho \"Entender e cobrir\" no menor saldo"
+      "Cada conta é um bolso (Nubank pessoal, Mercado Pago empresa; Flash opcional), com os números iguais à Projeção filtrada naquela conta",
+      "Mini projeção: saldo antes de hoje, cada movimento, saldo depois de cada dia e aviso do que é do outro uso (ex.: iPhone na fatura do Nubank)",
+      "Como cobrir: transferência de outra conta (até onde ela não fica negativa), venda de aparelhos (estoque, troca, a caminho) e o que falta arrumar de fora",
+      "Atalho \"Conferir na Projeção\" já com a conta escolhida"
     ]
   },
   {
-    "hash": "da29e0a",
+    "hash": "7093779",
+    "data": "2026-12-11",
+    "titulo": "Cobertura do saldo refeita: mini projeção por conta",
+    "itens": [
+      "Cada conta é um bolso (Nubank pessoal, Mercado Pago empresa; Flash opcional), com os números iguais à Projeção filtrada naquela conta",
+      "Mini projeção: saldo antes de hoje, cada movimento, saldo depois de cada dia e aviso do que é do outro uso (ex.: iPhone na fatura do Nubank)",
+      "Como cobrir: transferência de outra conta (até onde ela não fica negativa), venda de aparelhos (estoque, troca, a caminho) e o que falta arrumar de fora",
+      "Atalho \"Conferir na Projeção\" já com a conta escolhida"
+    ]
+  },
+  {
+    "hash": "ce82346",
     "data": "2026-12-11",
     "titulo": "Recorrências: calendário fixo e rolagem certa; nova tela Cobertura do saldo",
     "itens": [
