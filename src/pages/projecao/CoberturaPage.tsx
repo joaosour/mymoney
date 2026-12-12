@@ -5,7 +5,8 @@
 // o que pode cobrir (saldo do outro banco, venda de aparelhos marcada).
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { AlertTriangleIcon, ArrowLeftRightIcon, CheckCircle2Icon, CreditCardIcon, PackageIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftRightIcon, ArrowRightIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, CreditCardIcon, PackageIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { MesNavegador } from "@/components/MesNavegador"
@@ -14,7 +15,7 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useCartoes } from "@/lib/api"
@@ -87,6 +88,7 @@ export function CoberturaPage() {
   const [fontes, setFontes] = useState<Record<Fonte, boolean>>({ estoque: true, troca: false, caminho: false })
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [dataVenda, setDataVenda] = useState<string | null>(null)
+  const [vendasAbertas, setVendasAbertas] = useState(false)
 
   const { desde, ate } = periodoNecessario(todas, hoje, fim)
   const lancamentos = useLancamentos(desde, ate, null, { semModo: true })
@@ -156,228 +158,275 @@ export function CoberturaPage() {
           <CardContent className="py-6 text-sm text-muted-foreground">Escolha dois bancos diferentes: um pessoal e um da empresa.</CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4">
-          {/* Bancos */}
+        <div className="grid gap-3">
+          {/* Situação de cada banco (e qual banco é cada uso) */}
           <div className="grid grid-cols-2 gap-2">
-            {(["pessoal", "empresa"] as Uso[]).map((u) => (
-              <div key={u} className="grid gap-1">
-                <span className="px-1 text-[11px] text-muted-foreground">{u === "pessoal" ? "Banco pessoal" : "Banco da empresa"}</span>
-                <Select value={banco[u]!.id} onValueChange={(v) => setEscolha((e) => ({ ...e, [u]: v }))}>
-                  <SelectTrigger className="h-9 w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidatas.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ))}
+            {(["pessoal", "empresa"] as Uso[]).map((u) => {
+              const neg = primeiroNeg(u)
+              const c = banco[u]!
+              return (
+                <div key={u} className={cn("grid min-w-0 content-start gap-2 rounded-xl border bg-card p-3 shadow-sm", neg ? "border-rose-500/40" : "border-emerald-500/30")}>
+                  <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{u === "pessoal" ? "Pessoal" : "Empresa"}</p>
+                  <Select value={c.id} onValueChange={(v) => setEscolha((e) => ({ ...e, [u]: v }))}>
+                    <SelectTrigger className="h-9 w-full min-w-0 gap-1.5 px-2">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-5 shrink-0 rounded-full" />
+                        <span className="truncate text-xs">{c.nome}</span>
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {candidatas.map((x) => (
+                        <SelectItem key={x.id} value={x.id}>
+                          {x.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {neg ? (
+                    <div className="grid gap-0.5">
+                      <p className="flex items-center gap-1 text-xs font-medium text-rose-300">
+                        <AlertTriangleIcon className="size-3.5 shrink-0" /> Não dá conta
+                      </p>
+                      <p className="text-lg leading-tight font-semibold text-rose-400 tabular-nums">{formatarMoeda(-menor(u))}</p>
+                      <p className="text-[11px] text-muted-foreground">faltam a partir de {dataCurta(neg.data)}</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-0.5">
+                      <p className="flex items-center gap-1 text-xs font-medium text-emerald-300">
+                        <CheckCircle2Icon className="size-3.5 shrink-0" /> Paga tudo
+                      </p>
+                      <p className="text-lg leading-tight font-semibold tabular-nums">{formatarMoeda(menor(u))}</p>
+                      <p className="text-[11px] text-muted-foreground">menor saldo no período</p>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
 
-          {/* Resposta: cada um consegue pagar a sua parte? */}
-          <Card className="py-0">
-            <CardContent className="grid gap-2 p-4 text-sm">
-              {(["pessoal", "empresa"] as Uso[]).map((u) => {
-                const neg = primeiroNeg(u)
-                const c = banco[u]!
-                return (
-                  <p key={u} className="flex items-start gap-2">
-                    {neg ? <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-400" /> : <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />}
-                    <span>
-                      <strong>{u === "pessoal" ? "Pessoal" : "Empresa"}</strong> ({c.nome}):{" "}
-                      {neg ? (
-                        <>
-                          não dá conta a partir de <strong>{dataCurta(neg.data)}</strong>; falta até{" "}
-                          <strong className="text-rose-300 tabular-nums">{formatarMoeda(-menor(u))}</strong>.
-                        </>
-                      ) : (
-                        <>paga tudo; menor saldo {formatarMoeda(menor(u))}.</>
-                      )}
-                    </span>
-                  </p>
-                )
-              })}
-              <label className="mt-1 flex items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
-                <span>
-                  Repasses entre os bancos
-                  <span className="block text-[10px]">Desligado: cada banco como está na Projeção, sem ninguém mandar a parte do outro.</span>
-                </span>
-                <Switch checked={comRepasse} onCheckedChange={setComRepasse} />
-              </label>
-            </CardContent>
-          </Card>
+          <label className="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm shadow-sm">
+            <span className="flex min-w-0 items-start gap-2">
+              <ArrowLeftRightIcon className="mt-0.5 size-4 shrink-0 text-sky-300" />
+              <span className="min-w-0">
+                Repasses entre os bancos
+                <span className="block text-[11px] text-muted-foreground">Desligado: cada banco como está na Projeção.</span>
+              </span>
+            </span>
+            <Switch checked={comRepasse} onCheckedChange={setComRepasse} />
+          </label>
 
           {/* Vendas previstas */}
           <Card className="gap-0 py-0">
-            <div className="flex items-center gap-2 border-b px-4 py-3">
-              <PackageIcon className="size-4 text-violet-300" />
-              <p className="min-w-0 flex-1 text-sm font-medium">Venda prevista de aparelhos</p>
-              <Button size="sm" variant="outline" onClick={sugerir}>
+            <div className="flex items-center gap-2 px-3 py-2.5">
+              <button type="button" onClick={() => setVendasAbertas(!vendasAbertas)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <PackageIcon className="size-4 shrink-0 text-violet-300" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">Venda prevista de aparelhos</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    {vendas.length
+                      ? `${vendas.length} marcado${vendas.length > 1 ? "s" : ""} · + ${formatarMoeda(vendas.reduce((s, v) => s + v.item.preco, 0))} no ${banco.empresa!.nome}`
+                      : "Nenhum marcado"}
+                  </span>
+                </span>
+                <ChevronDownIcon className={cn("ml-auto size-4 shrink-0 text-muted-foreground transition-transform", vendasAbertas && "rotate-180")} />
+              </button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                onClick={() => {
+                  sugerir()
+                  setVendasAbertas(true)
+                }}
+              >
                 Sugerir
               </Button>
             </div>
-            <div className="grid gap-1.5 px-4 py-3">
-              {(Object.keys(ROTULO_FONTE) as Fonte[]).map((f) => {
-                const n = itens.filter((i) => i.fonte === f)
-                return (
-                  <label key={f} className="flex items-center justify-between gap-3 text-xs">
-                    <span>
-                      {ROTULO_FONTE[f]} <span className="text-muted-foreground">({n.length} · {formatarMoeda(n.reduce((s, i) => s + i.preco, 0))})</span>
-                    </span>
-                    <Switch checked={fontes[f]} onCheckedChange={(v) => setFontes((x) => ({ ...x, [f]: v }))} />
-                  </label>
-                )
-              })}
-              <label className="flex items-center justify-between gap-3 text-xs">
-                <span>Vender até</span>
-                <Input type="date" className="h-8 w-40" value={quandoVender} min={hoje} onChange={(e) => setDataVenda(e.target.value)} />
-              </label>
-              <ul className="mt-1 grid gap-1">
-                {itens
-                  .filter((i) => fontes[i.fonte])
-                  .map((i) => {
-                    const on = marcados.has(i.chave)
-                    const quando = i.disponivel && i.disponivel > quandoVender ? i.disponivel : quandoVender
-                    return (
-                      <li key={i.chave}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMarcados((s) => {
-                              const n = new Set(s)
-                              if (n.has(i.chave)) n.delete(i.chave)
-                              else n.add(i.chave)
-                              return n
-                            })
-                          }
-                          className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", on ? "bg-violet-500/15" : "bg-muted/30 text-muted-foreground")}
-                        >
-                          <span className={cn("size-3.5 shrink-0 rounded border", on && "border-violet-400 bg-violet-400")} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate">{i.nome}</span>
-                            <span className="block text-[10px] text-muted-foreground">
-                              {i.nota}
-                              {on && ` · entra no ${banco.empresa!.nome} em ${dataCurta(quando)}`}
+            {vendasAbertas && (
+              <div className="grid gap-2 border-t px-3 py-3">
+                {(Object.keys(ROTULO_FONTE) as Fonte[]).map((f) => {
+                  const n = itens.filter((i) => i.fonte === f)
+                  return (
+                    <label key={f} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="min-w-0">
+                        {ROTULO_FONTE[f]}
+                        <span className="block text-[11px] text-muted-foreground">
+                          {n.length} aparelho{n.length === 1 ? "" : "s"} · {formatarMoeda(n.reduce((s, i) => s + i.preco, 0))}
+                        </span>
+                      </span>
+                      <Switch checked={fontes[f]} onCheckedChange={(v) => setFontes((x) => ({ ...x, [f]: v }))} />
+                    </label>
+                  )
+                })}
+                <label className="flex items-center justify-between gap-3 text-xs">
+                  <span>Vender até</span>
+                  <Input type="date" className="h-8 w-40" value={quandoVender} min={hoje} onChange={(e) => setDataVenda(e.target.value)} />
+                </label>
+                <ul className="grid gap-1">
+                  {itens
+                    .filter((i) => fontes[i.fonte])
+                    .map((i) => {
+                      const on = marcados.has(i.chave)
+                      const quando = i.disponivel && i.disponivel > quandoVender ? i.disponivel : quandoVender
+                      return (
+                        <li key={i.chave}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMarcados((s) => {
+                                const n = new Set(s)
+                                if (n.has(i.chave)) n.delete(i.chave)
+                                else n.add(i.chave)
+                                return n
+                              })
+                            }
+                            className={cn(
+                              "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
+                              on ? "border-violet-400/50 bg-violet-500/10" : "border-transparent bg-muted/30 text-muted-foreground",
+                            )}
+                          >
+                            <span className={cn("flex size-4 shrink-0 items-center justify-center rounded border", on && "border-violet-400 bg-violet-400 text-background")}>
+                              {on && <CheckIcon className="size-3" strokeWidth={3} />}
                             </span>
-                          </span>
-                          <span className="shrink-0 tabular-nums">{formatarMoeda(i.preco)}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-              </ul>
-            </div>
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words">{i.nome}</span>
+                              <span className="block text-[10px] text-muted-foreground">
+                                {i.nota}
+                                {on && ` · entra em ${dataCurta(quando)}`}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-medium tabular-nums">{formatarMoeda(i.preco)}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                </ul>
+              </div>
+            )}
           </Card>
 
-          {/* Lado a lado */}
-          <Card className="gap-0 py-0">
-            <div className="sticky top-[var(--altura-cabecalho,0px)] z-10 grid grid-cols-2 gap-2 rounded-t-xl border-b bg-card px-3 py-2">
-              {(["pessoal", "empresa"] as Uso[]).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  onClick={() => {
-                    salvarConta(banco[u]!.id)
-                    navigate("/projecao")
-                  }}
-                  className="flex min-w-0 items-center gap-1.5 text-left text-xs font-medium"
-                  title="Abrir na Projeção"
-                >
-                  <BancoLogo banco={banco[u]!.banco} de={banco[u]!.id} tamanho="sm" className="size-5 shrink-0 rounded-full" />
-                  <span className="truncate">{banco[u]!.nome}</span>
-                </button>
-              ))}
-            </div>
-            <ul className="divide-y">
-              {visiveis.map((d, i) => (
-                <li key={d.data} className="grid gap-1.5 px-3 py-2.5">
-                  <p className="text-[11px] font-medium text-muted-foreground">
-                    {dataCurta(d.data)}
-                    {d.data === hoje && " · hoje"}
-                  </p>
-                  {i === 0 && (
-                    <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
-                      {(["pessoal", "empresa"] as Uso[]).map((u) => (
-                        <span key={u} className="flex justify-between gap-1">
-                          antes de hoje <Dinheiro valor={inicialDe(d, u)} />
-                        </span>
+          {/* Dia a dia, lado a lado */}
+          <div className="sticky top-[var(--altura-cabecalho,0px)] z-10 -mx-4 grid grid-cols-2 gap-2 border-b bg-background px-4 py-2 md:-mx-8 md:px-8">
+            {(["pessoal", "empresa"] as Uso[]).map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => {
+                  salvarConta(banco[u]!.id)
+                  navigate("/projecao")
+                }}
+                className="flex min-w-0 items-center gap-1.5 text-left"
+                title="Abrir na Projeção"
+              >
+                <BancoLogo banco={banco[u]!.banco} de={banco[u]!.id} tamanho="sm" className="size-6 shrink-0 rounded-full" />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-medium">{banco[u]!.nome}</span>
+                  <span className="block text-[10px] text-muted-foreground">{u === "pessoal" ? "pessoal" : "empresa"}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <ol className="grid gap-3">
+            {visiveis.map((d, i) => (
+              <li key={d.data} className="grid gap-1.5">
+                <p className="flex items-center gap-2 px-1 text-xs font-medium">
+                  <span className="capitalize">{diaDaSemana(d.data)}</span>
+                  <span className="text-muted-foreground tabular-nums">{dataCurta(d.data)}</span>
+                  {d.data === hoje && <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">hoje</span>}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["pessoal", "empresa"] as Uso[]).map((u) => (
+                    <div key={u} className={cn("flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2 shadow-sm", d.saldo[u] < -0.005 && "border-rose-500/40 bg-rose-500/5")}>
+                      {i === 0 && (
+                        <Linha nome="Antes de hoje" valor={inicialDe(d, u)} neutro className="text-muted-foreground" />
+                      )}
+                      {d.partes[u].map((p) => (
+                        <Linha
+                          key={p.chave}
+                          nome={p.nome}
+                          icone={p.fatura ? <CreditCardIcon className="size-3 text-orange-400" /> : undefined}
+                          valor={p.entrada ? p.valor : -p.valor}
+                          nota={p.detalhe ?? (p.uso !== u ? (p.uso === "empresa" ? "da empresa" : "pessoal") : undefined)}
+                          notaAlerta={p.uso !== u}
+                        />
                       ))}
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    {(["pessoal", "empresa"] as Uso[]).map((u) => (
-                      <div key={u} className="grid min-w-0 content-start gap-1">
-                        {d.partes[u].map((p) => (
-                          <div key={p.chave} className="min-w-0 text-[11px]">
-                            <div className="flex flex-wrap items-start gap-x-1">
-                              {p.fatura && <CreditCardIcon className="mt-0.5 size-3 shrink-0 text-orange-400" />}
-                              <span className="min-w-0 flex-1 basis-[calc(100%-1rem)] truncate">{p.nome}</span>
-                              <span className={cn("ml-auto shrink-0 tabular-nums", p.entrada ? "text-emerald-400" : "text-rose-400")}>
-                                {p.entrada ? "+" : "−"}
-                                {formatarMoeda(p.valor)}
-                              </span>
-                            </div>
-                            {(p.detalhe || p.uso !== u) && (
-                              <span className={cn("block truncate text-[10px]", p.uso !== u ? "text-amber-300" : "text-muted-foreground")}>
-                                {p.detalhe ?? (p.uso === "empresa" ? "da empresa" : "pessoal")}
-                              </span>
-                            )}
-                          </div>
+                      {u === "empresa" &&
+                        d.vendas.map((v) => (
+                          <Linha
+                            key={v.item.chave}
+                            nome={`Venda ${v.item.nome}`}
+                            icone={<PackageIcon className="size-3 text-violet-300" />}
+                            valor={v.item.preco}
+                            className="rounded-md bg-violet-500/10 px-1.5 py-1"
+                          />
                         ))}
-                        {d.vendas.length > 0 &&
-                          u === "empresa" &&
-                          d.vendas.map((v) => (
-                            <div key={v.item.chave} className="flex flex-wrap items-start gap-x-1 text-[11px] text-violet-200">
-                              <PackageIcon className="mt-0.5 size-3 shrink-0" />
-                              <span className="min-w-0 flex-1 basis-[calc(100%-1rem)] truncate">venda {v.item.nome}</span>
-                              <span className="ml-auto shrink-0 tabular-nums">+{formatarMoeda(v.item.preco)}</span>
-                            </div>
-                          ))}
-                        {d.repasses.map((r) => {
-                          const sai = r.de === u
-                          return (
-                            <div key={r.de} className="flex flex-wrap items-start gap-x-1 text-[11px] text-sky-300" title={r.motivos.join(", ")}>
-                              <ArrowLeftRightIcon className="mt-0.5 size-3 shrink-0" />
-                              <span className="min-w-0 flex-1 basis-[calc(100%-1rem)] truncate">{sai ? `manda p/ ${banco[outroUso(u)]!.nome}` : `recebe do ${banco[outroUso(u)]!.nome}`}</span>
-                              <span className="ml-auto shrink-0 tabular-nums">
-                                {sai ? "−" : "+"}
-                                {formatarMoeda(r.valor)}
-                              </span>
-                            </div>
-                          )
-                        })}
-                        <p className="mt-0.5 flex justify-between border-t border-dashed pt-0.5 text-[11px] font-semibold">
-                          <span className="font-normal text-muted-foreground">saldo</span>
-                          <Dinheiro valor={d.saldo[u]} />
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                  {d.alertas.map((a) => (
-                    <div key={a.uso} className="grid gap-0.5 rounded-lg bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200">
-                      <p className="flex items-start gap-1.5 font-medium">
-                        <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
-                        {banco[a.uso]!.nome} não dá conta: faltam {formatarMoeda(a.falta)}
+                      {d.repasses.map((r) => {
+                        const sai = r.de === u
+                        return (
+                          <Linha
+                            key={r.de}
+                            nome={sai ? `Manda para o ${banco[outroUso(u)]!.nome}` : `Recebe do ${banco[outroUso(u)]!.nome}`}
+                            icone={<ArrowLeftRightIcon className="size-3 text-sky-300" />}
+                            valor={sai ? -r.valor : r.valor}
+                            nota={`parte ${r.de === "empresa" ? "da empresa" : "pessoal"}: ${[...new Set(r.motivos)].join(", ")}`}
+                            className="rounded-md bg-sky-500/10 px-1.5 py-1"
+                          />
+                        )
+                      })}
+                      {d.partes[u].length === 0 && !d.repasses.length && !(u === "empresa" && d.vendas.length) && i !== 0 && (
+                        <p className="text-[11px] text-muted-foreground/60">Sem movimento</p>
+                      )}
+                      <p className="mt-auto flex items-baseline justify-between gap-1 border-t pt-1.5 text-[11px]">
+                        <span className="text-muted-foreground">Saldo</span>
+                        <Dinheiro valor={d.saldo[u]} className={cn("text-sm font-semibold", d.saldo[u] >= 0 && "text-foreground")} />
                       </p>
-                      <p>{a.porque}</p>
-                      {a.dicas.map((x) => (
-                        <p key={x} className="text-rose-100/80">
-                          → {x}
-                        </p>
-                      ))}
                     </div>
                   ))}
-                </li>
-              ))}
-            </ul>
-          </Card>
+                </div>
+                {d.alertas.map((a) => (
+                  <div key={a.uso} className="grid gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-100">
+                    <p className="flex items-start gap-1.5 font-semibold text-rose-300">
+                      <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        {banco[a.uso]!.nome} não dá conta: faltam {formatarMoeda(a.falta)}
+                      </span>
+                    </p>
+                    <p className="break-words">{a.porque}</p>
+                    {a.dicas.map((x) => (
+                      <p key={x} className="flex items-start gap-1.5 break-words text-rose-100/80">
+                        <ArrowRightIcon className="mt-0.5 size-3 shrink-0" />
+                        <span className="min-w-0">{x}</span>
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </>
+  )
+}
+
+const diaDaSemana = (iso: string) =>
+  new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")
+
+/** Uma linha dentro da caixa do banco: nome (quebra em até 2 linhas), observação e valor */
+function Linha({ nome, valor, icone, nota, notaAlerta, neutro, className }: { nome: string; valor: number; icone?: ReactNode; nota?: string; notaAlerta?: boolean; neutro?: boolean; className?: string }) {
+  return (
+    <div className={cn("grid min-w-0 gap-0.5 text-[11px] leading-snug", className)}>
+      <p className="flex min-w-0 items-start gap-1">
+        {icone && <span className="mt-0.5 shrink-0">{icone}</span>}
+        <span className="line-clamp-2 min-w-0 break-words">{nome}</span>
+      </p>
+      {nota && <p className={cn("min-w-0 break-words text-[10px]", notaAlerta ? "text-amber-300" : "text-muted-foreground")}>{nota}</p>}
+      <p className="flex justify-end">
+        <span className={cn("shrink-0 font-medium tabular-nums", neutro ? "" : valor >= 0 ? "text-emerald-400" : "text-rose-400")}>
+          {neutro ? formatarMoeda(valor) : `${valor >= 0 ? "+" : "−"} ${formatarMoeda(Math.abs(valor))}`}
+        </span>
+      </p>
+    </div>
   )
 }
 
