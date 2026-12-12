@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { acumuladoDoMes, compararMeses, eventos, totalPorMes, ultimosMeses, vendasDetalhadas } from "@/lib/analiseBrick"
+import { acumuladoDoMes, compararMeses, eventos, mesesDaOperacao, totalPorMes, ultimosMeses, vendasDetalhadas } from "@/lib/analiseBrick"
 import type { ProdutoCompleto, VendaAvulsa } from "@/lib/api-brick"
 import type { Prejuizo } from "@/lib/api-prejuizos"
 
@@ -42,13 +42,16 @@ describe("Análise do Brick", () => {
     expect(acumuladoDoMes(evs, "2026-12-01", "quantidade").at(-1)).toBe(2)
   })
 
-  it("compara com o mês anterior só até o mesmo dia quando o mês está em andamento", () => {
-    const c = compararMeses(evs, "2026-12-01", "2026-11-01", "lucro", "2026-12-06")
+  it("compara dois meses até o mesmo dia, ou inteiros", () => {
+    const c = compararMeses(evs, "2026-12-01", "2026-11-01", "lucro", 6)
     expect(c).toEqual(expect.objectContaining({ ateDia: 6, atual: 580, anterior: 600, diferenca: -20 }))
-    expect(compararMeses(evs, "2026-12-01", "2026-11-01", "lucro", "2026-12-04").anterior).toBe(0) // venda de nov foi no dia 5
-    // Mês fechado: mês inteiro contra mês inteiro
-    const fechado = compararMeses(evs, "2026-11-01", "2026-12-01", "quantidade", "2027-01-15")
-    expect(fechado).toEqual(expect.objectContaining({ ateDia: null, atual: 1, anterior: 2 }))
+    expect(compararMeses(evs, "2026-12-01", "2026-11-01", "lucro", 4).anterior).toBe(0) // venda de nov foi no dia 5
+    const inteiros = compararMeses(evs, "2026-11-01", "2026-12-01", "quantidade")
+    expect(inteiros).toEqual(expect.objectContaining({ ateDia: null, atual: 1, anterior: 2 }))
+  })
+
+  it("meses da operação: do primeiro movimento até o mês atual", () => {
+    expect(mesesDaOperacao(evs, "2027-01-15")).toEqual(["2026-11-01", "2026-12-01", "2027-01-01"])
   })
 
   it("total por mês e últimos meses", () => {

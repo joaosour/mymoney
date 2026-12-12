@@ -107,19 +107,24 @@ export function totalPorMes(evs: Evento[], meses: string[], metrica: Metrica): n
 }
 
 /**
- * Comparação de dois meses no mesmo ponto: se o mês visto é o atual, os dois vão só até o dia
- * de hoje (o mês ainda não acabou); senão, mês inteiro contra mês inteiro.
+ * Comparação de dois meses quaisquer. `ateDia`: os dois só até esse dia (ex.: o dia de hoje, porque
+ * o mês atual ainda não acabou); sem ele, mês inteiro contra mês inteiro.
  */
-export function compararMeses(evs: Evento[], mes: string, outro: string, metrica: Metrica, hoje: string) {
-  const emAndamento = primeiroDiaDoMes(hoje) === primeiroDiaDoMes(mes)
-  const ate = emAndamento ? partesISO(hoje).dia : undefined
-  const a = acumuladoDoMes(evs, mes, metrica, ate)
+export function compararMeses(evs: Evento[], mes: string, outro: string, metrica: Metrica, ateDia?: number) {
+  const ultimo = (l: (number | null)[]) => (l.filter((x) => x !== null).at(-1) as number | undefined) ?? 0
+  const atual = ultimo(acumuladoDoMes(evs, mes, metrica, ateDia))
   // O outro mês pode ter menos dias (ex.: fevereiro): fica no último dia dele
-  const b = acumuladoDoMes(evs, outro, metrica, ate)
-  const ultimo = <T>(l: (T | null)[]) => l.filter((x) => x !== null).at(-1) ?? 0
-  const atual = ultimo(a) as number
-  const anterior = ultimo(b) as number
-  return { ateDia: ate ?? null, atual, anterior, diferenca: r2(atual - anterior), pct: anterior !== 0 ? Math.round(((atual - anterior) / Math.abs(anterior)) * 1000) / 10 : null }
+  const anterior = ultimo(acumuladoDoMes(evs, outro, metrica, ateDia))
+  return { ateDia: ateDia ?? null, atual, anterior, diferenca: r2(atual - anterior), pct: anterior !== 0 ? Math.round(((atual - anterior) / Math.abs(anterior)) * 1000) / 10 : null }
+}
+
+/** Meses do primeiro com movimento até `ate` (inclusive), do mais antigo ao mais novo */
+export function mesesDaOperacao(evs: Evento[], ate: string) {
+  const fim = primeiroDiaDoMes(ate)
+  const primeiro = evs.reduce((m, e) => (e.data < m ? e.data : m), fim)
+  const meses: string[] = []
+  for (let m = primeiroDiaDoMes(primeiro); m <= fim; m = somarMeses(m, 1)) meses.push(m)
+  return meses
 }
 
 /** Últimos `n` meses até `ate` (inclusive), do mais antigo ao mais novo */
