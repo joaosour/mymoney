@@ -23,6 +23,7 @@ import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, type Simulacao } from "@/lib/projecao"
 import type { Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { RegistrarRepasse, type PedidoRepasse } from "./RegistrarRepasse"
 import { bancosPadrao, outroUso, r2, simular, type DiaSim, type Entrada, type Uso } from "@/lib/pessoalEmpresa"
 
 type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
@@ -53,6 +54,7 @@ export function PessoalEmpresa({
   // Banco de cada uso: o primeiro da conta com aquele uso padrão (dá para trocar)
   const [escolha, setEscolha] = useState<Partial<Record<Uso, string>>>({})
   const banco = bancosPadrao(todas, escolha)
+  const [repasse, setRepasse] = useState<PedidoRepasse | null>(null)
   const [comRepasse, setComRepasse] = useState(true)
   const [fontes, setFontes] = useState<Record<Fonte, boolean>>({ estoque: true, troca: false, caminho: false })
   const [dataVenda, setDataVenda] = useState<string | null>(null)
@@ -361,16 +363,33 @@ export function PessoalEmpresa({
                       {d.repasses.map((r) => {
                         const sai = r.de === u
                         return (
-                          <Linha
-                            key={r.de}
-                            nome={sai ? `Manda para o ${banco[outroUso(u)]!.nome}` : `Recebe do ${banco[outroUso(u)]!.nome}`}
-                            icone={<ArrowLeftRightIcon className="size-3 text-sky-300" />}
-                            valor={sai ? -r.valor : r.valor}
-                            nota={`parte ${r.de === "empresa" ? "da empresa" : "pessoal"}: ${[...new Set(r.motivos)].join(", ")}`}
-                            className="rounded-md bg-sky-500/10 px-1.5 py-1"
-                          />
+                          <div key={r.de} className="grid gap-1">
+                            <Linha
+                              nome={sai ? `Manda para o ${banco[outroUso(u)]!.nome}` : `Recebe do ${banco[outroUso(u)]!.nome}`}
+                              icone={<ArrowLeftRightIcon className="size-3 text-sky-300" />}
+                              valor={sai ? -r.valor : r.valor}
+                              nota={`parte ${r.de === "empresa" ? "da empresa" : "pessoal"}: ${[...new Set(r.motivos)].join(", ")}`}
+                              className="rounded-md bg-sky-500/10 px-1.5 py-1"
+                            />
+                            {/* Só no banco que manda: vira transferência prevista (com revisão antes) */}
+                            {sai && (
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                className="h-6 justify-center border-sky-500/40 text-[11px] text-sky-200"
+                                onClick={() => setRepasse({ de: r.de, valor: r.valor, data: d.data, motivos: r.motivos })}
+                              >
+                                <CheckIcon className="size-3" /> Registrar repasse
+                              </Button>
+                            )}
+                          </div>
                         )
                       })}
+                      {Math.abs(d.repasseRegistrado) > 0.005 && (u === "empresa") === d.repasseRegistrado > 0 && (
+                        <p className="px-1.5 text-[10px] text-emerald-300">
+                          ✓ Repasse de {formatarMoeda(Math.abs(d.repasseRegistrado))} já registrado
+                        </p>
+                      )}
                       {d.partes[u].length === 0 && !d.repasses.length && !d.entradas.some((v) => v.contaId === banco[u]!.id) && i !== 0 && (
                         <p className="px-1.5 text-[11px] text-muted-foreground/60">Sem movimento</p>
                       )}
@@ -403,6 +422,7 @@ export function PessoalEmpresa({
           </ol>
         </div>
       )}
+      {repasse && banco.pessoal && banco.empresa && <RegistrarRepasse pedido={repasse} bancos={banco as Record<Uso, Conta>} onFechar={() => setRepasse(null)} />}
     </>
   )
 }

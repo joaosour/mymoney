@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Testes automáticos das contas principais (Vitest)",
+    "titulo": "Pessoal × Empresa: registrar o repasse com revisão antes",
     "itens": [
-      "npm test: projeção de saldo (âncora, previstos, faturas), Pessoal × Empresa (partes da fatura, repasse, alerta, venda simulada), fatura quitada, datas/competência e ordem por data e hora",
-      "Regra de fatura quitada em lib/regrasFatura.ts; o servidor de notificações mantém uma cópia e um teste confere que as duas dão o mesmo",
-      "vite.config: import.meta.dirname no lugar de __dirname"
+      "Botão \"Registrar repasse\" no banco que manda; abre uma revisão (sai de, entra em, valor editável, data, situação e por quê) e só grava ao confirmar: transferência prevista com etiqueta \"repasse\", com Desfazer",
+      "A simulação desconta o repasse já registrado no dia (não conta duas vezes); registrado a menor, o resto continua sugerido",
+      "Testes dos dois casos"
     ]
   },
   {
-    "hash": "5b4e1f8",
+    "hash": "daecc68",
+    "data": "2026-12-12",
+    "titulo": "Pessoal × Empresa: registrar o repasse com revisão antes",
+    "itens": [
+      "Botão \"Registrar repasse\" no banco que manda; abre uma revisão (sai de, entra em, valor editável, data, situação e por quê) e só grava ao confirmar: transferência prevista com etiqueta \"repasse\", com Desfazer",
+      "A simulação desconta o repasse já registrado no dia (não conta duas vezes); registrado a menor, o resto continua sugerido",
+      "Testes dos dois casos"
+    ]
+  },
+  {
+    "hash": "4c3e345",
     "data": "2026-12-12",
     "titulo": "Testes automáticos das contas principais (Vitest)",
     "itens": [

@@ -12,6 +12,8 @@ import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, projetar,
 import { ehTransferencia, nomeDe, type Conta } from "@/lib/tipos"
 
 export type Uso = "pessoal" | "empresa"
+/** Etiqueta das transferências criadas pelo botão "Registrar repasse" */
+export const ETIQUETA_REPASSE = "repasse"
 export const r2 = (v: number) => Math.round(v * 100) / 100
 export const outroUso = (u: Uso): Uso => (u === "pessoal" ? "empresa" : "pessoal")
 
@@ -25,6 +27,8 @@ export type DiaSim = {
   data: string
   partes: Record<Uso, Parte[]>
   repasses: Repasse[]
+  /** Repasse já registrado como transferência nesse dia (> 0: empresa → pessoal) */
+  repasseRegistrado: number
   entradas: Entrada[]
   contas: Record<Uso, string>
   saldo: Record<Uso, number>
@@ -79,8 +83,16 @@ export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: stri
         }
       }
     }
+    // Repasse já registrado (transferência com a etiqueta "repasse" nesse dia): o dinheiro já anda
+    // pelos lançamentos, então sai da conta do repasse automático (não conta duas vezes)
+    let registrado = 0 // > 0: empresa → pessoal
+    for (const m of movs) {
+      if (m.data !== d || m.tipo !== "lancamento" || m.item.natureza !== "transferencia_saida" || !(m.item.etiquetas ?? []).includes(ETIQUETA_REPASSE)) continue
+      const u = usoDoBanco(m.contaId)
+      if (u) registrado += u === "empresa" ? m.valor : -m.valor
+    }
     // Repasse líquido entre os dois bancos
-    const liquido = r2(deve.empresa.valor - deve.pessoal.valor) // > 0: empresa manda para o pessoal
+    const liquido = comRepasse ? r2(deve.empresa.valor - deve.pessoal.valor - registrado) : 0 // > 0: empresa manda para o pessoal
     const repasses: Repasse[] = []
     if (Math.abs(liquido) > 0.005) {
       const de: Uso = liquido > 0 ? "empresa" : "pessoal"
@@ -115,7 +127,7 @@ export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: stri
       else if (saldo[outro] <= 0.005) dicas.push("Sem sobra no outro banco: vai precisar de dinheiro de fora ou de vendas que sobrem para a empresa.")
       alertas.push({ uso: u, falta: r2(-saldo[u]), porque, dicas })
     }
-    dias.push({ data: d, partes, repasses, entradas: doDia, contas: { pessoal: banco.pessoal.id, empresa: banco.empresa.id }, saldo: { ...saldo }, alertas })
+    dias.push({ data: d, partes, repasses, repasseRegistrado: r2(registrado), entradas: doDia, contas: { pessoal: banco.pessoal.id, empresa: banco.empresa.id }, saldo: { ...saldo }, alertas })
   }
   return dias
 }

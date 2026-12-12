@@ -65,4 +65,23 @@ describe("Pessoal × Empresa", () => {
     expect(d.repasses).toEqual([expect.objectContaining({ de: "empresa", valor: 100 })])
     expect(d.saldo).toEqual({ pessoal: 1000, empresa: 2900 })
   })
+
+  it("repasse já registrado (transferência com etiqueta) não conta duas vezes", () => {
+    const transf = (contaId: string, natureza: string, valor: number) =>
+      ({ ...lanc(contaId, "2026-12-18", valor, natureza), etiquetas: ["repasse"], vinculo_id: "v1" }) as unknown as Transacao
+    const movs = movimentosDe([transf("mp", "transferencia_saida", 1200), transf("nu", "transferencia_entrada", 1200)], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const d18 = simular(movs, bancos, "2026-12-18", "2026-12-18", true, [])[0]
+    expect(d18.repasses).toEqual([])
+    expect(d18.repasseRegistrado).toBe(1200)
+    expect(d18.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+  })
+
+  it("repasse registrado a menor: o resto continua sugerido", () => {
+    const transf = (contaId: string, natureza: string, valor: number) =>
+      ({ ...lanc(contaId, "2026-12-18", valor, natureza), etiquetas: ["repasse"], vinculo_id: "v2" }) as unknown as Transacao
+    const movs = movimentosDe([transf("mp", "transferencia_saida", 1000), transf("nu", "transferencia_entrada", 1000)], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const d18 = simular(movs, bancos, "2026-12-18", "2026-12-18", true, [])[0]
+    expect(d18.repasses).toEqual([expect.objectContaining({ de: "empresa", valor: 200 })])
+    expect(d18.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+  })
 })
