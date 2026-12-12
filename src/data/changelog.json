@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-11",
-    "titulo": "Cobertura do saldo refeita: mini projeção por conta",
+    "titulo": "Cobertura do saldo: bancos lado a lado com repasses e alertas",
     "itens": [
-      "Cada conta é um bolso (Nubank pessoal, Mercado Pago empresa; Flash opcional), com os números iguais à Projeção filtrada naquela conta",
-      "Mini projeção: saldo antes de hoje, cada movimento, saldo depois de cada dia e aviso do que é do outro uso (ex.: iPhone na fatura do Nubank)",
-      "Como cobrir: transferência de outra conta (até onde ela não fica negativa), venda de aparelhos (estoque, troca, a caminho) e o que falta arrumar de fora",
-      "Atalho \"Conferir na Projeção\" já com a conta escolhida"
+      "Banco pessoal e banco da empresa (escolhíveis) dia a dia, lado a lado",
+      "Cada saída tem dono: fatura dividida em parte pessoal e da empresa; o que é do outro uso vira repasse entre os bancos no mesmo dia",
+      "Alerta no dia em que um banco não dá conta da sua parte: quanto falta, por quê e se o saldo do outro banco cobre",
+      "Venda prevista de aparelhos (estoque, troca, a caminho) com data, e botão Sugerir; repasses podem ser desligados para bater com a Projeção"
     ]
   },
   {
-    "hash": "7093779",
+    "hash": "676fa80",
+    "data": "2026-12-11",
+    "titulo": "Cobertura do saldo: bancos lado a lado com repasses e alertas",
+    "itens": [
+      "Banco pessoal e banco da empresa (escolhíveis) dia a dia, lado a lado",
+      "Cada saída tem dono: fatura dividida em parte pessoal e da empresa; o que é do outro uso vira repasse entre os bancos no mesmo dia",
+      "Alerta no dia em que um banco não dá conta da sua parte: quanto falta, por quê e se o saldo do outro banco cobre",
+      "Venda prevista de aparelhos (estoque, troca, a caminho) com data, e botão Sugerir; repasses podem ser desligados para bater com a Projeção"
+    ]
+  },
+  {
+    "hash": "efce29d",
     "data": "2026-12-11",
     "titulo": "Cobertura do saldo refeita: mini projeção por conta",
     "itens": [
