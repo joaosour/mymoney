@@ -1,18 +1,19 @@
 // Notificações: este aparelho, avisos automáticos (resumo do dia, saldos, atrasados, previstos e
 // faturas), próximos lembretes e enviados, e o que foi silenciado.
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { BellRingIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { useNavigate } from "react-router"
+import { AlertTriangleIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { ConfigNotificacoes, LembreteDialog, ListaLembretes, quandoTexto } from "@/components/Lembretes"
+import { ConfigNotificacoes, LembreteDialog, ListaLembretes } from "@/components/Lembretes"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { temLembretes } from "@/lib/hora"
 import { excluirLembrete, useInvalidarLembretes, useProximosLembretes, type Lembrete } from "@/lib/notificacoes"
-import { descreverRegra, useNotificacoesAuto, type NotificacoesAuto, type RegraLembrete } from "@/lib/notificacoesAuto"
+import { descreverRegra, horasDoAviso, useNotificacoesAuto, type AvisoDiario as AvisoDiarioT, type NotificacoesAuto, type RegraLembrete } from "@/lib/notificacoesAuto"
 import { supabase } from "@/lib/supabase"
 import { DESCRICOES } from "@/navigation"
 import { cn } from "@/lib/utils"
@@ -46,7 +47,7 @@ function Cartao({ titulo, descricao, children }: { titulo: string; descricao?: s
   )
 }
 
-/** Liga/desliga + horário de um aviso diário */
+/** Liga/desliga + horários de um aviso diário (dá para ter vários no dia) */
 function AvisoDiario({
   titulo,
   descricao,
@@ -55,9 +56,19 @@ function AvisoDiario({
 }: {
   titulo: string
   descricao: string
-  valor: { ativo: boolean; hora: string }
-  onMudar: (v: { ativo: boolean; hora: string }) => void
+  valor: AvisoDiarioT
+  onMudar: (v: AvisoDiarioT) => void
 }) {
+  const horas = horasDoAviso(valor)
+  const [nova, setNova] = useState("")
+  // O 1º horário continua em `hora` (o servidor antigo e a chave do aviso usam ele)
+  const mudarHoras = (lista: string[]) => {
+    const ordenada = [...new Set(lista)].sort()
+    if (!ordenada.length) return
+    // Mantém o 1º horário original na frente, se ainda existir (não repete o aviso de hoje)
+    const primeiro = ordenada.includes(valor.hora) ? valor.hora : ordenada[0]
+    onMudar({ ...valor, hora: primeiro, horas: [primeiro, ...ordenada.filter((h) => h !== primeiro)] })
+  }
   return (
     <div className="grid gap-2 rounded-lg bg-muted/40 p-3">
       <label className="flex items-center justify-between gap-3 text-sm">
@@ -68,10 +79,38 @@ function AvisoDiario({
         <Switch checked={valor.ativo} onCheckedChange={(ativo) => onMudar({ ...valor, ativo })} />
       </label>
       {valor.ativo && (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           Todo dia às
-          <Input type="time" step={60} className="campo-compacto h-8 w-28" value={valor.hora} onChange={(e) => e.target.value && onMudar({ ...valor, hora: e.target.value })} />
-        </label>
+          {[...horas].sort().map((h) => (
+            <span key={h} className="inline-flex h-7 items-center gap-0.5 rounded-full border bg-background pr-0.5 pl-2.5 font-medium text-foreground tabular-nums">
+              {h}
+              <button
+                type="button"
+                aria-label={`Tirar ${h}`}
+                disabled={horas.length === 1}
+                onClick={() => mudarHoras(horas.filter((x) => x !== h))}
+                className="flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted disabled:opacity-30"
+              >
+                <XIcon className="size-3" />
+              </button>
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1">
+            <Input type="time" step={60} className="campo-compacto h-7 w-24" value={nova} onChange={(e) => setNova(e.target.value)} aria-label="Novo horário" />
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2"
+              disabled={!nova || horas.includes(nova)}
+              onClick={() => {
+                mudarHoras([...horas, nova])
+                setNova("")
+              }}
+            >
+              <PlusIcon /> Horário
+            </Button>
+          </span>
+        </div>
       )}
     </div>
   )
@@ -200,7 +239,7 @@ function AvisosAutomaticos() {
       .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
   return (
     <>
-      <Cartao titulo="Avisos de todo dia" descricao="Chegam no horário escolhido (no fuso deste aparelho).">
+      <Cartao titulo="Avisos de todo dia" descricao="Chegam nos horários escolhidos (no fuso deste aparelho). Dá para ter mais de um horário em cada aviso.">
         <AvisoDiario
           titulo="Resumo do dia"
           descricao="Quanto entrou e saiu hoje (e no cartão)."
@@ -272,15 +311,6 @@ function Lembretes() {
   const proximos = useProximosLembretes()
   const invalidar = useInvalidarLembretes()
   const [editando, setEditando] = useState<Lembrete | null>(null)
-  const enviados = useQuery({
-    queryKey: ["lembretes", "enviados"],
-    enabled: !!supabase,
-    queryFn: async () => {
-      const { data, error } = await supabase!.from("lembretes").select("*").not("enviado_em", "is", null).order("enviado_em", { ascending: false }).limit(20)
-      if (error) throw new Error(error.message)
-      return (data ?? []) as Lembrete[]
-    },
-  })
   return (
     <>
       <Cartao titulo="Próximos lembretes" descricao="Criados nos registros, faturas e acertos (também pelos três pontinhos). Toque no lápis para editar.">
@@ -290,22 +320,97 @@ function Lembretes() {
           <ListaLembretes lista={proximos.data!} onEditar={setEditando} onExcluir={(l) => void excluirLembrete(l.id).then(invalidar)} />
         )}
       </Cartao>
-      {(enviados.data?.length ?? 0) > 0 && (
-        <Cartao titulo="Enviados recentemente">
-          <ul className="grid gap-1">
-            {enviados.data!.map((l) => (
-              <li key={l.id} className="rounded-md bg-muted/30 px-2 py-1.5 text-xs">
-                <span className="block break-words">{l.titulo}</span>
-                <span className="block text-[11px] text-muted-foreground">
-                  {quandoTexto(l.enviado_em!)}
-                  {l.corpo ? ` · ${l.corpo}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Cartao>
-      )}
+      <Historico />
       <LembreteDialog aberto={!!editando} editar={editando} dados={{ vinculo: {}, tituloPadrao: editando?.titulo ?? "" }} onFechar={() => setEditando(null)} />
     </>
+  )
+}
+
+const POR_PAGINA = 30
+
+/** Tipo do aviso pela chave (ex.: "saldos:2026-12-12") ou lembrete criado por você */
+function tipoDoAviso(l: Lembrete): { icone: LucideIcon; cor: string; rotulo: string } {
+  const chave = (l as Lembrete & { chave?: string | null }).chave ?? ""
+  if (chave.startsWith("resumo")) return { icone: ListIcon, cor: "text-sky-300 bg-sky-500/15", rotulo: "Resumo do dia" }
+  if (chave.startsWith("saldos")) return { icone: LandmarkIcon, cor: "text-emerald-300 bg-emerald-500/15", rotulo: "Saldos" }
+  if (chave.startsWith("atrasados")) return { icone: AlertTriangleIcon, cor: "text-amber-300 bg-amber-500/15", rotulo: "Atrasados" }
+  if (chave.startsWith("fat")) return { icone: CreditCardIcon, cor: "text-violet-300 bg-violet-500/15", rotulo: "Fatura" }
+  if (chave.startsWith("prev")) return { icone: CalendarClockIcon, cor: "text-rose-300 bg-rose-500/15", rotulo: "Previsto" }
+  return { icone: BellRingIcon, cor: "text-foreground bg-muted", rotulo: "Lembrete" }
+}
+
+/** Histórico de tudo que foi enviado (avisos automáticos e lembretes), por dia; tocar abre a tela do aviso */
+function Historico() {
+  const navigate = useNavigate()
+  const q = useInfiniteQuery({
+    queryKey: ["lembretes", "historico"],
+    enabled: !!supabase,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await supabase!
+        .from("lembretes")
+        .select("*")
+        .not("enviado_em", "is", null)
+        .order("enviado_em", { ascending: false })
+        .range(pageParam, pageParam + POR_PAGINA - 1)
+      if (error) throw new Error(error.message)
+      return (data ?? []) as Lembrete[]
+    },
+    getNextPageParam: (ultima, todas) => (ultima.length < POR_PAGINA ? undefined : todas.length * POR_PAGINA),
+  })
+  const itens = q.data?.pages.flat() ?? []
+  const dias = new Map<string, Lembrete[]>()
+  for (const l of itens) {
+    const d = new Date(l.enviado_em!).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })
+    dias.set(d, [...(dias.get(d) ?? []), l])
+  }
+  return (
+    <Cartao titulo="Histórico de notificações" descricao="Tudo que chegou no celular, do mais novo para o mais antigo. Toque para abrir.">
+      {q.isLoading ? (
+        <p className="text-xs text-muted-foreground">Carregando…</p>
+      ) : itens.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nenhuma notificação enviada ainda.</p>
+      ) : (
+        <div className="grid gap-3">
+          {[...dias.entries()].map(([dia, lista]) => (
+            <section key={dia} className="grid gap-1">
+              <h3 className="px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{dia}</h3>
+              <ul className="grid gap-1">
+                {lista.map((l) => {
+                  const t = tipoDoAviso(l)
+                  const Icone = t.icone
+                  const hora = new Date(l.enviado_em!).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+                  return (
+                    <li key={l.id}>
+                      <button
+                        type="button"
+                        onClick={() => l.url && navigate(l.url)}
+                        className="flex w-full min-w-0 items-start gap-2.5 rounded-lg bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/50"
+                      >
+                        <span className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full", t.cor)}>
+                          <Icone className="size-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-2">
+                            <span className="min-w-0 flex-1 truncate text-xs font-medium">{l.titulo}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{hora}</span>
+                          </span>
+                          {l.corpo && <span className="block text-[11px] leading-snug break-words text-muted-foreground">{l.corpo}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+          {q.hasNextPage && (
+            <Button size="sm" variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+              {q.isFetchingNextPage ? "Carregando…" : "Carregar mais antigas"}
+            </Button>
+          )}
+        </div>
+      )}
+    </Cartao>
   )
 }

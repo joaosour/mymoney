@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Projeção: aba inicial configurável e seletor de banco corrigido; cartões escuros",
+    "titulo": "Notificações: fatura de centavos, vários horários e histórico",
     "itens": [
-      "Pessoal × Empresa: a lista do seletor de banco abria no canto da tela (Select sem valor para alinhar); agora abre logo abaixo do botão",
-      "Engrenagem na Projeção e item em Configurações para escolher a aba que abre primeiro: Geral, Pessoal × Empresa ou a última usada",
-      "Cartões de saldo do Início escuros, com a cor do banco só num brilho no canto e na borda; selo de verificado verde"
+      "Corrige o aviso diário \"1 fatura vencida\": a fatura Santander de nov tinha R$ 0,05 de sobra; o app trata sobra de até R$ 1 com pagamento como paga, o servidor não. Agora o servidor usa a mesma regra (atrasados e avisos de fatura)",
+      "Avisos de todo dia (resumo, saldos, atrasados) aceitam vários horários; o 1º mantém a chave antiga (não repete aviso já enviado)",
+      "Histórico de notificações: por dia, ícone do tipo, hora, toque abre a tela; carregar mais antigas"
     ]
   },
   {
-    "hash": "17f305b",
+    "hash": "b562f2a",
+    "data": "2026-12-12",
+    "titulo": "Notificações: fatura de centavos, vários horários e histórico",
+    "itens": [
+      "Corrige o aviso diário \"1 fatura vencida\": a fatura Santander de nov tinha R$ 0,05 de sobra; o app trata sobra de até R$ 1 com pagamento como paga, o servidor não. Agora o servidor usa a mesma regra (atrasados e avisos de fatura)",
+      "Avisos de todo dia (resumo, saldos, atrasados) aceitam vários horários; o 1º mantém a chave antiga (não repete aviso já enviado)",
+      "Histórico de notificações: por dia, ícone do tipo, hora, toque abre a tela; carregar mais antigas"
+    ]
+  },
+  {
+    "hash": "dfc1571",
     "data": "2026-12-12",
     "titulo": "Projeção: aba inicial configurável e seletor de banco corrigido; cartões escuros",
     "itens": [

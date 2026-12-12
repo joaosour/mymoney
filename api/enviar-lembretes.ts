@@ -110,12 +110,14 @@ export function POST(req: Request) {
 // ---------------------------------------------------------------------------
 // Avisos automáticos
 
+/** Aviso de todo dia: um ou mais horários (`horas`; `hora` é o formato antigo, de um só) */
+type Diario = { ativo: boolean; hora: string; horas?: string[] }
 type Regra = { tipo: "dias_antes"; dias: number; hora: string } | { tipo: "no_dia"; hora: string } | { tipo: "horas_antes"; horas: number }
 type ConfigAuto = {
   fuso?: string
-  resumoDia?: { ativo: boolean; hora: string }
-  saldos?: { ativo: boolean; hora: string }
-  atrasados?: { ativo: boolean; hora: string }
+  resumoDia?: Diario
+  saldos?: Diario
+  atrasados?: Diario
   previstos?: { ativo: boolean; alcance: "recorrentes" | "todos"; regras: Regra[] }
   faturas?: { ativo: boolean; regras: Regra[] }
   silenciados?: string[]
@@ -124,6 +126,18 @@ type Conta = { id: string; nome: string; saldo_inicial: number; data_saldo_inici
 type Mov = { id: string; descricao: string; apelido: string | null; valor: number; natureza: string; data: string; hora: string | null; status: string; conta_id: string | null; cartao_id: string | null; recorrencia_id: string | null; troca: boolean | null }
 type FaturaR = { id: string; cartao_id: string; cartao_nome: string; competencia: string; data_vencimento: string; status: string; total_fatura: number; total_pago: number }
 
+/** Horários de um aviso diário */
+const horasDe = (d: Diario) => (d.horas?.length ? d.horas : [d.hora])
+/** Fatura paga como no app (src/lib/composicao.ts → faturaQuitada): diferença de até R$ 1 com
+    pagamento feito conta como paga (antes uma sobra de R$ 0,05 gerava "fatura vencida" todo dia) */
+const TOLERANCIA_PAGAMENTO = 1
+const faturaEmAberto = (f: { status: string; total_fatura: number; total_pago: number }) => {
+  const total = Number(f.total_fatura)
+  const pago = Number(f.total_pago)
+  const resta = Math.round((total - pago) * 100) / 100
+  if (f.status === "paga" || (total > 0 && resta <= 0.005) || (pago > 0 && resta <= TOLERANCIA_PAGAMENTO)) return false
+  return resta > 0.005
+}
 const comLembrete = (url: string | null, id: string) => `${url || "/"}${(url || "/").includes("?") ? "&" : "?"}lembrete=${id}`
 const entra = (n: string) => n === "receita" || n === "transferencia_entrada"
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
@@ -184,6 +198,10 @@ const naJanela = (hora: string, agora: { data: string; hora: string }) => {
   const dif = minutos(agora.data, agora.hora) - minutos(agora.data, hora)
   return dif >= 0 && dif <= 180
 }
+/** Horários do aviso diário que estão na janela agora, com a chave de cada um (o 1º horário
+    mantém a chave antiga, sem a hora, para não repetir um aviso já enviado hoje) */
+const horariosAgora = (d: Diario | undefined, prefixo: string, agora: { data: string; hora: string }) =>
+  !d?.ativo ? [] : horasDe(d).map((h, i) => ({ h, chave: i === 0 ? `${prefixo}:${agora.data}` : `${prefixo}:${agora.data}:${h}` })).filter((x) => naJanela(x.h, agora))
 
 async function avisosAutomaticos(inscricoes: Inscricao[]) {
   const cfgs = await lista<{ valor: ConfigAuto }>(await supabase("configuracoes?select=valor&chave=eq.notificacoes_auto"))
@@ -198,7 +216,7 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
   const nomeConta = (id: string | null) => contas.find((c) => c.id === id)?.nome
 
   // Resumo do dia
-  if (cfg.resumoDia?.ativo && naJanela(cfg.resumoDia.hora, agora)) {
+  for (const { chave } of horariosAgora(cfg.resumoDia, "resumo", agora)) {
     const movs = await todos<Mov>(`transacoes?select=valor,natureza,cartao_id,troca&data=eq.${hoje}&status=eq.pago`)
     let entradas = 0
     let saidas = 0
@@ -211,11 +229,11 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
       else saidas += v
     }
     const partes = [`entrou ${brl(entradas)}`, `saiu ${brl(saidas)}`, ...(cartao ? [`cartão ${brl(cartao)}`] : [])]
-    if (await avisar(inscricoes, `resumo:${hoje}`, { titulo: "Resumo do dia", corpo: `Hoje ${partes.join(", ")}. Toque para ver.`, url: "/extrato" })) n++
+    if (await avisar(inscricoes, chave, { titulo: "Resumo do dia", corpo: `Hoje ${partes.join(", ")}. Toque para ver.`, url: "/extrato" })) n++
   }
 
   // Saldo de cada banco (para conferir com o app do banco)
-  if (cfg.saldos?.ativo && naJanela(cfg.saldos.hora, agora) && contas.length) {
+  for (const { chave } of contas.length ? horariosAgora(cfg.saldos, "saldos", agora) : []) {
     const desde = contas.reduce((m, c) => (c.data_saldo_inicial < m ? c.data_saldo_inicial : m), hoje)
     const movs = await todos<Mov>(`transacoes?select=valor,natureza,data,conta_id&status=eq.pago&conta_id=not.is.null&data=gte.${desde}&data=lte.${hoje}`)
     const linhas = contas.map((c) => {
@@ -223,22 +241,20 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
       for (const m of movs) if (m.conta_id === c.id && m.data >= c.data_saldo_inicial) saldo += entra(m.natureza) ? Number(m.valor) : -Number(m.valor)
       return `${c.nome} ${brl(Math.round(saldo * 100) / 100)}`
     })
-    if (await avisar(inscricoes, `saldos:${hoje}`, { titulo: "Saldos de hoje", corpo: `${linhas.join(" · ")}. Confira com o banco.`, url: "/conferencia" })) n++
+    if (await avisar(inscricoes, chave, { titulo: "Saldos de hoje", corpo: `${linhas.join(" · ")}. Confira com o banco.`, url: "/conferencia" })) n++
   }
 
   // Atrasados (previstos vencidos e faturas vencidas)
-  if (cfg.atrasados?.ativo && naJanela(cfg.atrasados.hora, agora)) {
+  for (const { chave } of horariosAgora(cfg.atrasados, "atrasados", agora)) {
     const movs = await todos<Mov>(`transacoes?select=valor,natureza&status=eq.pendente&conta_id=not.is.null&data=lt.${hoje}`)
-    const fats = (await todos<FaturaR>(`vw_faturas_resumo?select=total_fatura,total_pago,status,data_vencimento&status=neq.paga&data_vencimento=lt.${hoje}`)).filter(
-      (f) => Number(f.total_fatura) - Number(f.total_pago) > 0.01,
-    )
+    const fats = (await todos<FaturaR>(`vw_faturas_resumo?select=total_fatura,total_pago,status,data_vencimento&status=neq.paga&data_vencimento=lt.${hoje}`)).filter(faturaEmAberto)
     if (movs.length || fats.length) {
       const soma = movs.filter((m) => !entra(m.natureza)).reduce((a, m) => a + Number(m.valor), 0)
       const partes = [
         ...(movs.length ? [`${movs.length} lançamento${movs.length > 1 ? "s" : ""} atrasado${movs.length > 1 ? "s" : ""}${soma ? ` (${brl(soma)} a pagar)` : ""}`] : []),
         ...(fats.length ? [`${fats.length} fatura${fats.length > 1 ? "s" : ""} vencida${fats.length > 1 ? "s" : ""}`] : []),
       ]
-      if (await avisar(inscricoes, `atrasados:${hoje}`, { titulo: "Pendências atrasadas", corpo: `${partes.join(" e ")}. Toque para resolver.`, url: "/pendencias" })) n++
+      if (await avisar(inscricoes, chave, { titulo: "Pendências atrasadas", corpo: `${partes.join(" e ")}. Toque para resolver.`, url: "/pendencias" })) n++
     }
   }
 
@@ -281,7 +297,7 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
     )
     for (const f of fats) {
       const resta = Number(f.total_fatura) - Number(f.total_pago)
-      if (resta <= 0.01 || silenciados.has(f.id)) continue
+      if (!faturaEmAberto(f) || silenciados.has(f.id)) continue
       for (const [i, r] of cfg.faturas.regras.entries()) {
         if (!deveAvisar(momento(r, f.data_vencimento, null))) continue
         const corpo = `${brl(resta)} a pagar · vence ${quandoRelativo(f.data_vencimento, hoje)}. Toque para pagar.`

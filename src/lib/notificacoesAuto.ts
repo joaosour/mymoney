@@ -8,12 +8,16 @@ export type RegraLembrete =
   /** Só para quem tem hora; sem hora, usa as regras por dia */
   | { tipo: "horas_antes"; horas: number }
 
+/** Aviso de todo dia: um ou mais horários (`horas`); `hora` fica como o 1º (formato antigo) */
+export type AvisoDiario = { ativo: boolean; hora: string; horas?: string[] }
+export const horasDoAviso = (a: AvisoDiario) => (a.horas?.length ? a.horas : [a.hora])
+
 export type NotificacoesAuto = {
   /** Fuso do aparelho (para os horários baterem com o seu relógio) */
   fuso: string
-  resumoDia: { ativo: boolean; hora: string }
-  saldos: { ativo: boolean; hora: string }
-  atrasados: { ativo: boolean; hora: string }
+  resumoDia: AvisoDiario
+  saldos: AvisoDiario
+  atrasados: AvisoDiario
   previstos: { ativo: boolean; alcance: "recorrentes" | "todos"; regras: RegraLembrete[] }
   faturas: { ativo: boolean; regras: RegraLembrete[] }
   /** Registros (transação, recorrência ou fatura) que não devem mais gerar avisos */
