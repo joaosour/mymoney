@@ -1,16 +1,30 @@
 [
   {
     "hash": "",
-    "data": "2026-12-11",
-    "titulo": "Cor do app por modo e recentes na ordem de data e hora",
+    "data": "2026-12-12",
+    "titulo": "Início: avisos por banco, contas em grade e limite disponível",
     "itens": [
-      "Movimentações recentes do Início: ordena por data, hora e criação (antes só data e criação), igual ao Extrato",
-      "Cor por modo: em Só pessoal / Só empresa as superfícies escuras ganham um tom leve da cor do modo (padrão azul / amarelo), linha fina no topo e barra do celular no mesmo tom; só nas telas com a faixa do modo (Projeção fica no preto padrão)",
-      "Ajustes em Configurações → Preferências e na engrenagem do Início: ligar, cor de cada modo e intensidade Sutil/Média/Forte"
+      "Sai a cor de fundo por modo; no lugar, uma luz corre pela borda do botão Só pessoal / Só empresa (liga/desliga nas configurações)",
+      "Avisos do Início num cartão só, com o resumo do Pessoal × Empresa: banco que não dá conta, dia, quanto falta e se o outro banco cobre; mais previstos atrasados e acerto de contas",
+      "Simulação Pessoal × Empresa movida para lib/pessoalEmpresa.ts (Projeção e Início usam a mesma conta)",
+      "Saldos por conta em grade compacta (logo, nome, saldo, ✓ bate)",
+      "Cartões do Início mostram o limite disponível"
     ]
   },
   {
-    "hash": "491f6ef",
+    "hash": "4fbe44f",
+    "data": "2026-12-12",
+    "titulo": "Início: avisos por banco, contas em grade e limite disponível",
+    "itens": [
+      "Sai a cor de fundo por modo; no lugar, uma luz corre pela borda do botão Só pessoal / Só empresa (liga/desliga nas configurações)",
+      "Avisos do Início num cartão só, com o resumo do Pessoal × Empresa: banco que não dá conta, dia, quanto falta e se o outro banco cobre; mais previstos atrasados e acerto de contas",
+      "Simulação Pessoal × Empresa movida para lib/pessoalEmpresa.ts (Projeção e Início usam a mesma conta)",
+      "Saldos por conta em grade compacta (logo, nome, saldo, ✓ bate)",
+      "Cartões do Início mostram o limite disponível"
+    ]
+  },
+  {
+    "hash": "f6df738",
     "data": "2026-12-11",
     "titulo": "Cor do app por modo e recentes na ordem de data e hora",
     "itens": [

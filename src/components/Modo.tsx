@@ -1,7 +1,7 @@
-import { useEffect } from "react"
+import type { CSSProperties } from "react"
 import { BriefcaseIcon, LayersIcon, UserIcon, type LucideIcon } from "lucide-react"
 
-import { ligarCorModo, useCorModo } from "@/lib/corModo"
+import { COR_BORDA_MODO, useBordaModo } from "@/lib/corModo"
 import { NOMES_MODO, useModo, type Modo } from "@/lib/modo"
 import { cn } from "@/lib/utils"
 
@@ -16,6 +16,7 @@ export const COR_MODO: Record<Modo, string> = {
 /** Chave geral Tudo / Pessoal / Empresa. Vale para o app inteiro e fica salva nas configurações. */
 export function SeletorModo({ className }: { className?: string }) {
   const { modo, setModo } = useModo()
+  const borda = useBordaModo()
   return (
     <div role="radiogroup" aria-label="Modo do app" className={cn("grid grid-cols-3 gap-1 rounded-xl border bg-card/60 p-1", className)}>
       {(["tudo", "pessoal", "empresa"] as Modo[]).map((m) => {
@@ -31,7 +32,9 @@ export function SeletorModo({ className }: { className?: string }) {
             className={cn(
               "flex items-center justify-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors",
               ativo && (m === "tudo" ? "bg-primary text-primary-foreground" : COR_MODO[m]),
+              ativo && borda && m !== "tudo" && "borda-corrente",
             )}
+            style={ativo && m !== "tudo" ? ({ "--cor-borda": COR_BORDA_MODO[m] } as CSSProperties) : undefined}
           >
             <Icon className="size-4" />
             {NOMES_MODO[m]}
@@ -65,9 +68,7 @@ export function SeloModo() {
  */
 export function FaixaModo() {
   const { modo, setModo } = useModo()
-  // Tela com a faixa: o app ganha a cor do modo (Configurações → Cor por modo)
-  const cor = useCorModo()
-  useEffect(() => ligarCorModo(modo, cor), [modo, cor])
+  const borda = useBordaModo()
   return (
     <div role="radiogroup" aria-label="Modo do app" className="grid h-8 grid-cols-3 gap-0.5 rounded-lg border bg-card/60 p-0.5">
       {(["tudo", "pessoal", "empresa"] as Modo[]).map((m) => {
@@ -83,7 +84,9 @@ export function FaixaModo() {
             className={cn(
               "flex items-center justify-center gap-1 rounded-md border border-transparent text-xs font-medium text-muted-foreground transition-colors",
               ativo && (m === "tudo" ? "bg-primary text-primary-foreground" : COR_MODO[m]),
+              ativo && borda && m !== "tudo" && "borda-corrente",
             )}
+            style={ativo && m !== "tudo" ? ({ "--cor-borda": COR_BORDA_MODO[m] } as CSSProperties) : undefined}
           >
             <Icon className="size-3.5" />
             {m === "tudo" ? "Tudo" : `Só ${NOMES_MODO[m].toLowerCase()}`}

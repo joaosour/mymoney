@@ -2,11 +2,11 @@ import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "
 import { toast } from "sonner"
 import { useEmprestimos } from "@/lib/emprestimos"
 import { acharCarteira } from "@/components/TrocaRegistro"
-import { BanknoteIcon, SaveIcon, HandCoinsIcon } from "lucide-react"
+import { BanknoteIcon, SaveIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
-  AlertTriangleIcon,
+  
   ArrowDownRightIcon,
   ArrowUpRightIcon,
   BriefcaseIcon,
@@ -20,7 +20,7 @@ import {
   ZapIcon,
   PieChartIcon,
   SmartphoneIcon,
-  TrendingDownIcon,
+  
   TrendingUpIcon,
   WalletIcon,
   type LucideIcon,
@@ -57,7 +57,7 @@ import {
 import {
   competenciaDaData,
   dataCurta,
-  dataLonga,
+  
   datasDaFatura,
   hojeISO,
   nomeCompetencia,
@@ -73,6 +73,7 @@ import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
 import { faturaQuitada, restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
 import { FaixaPendencias } from "@/components/FaixaPendencias"
+import { AvisosInicio } from "./inicio/Avisos"
 import { diferenca, useConferencia } from "@/lib/conferencia"
 import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
@@ -650,28 +651,26 @@ function Painel({
     contas: (
       <>
       {indicadores && contas.length > 1 && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        // Grade compacta: logo + nome, saldo de hoje e se bate com o banco
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {indicadores.porConta.map(({ conta: c, saldo }) => (
             <Link
               key={c.id}
               to="/extrato"
               onClick={() => salvarConta(c.id)}
-              className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted/30 active:bg-muted/50"
+              title={`${c.nome} · ${c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje`}
+              className="grid min-w-0 gap-1 rounded-xl border bg-card px-3 py-2.5 transition-colors hover:bg-muted/30 active:bg-muted/50"
             >
-              <BancoLogo banco={c.banco} de={c.id} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{c.nome}</p>
-                <p className="text-xs text-muted-foreground">
-                  {c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje
-                </p>
-              </div>
-              <span className="grid justify-items-end">
-                <span className={cn("font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
-                  {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
-                </span>
-                <SeloBanco contaId={c.id} />
+              <span className="flex min-w-0 items-center gap-2">
+                <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-6 shrink-0 rounded-full" />
+                <span className="truncate text-xs font-medium text-muted-foreground">{c.nome}</span>
               </span>
-              <SetaIcon className="size-4 text-muted-foreground" />
+              <span className={cn("text-[15px] leading-tight font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
+                {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
+              </span>
+              <span className="min-h-4 leading-none">
+                <SeloBanco contaId={c.id} curto />
+              </span>
             </Link>
           ))}
         </div>
@@ -681,68 +680,28 @@ function Painel({
         <button
           type="button"
           onClick={() => toast("Carteira (dinheiro)", { description: "Abra um Pix enviado e toque em “Virou dinheiro na carteira”: a conta é criada e o valor entra aqui." })}
-          className="mt-2 flex w-full items-center gap-3 rounded-xl border border-dashed bg-card px-4 py-3 text-left"
+          className="mt-2 flex w-full items-center gap-2 rounded-xl border border-dashed bg-card px-3 py-2 text-left"
         >
-          <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300">
-            <BanknoteIcon className="size-5" />
+          <span className="flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
+            <BanknoteIcon className="size-3.5" />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">Carteira (dinheiro)</span>
-            <span className="block text-xs text-muted-foreground">dinheiro em espécie · saldo hoje</span>
-          </span>
-          <span className="font-semibold tabular-nums">{formatarMoeda(0)}</span>
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Carteira (dinheiro em espécie)</span>
+          <span className="text-sm font-semibold tabular-nums">{formatarMoeda(0)}</span>
         </button>
       )}
       </>
     ),
     alertas: (
       <>
-      {/* Acerto de contas: empréstimos pendentes (quem deve a quem) */}
-      {acertoPendente.n > 0 && (
-        <button
-          type="button"
-          onClick={() => navigate("/acerto")}
-          className="flex w-full items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left text-sm text-sky-100"
-        >
-          <HandCoinsIcon className="size-4 shrink-0 text-sky-300" />
-          <span className="min-w-0 flex-1">
-            Acerto de contas ({acertoPendente.n}): falta voltar <strong className="tabular-nums">{formatarMoeda(acertoPendente.falta)}</strong>
-          </span>
-          <SetaIcon className="size-4 shrink-0 text-sky-300" />
-        </button>
-      )}
-      {/* Alertas */}
-      {indicadores && (indicadores.atrasados.length > 0 || !!indicadores.primeiroNegativo) && (
-        <div className="grid gap-2">
-          {indicadores.primeiroNegativo && (
-            <Alerta icon={TrendingDownIcon} cor="rose" onClick={() => navigate(`/projecao?dia=${indicadores.primeiroNegativo!.data}`)}>
-              {/* Datas e valores levam direto ao dia na Projeção */}
-              {indicadores.primeiroNegativo.data === hoje ? "O saldo já está negativo hoje" : (
-                <>
-                  O saldo fica negativo em{" "}
-                  <LinkDia dia={indicadores.primeiroNegativo.data}>{dataLonga(indicadores.primeiroNegativo.data)}</LinkDia>
-                </>
-              )}{" "}
-              (<LinkDia dia={indicadores.primeiroNegativo.data}>{formatarMoeda(indicadores.primeiroNegativo.saldo)}</LinkDia>)
-              {indicadores.menor.data !== indicadores.primeiroNegativo.data && (
-                <>
-                  {" "}
-                  e chega a <LinkDia dia={indicadores.menor.data}>{formatarMoeda(indicadores.menor.saldo)}</LinkDia> em{" "}
-                  <LinkDia dia={indicadores.menor.data}>{dataCurta(indicadores.menor.data)}</LinkDia>
-                </>
-              )}
-              . Toque para ver na projeção.
-            </Alerta>
-          )}
-          {indicadores.atrasados.length > 0 && (
-            <Alerta icon={AlertTriangleIcon} cor="amber" onClick={() => setPainelId("atrasados")}>
-              {indicadores.atrasados.length} lançamento{indicadores.atrasados.length > 1 ? "s" : ""} previsto
-              {indicadores.atrasados.length > 1 ? "s" : ""} com data passada (
-              {formatarMoeda(indicadores.atrasados.reduce((a, l) => a + l.valor, 0))}). Toque para revisar.
-            </Alerta>
-          )}
-        </div>
-      )}
+        {/* Cada banco cumprindo a sua parte (igual à Projeção → Pessoal × Empresa), atrasados e acerto */}
+        <AvisosInicio
+          hoje={hoje}
+          fim={horizonte}
+          modo={modo}
+          acerto={acertoPendente}
+          atrasados={{ n: indicadores?.atrasados.length ?? 0, valor: (indicadores?.atrasados ?? []).reduce((a, l) => a + l.valor, 0) }}
+          onAtrasados={() => setPainelId("atrasados")}
+        />
       </>
     ),
     meses: (
@@ -1192,50 +1151,6 @@ function Mini({
   )
 }
 
-/** Trecho do alerta que leva ao dia na Projeção. */
-function LinkDia({ dia, children }: { dia: string; children: ReactNode }) {
-  const navigate = useNavigate()
-  return (
-    <strong
-      role="link"
-      tabIndex={0}
-      onClick={(e) => {
-        e.stopPropagation()
-        navigate(`/projecao?dia=${dia}`)
-      }}
-      className="cursor-pointer underline decoration-dotted underline-offset-2"
-    >
-      {children}
-    </strong>
-  )
-}
-
-function Alerta({
-  icon: Icon,
-  cor,
-  children,
-  onClick,
-}: {
-  icon: LucideIcon
-  cor: "rose" | "amber"
-  children: ReactNode
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex items-start gap-2 rounded-xl px-4 py-3 text-left text-sm transition-opacity hover:opacity-90",
-        cor === "rose" ? "bg-rose-500/10 text-rose-200" : "bg-amber-500/10 text-amber-200",
-      )}
-    >
-      <Icon className="mt-0.5 size-4 shrink-0" />
-      <span>{children}</span>
-    </button>
-  )
-}
-
 function ItemProximo({ m, onClick }: { m: Movimento; onClick: () => void }) {
   return (
     <li className="min-w-0">
@@ -1283,6 +1198,9 @@ function ResumoCartao({
   const { vencimento } = datasDaFatura(competenciaAberta, cartao.dia_fechamento, cartao.dia_vencimento)
   const emAberto = doCartao.filter((f) => !faturaQuitada(f)).reduce((a, f) => a + restanteNoModo(f, modo), 0)
   const uso = cartao.limite ? Math.min(100, (emAberto / cartao.limite) * 100) : null
+  // Limite disponível de verdade: o limite menos tudo que está em aberto (pessoal e empresa)
+  const emAbertoTudo = doCartao.filter((f) => !faturaQuitada(f)).reduce((a, f) => a + restanteNoModo(f, "tudo"), 0)
+  const disponivel = cartao.limite ? cartao.limite - emAbertoTudo : null
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3">
@@ -1309,9 +1227,16 @@ function ResumoCartao({
               style={{ width: `${uso}%` }}
             />
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {Math.round(uso)}% do limite de {formatarMoeda(cartao.limite)} em faturas não pagas
-            {modo !== "tudo" && ` (parte ${modo === "pessoal" ? "pessoal" : "da empresa"})`}
+          <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted-foreground">
+            <span>
+              {Math.round(uso)}% de {formatarMoeda(cartao.limite)} em faturas não pagas
+              {modo !== "tudo" && ` (parte ${modo === "pessoal" ? "pessoal" : "da empresa"})`}
+            </span>
+            {disponivel != null && (
+              <span className="whitespace-nowrap">
+                disponível <strong className={cn("font-semibold tabular-nums", disponivel < 0 ? "text-rose-400" : "text-foreground")}>{formatarMoeda(disponivel)}</strong>
+              </span>
+            )}
           </p>
         </div>
       )}
@@ -1320,7 +1245,7 @@ function ResumoCartao({
 }
 
 /** Conferência com o banco no cartão da conta: "bate" ou a diferença (toque abre a conferência). */
-function SeloBanco({ contaId }: { contaId: string }) {
+function SeloBanco({ contaId, curto }: { contaId: string; curto?: boolean }) {
   const navigate = useNavigate()
   const { contas } = useConferencia()
   const item = contas?.find((i) => i.conta.id === contaId)
@@ -1338,7 +1263,7 @@ function SeloBanco({ contaId }: { contaId: string }) {
       }}
       className={cn("text-[11px] whitespace-nowrap tabular-nums", bate ? "text-emerald-400" : "text-amber-300")}
     >
-      {bate ? "✓ bate com o banco" : `banco ${dif > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}`}
+      {bate ? (curto ? "✓ bate" : "✓ bate com o banco") : `banco ${dif > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}`}
     </span>
   )
 }
