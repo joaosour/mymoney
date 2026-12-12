@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-11",
-    "titulo": "Projeção com abas Por banco e Pessoal × Empresa",
+    "titulo": "Projeção: aba Geral sem filtro de banco",
     "itens": [
-      "Projeção ignora o modo Tudo/Pessoal/Empresa (faixa escondida nesta tela): cada banco com o saldo real; Flash fora do Todas, com botão para incluir",
-      "A Cobertura do saldo virou a aba \"Pessoal × Empresa\" (lembra a última aba); /cobertura redireciona e o item saiu do menu",
-      "Simulações (aparelhos e entradas avulsas) compartilhadas entre as abas",
-      "Prévia do Simular também sem o modo e sem o Flash no Todas"
+      "\"Por banco\" virou \"Geral\": sempre todas as contas somadas (o total é o mesmo com ou sem repasse); o filtro de um banco só saiu, porque descontava a fatura inteira sem a parte da empresa",
+      "Ver um banco sozinho fica na aba Pessoal × Empresa (repasses desligados = como no extrato)",
+      "Botão Flash ao lado do mês"
     ]
   },
   {
-    "hash": "b345462",
+    "hash": "1ce14ec",
+    "data": "2026-12-11",
+    "titulo": "Projeção: aba Geral sem filtro de banco",
+    "itens": [
+      "\"Por banco\" virou \"Geral\": sempre todas as contas somadas (o total é o mesmo com ou sem repasse); o filtro de um banco só saiu, porque descontava a fatura inteira sem a parte da empresa",
+      "Ver um banco sozinho fica na aba Pessoal × Empresa (repasses desligados = como no extrato)",
+      "Botão Flash ao lado do mês"
+    ]
+  },
+  {
+    "hash": "1a08a3c",
     "data": "2026-12-11",
     "titulo": "Projeção com abas Por banco e Pessoal × Empresa",
     "itens": [

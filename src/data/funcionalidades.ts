@@ -267,7 +267,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Movimentos do dia nunca cortam o valor no celular: o nome encurta e o valor fica inteiro",
       "Simular entrada: venda de um aparelho do estoque ou de pedido a caminho, ou um valor avulso, com valor, data e conta, para ver como fica o saldo (nada é gravado; some ao sair da tela)",
       "Simular várias entradas de uma vez: \"Incluir e simular outra\" mantém a janela aberta (com data e conta) para somar mais aparelhos ou valores avulsos, mostrando o que já está na simulação",
-      "Projeção em duas abas (lembra a última): Por banco (saldo real de cada banco, sem o modo Pessoal/Empresa, que fica escondido nesta tela) e Pessoal × Empresa",
+      "Projeção em duas abas (lembra a última): Geral (todas as contas somadas, sem filtro de banco nem o modo Pessoal/Empresa, que fica escondido nesta tela) e Pessoal × Empresa (cada banco com a sua parte)",
       "Contas do Flash ficam fora do Todas da Projeção, com botão para incluir",
       "Aba Pessoal × Empresa: banco pessoal e banco da empresa lado a lado, dia a dia; fatura dividida em parte pessoal e parte da empresa, com o repasse entre os bancos no dia; alerta no dia em que um banco não dá conta (quanto falta, por quê, se o outro banco cobre)",
       "Simulações compartilhadas entre as abas da Projeção: aparelhos marcados (estoque, troca, a caminho, com data e botão Sugerir) e entradas avulsas",

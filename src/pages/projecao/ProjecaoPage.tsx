@@ -4,7 +4,6 @@ import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, FlaskConicalIcon, Tr
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 
 import { MesNavegador } from "@/components/MesNavegador"
-import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -90,15 +89,10 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   // Flash fica fora do "Todas" (só entra se você incluir)
   const [comFlash, setComFlash] = useState(false)
   const cartoes = useCartoes()
-  const [contaId, setContaIdEstado] = useState<string | null>(() => {
-    const salva = contaSalva()
-    return salva && contas.some((c) => c.id === salva) ? salva : null
-  })
-  const setContaId = (id: string | null) => {
-    setContaIdEstado(id)
-    salvarConta(id)
-  }
-  const selecionadas = useMemo(() => (contaId ? contas.filter((c) => c.id === contaId) : contas.filter((c) => comFlash || !ehContaFlash(c))), [contas, contaId, comFlash])
+  // Geral: sempre todas as contas somadas (um banco sozinho fica na aba Pessoal × Empresa,
+  // que desconta a parte do outro uso das faturas). O total é o mesmo com ou sem repasse.
+  const contaId: string | null = null
+  const selecionadas = useMemo(() => contas.filter((c) => comFlash || !ehContaFlash(c)), [contas, comFlash])
   const conta = selecionadas[0]
   // Link de outra tela: /projecao?dia=aaaa-mm-dd abre o mês e rola até o dia
   const [params, setParams] = useSearchParams()
@@ -186,25 +180,22 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
       <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} semModo>
         <ToggleGroup type="single" variant="outline" size="sm" value={aba} onValueChange={(v) => v && setAba(v as Aba)} className="w-full">
           <ToggleGroupItem value="banco" className="flex-1">
-            Por banco
+            Geral
           </ToggleGroupItem>
           <ToggleGroupItem value="pessoal-empresa" className="flex-1">
             Pessoal × Empresa
           </ToggleGroupItem>
         </ToggleGroup>
-        {aba === "banco" && (
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
-            </div>
-            {!contaId && (
-              <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="Incluir as contas do Flash no Todas">
-                Flash <Switch checked={comFlash} onCheckedChange={setComFlash} />
-              </label>
-            )}
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <MesNavegador mes={mes} onChange={setMes} solto />
           </div>
-        )}
-        <MesNavegador mes={mes} onChange={setMes} solto />
+          {aba === "banco" && (
+            <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="Incluir as contas do Flash no total">
+              Flash <Switch checked={comFlash} onCheckedChange={setComFlash} />
+            </label>
+          )}
+        </div>
       </PageHeader>
 
       {aba === "pessoal-empresa" ? (
@@ -519,7 +510,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           visao={{ contaId, iphone, comFlash }}
           onSalvar={(s) => {
             setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
-            // leva até o dia simulado (na aba Por banco)
+            // leva até o dia simulado (na aba Geral)
             setMes(primeiroDiaDoMes(s.data))
             if (aba === "banco") setDestaque(s.data)
           }}
