@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
-import { AlertTriangleIcon, ArrowLeftRightIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftRightIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PiggyBankIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfigNotificacoes, LembreteDialog, ListaLembretes } from "@/components/Lembretes"
@@ -235,6 +235,8 @@ export function ConfigPrevistos() {
 function AvisosAutomaticos() {
   const { atual, gravar } = useNotificacoesAuto()
   const alerta = { ...ALERTA_BANCO_PADRAO, ...(atual.alertaBanco ?? {}) }
+  const orc = atual.orcamento ?? { ativo: false, limites: [80, 100] }
+  const [novoLimite, setNovoLimite] = useState("")
   const salvar = (novo: NotificacoesAuto) =>
     void gravar(novo)
       .then(() => toast.success("Notificações salvas"))
@@ -282,6 +284,50 @@ function AvisosAutomaticos() {
             dia(s) antes, às
             <Input type="time" step={60} className="campo-compacto h-8 w-28" value={alerta.hora} onChange={(e) => e.target.value && salvar({ ...atual, alertaBanco: { ...alerta, hora: e.target.value } })} />
           </label>
+        )}
+      </Cartao>
+      <Cartao titulo="Orçamento" descricao="Quando uma categoria passa de uma parte do orçado no mês (ex.: “Alimentação já usou 80%”). Um aviso por categoria e limite no mês, das 8h às 22h.">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>Avisar</span>
+          <Switch checked={orc.ativo} onCheckedChange={(ativo) => salvar({ ...atual, orcamento: { ...orc, ativo } })} />
+        </label>
+        {orc.ativo && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[...orc.limites]
+              .sort((a, b) => a - b)
+              .map((l) => (
+                <span key={l} className="flex items-center gap-1 rounded-full border bg-muted/40 py-0.5 pr-1 pl-2.5 text-xs tabular-nums">
+                  {l}%
+                  <button
+                    type="button"
+                    aria-label={`Tirar o limite de ${l}%`}
+                    className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+                    onClick={() => salvar({ ...atual, orcamento: { ...orc, limites: orc.limites.filter((x) => x !== l) } })}
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </span>
+              ))}
+            <Input
+              inputMode="numeric"
+              placeholder="%"
+              aria-label="Novo limite em %"
+              className="campo-compacto h-7 w-14 text-xs"
+              value={novoLimite}
+              onChange={(e) => setNovoLimite(e.target.value.replace(/\D/g, ""))}
+            />
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!novoLimite || Number(novoLimite) < 1 || orc.limites.includes(Number(novoLimite))}
+              onClick={() => {
+                salvar({ ...atual, orcamento: { ...orc, limites: [...orc.limites, Math.min(300, Number(novoLimite))] } })
+                setNovoLimite("")
+              }}
+            >
+              <PlusIcon /> Limite
+            </Button>
+          </div>
         )}
       </Cartao>
       <Cartao titulo="Faturas" descricao="Antes do vencimento das faturas ainda não pagas.">
@@ -353,6 +399,7 @@ const POR_PAGINA = 30
 /** Tipo do aviso pela chave (ex.: "saldos:2026-12-12") ou lembrete criado por você */
 function tipoDoAviso(l: Lembrete): { icone: LucideIcon; cor: string; rotulo: string } {
   const chave = (l as Lembrete & { chave?: string | null }).chave ?? ""
+  if (chave.startsWith("orc:")) return { icone: PiggyBankIcon, cor: "text-amber-300 bg-amber-500/15", rotulo: "Orçamento" }
   if (chave.startsWith("alerta-banco")) return { icone: ArrowLeftRightIcon, cor: "text-rose-300 bg-rose-500/15", rotulo: "Alerta de banco" }
   if (chave.startsWith("resumo")) return { icone: ListIcon, cor: "text-sky-300 bg-sky-500/15", rotulo: "Resumo do dia" }
   if (chave.startsWith("saldos")) return { icone: LandmarkIcon, cor: "text-emerald-300 bg-emerald-500/15", rotulo: "Saldos" }

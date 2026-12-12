@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Brick: aba Análise (gráfico com meta, comparação e histórico de vendas)",
+    "titulo": "Aviso de orçamento (\"Alimentação já usou 80%\")",
     "itens": [
-      "Gráfico de linhas: lucro, quantidade de vendas ou valor vendido, com a linha da meta; eixo X por dias (acumulado no mês) ou meses (6/12/24)",
-      "Comparar com mês anterior, mesmo mês do ano passado ou outro mês; com o mês em andamento, os dois vão só até o dia de hoje",
-      "Lucro real por mês (lucro − prejuízos − uso pessoal) com % da meta",
-      "Histórico de vendas em tabela ordenável: dias em estoque, custo, vendido, lucro real por aparelho (desconta prejuízo do aparelho), margem",
-      "Cálculos em lib/analiseBrick.ts, com testes"
+      "O servidor de notificações confere o orçamento do mês (mesma conta da tela Orçamento: despesas − estornos, subcategorias na mãe, trocas fora) e avisa quando uma categoria passa de cada limite (padrão 80% e 100%)",
+      "Um aviso por categoria, limite e mês; só das 8h às 22h",
+      "Card em Notificações para ligar e escolher os limites; ícone no histórico; testes da conta"
     ]
   },
   {
-    "hash": "27214ec",
+    "hash": "33fd451",
+    "data": "2026-12-12",
+    "titulo": "Aviso de orçamento (\"Alimentação já usou 80%\")",
+    "itens": [
+      "O servidor de notificações confere o orçamento do mês (mesma conta da tela Orçamento: despesas − estornos, subcategorias na mãe, trocas fora) e avisa quando uma categoria passa de cada limite (padrão 80% e 100%)",
+      "Um aviso por categoria, limite e mês; só das 8h às 22h",
+      "Card em Notificações para ligar e escolher os limites; ícone no histórico; testes da conta"
+    ]
+  },
+  {
+    "hash": "350afd4",
     "data": "2026-12-12",
     "titulo": "Brick: aba Análise (gráfico com meta, comparação e histórico de vendas)",
     "itens": [

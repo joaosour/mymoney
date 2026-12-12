@@ -22,6 +22,8 @@ export type NotificacoesAuto = {
   faturas: { ativo: boolean; regras: RegraLembrete[] }
   /** Alerta de banco do Pessoal × Empresa: dias antes e horário (lib/alertaBanco) */
   alertaBanco?: { ativo: boolean; dias: number; hora: string }
+  /** Orçamento: avisa quando uma categoria passa de cada limite (% do orçado), uma vez por mês */
+  orcamento?: { ativo: boolean; limites: number[] }
   /** Registros (transação, recorrência ou fatura) que não devem mais gerar avisos */
   silenciados: string[]
 }

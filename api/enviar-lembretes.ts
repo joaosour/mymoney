@@ -120,7 +120,48 @@ type ConfigAuto = {
   atrasados?: Diario
   previstos?: { ativo: boolean; alcance: "recorrentes" | "todos"; regras: Regra[] }
   faturas?: { ativo: boolean; regras: Regra[] }
+  orcamento?: { ativo: boolean; limites: number[] }
   silenciados?: string[]
+}
+type Orcamento = { padrao?: Record<string, number>; meses?: Record<string, Record<string, number>> }
+type Categoria = { id: string; nome: string; categoria_pai_id: string | null }
+type Gasto = { valor: number | string; natureza: string; status: string; categoria_id: string | null; troca: boolean | null }
+
+/**
+ * Orçamento do mês: categorias (mãe) que passaram de algum limite (% do orçado), pela mesma conta
+ * da tela Orçamento (despesas − estornos do mês, subcategorias somam na mãe, trocas fora).
+ * Conta o que já foi pago; o previsto vai só no texto. Um aviso por categoria, limite e mês.
+ */
+export function estourosDoOrcamento(mes: string, orc: Orcamento, categorias: Categoria[], gastos: Gasto[], limites: number[]) {
+  const ids = new Set(categorias.map((c) => c.id))
+  const raiz = (id: string | null) => {
+    const c = categorias.find((x) => x.id === id)
+    return c ? (c.categoria_pai_id && ids.has(c.categoria_pai_id) ? c.categoria_pai_id : c.id) : null
+  }
+  const doMes = orc.meses?.[mes.slice(0, 7)]
+  const orcado = (id: string) => (doMes && id in doMes ? doMes[id] : (orc.padrao?.[id] ?? 0))
+  const soma = new Map<string, { pago: number; previsto: number }>()
+  for (const g of gastos) {
+    if (g.troca || (g.natureza !== "despesa" && g.natureza !== "estorno")) continue
+    const r = raiz(g.categoria_id)
+    if (!r) continue
+    const v = (g.natureza === "estorno" ? -1 : 1) * Number(g.valor)
+    const s = soma.get(r) ?? { pago: 0, previsto: 0 }
+    if (g.status === "pendente") s.previsto += v
+    else s.pago += v
+    soma.set(r, s)
+  }
+  const saida: { categoriaId: string; nome: string; limite: number; orcado: number; pago: number; previsto: number; pct: number }[] = []
+  for (const [id, s] of soma) {
+    const o = orcado(id)
+    if (o <= 0) continue
+    const pct = Math.round((s.pago / o) * 100)
+    // Só o maior limite passado (não manda 80% e 100% juntos)
+    const limite = [...limites].sort((a, b) => b - a).find((l) => pct >= l)
+    if (limite === undefined) continue
+    saida.push({ categoriaId: id, nome: categorias.find((c) => c.id === id)?.nome ?? "Categoria", limite, orcado: o, pago: Math.round(s.pago * 100) / 100, previsto: Math.round(s.previsto * 100) / 100, pct })
+  }
+  return saida
 }
 type Conta = { id: string; nome: string; saldo_inicial: number; data_saldo_inicial: string }
 type Mov = { id: string; descricao: string; apelido: string | null; valor: number; natureza: string; data: string; hora: string | null; status: string; conta_id: string | null; cartao_id: string | null; recorrencia_id: string | null; troca: boolean | null }
@@ -302,6 +343,23 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
         if (!deveAvisar(momento(r, f.data_vencimento, null))) continue
         const corpo = `${brl(resta)} a pagar · vence ${quandoRelativo(f.data_vencimento, hoje)}. Toque para pagar.`
         if (await avisar(inscricoes, `fat:${f.id}:${i}`, { titulo: `Fatura ${f.cartao_nome}`, corpo, url: `/faturas?cartao=${f.cartao_id}&competencia=${f.competencia}`, fatura_id: f.id })) n++
+      }
+    }
+  }
+  // Orçamento: "Alimentação já usou 80%" (das 8h às 22h, para não acordar ninguém)
+  if (cfg.orcamento?.ativo && cfg.orcamento.limites?.length && agora.hora >= "08:00" && agora.hora <= "22:00") {
+    const mes = `${hoje.slice(0, 7)}-01`
+    const orcs = await lista<{ valor: Orcamento }>(await supabase("configuracoes?select=valor&chave=eq.orcamento"))
+    const orc = orcs[0]?.valor
+    if (orc && (Object.keys(orc.padrao ?? {}).length || Object.keys(orc.meses?.[mes.slice(0, 7)] ?? {}).length)) {
+      const categorias = await todos<Categoria>("categorias?select=id,nome,categoria_pai_id")
+      const gastos = await todos<Gasto>(`transacoes?select=valor,natureza,status,categoria_id,troca&natureza=in.(despesa,estorno)&data=gte.${mes}&data=lte.${hoje}`)
+      for (const e of estourosDoOrcamento(mes, orc, categorias, gastos, cfg.orcamento.limites)) {
+        const passou = e.pct >= 100
+        const titulo = passou ? `${e.nome} passou do orçamento` : `${e.nome} já usou ${e.pct}% do orçamento`
+        const resto = Math.round((e.orcado - e.pago) * 100) / 100
+        const corpo = `${brl(e.pago)} de ${brl(e.orcado)}${passou ? ` (${brl(-resto)} a mais)` : `, sobram ${brl(resto)}`}${e.previsto > 0 ? ` · mais ${brl(e.previsto)} previsto` : ""}.`
+        if (await avisar(inscricoes, `orc:${mes.slice(0, 7)}:${e.categoriaId}:${e.limite}`, { titulo, corpo, url: "/orcamento" })) n++
       }
     }
   }
