@@ -20,7 +20,6 @@ import {
   RepeatIcon,
   SettingsIcon,
   TrendingUpIcon,
-  LifeBuoyIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -41,7 +40,6 @@ export const navegacao: ItemNavegacao[] = [
 /** Demais áreas: no celular ficam no botão "Mais"; no desktop, na barra lateral. */
 export const navegacaoMais: ItemNavegacao[] = [
   { to: "/projecao", label: "Projeção", icon: TrendingUpIcon },
-  { to: "/cobertura", label: "Cobertura do saldo", icon: LifeBuoyIcon },
   { to: "/calendario", label: "Calendário", icon: CalendarDaysIcon },
   { to: "/classificar", label: "Classificar registros", icon: TagsIcon },
   { to: "/brick", label: "Brick (iPhones)", icon: BoxesIcon },
@@ -66,7 +64,7 @@ export const DESCRICOES = {
   lancamentos: "Receitas e despesas das contas, previstas e confirmadas: lance, repita todo mês e pague faturas.",
   extrato: "O que já aconteceu nas contas: importe extratos, adicione entradas e saídas e veja o saldo dia a dia.",
   faturas: "Faturas de cada cartão: compras, parcelas, estornos, vencimento e pagamento. Importe faturas em PDF ou CSV.",
-  projecao: "Saldo dia a dia daqui para frente, com lançamentos previstos e faturas a pagar.",
+  projecao: "Saldo dia a dia daqui para frente. Por banco: o saldo real de cada banco. Pessoal × Empresa: cada banco pagando a sua parte, com repasses e alertas.",
   calendario: "Movimentos e vencimentos por dia: veja o mês inteiro, navegue dia a dia ou em lista.",
   classificar: "Revise despesas e receitas uma a uma ou várias de uma vez: nome, categoria e observação.",
   brick: "iPhones da empresa: painel por período, investimentos (o que cada compra já devolveu), estoque, vendas e pedidos de fornecedor.",

@@ -1,17 +1,13 @@
-// Cobertura do saldo: projeção lado a lado do banco pessoal (ex.: Nubank) e do banco da empresa
+// Projeção → aba "Pessoal × Empresa": projeção lado a lado do banco pessoal (ex.: Nubank) e do banco da empresa
 // (ex.: Mercado Pago). Cada saída tem dono (pessoal ou empresa); quando um banco paga algo do
 // outro uso (ex.: iPhone na fatura do Nubank), o banco dono repassa essa parte no mesmo dia.
 // Se um banco não der conta da sua parte, aparece um alerta no dia com quanto falta, por quê e
 // o que pode cobrir (saldo do outro banco, venda de aparelhos marcada).
 import { useMemo, useState } from "react"
-import { useNavigate } from "react-router"
-import { AlertTriangleIcon, ArrowLeftRightIcon, ArrowRightIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, CreditCardIcon, PackageIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftRightIcon, ArrowRightIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, CreditCardIcon, FlaskConicalIcon, PackageIcon, PlusIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { BancoLogo } from "@/components/BancoLogo"
-import { MesNavegador } from "@/components/MesNavegador"
-import { salvarConta } from "@/components/SeletorConta"
-import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -22,28 +18,30 @@ import { useCartoes } from "@/lib/api"
 import { emEstoque, useProdutosBrick } from "@/lib/api-brick"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { nomeDoItem, usePedidos } from "@/lib/api-pedidos"
-import { dataCurta, ehDataValida, hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
+import { dataCurta, ehDataValida, hojeISO, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { ehEmpresa } from "@/lib/modo"
-import { contaPagadora, movimentosDe, periodoNecessario, projetar, type Movimento } from "@/lib/projecao"
+import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, projetar, type Movimento, type Simulacao } from "@/lib/projecao"
 import { ehTransferencia, nomeDe, type Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 type Uso = "pessoal" | "empresa"
 const r2 = (v: number) => Math.round(v * 100) / 100
-const ehFlash = (c: Conta) => /flash/i.test(`${c.banco ?? ""} ${c.nome}`)
 const outroUso = (u: Uso): Uso => (u === "pessoal" ? "empresa" : "pessoal")
 
 /** Um pedaço de movimento num banco, com o uso a que pertence (fatura vira duas partes) */
 type Parte = { chave: string; nome: string; valor: number; entrada: boolean; uso: Uso; previsto: boolean; fatura: boolean; detalhe?: string }
 type Repasse = { de: Uso; valor: number; motivos: string[] }
 type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
+/** Entrada simulada (venda de aparelho ou valor avulso), no banco da conta escolhida */
+type Entrada = { chave: string; nome: string; valor: number; data: string; contaId: string; aparelho: boolean }
 type Alerta = { uso: Uso; falta: number; porque: string; dicas: string[] }
 type DiaSim = {
   data: string
   partes: Record<Uso, Parte[]>
   repasses: Repasse[]
-  vendas: { item: ItemVenda; data: string }[]
+  entradas: Entrada[]
+  contas: Record<Uso, string>
   saldo: Record<Uso, number>
   alertas: Alerta[]
 }
@@ -67,17 +65,29 @@ function partesDe(m: Movimento, usoDoBanco: Uso): Parte[] {
   return [{ chave: t.id, nome: nomeDe(t), valor: m.valor, entrada: m.entrada, uso, previsto: m.previsto, fatura: false }]
 }
 
-export function CoberturaPage() {
+export function PessoalEmpresa({
+  mes,
+  simulacoes,
+  onMudarSimulacoes,
+  onSimularAvulsa,
+  onEditarSimulacao,
+}: {
+  mes: string
+  /** As mesmas simulações da aba Por banco (aparelhos e valores avulsos) */
+  simulacoes: Simulacao[]
+  onMudarSimulacoes: (f: (l: Simulacao[]) => Simulacao[]) => void
+  onSimularAvulsa: () => void
+  onEditarSimulacao: (s: Simulacao) => void
+}) {
   const hoje = hojeISO()
-  const navigate = useNavigate()
   const contas = useContas()
   const cartoes = useCartoes()
   const produtos = useProdutosBrick()
   const pedidos = usePedidos()
-  const [mes, setMes] = useState(primeiroDiaDoMes(hoje))
-  const fim = somarDias(somarMeses(mes, 1), -1)
+  const fimDoMes = somarDias(somarMeses(mes, 1), -1)
+  const fim = fimDoMes < hoje ? hoje : fimDoMes
   const todas = useMemo(() => contas.data ?? [], [contas.data])
-  const candidatas = todas.filter((c) => !ehFlash(c))
+  const candidatas = todas.filter((c) => !ehContaFlash(c))
   // Banco de cada uso: o primeiro da conta com aquele uso padrão (dá para trocar)
   const [escolha, setEscolha] = useState<Partial<Record<Uso, string>>>({})
   const banco: Record<Uso, Conta | undefined> = {
@@ -86,7 +96,6 @@ export function CoberturaPage() {
   }
   const [comRepasse, setComRepasse] = useState(true)
   const [fontes, setFontes] = useState<Record<Fonte, boolean>>({ estoque: true, troca: false, caminho: false })
-  const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [dataVenda, setDataVenda] = useState<string | null>(null)
   const [vendasAbertas, setVendasAbertas] = useState(false)
 
@@ -108,41 +117,57 @@ export function CoberturaPage() {
   const primeiroAlertaEmpresa = semVenda?.find((d) => d.alertas.some((a) => a.uso === "empresa"))?.data
   const prazoPadrao = primeiroAlertaEmpresa ? (somarDias(primeiroAlertaEmpresa, -1) < hoje ? hoje : somarDias(primeiroAlertaEmpresa, -1)) : hoje
   const quandoVender = dataVenda && ehDataValida(dataVenda) ? dataVenda : prazoPadrao
-  const vendas = itens
-    .filter((i) => fontes[i.fonte] && marcados.has(i.chave))
-    .map((item) => ({ item, data: item.disponivel && item.disponivel > quandoVender ? item.disponivel : quandoVender }))
+  // Aparelhos marcados = simulações com origem do aparelho (as mesmas da aba Por banco)
+  const marcados = new Set(simulacoes.map((s) => s.origem))
+  const quandoDo = (i: ItemVenda, base = quandoVender) => (i.disponivel && i.disponivel > base ? i.disponivel : base)
+  const simDoItem = (i: ItemVenda, data = quandoDo(i)): Simulacao => ({ id: `sim-${i.chave}`, origem: i.chave, nome: i.nome, valor: i.preco, data, contaId: banco.empresa!.id })
+  const entradas: Entrada[] = simulacoes.map((s) => ({ chave: s.id, nome: s.nome, valor: s.valor, data: s.data, contaId: s.contaId, aparelho: s.origem !== "avulsa" }))
+  const avulsas = simulacoes.filter((s) => s.origem === "avulsa")
+  const vendas = simulacoes.filter((s) => s.origem !== "avulsa")
+  const foraDosBancos = entradas.filter((e) => e.contaId !== banco.pessoal?.id && e.contaId !== banco.empresa?.id)
   const dias = useMemo(
-    () => (base ? simular(base.movs, banco as Record<Uso, Conta>, hoje, fim, comRepasse, vendas) : null),
+    () => (base ? simular(base.movs, banco as Record<Uso, Conta>, hoje, fim, comRepasse, entradas) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [base, banco.pessoal?.id, banco.empresa?.id, hoje, fim, comRepasse, vendas.map((v) => v.item.chave + v.data).join()],
+    [base, banco.pessoal?.id, banco.empresa?.id, hoje, fim, comRepasse, entradas.map((v) => v.chave + v.data + v.valor + v.contaId).join()],
   )
+  function alternarItem(i: ItemVenda) {
+    onMudarSimulacoes((l) => (l.some((s) => s.origem === i.chave) ? l.filter((s) => s.origem !== i.chave) : [...l, simDoItem(i)]))
+  }
+  /** Nova data de venda: os aparelhos marcados passam a entrar nela (ou quando chegarem) */
+  function mudarDataVenda(d: string) {
+    setDataVenda(d)
+    if (!ehDataValida(d)) return
+    onMudarSimulacoes((l) =>
+      l.map((s) => {
+        const i = itens.find((x) => x.chave === s.origem)
+        return i ? { ...s, data: quandoDo(i, d) } : s
+      }),
+    )
+  }
 
   const carregando = contas.isLoading || lancamentos.isLoading || faturas.isLoading
-  const visiveis = (dias ?? []).filter((d, i) => i === 0 || d.partes.pessoal.length || d.partes.empresa.length || d.vendas.length)
+  const visiveis = (dias ?? []).filter((d, i) => i === 0 || d.partes.pessoal.length || d.partes.empresa.length || d.entradas.length)
   const menor = (u: Uso) => (dias ?? []).reduce((m, d) => Math.min(m, d.saldo[u]), Number.POSITIVE_INFINITY)
   const primeiroNeg = (u: Uso) => (dias ?? []).find((d) => d.saldo[u] < -0.005)
 
   /** Sugere os aparelhos de maior valor (que chegam a tempo) até cobrir a falta da empresa */
   function sugerir() {
     const falta = Math.max(0, -menor("empresa"))
-    const n = new Set<string>()
+    const escolhidos: ItemVenda[] = []
     let soma = 0
     for (const i of itens.filter((x) => fontes[x.fonte] && !(x.disponivel && x.disponivel > prazoPadrao))) {
       if (soma >= falta) break
-      n.add(i.chave)
+      escolhidos.push(i)
       soma += i.preco
     }
-    setMarcados(n)
+    onMudarSimulacoes((l) => [...l.filter((s) => s.origem === "avulsa"), ...escolhidos.map((i) => simDoItem(i))])
   }
 
   return (
     <>
-      <PageHeader
-        titulo="Cobertura do saldo"
-        descricao="Banco pessoal e banco da empresa lado a lado, dia a dia: cada um paga a sua parte, o que é do outro vira repasse, e um alerta mostra quando algum não dá conta."
-      >
-        <MesNavegador mes={mes} onChange={(m) => setMes(m < primeiroDiaDoMes(hoje) ? primeiroDiaDoMes(hoje) : m)} solto />
-      </PageHeader>
+      <p className="mb-3 px-1 text-xs text-muted-foreground">
+        De hoje ({dataCurta(hoje)}) até {dataCurta(fim)}. Cada banco paga a sua parte; o que é do outro uso vira repasse no dia.
+      </p>
 
       {carregando ? (
         <div className="grid gap-3">
@@ -221,11 +246,11 @@ export function CoberturaPage() {
               <button type="button" onClick={() => setVendasAbertas(!vendasAbertas)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <PackageIcon className="size-4 shrink-0 text-violet-300" />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">Venda prevista de aparelhos</span>
+                  <span className="block text-sm font-medium">Simulações: venda de aparelhos e entradas</span>
                   <span className="block text-[11px] text-muted-foreground">
-                    {vendas.length
-                      ? `${vendas.length} marcado${vendas.length > 1 ? "s" : ""} · + ${formatarMoeda(vendas.reduce((s, v) => s + v.item.preco, 0))} no ${banco.empresa!.nome}`
-                      : "Nenhum marcado"}
+                    {simulacoes.length
+                      ? `${vendas.length} aparelho${vendas.length === 1 ? "" : "s"}${avulsas.length ? ` + ${avulsas.length} avulsa${avulsas.length > 1 ? "s" : ""}` : ""} · + ${formatarMoeda(simulacoes.reduce((s, v) => s + v.valor, 0))}`
+                      : "Nada simulado (vale também na aba Por banco)"}
                   </span>
                 </span>
                 <ChevronDownIcon className={cn("ml-auto size-4 shrink-0 text-muted-foreground transition-transform", vendasAbertas && "rotate-180")} />
@@ -260,26 +285,19 @@ export function CoberturaPage() {
                 })}
                 <label className="flex items-center justify-between gap-3 text-xs">
                   <span>Vender até</span>
-                  <Input type="date" className="h-8 w-40" value={quandoVender} min={hoje} onChange={(e) => setDataVenda(e.target.value)} />
+                  <Input type="date" className="h-8 w-40" value={quandoVender} min={hoje} onChange={(e) => mudarDataVenda(e.target.value)} />
                 </label>
                 <ul className="grid gap-1">
                   {itens
                     .filter((i) => fontes[i.fonte])
                     .map((i) => {
                       const on = marcados.has(i.chave)
-                      const quando = i.disponivel && i.disponivel > quandoVender ? i.disponivel : quandoVender
+                      const quando = simulacoes.find((s) => s.origem === i.chave)?.data ?? quandoDo(i)
                       return (
                         <li key={i.chave}>
                           <button
                             type="button"
-                            onClick={() =>
-                              setMarcados((s) => {
-                                const n = new Set(s)
-                                if (n.has(i.chave)) n.delete(i.chave)
-                                else n.add(i.chave)
-                                return n
-                              })
-                            }
+                            onClick={() => alternarItem(i)}
                             className={cn(
                               "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
                               on ? "border-violet-400/50 bg-violet-500/10" : "border-transparent bg-muted/30 text-muted-foreground",
@@ -301,6 +319,34 @@ export function CoberturaPage() {
                       )
                     })}
                 </ul>
+                <div className="grid gap-1 border-t pt-2">
+                  {avulsas.map((s) => {
+                    const c = todas.find((x) => x.id === s.contaId)
+                    return (
+                      <div key={s.id} className="flex items-center gap-2 rounded-lg bg-violet-500/10 py-1 pr-1 pl-2.5 text-xs">
+                        <FlaskConicalIcon className="size-3.5 shrink-0 text-violet-300" />
+                        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEditarSimulacao(s)}>
+                          <span className="block break-words">{s.nome}</span>
+                          <span className="block text-[10px] text-muted-foreground">
+                            entrada avulsa · {c?.nome ?? "conta"} em {dataCurta(s.data)}
+                          </span>
+                        </button>
+                        <span className="shrink-0 tabular-nums">{formatarMoeda(s.valor)}</span>
+                        <Button size="icon-xs" variant="ghost" aria-label={`Remover ${s.nome}`} onClick={() => onMudarSimulacoes((l) => l.filter((x) => x.id !== s.id))}>
+                          <XIcon />
+                        </Button>
+                      </div>
+                    )
+                  })}
+                  <Button size="sm" variant="ghost" className="justify-start text-xs" onClick={onSimularAvulsa}>
+                    <PlusIcon /> Entrada avulsa (valor sem aparelho)
+                  </Button>
+                  {foraDosBancos.length > 0 && (
+                    <p className="text-[11px] text-amber-300">
+                      {foraDosBancos.length === 1 ? "1 simulação está" : `${foraDosBancos.length} simulações estão`} em outra conta e não entra{foraDosBancos.length === 1 ? "" : "m"} aqui.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </Card>
@@ -308,22 +354,13 @@ export function CoberturaPage() {
           {/* Dia a dia, lado a lado */}
           <div className="sticky top-[var(--altura-cabecalho,0px)] z-10 -mx-4 grid grid-cols-2 gap-2 border-b bg-background px-4 py-2 md:-mx-8 md:px-8">
             {(["pessoal", "empresa"] as Uso[]).map((u) => (
-              <button
-                key={u}
-                type="button"
-                onClick={() => {
-                  salvarConta(banco[u]!.id)
-                  navigate("/projecao")
-                }}
-                className="flex min-w-0 items-center gap-1.5 text-left"
-                title="Abrir na Projeção"
-              >
+              <div key={u} className="flex min-w-0 items-center gap-1.5">
                 <BancoLogo banco={banco[u]!.banco} de={banco[u]!.id} tamanho="sm" className="size-6 shrink-0 rounded-full" />
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-medium">{banco[u]!.nome}</span>
                   <span className="block text-[10px] text-muted-foreground">{u === "pessoal" ? "pessoal" : "empresa"}</span>
                 </span>
-              </button>
+              </div>
             ))}
           </div>
           <ol className="grid gap-3">
@@ -350,13 +387,15 @@ export function CoberturaPage() {
                           notaAlerta={p.uso !== u}
                         />
                       ))}
-                      {u === "empresa" &&
-                        d.vendas.map((v) => (
+                      {d.entradas
+                        .filter((v) => v.contaId === banco[u]!.id)
+                        .map((v) => (
                           <Linha
-                            key={v.item.chave}
-                            nome={`Venda ${v.item.nome}`}
-                            icone={<PackageIcon className="size-3 text-violet-300" />}
-                            valor={v.item.preco}
+                            key={v.chave}
+                            nome={v.aparelho ? `Venda ${v.nome}` : v.nome}
+                            icone={v.aparelho ? <PackageIcon className="size-3 text-violet-300" /> : <FlaskConicalIcon className="size-3 text-violet-300" />}
+                            valor={v.valor}
+                            nota="simulação"
                             className="rounded-md bg-violet-500/10 px-1.5 py-1"
                           />
                         ))}
@@ -373,7 +412,7 @@ export function CoberturaPage() {
                           />
                         )
                       })}
-                      {d.partes[u].length === 0 && !d.repasses.length && !(u === "empresa" && d.vendas.length) && i !== 0 && (
+                      {d.partes[u].length === 0 && !d.repasses.length && !d.entradas.some((v) => v.contaId === banco[u]!.id) && i !== 0 && (
                         <p className="text-[11px] text-muted-foreground/60">Sem movimento</p>
                       )}
                       <p className="mt-auto flex items-baseline justify-between gap-1 border-t pt-1.5 text-[11px]">
@@ -439,12 +478,12 @@ function inicialDe(d: DiaSim, u: Uso) {
   let s = d.saldo[u]
   for (const p of d.partes[u]) s -= p.entrada ? p.valor : -p.valor
   for (const r of d.repasses) s += r.de === u ? r.valor : -r.valor
-  if (u === "empresa") for (const v of d.vendas) s -= v.item.preco
+  for (const v of d.entradas) if (v.contaId === (u === "pessoal" ? d.contas.pessoal : d.contas.empresa)) s -= v.valor
   return r2(s)
 }
 
 /** Dia a dia dos dois bancos, com repasses da parte do outro uso, vendas e alertas */
-function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim: string, comRepasse: boolean, vendas: { item: ItemVenda; data: string }[]): DiaSim[] {
+function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim: string, comRepasse: boolean, entradas: Entrada[]): DiaSim[] {
   const usoDoBanco = (contaId: string | null): Uso | null => (contaId === banco.pessoal.id ? "pessoal" : contaId === banco.empresa.id ? "empresa" : null)
   // Saldo antes de hoje de cada banco (o mesmo cálculo da Projeção)
   const saldo = {} as Record<Uso, number>
@@ -480,8 +519,11 @@ function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim
       saldo[de] -= Math.abs(liquido)
       saldo[outroUso(de)] += Math.abs(liquido)
     }
-    const doDia = vendas.filter((v) => v.data === d)
-    for (const v of doDia) saldo.empresa += v.item.preco
+    const doDia = entradas.filter((v) => v.data === d)
+    for (const v of doDia) {
+      const u = usoDoBanco(v.contaId)
+      if (u) saldo[u] += v.valor
+    }
     saldo.pessoal = r2(saldo.pessoal)
     saldo.empresa = r2(saldo.empresa)
 
@@ -504,7 +546,7 @@ function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim
       else if (saldo[outro] <= 0.005) dicas.push("Sem sobra no outro banco: vai precisar de dinheiro de fora ou de vendas que sobrem para a empresa.")
       alertas.push({ uso: u, falta: r2(-saldo[u]), porque, dicas })
     }
-    dias.push({ data: d, partes, repasses, vendas: doDia, saldo: { ...saldo }, alertas })
+    dias.push({ data: d, partes, repasses, entradas: doDia, contas: { pessoal: banco.pessoal.id, empresa: banco.empresa.id }, saldo: { ...saldo }, alertas })
   }
   return dias
 }

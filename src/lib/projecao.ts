@@ -2,6 +2,9 @@ import { somarDias } from "@/lib/datas"
 import type { FaturaAPagar } from "@/lib/api-lancamentos"
 import { ehEntrada, type Cartao, type Conta, type Transacao } from "@/lib/tipos"
 
+/** Contas do Flash (benefício): ficam fora do "Todas" da projeção, a não ser que você inclua */
+export const ehContaFlash = (c: Pick<Conta, "banco" | "nome">) => /flash/i.test(`${c.banco ?? ""} ${c.nome}`)
+
 /** Um movimento na projeção: lançamento da conta ou fatura de cartão a pagar. */
 export type Movimento =
   | { tipo: "lancamento"; data: string; valor: number; entrada: boolean; previsto: boolean; contaId: string | null; item: Transacao }

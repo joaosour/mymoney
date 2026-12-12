@@ -16,7 +16,6 @@ const LancamentosPage = lazy(() =>
 )
 const FaturasPage = lazy(() => import("@/pages/faturas/FaturasPage").then((m) => ({ default: m.FaturasPage })))
 const ProjecaoPage = lazy(() => import("@/pages/projecao/ProjecaoPage").then((m) => ({ default: m.ProjecaoPage })))
-const CoberturaPage = lazy(() => import("@/pages/projecao/CoberturaPage").then((m) => ({ default: m.CoberturaPage })))
 const ExtratoPage = lazy(() => import("@/pages/extrato/ExtratoPage").then((m) => ({ default: m.ExtratoPage })))
 const RecorrenciasPage = lazy(() =>
   import("@/pages/recorrencias/RecorrenciasPage").then((m) => ({ default: m.RecorrenciasPage })),
@@ -82,7 +81,8 @@ export default function App() {
               <Route path="extrato" element={<ExtratoPage />} />
               <Route path="faturas" element={<FaturasPage />} />
               <Route path="projecao" element={<ProjecaoPage />} />
-              <Route path="cobertura" element={<CoberturaPage />} />
+              {/* A Cobertura do saldo virou a aba "Pessoal × Empresa" da Projeção */}
+              <Route path="cobertura" element={<Navigate to="/projecao?aba=pessoal-empresa" replace />} />
               <Route path="recorrencias" element={<RecorrenciasPage />} />
               <Route path="configuracoes" element={<ConfiguracoesPage />} />
               {/* A antiga aba Empresa virou parte do Brick (estoque único) */}

@@ -20,12 +20,15 @@ export function PageHeader({
   descricao,
   acoes,
   children,
+  semModo,
 }: {
   titulo: string
   descricao?: string
   acoes?: ReactNode
   /** Filtros que também ficam fixos (abas, mês, busca...) */
   children?: ReactNode
+  /** Tela que não usa o modo Tudo/Pessoal/Empresa: esconde a faixa */
+  semModo?: boolean
 }) {
   // Nome personalizado da tela (Configurações → Ordem e nomes dos botões) vale também no título
   const { pathname } = useLocation()
@@ -69,8 +72,8 @@ export function PageHeader({
         )}
       >
         {/* Modo do app: sempre aqui, no mesmo lugar */}
-        <FaixaModo />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+        {!semModo && <FaixaModo />}
+        <div className={cn("flex flex-wrap items-center justify-between gap-x-2 gap-y-2", !semModo && "mt-3")}>
           {/* Título sempre inteiro (sem reticências): os botões extras ficam no menu ⋮.
               Tocar no título mostra/oculta as descrições de todas as telas. */}
           <h1 className="flex min-w-0 items-center gap-0.5">

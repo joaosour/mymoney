@@ -7,15 +7,15 @@ import { useCartoes } from "@/lib/api"
 import { useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
 import { dataCurta, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { contasNoModo, useModo } from "@/lib/modo"
-import { movimentoDaSimulacao, periodoNecessario, projetarContas, type DiaProjecao, type Movimento, type MovimentoSimulado, type Simulacao } from "@/lib/projecao"
+import { ehContaFlash, movimentoDaSimulacao, periodoNecessario, projetarContas, type DiaProjecao, type Movimento, type MovimentoSimulado, type Simulacao } from "@/lib/projecao"
 import { nomeDe, type Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { contasDaVisao, movimentosDaVisao, type FiltroIphone } from "./visao"
 
 type Dia = DiaProjecao<Movimento | MovimentoSimulado>
-export type VisaoDaPrevia = { contaId: string | null; iphone: FiltroIphone }
+/** Visão da Projeção: conta escolhida (ou todas, com ou sem o Flash) e filtro de iPhone. A conta inteira, sem o modo Pessoal/Empresa */
+export type VisaoDaPrevia = { contaId: string | null; iphone: FiltroIphone; comFlash?: boolean }
 
 const MESES_A_FRENTE = 3
 
@@ -45,17 +45,19 @@ export function PreviaSimulacao({
 }) {
   const outras = useMemo(() => simuladas.filter((s) => s.id !== editandoId), [simuladas, editandoId])
   const hoje = hojeISO()
-  const { modo } = useModo()
   const cartoes = useCartoes()
-  const selecionadas = useMemo(() => (visao.contaId ? contas.filter((c) => c.id === visao.contaId) : contas), [contas, visao.contaId])
+  const selecionadas = useMemo(
+    () => (visao.contaId ? contas.filter((c) => c.id === visao.contaId) : contas.filter((c) => visao.comFlash || !ehContaFlash(c))),
+    [contas, visao.contaId, visao.comFlash],
+  )
   const inicio = primeiroDiaDoMes(hoje)
   const fim = somarDias(somarMeses(inicio, MESES_A_FRENTE), -1)
   const { desde, ate } = periodoNecessario(selecionadas, inicio, fim)
-  const lancamentos = useLancamentos(desde, ate, visao.contaId)
-  const faturas = useFaturasAPagar(desde, ate)
+  const lancamentos = useLancamentos(desde, ate, visao.contaId, { semModo: true })
+  const faturas = useFaturasAPagar(desde, ate, { semModo: true })
   const [mesEscolhido, setMesEscolhido] = useState<string | null>(null)
 
-  const base = useMemo(() => contasDaVisao(contasNoModo(selecionadas, modo), visao.iphone), [selecionadas, modo, visao.iphone])
+  const base = useMemo(() => contasDaVisao(selecionadas, visao.iphone), [selecionadas, visao.iphone])
   const reais = useMemo(
     () => (lancamentos.data && faturas.data ? movimentosDaVisao(lancamentos.data, faturas.data, visao.iphone, cartoes.data ?? [], contas) : null),
     [lancamentos.data, faturas.data, visao.iphone, cartoes.data, contas],

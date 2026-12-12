@@ -6,7 +6,8 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "rec
 import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
-import { contasNoModo, useModo } from "@/lib/modo"
+import { gravarPreferencia } from "@/lib/preferencias"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
 import { Badge } from "@/components/ui/badge"
@@ -20,6 +21,7 @@ import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancament
 import { dataCurta, dataLonga, ehDataValida, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import {
+  ehContaFlash,
   movimentoDaSimulacao,
   periodoNecessario,
   projetarContas,
@@ -33,6 +35,7 @@ import { DetalheTransacao, linkFatura } from "@/components/transacoes"
 import { cn } from "@/lib/utils"
 
 import { SimularVenda } from "./SimularVenda"
+import { PessoalEmpresa } from "./PessoalEmpresa"
 import { contasDaVisao, movimentosDaVisao, type FiltroIphone } from "./visao"
 
 export function ProjecaoPage() {
@@ -41,7 +44,7 @@ export function ProjecaoPage() {
   if (contas.isLoading) {
     return (
       <>
-        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} />
+        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} semModo />
         <Skeleton className="h-64 w-full rounded-xl" />
       </>
     )
@@ -49,7 +52,7 @@ export function ProjecaoPage() {
   if (!conta) {
     return (
       <>
-        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} />
+        <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} semModo />
         <Card className="border-dashed">
           <CardContent className="py-8 text-sm text-muted-foreground">
             {contas.error ? contas.error.message : "Nenhuma conta cadastrada."}
@@ -65,8 +68,27 @@ type Dia = DiaProjecao<Movimento | MovimentoSimulado>
 
 const configGrafico = { saldo: { label: "Saldo", color: "var(--chart-2)" } } satisfies ChartConfig
 
+type Aba = "banco" | "pessoal-empresa"
+const CHAVE_ABA = "mymoney:projecao-aba"
+
 function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const hoje = hojeISO()
+  // Aba: a do link (?aba=) ou a última usada
+  const [aba, setAbaEstado] = useState<Aba>(() => {
+    const doLink = new URLSearchParams(window.location.search).get("aba")
+    if (doLink === "pessoal-empresa" || doLink === "banco") return doLink
+    try {
+      return localStorage.getItem(CHAVE_ABA) === "pessoal-empresa" ? "pessoal-empresa" : "banco"
+    } catch {
+      return "banco"
+    }
+  })
+  const setAba = (a: Aba) => {
+    setAbaEstado(a)
+    gravarPreferencia(CHAVE_ABA, a)
+  }
+  // Flash fica fora do "Todas" (só entra se você incluir)
+  const [comFlash, setComFlash] = useState(false)
   const cartoes = useCartoes()
   const [contaId, setContaIdEstado] = useState<string | null>(() => {
     const salva = contaSalva()
@@ -76,7 +98,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
     setContaIdEstado(id)
     salvarConta(id)
   }
-  const selecionadas = useMemo(() => (contaId ? contas.filter((c) => c.id === contaId) : contas), [contas, contaId])
+  const selecionadas = useMemo(() => (contaId ? contas.filter((c) => c.id === contaId) : contas.filter((c) => comFlash || !ehContaFlash(c))), [contas, contaId, comFlash])
   const conta = selecionadas[0]
   // Link de outra tela: /projecao?dia=aaaa-mm-dd abre o mês e rola até o dia
   const [params, setParams] = useSearchParams()
@@ -93,25 +115,25 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   // Vendas simuladas: só nesta tela, somem ao sair (nada vai para o banco)
   const [simulacoes, setSimulacoes] = useState<Simulacao[]>([])
   const [simulando, setSimulando] = useState<Simulacao | "nova" | null>(null)
-  const { modo } = useModo()
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
   // Tudo desde o saldo inicial até o fim do mês visto (o saldo depende do histórico)
   const { desde, ate } = periodoNecessario(selecionadas, mes, fimDoMes)
-  const lancamentos = useLancamentos(desde, ate, contaId)
-  const faturas = useFaturasAPagar(desde, ate)
+  // A conta inteira (sem o modo Pessoal/Empresa): o saldo do banco é um só
+  const lancamentos = useLancamentos(desde, ate, contaId, { semModo: true })
+  const faturas = useFaturasAPagar(desde, ate, { semModo: true })
 
   const [dias, saldoReal] = useMemo((): [Dia[], Map<string, number>] => {
     if (!lancamentos.data || !faturas.data) return [[], new Map()]
     const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDaVisao(lancamentos.data, faturas.data, iphone, cartoes.data ?? [], contas), ...simulacoes.map(movimentoDaSimulacao)].sort(
       (a, b) => a.data.localeCompare(b.data),
     )
-    const base = contasDaVisao(contasNoModo(selecionadas, modo), iphone)
+    const base = contasDaVisao(selecionadas, iphone)
     const previsto = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados })
     // Real: só o que já foi confirmado (sem os previstos/pendentes)
     const real = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados: true })
     return [previsto, new Map(real.map((d) => [d.data, d.saldo]))]
-  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, modo, iphone, simulacoes])
+  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, iphone, simulacoes])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
   const resumo = useMemo(() => {
@@ -161,10 +183,40 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
 
   return (
     <>
-      <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao}>
-        <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+      <PageHeader titulo="Projeção" descricao={DESCRICOES.projecao} semModo>
+        <ToggleGroup type="single" variant="outline" size="sm" value={aba} onValueChange={(v) => v && setAba(v as Aba)} className="w-full">
+          <ToggleGroupItem value="banco" className="flex-1">
+            Por banco
+          </ToggleGroupItem>
+          <ToggleGroupItem value="pessoal-empresa" className="flex-1">
+            Pessoal × Empresa
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {aba === "banco" && (
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SeletorConta contas={contas} valor={contaId} onChange={setContaId} />
+            </div>
+            {!contaId && (
+              <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="Incluir as contas do Flash no Todas">
+                Flash <Switch checked={comFlash} onCheckedChange={setComFlash} />
+              </label>
+            )}
+          </div>
+        )}
         <MesNavegador mes={mes} onChange={setMes} solto />
       </PageHeader>
+
+      {aba === "pessoal-empresa" ? (
+        <PessoalEmpresa
+          mes={mes}
+          simulacoes={simulacoes}
+          onMudarSimulacoes={setSimulacoes}
+          onSimularAvulsa={() => setSimulando("nova")}
+          onEditarSimulacao={setSimulando}
+        />
+      ) : (
+      <>
 
       <Card className="mb-4 gap-0 overflow-hidden py-0">
         {carregando ? (
@@ -201,7 +253,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                 {dataCurta(resumo.minimo.data)}
               </span>
               {/* Separado em Pessoal e Empresa, e quanto vender para cobrir */}
-              <button type="button" onClick={() => navigate("/cobertura")} className="shrink-0 text-xs font-medium text-primary underline-offset-2 hover:underline">
+              <button type="button" onClick={() => setAba("pessoal-empresa")} className="shrink-0 text-xs font-medium text-primary underline-offset-2 hover:underline">
                 {resumo.minimo.saldo < 0 ? "Entender e cobrir" : "Pessoal × Empresa"}
               </button>
             </div>
@@ -277,7 +329,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
             Mostrar dias sem movimento
           </Label>
         </div>
-        {modo !== "pessoal" && (
+        {(
           <>
             <div className="flex items-center gap-2">
               <Switch
@@ -329,14 +381,14 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                 </Button>
               </li>
             ))}
-            {simulacoes.some((s) => !contasNoModo(selecionadas, modo).some((c) => c.id === s.contaId)) && (
+            {simulacoes.some((s) => !selecionadas.some((c) => c.id === s.contaId)) && (
               <li className="text-[11px] text-amber-300">Há simulação em uma conta que não está na visão atual: ela não entra neste saldo.</li>
             )}
             {somenteConfirmados && <li className="text-[11px] text-amber-300">“Só confirmados” está ligado: as simulações não entram no saldo.</li>}
           </ul>
         )}
       </div>
-      {iphone !== "considerar" && modo !== "pessoal" && (
+      {iphone !== "considerar" && (
         <p className="mb-3 rounded-lg bg-fuchsia-500/10 px-3 py-2 text-xs text-fuchsia-200">
           {iphone === "ocultar"
             ? "Compras de iPhone no cartão ficam fora: as faturas entram só com o resto (o iPhone é pago com a venda)."
@@ -455,19 +507,21 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           </ul>
         </Card>
       )}
+      </>
+      )}
       {detalhe && <DetalheTransacao item={detalhe} onFechar={() => setDetalhe(null)} />}
       {simulando && (
         <SimularVenda
           contas={contas}
-          contaPadrao={contaId ?? contasNoModo(selecionadas, modo)[0]?.id ?? null}
+          contaPadrao={contaId ?? selecionadas[0]?.id ?? null}
           inicial={simulando === "nova" ? null : simulando}
           simuladas={simulacoes}
-          visao={{ contaId, iphone }}
+          visao={{ contaId, iphone, comFlash }}
           onSalvar={(s) => {
             setSimulacoes((l) => [...l.filter((x) => x.id !== s.id), s].sort((a, b) => a.data.localeCompare(b.data)))
-            // leva até o dia simulado
+            // leva até o dia simulado (na aba Por banco)
             setMes(primeiroDiaDoMes(s.data))
-            setDestaque(s.data)
+            if (aba === "banco") setDestaque(s.data)
           }}
           onRemover={(id) => setSimulacoes((l) => l.filter((x) => x.id !== id))}
           onLimpar={() => setSimulacoes([])}
