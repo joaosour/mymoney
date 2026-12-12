@@ -73,7 +73,7 @@ export function PessoalEmpresa({
   onEditarSimulacao,
 }: {
   mes: string
-  /** As mesmas simulações da aba Por banco (aparelhos e valores avulsos) */
+  /** As mesmas simulações da aba Geral (aparelhos e valores avulsos) */
   simulacoes: Simulacao[]
   onMudarSimulacoes: (f: (l: Simulacao[]) => Simulacao[]) => void
   onSimularAvulsa: () => void
@@ -117,7 +117,7 @@ export function PessoalEmpresa({
   const primeiroAlertaEmpresa = semVenda?.find((d) => d.alertas.some((a) => a.uso === "empresa"))?.data
   const prazoPadrao = primeiroAlertaEmpresa ? (somarDias(primeiroAlertaEmpresa, -1) < hoje ? hoje : somarDias(primeiroAlertaEmpresa, -1)) : hoje
   const quandoVender = dataVenda && ehDataValida(dataVenda) ? dataVenda : prazoPadrao
-  // Aparelhos marcados = simulações com origem do aparelho (as mesmas da aba Por banco)
+  // Aparelhos marcados = simulações com origem do aparelho (as mesmas da aba Geral)
   const marcados = new Set(simulacoes.map((s) => s.origem))
   const quandoDo = (i: ItemVenda, base = quandoVender) => (i.disponivel && i.disponivel > base ? i.disponivel : base)
   const simDoItem = (i: ItemVenda, data = quandoDo(i)): Simulacao => ({ id: `sim-${i.chave}`, origem: i.chave, nome: i.nome, valor: i.preco, data, contaId: banco.empresa!.id })
@@ -250,7 +250,7 @@ export function PessoalEmpresa({
                   <span className="block text-[11px] text-muted-foreground">
                     {simulacoes.length
                       ? `${vendas.length} aparelho${vendas.length === 1 ? "" : "s"}${avulsas.length ? ` + ${avulsas.length} avulsa${avulsas.length > 1 ? "s" : ""}` : ""} · + ${formatarMoeda(simulacoes.reduce((s, v) => s + v.valor, 0))}`
-                      : "Nada simulado (vale também na aba Por banco)"}
+                      : "Nada simulado (vale também na aba Geral)"}
                   </span>
                 </span>
                 <ChevronDownIcon className={cn("ml-auto size-4 shrink-0 text-muted-foreground transition-transform", vendasAbertas && "rotate-180")} />
@@ -375,7 +375,7 @@ export function PessoalEmpresa({
                   {(["pessoal", "empresa"] as Uso[]).map((u) => (
                     <div key={u} className={cn("flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2 shadow-sm", d.saldo[u] < -0.005 && "border-rose-500/40 bg-rose-500/5")}>
                       {i === 0 && (
-                        <Linha nome="Antes de hoje" valor={inicialDe(d, u)} neutro className="text-muted-foreground" />
+                        <Linha nome="Antes de hoje" valor={inicialDe(d, u)} neutro className="bg-transparent text-muted-foreground" />
                       )}
                       {d.partes[u].map((p) => (
                         <Linha
@@ -413,9 +413,9 @@ export function PessoalEmpresa({
                         )
                       })}
                       {d.partes[u].length === 0 && !d.repasses.length && !d.entradas.some((v) => v.contaId === banco[u]!.id) && i !== 0 && (
-                        <p className="text-[11px] text-muted-foreground/60">Sem movimento</p>
+                        <p className="px-1.5 text-[11px] text-muted-foreground/60">Sem movimento</p>
                       )}
-                      <p className="mt-auto flex items-baseline justify-between gap-1 border-t pt-1.5 text-[11px]">
+                      <p className="mt-auto flex items-baseline justify-between gap-1 border-t px-1.5 pt-1.5 text-[11px]">
                         <span className="text-muted-foreground">Saldo</span>
                         <Dinheiro valor={d.saldo[u]} className={cn("text-sm font-semibold", d.saldo[u] >= 0 && "text-foreground")} />
                       </p>
@@ -453,18 +453,17 @@ const diaDaSemana = (iso: string) =>
 
 /** Uma linha dentro da caixa do banco: nome (quebra em até 2 linhas), observação e valor */
 function Linha({ nome, valor, icone, nota, notaAlerta, neutro, className }: { nome: string; valor: number; icone?: ReactNode; nota?: string; notaAlerta?: boolean; neutro?: boolean; className?: string }) {
+  // Fundo leve em cada registro; nome e valor na mesma linha (o nome quebra, o valor fica no topo à direita)
   return (
-    <div className={cn("grid min-w-0 gap-0.5 text-[11px] leading-snug", className)}>
-      <p className="flex min-w-0 items-start gap-1">
-        {icone && <span className="mt-0.5 shrink-0">{icone}</span>}
-        <span className="line-clamp-2 min-w-0 break-words">{nome}</span>
-      </p>
-      {nota && <p className={cn("min-w-0 break-words text-[10px]", notaAlerta ? "text-amber-300" : "text-muted-foreground")}>{nota}</p>}
-      <p className="flex justify-end">
-        <span className={cn("shrink-0 font-medium tabular-nums", neutro ? "" : valor >= 0 ? "text-emerald-400" : "text-rose-400")}>
-          {neutro ? formatarMoeda(valor) : `${valor >= 0 ? "+" : "−"} ${formatarMoeda(Math.abs(valor))}`}
+    <div className={cn("grid min-w-0 gap-0.5 rounded-md bg-muted/40 px-1.5 py-1 text-[11px] leading-snug", className)}>
+      <div className="flex min-w-0 items-start gap-1">
+        {icone && <span className="mt-[3px] shrink-0">{icone}</span>}
+        <span className="line-clamp-3 min-w-0 flex-1 break-words">{nome}</span>
+        <span className={cn("shrink-0 font-medium whitespace-nowrap tabular-nums", neutro ? "" : valor >= 0 ? "text-emerald-400" : "text-rose-400")}>
+          {neutro ? formatarMoeda(valor) : `${valor >= 0 ? "+" : "−"}${formatarMoeda(Math.abs(valor))}`}
         </span>
-      </p>
+      </div>
+      {nota && <p className={cn("min-w-0 break-words text-[10px]", icone && "pl-4", notaAlerta ? "text-amber-300" : "text-muted-foreground")}>{nota}</p>}
     </div>
   )
 }

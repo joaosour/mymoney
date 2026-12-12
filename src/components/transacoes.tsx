@@ -2,12 +2,14 @@
 // linha de transação e a tela de detalhe certa (cartão ou conta), com edição e exclusão.
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { ArrowLeftIcon, CreditCardIcon, InfoIcon, Link2Icon, RepeatIcon, TagIcon, ReceiptTextIcon } from "lucide-react"
+import { ArrowLeftIcon, CreditCardIcon, InfoIcon, Link2Icon, RepeatIcon, TagIcon, TagsIcon, ReceiptTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { CategoriaDialog } from "@/components/AcoesRapidasRegistro"
+import { Deslizavel } from "@/components/Deslizavel"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import {
   AlertDialog,
@@ -59,6 +61,7 @@ export function LinhaTransacao({
   acao,
   marcado,
   destacado,
+  elemento = "li",
 }: {
   item: Transacao
   onAbrir: (t: Transacao) => void
@@ -69,7 +72,10 @@ export function LinhaTransacao({
   marcado?: boolean
   /** Destaca a linha e rola até ela ao aparecer */
   destacado?: boolean
+  /** "div" quando a linha vai dentro de outro item (ex.: no Deslizavel) */
+  elemento?: "li" | "div"
 }) {
+  const Tag = elemento
   const cartoes = useCartoes()
   const contas = useContas()
   const raizDe = useRaizesDeCategoria()
@@ -83,9 +89,9 @@ export function LinhaTransacao({
   const origem = cartao ? cartao.nome : (conta?.nome ?? "")
 
   return (
-    <li
+    <Tag
       className="flex min-w-0 items-center gap-1"
-      ref={(el) => {
+      ref={(el: HTMLElement | null) => {
         // Rola até a linha destacada (uma vez, quando ela aparece)
         if (el && destacado && !el.dataset.rolou) {
           el.dataset.rolou = "1"
@@ -133,7 +139,7 @@ export function LinhaTransacao({
         </span>
       </button>
       {marcado === undefined && acao}
-    </li>
+    </Tag>
   )
 }
 
@@ -273,6 +279,8 @@ export type ConteudoPainel = {
 /** Tela cheia (painel no desktop) que explica um indicador e lista as transações dele. */
 export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPainel | null; onFechar: () => void }) {
   const [aberto, setAberto] = useState<Transacao | null>(null)
+  // Deslizar para a direita → Classificar: abre a categoria já com a busca focada
+  const [classificando, setClassificando] = useState<Transacao | null>(null)
   const selecao = useSelecao()
   const fechar = () => {
     selecao.sair()
@@ -343,7 +351,7 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
             ) : (
               <>
                 <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {conteudo!.itens.length} transaç{conteudo!.itens.length > 1 ? "ões" : "ão"} · toque para ver e editar
+                  {conteudo!.itens.length} transaç{conteudo!.itens.length > 1 ? "ões" : "ão"} · toque para ver · deslize → para classificar
                 </p>
                 {[...grupos.entries()].map(([dia, itens]) => (
                   <section key={dia} className="mb-2">
@@ -352,14 +360,21 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
                     </h3>
                     <ul className="grid">
                       {itens.map((t) => (
-                        <LinhaTransacao
-                          key={t.id}
-                          destacado={conteudo?.destaque === t.id}
-                          item={t}
-                          onAbrir={selecao.ativo ? (x) => selecao.alternar(x.id) : setAberto}
-                          marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
-                          acao={<BotaoIrParaFatura item={t} />}
-                        />
+                        <li key={t.id}>
+                          <Deslizavel
+                            direita={selecao.ativo || ehTransferencia(t.natureza) ? null : [{ id: "classificar", rotulo: "Classificar", icone: <TagsIcon className="size-5" />, classe: "bg-violet-600" }]}
+                            onAcao={() => setClassificando(t)}
+                          >
+                            <LinhaTransacao
+                              elemento="div"
+                              destacado={conteudo?.destaque === t.id}
+                              item={t}
+                              onAbrir={selecao.ativo ? (x) => selecao.alternar(x.id) : setAberto}
+                              marcado={selecao.ativo ? selecao.ids.has(t.id) : undefined}
+                              acao={<BotaoIrParaFatura item={t} />}
+                            />
+                          </Deslizavel>
+                        </li>
                       ))}
                     </ul>
                   </section>
@@ -372,6 +387,7 @@ export function PainelTransacoes({ conteudo, onFechar }: { conteudo: ConteudoPai
         </DialogContent>
       </Dialog>
       {aberto && <DetalheTransacao item={aberto} onFechar={() => setAberto(null)} />}
+      {classificando && <CategoriaDialog item={classificando} focarBusca onFechar={() => setClassificando(null)} onReabrir={() => setClassificando(classificando)} />}
     </>
   )
 }

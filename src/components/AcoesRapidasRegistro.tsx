@@ -169,7 +169,7 @@ export function registrarCategoriaRecente(id: string | null) {
  * sozinho; tocar em Cancelar durante isso para a contagem e deixa você escolher com calma.
  * Ao salvar a janela fecha na hora; se der erro, ela abre de novo.
  */
-export function CategoriaDialog({ item, onFechar, onReabrir }: { item: Transacao; onFechar: () => void; onReabrir?: () => void }) {
+export function CategoriaDialog({ item, onFechar, onReabrir, focarBusca }: { item: Transacao; onFechar: () => void; onReabrir?: () => void; focarBusca?: boolean }) {
   const atualizar = useAtualizarUm()
   const tipo = ehEntrada(item.natureza) ? "receita" : "despesa"
   const [categoria, setCategoria] = useState<string | null>(item.categoria_id)
@@ -196,7 +196,18 @@ export function CategoriaDialog({ item, onFechar, onReabrir }: { item: Transacao
 
   return (
     <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onOpenAutoFocus={(e) => {
+          // Classificar pelo deslize: cursor direto na busca (o padrão focaria o 1º botão)
+          if (!focarBusca) return
+          const busca = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input[aria-label="Buscar categoria"]')
+          if (busca) {
+            e.preventDefault()
+            busca.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Categoria</DialogTitle>
           <DialogDescription className="line-clamp-1 break-all">{nomeDe(item)}</DialogDescription>
@@ -208,7 +219,7 @@ export function CategoriaDialog({ item, onFechar, onReabrir }: { item: Transacao
             if (!(e.target as HTMLElement).closest("input, textarea")) e.preventDefault()
           }}
         >
-          <ChipsCategoria tipo={tipo} valor={categoria} onChange={escolher} />
+          <ChipsCategoria tipo={tipo} valor={categoria} onChange={escolher} focarBusca={focarBusca} />
         </div>
         <DialogFooter>
           <Button

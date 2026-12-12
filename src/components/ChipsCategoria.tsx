@@ -21,8 +21,11 @@ export function ChipsCategoria({
   tipo: tipoInicial = "despesa",
   valor,
   onChange,
+  focarBusca,
 }: {
   tipo?: "despesa" | "receita"
+  /** Abre já com o cursor na busca (teclado aberto) */
+  focarBusca?: boolean
   valor: string | null
   onChange: (id: string | null) => void
   /** (não usado: as categorias ficam em ordem alfabética, com as mais usadas num atalho) */
@@ -201,6 +204,7 @@ export function ChipsCategoria({
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar ou criar categoria"
+          autoFocus={focarBusca}
           className="h-9 pr-8 pl-9"
           aria-label="Buscar categoria"
         />

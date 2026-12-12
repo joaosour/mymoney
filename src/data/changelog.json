@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-11",
-    "titulo": "Projeção: aba Geral sem filtro de banco",
+    "titulo": "Pessoal × Empresa alinhado e deslizar para classificar no Início",
     "itens": [
-      "\"Por banco\" virou \"Geral\": sempre todas as contas somadas (o total é o mesmo com ou sem repasse); o filtro de um banco só saiu, porque descontava a fatura inteira sem a parte da empresa",
-      "Ver um banco sozinho fica na aba Pessoal × Empresa (repasses desligados = como no extrato)",
-      "Botão Flash ao lado do mês"
+      "Projeção Pessoal × Empresa: cada registro com fundo leve, nome e valor na mesma linha (o nome quebra, o valor fica alinhado à direita)",
+      "Listas que abrem do Início (categorias, subcategorias, gastos, receitas): deslizar para a direita mostra \"Classificar\"; abre a escolha de categoria já com o cursor na busca e salva no Aplicar",
+      "LinhaTransacao aceita elemento=\"div\" para ir dentro do Deslizavel"
     ]
   },
   {
-    "hash": "1ce14ec",
+    "hash": "2d5b395",
+    "data": "2026-12-11",
+    "titulo": "Pessoal × Empresa alinhado e deslizar para classificar no Início",
+    "itens": [
+      "Projeção Pessoal × Empresa: cada registro com fundo leve, nome e valor na mesma linha (o nome quebra, o valor fica alinhado à direita)",
+      "Listas que abrem do Início (categorias, subcategorias, gastos, receitas): deslizar para a direita mostra \"Classificar\"; abre a escolha de categoria já com o cursor na busca e salva no Aplicar",
+      "LinhaTransacao aceita elemento=\"div\" para ir dentro do Deslizavel"
+    ]
+  },
+  {
+    "hash": "8eb5ca7",
     "data": "2026-12-11",
     "titulo": "Projeção: aba Geral sem filtro de banco",
     "itens": [
