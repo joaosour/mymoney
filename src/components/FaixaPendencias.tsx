@@ -29,13 +29,13 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
       return `${nome}: banco ${d > 0 ? "+" : "−"}${formatarMoeda(Math.abs(d))}`
     })
     .join("  •  ")
-  if (carregando) return <div className="h-[38px] rounded-xl border bg-card" />
+  if (carregando) return <div className="-mx-4 h-[38px] border-y bg-card/40 md:-mx-8" />
   if (itens.length === 0 && divergentes.length > 0)
     return (
       <button
         type="button"
         onClick={() => navigate("/conferencia")}
-        className="borda-viva piscar-alerta flex w-full min-w-0 items-center gap-2 rounded-xl border border-rose-500/40 py-2 pr-0 pl-3 text-left text-sm text-rose-300"
+        className="faixa-viva piscar-alerta -mx-4 flex w-[calc(100%+2rem)] min-w-0 items-center gap-2 bg-rose-500/[0.07] py-2 pr-0 pl-4 text-left text-sm text-rose-300 md:-mx-8 md:w-[calc(100%+4rem)] md:pl-8"
       >
         <LandmarkIcon className="size-4 shrink-0" />
         <span className="shrink-0 font-semibold">
@@ -49,7 +49,7 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
       <button
         type="button"
         onClick={() => navigate("/pendencias")}
-        className="borda-viva flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-sm font-semibold text-emerald-300"
+        className="faixa-viva -mx-4 flex w-[calc(100%+2rem)] items-center justify-center gap-2 bg-emerald-500/[0.07] py-2 text-sm font-semibold tracking-wide text-emerald-300 md:-mx-8 md:w-[calc(100%+4rem)]"
       >
         <BadgeCheckIcon className="size-4" /> Tudo certo!
       </button>
@@ -64,7 +64,7 @@ export function FaixaPendencias({ itens, carregando }: { itens: Pendencia[]; car
     <button
       type="button"
       onClick={() => navigate("/pendencias")}
-      className="borda-viva piscar-alerta flex w-full min-w-0 items-center gap-2 rounded-xl border border-rose-500/40 py-2 pr-0 pl-3 text-left text-sm text-rose-300"
+      className="faixa-viva piscar-alerta -mx-4 flex w-[calc(100%+2rem)] min-w-0 items-center gap-2 bg-rose-500/[0.07] py-2 pr-0 pl-4 text-left text-sm text-rose-300 md:-mx-8 md:w-[calc(100%+4rem)] md:pl-8"
     >
       <AlertTriangleIcon className="size-4 shrink-0" />
       <span className="shrink-0 font-semibold">
@@ -87,7 +87,7 @@ function Letreiro({ texto }: { texto: string }) {
     if (duracao === null || Math.abs(d - duracao) > 0.5) setDuracao(d)
   }
   return (
-    <span className="relative min-w-0 flex-1 overflow-hidden rounded-r-xl text-rose-200 [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
+    <span className="relative min-w-0 flex-1 overflow-hidden text-rose-200 [mask-image:linear-gradient(to_right,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
       <span ref={medir} className="letreiro inline-block whitespace-nowrap" style={duracao ? { animationDuration: `${duracao}s` } : undefined}>
         {texto}  •  {texto}
       </span>

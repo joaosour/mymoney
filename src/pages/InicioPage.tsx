@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "
 import { toast } from "sonner"
 import { useEmprestimos } from "@/lib/emprestimos"
 import { acharCarteira } from "@/components/TrocaRegistro"
-import { BanknoteIcon, SaveIcon } from "lucide-react"
+import { SaveIcon } from "lucide-react"
 import { useConfiguracoes, useSalvarConfiguracao, type OrigemRecentes } from "@/lib/api-extrato"
 import { Link, useNavigate } from "react-router"
 import {
@@ -30,7 +30,6 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
 import { prepararTeclado } from "@/lib/rolagem"
-import { salvarConta } from "@/components/SeletorConta"
 import {
   BotaoIrParaFatura,
   DetalheTransacao,
@@ -74,7 +73,7 @@ import { faturaQuitada, restanteNoModo, totalNoModo } from "@/lib/composicao"
 import { cn } from "@/lib/utils"
 import { FaixaPendencias } from "@/components/FaixaPendencias"
 import { AvisosInicio } from "./inicio/Avisos"
-import { diferenca, useConferencia } from "@/lib/conferencia"
+import { CarteiraDeContas } from "./inicio/CarteiraDeContas"
 import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
@@ -650,45 +649,14 @@ function Painel({
     ),
     contas: (
       <>
-      {indicadores && contas.length > 1 && (
-        // Grade compacta: logo + nome, saldo de hoje e se bate com o banco
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-          {indicadores.porConta.map(({ conta: c, saldo }) => (
-            <Link
-              key={c.id}
-              to="/extrato"
-              onClick={() => salvarConta(c.id)}
-              title={`${c.nome} · ${c.entidade_padrao === "empresa" ? "uso profissional" : "uso pessoal"} · saldo hoje`}
-              className="grid min-w-0 gap-1 rounded-xl border bg-card px-3 py-2.5 transition-colors hover:bg-muted/30 active:bg-muted/50"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <BancoLogo banco={c.banco} de={c.id} tamanho="sm" className="size-6 shrink-0 rounded-full" />
-                <span className="truncate text-xs font-medium text-muted-foreground">{c.nome}</span>
-              </span>
-              <span className={cn("text-[15px] leading-tight font-semibold whitespace-nowrap tabular-nums", saldo < 0 && "text-rose-400")}>
-                {Number.isNaN(saldo) ? "—" : formatarMoeda(saldo)}
-              </span>
-              <span className="min-h-4 leading-none">
-                <SeloBanco contaId={c.id} curto />
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
-      {/* Carteira (dinheiro em espécie): sempre aparece, mesmo zerada ou antes de existir */}
-      {indicadores && !acharCarteira(todasContas) && (
-        <button
-          type="button"
-          onClick={() => toast("Carteira (dinheiro)", { description: "Abra um Pix enviado e toque em “Virou dinheiro na carteira”: a conta é criada e o valor entra aqui." })}
-          className="mt-2 flex w-full items-center gap-2 rounded-xl border border-dashed bg-card px-3 py-2 text-left"
-        >
-          <span className="flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300">
-            <BanknoteIcon className="size-3.5" />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Carteira (dinheiro em espécie)</span>
-          <span className="text-sm font-semibold tabular-nums">{formatarMoeda(0)}</span>
-        </button>
-      )}
+        {/* Saldos como cartões empilhados (carteira); a Carteira em dinheiro sempre aparece */}
+        {indicadores && (
+          <CarteiraDeContas
+            itens={contas.length > 1 || acharCarteira(todasContas) ? indicadores.porConta : []}
+            semCarteira={!acharCarteira(todasContas)}
+            onCarteira={() => toast("Carteira (dinheiro)", { description: "Abra um Pix enviado e toque em “Virou dinheiro na carteira”: a conta é criada e o valor entra aqui." })}
+          />
+        )}
       </>
     ),
     alertas: (
@@ -1241,30 +1209,6 @@ function ResumoCartao({
         </div>
       )}
     </div>
-  )
-}
-
-/** Conferência com o banco no cartão da conta: "bate" ou a diferença (toque abre a conferência). */
-function SeloBanco({ contaId, curto }: { contaId: string; curto?: boolean }) {
-  const navigate = useNavigate()
-  const { contas } = useConferencia()
-  const item = contas?.find((i) => i.conta.id === contaId)
-  const dif = item ? diferenca(item) : null
-  if (dif === null) return null
-  const bate = Math.abs(dif) < 0.005
-  return (
-    <span
-      role="link"
-      tabIndex={0}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        navigate("/conferencia")
-      }}
-      className={cn("text-[11px] whitespace-nowrap tabular-nums", bate ? "text-emerald-400" : "text-amber-300")}
-    >
-      {bate ? (curto ? "✓ bate" : "✓ bate com o banco") : `banco ${dif > 0 ? "+" : "−"}${formatarMoeda(Math.abs(dif))}`}
-    </span>
   )
 }
 

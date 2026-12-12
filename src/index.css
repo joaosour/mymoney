@@ -288,6 +288,56 @@
   }
 }
 
+/* Barra de ponta a ponta (sem bordas dos lados): uma luz corre na borda de cima para a direita e
+   na de baixo para a esquerda, como se girasse em volta da barra. Cor = currentColor. */
+@utility faixa-viva {
+  position: relative;
+  border-block: 1px solid color-mix(in oklab, currentColor 22%, transparent);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent, currentColor 40%, white 50%, currentColor 60%, transparent) no-repeat;
+    background-size: 35% 100%;
+    filter: drop-shadow(0 0 3px currentColor);
+    pointer-events: none;
+  }
+  &::before {
+    top: -1px;
+    animation: faixa-direita 3.2s linear infinite;
+  }
+  &::after {
+    bottom: -1px;
+    animation: faixa-esquerda 3.2s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+      background-position: 50% 0;
+    }
+  }
+}
+@keyframes faixa-direita {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+@keyframes faixa-esquerda {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
 /* iPhone, app instalado (iOS 26): às vezes sobra uma faixa do sistema embaixo da barra de
    navegação. O fundo da página fica com a cor da barra, então a faixa parece parte dela. */
 @media (display-mode: standalone) and (max-width: 767px) {
