@@ -128,14 +128,14 @@ type FaturaR = { id: string; cartao_id: string; cartao_nome: string; competencia
 
 /** Horários de um aviso diário */
 const horasDe = (d: Diario) => (d.horas?.length ? d.horas : [d.hora])
-/** Fatura paga como no app (src/lib/composicao.ts → faturaQuitada): diferença de até R$ 1 com
-    pagamento feito conta como paga (antes uma sobra de R$ 0,05 gerava "fatura vencida" todo dia) */
-const TOLERANCIA_PAGAMENTO = 1
-const faturaEmAberto = (f: { status: string; total_fatura: number; total_pago: number }) => {
+/** Fatura com algo a pagar: MESMA regra de src/lib/regrasFatura.ts (cópia, porque a função roda
+    sozinha na Vercel; o teste src/lib/regrasFatura.test.ts confere que as duas dão o mesmo).
+    Diferença de até R$ 1 com pagamento feito conta como paga. */
+export function faturaEmAberto(f: { status: string; total_fatura: number | string; total_pago: number | string }) {
   const total = Number(f.total_fatura)
   const pago = Number(f.total_pago)
   const resta = Math.round((total - pago) * 100) / 100
-  if (f.status === "paga" || (total > 0 && resta <= 0.005) || (pago > 0 && resta <= TOLERANCIA_PAGAMENTO)) return false
+  if (f.status === "paga" || (total > 0 && resta <= 0.005) || (pago > 0 && resta <= 1)) return false
   return resta > 0.005
 }
 const comLembrete = (url: string | null, id: string) => `${url || "/"}${(url || "/").includes("?") ? "&" : "?"}lembrete=${id}`

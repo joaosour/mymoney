@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest"
+
+import { movimentosDe } from "@/lib/projecao"
+import { partesDe, simular } from "@/lib/pessoalEmpresa"
+import type { FaturaAPagar } from "@/lib/api-lancamentos"
+import type { Conta, Transacao } from "@/lib/tipos"
+
+const conta = (id: string, saldo: number, entidade: "pessoal" | "empresa") =>
+  ({ id, nome: id, saldo_inicial: saldo, data_saldo_inicial: "2026-12-01", banco: null, entidade_padrao: entidade }) as unknown as Conta
+let n = 0
+const lanc = (contaId: string, data: string, valor: number, natureza: string, entidade = "pessoal") =>
+  ({ id: `t${n++}`, conta_id: contaId, data, valor, natureza, status: "pendente", descricao: `l${n}`, entidade, etiquetas: [] }) as unknown as Transacao
+const fatura = (vencimento: string, restante: number, empresa: number) =>
+  ({ id: `f${n++}`, cartao_id: "c1", cartao_nome: "Nubank", data_vencimento: vencimento, restante, composicao: { pessoal: restante - empresa, empresa, iphone: empresa } }) as unknown as FaturaAPagar
+
+const nu = conta("nu", 1000, "pessoal")
+const mp = conta("mp", 3000, "empresa")
+const bancos = { pessoal: nu, empresa: mp }
+
+describe("Pessoal × Empresa", () => {
+  it("fatura vira parte pessoal e parte da empresa", () => {
+    const [m] = movimentosDe([], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const partes = partesDe(m, "pessoal")
+    expect(partes.map((p) => [p.uso, p.valor])).toEqual([
+      ["pessoal", 300],
+      ["empresa", 1200],
+    ])
+  })
+
+  it("a empresa repassa a sua parte no dia do vencimento", () => {
+    const movs = movimentosDe([], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const dias = simular(movs, bancos, "2026-12-17", "2026-12-18", true, [])
+    const d18 = dias[1]
+    expect(d18.repasses).toEqual([expect.objectContaining({ de: "empresa", valor: 1200 })])
+    expect(d18.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+    expect(d18.alertas).toEqual([])
+  })
+
+  it("sem repasse, cada banco fica como está na projeção", () => {
+    const movs = movimentosDe([], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const d18 = simular(movs, bancos, "2026-12-18", "2026-12-18", false, [])[0]
+    expect(d18.saldo).toEqual({ pessoal: -500, empresa: 3000 })
+  })
+
+  it("alerta quando a empresa não dá conta da sua parte", () => {
+    const pobre = { pessoal: nu, empresa: conta("mp", 1000, "empresa") }
+    const movs = movimentosDe([], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const d18 = simular(movs, pobre, "2026-12-18", "2026-12-18", true, [])[0]
+    expect(d18.alertas).toHaveLength(1)
+    expect(d18.alertas[0]).toEqual(expect.objectContaining({ uso: "empresa", falta: 200 }))
+  })
+
+  it("venda simulada entra no banco da conta escolhida e cobre a falta", () => {
+    const pobre = { pessoal: nu, empresa: conta("mp", 1000, "empresa") }
+    const movs = movimentosDe([], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const venda = { chave: "v", nome: "iPhone", valor: 500, data: "2026-12-18", contaId: "mp", aparelho: true }
+    const d18 = simular(movs, pobre, "2026-12-18", "2026-12-18", true, [venda])[0]
+    expect(d18.saldo.empresa).toBe(300)
+    expect(d18.alertas).toEqual([])
+  })
+
+  it("gasto da empresa pago pelo banco pessoal vira repasse para o pessoal", () => {
+    const movs = movimentosDe([lanc("nu", "2026-12-18", 100, "despesa", "empresa")], [])
+    const d = simular(movs, bancos, "2026-12-18", "2026-12-18", true, [])[0]
+    expect(d.repasses).toEqual([expect.objectContaining({ de: "empresa", valor: 100 })])
+    expect(d.saldo).toEqual({ pessoal: 1000, empresa: 2900 })
+  })
+})

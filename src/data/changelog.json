@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Notificações: fatura de centavos, vários horários e histórico",
+    "titulo": "Testes automáticos das contas principais (Vitest)",
     "itens": [
-      "Corrige o aviso diário \"1 fatura vencida\": a fatura Santander de nov tinha R$ 0,05 de sobra; o app trata sobra de até R$ 1 com pagamento como paga, o servidor não. Agora o servidor usa a mesma regra (atrasados e avisos de fatura)",
-      "Avisos de todo dia (resumo, saldos, atrasados) aceitam vários horários; o 1º mantém a chave antiga (não repete aviso já enviado)",
-      "Histórico de notificações: por dia, ícone do tipo, hora, toque abre a tela; carregar mais antigas"
+      "npm test: projeção de saldo (âncora, previstos, faturas), Pessoal × Empresa (partes da fatura, repasse, alerta, venda simulada), fatura quitada, datas/competência e ordem por data e hora",
+      "Regra de fatura quitada em lib/regrasFatura.ts; o servidor de notificações mantém uma cópia e um teste confere que as duas dão o mesmo",
+      "vite.config: import.meta.dirname no lugar de __dirname"
     ]
   },
   {
-    "hash": "b562f2a",
+    "hash": "5b4e1f8",
+    "data": "2026-12-12",
+    "titulo": "Testes automáticos das contas principais (Vitest)",
+    "itens": [
+      "npm test: projeção de saldo (âncora, previstos, faturas), Pessoal × Empresa (partes da fatura, repasse, alerta, venda simulada), fatura quitada, datas/competência e ordem por data e hora",
+      "Regra de fatura quitada em lib/regrasFatura.ts; o servidor de notificações mantém uma cópia e um teste confere que as duas dão o mesmo",
+      "vite.config: import.meta.dirname no lugar de __dirname"
+    ]
+  },
+  {
+    "hash": "d561ef4",
     "data": "2026-12-12",
     "titulo": "Notificações: fatura de centavos, vários horários e histórico",
     "itens": [

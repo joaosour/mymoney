@@ -52,17 +52,9 @@ export function restanteNoModo(f: Pick<FaturaResumo, "total_fatura" | "total_pag
   return r2(Math.max(0, Math.min(restante, f.composicao[modo])))
 }
 
-/**
- * Diferença pequena depois de um pagamento (centavos de arredondamento, crédito que o banco
- * compensa na fatura seguinte...) não deixa a fatura "a pagar". Acima disso é pagamento parcial.
- */
-export const TOLERANCIA_PAGAMENTO = 1
-
-/** A fatura está quitada? (marcada como paga, ou paga com diferença de até R$ 1) */
-export function faturaQuitada(f: Pick<FaturaResumo, "status" | "total_fatura" | "total_pago">) {
-  const restante = r2(f.total_fatura - f.total_pago)
-  return f.status === "paga" || (f.total_fatura > 0 && restante <= 0.005) || (f.total_pago > 0 && restante <= TOLERANCIA_PAGAMENTO)
-}
+// Fatura quitada: regra única em lib/regrasFatura (também usada pelas notificações)
+export { faturaQuitada, TOLERANCIA_PAGAMENTO } from "@/lib/regrasFatura"
+import { faturaQuitada } from "@/lib/regrasFatura"
 
 export type EstadoFatura = "paga" | "aberta" | "fechada" | "vencida"
 

@@ -233,6 +233,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Avisos de todo dia (resumo, saldos, atrasados) com vários horários cada",
       "Histórico de notificações por dia, com ícone do tipo e hora; toque abre a tela do aviso; carregar mais antigas",
       "Avisos de fatura usam a mesma regra do app: sobra de até R$ 1 com pagamento feito conta como paga (não avisa mais fatura vencida de centavos)",
+      "Testes automáticos (npm test) das contas principais: projeção de saldo, Pessoal × Empresa (partes da fatura, repasse, alerta, venda simulada), fatura quitada (app e notificações com a mesma regra), datas e ordem por data/hora",
       "Tocar na notificação abre um painel: abrir, confirmar, lembrar de novo ou parar os avisos do registro",
     ],
   },
