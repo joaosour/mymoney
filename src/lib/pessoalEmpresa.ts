@@ -8,7 +8,7 @@ import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancament
 import { somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { ehEmpresa } from "@/lib/modo"
-import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, projetar, type Movimento } from "@/lib/projecao"
+import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, projetar, type Movimento, type Simulacao } from "@/lib/projecao"
 import { ehTransferencia, nomeDe, type Conta } from "@/lib/tipos"
 
 export type Uso = "pessoal" | "empresa"
@@ -56,6 +56,10 @@ export function partesDe(m: Movimento, usoDoBanco: Uso): Parte[] {
 
 
 /** Dia a dia dos dois bancos, com repasses da parte do outro uso, vendas e alertas */
+/** Simulações da Projeção → entradas da conta do Pessoal × Empresa */
+export const entradasDe = (simulacoes: Simulacao[]): Entrada[] =>
+  simulacoes.map((s) => ({ chave: s.id, nome: s.nome, valor: s.valor, data: s.data, contaId: s.contaId, aparelho: s.origem !== "avulsa" }))
+
 export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim: string, comRepasse: boolean, entradas: Entrada[]): DiaSim[] {
   const usoDoBanco = (contaId: string | null): Uso | null => (contaId === banco.pessoal.id ? "pessoal" : contaId === banco.empresa.id ? "empresa" : null)
   // Saldo antes de hoje de cada banco (o mesmo cálculo da Projeção)
@@ -145,12 +149,14 @@ export function bancosPadrao(contas: Conta[], escolha: Partial<Record<Uso, strin
 export type ResumoUso = {
   banco: Conta
   menor: { data: string; saldo: number }
+  /** Contando as vendas previstas salvas: ainda falta? (null = sem vendas previstas) */
+  comVendas: { cobre: boolean; total: number } | null
   /** Primeiro dia em que o banco não dá conta da sua parte */
   alerta: (Alerta & { data: string }) | null
 }
 
 /** Resumo do Pessoal × Empresa de hoje até `fim` (com repasses, sem simulações), para o Início */
-export function useResumoPessoalEmpresa(hoje: string, fim: string) {
+export function useResumoPessoalEmpresa(hoje: string, fim: string, simulacoes: Simulacao[] = []) {
   const contas = useContas()
   const cartoes = useCartoes()
   const todas = useMemo(() => contas.data ?? [], [contas.data])
@@ -162,13 +168,17 @@ export function useResumoPessoalEmpresa(hoje: string, fim: string) {
     if (!lancamentos.data || !faturas.data || !banco.pessoal || !banco.empresa || banco.pessoal.id === banco.empresa.id) return null
     const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], todas))
     const dias = simular(movs, banco as Record<Uso, Conta>, hoje, fim, true, [])
+    // As vendas previstas não mudam o alerta (ainda não aconteceram); só dizem se cobririam
+    const entradas = entradasDe(simulacoes).filter((e) => e.data >= hoje && e.data <= fim)
+    const comVendas = entradas.length ? simular(movs, banco as Record<Uso, Conta>, hoje, fim, true, entradas) : null
     const resumo = {} as Record<Uso, ResumoUso>
     for (const u of ["pessoal", "empresa"] as Uso[]) {
       const menor = dias.reduce((m, d) => (d.saldo[u] < m.saldo ? { data: d.data, saldo: d.saldo[u] } : m), { data: hoje, saldo: Number.POSITIVE_INFINITY })
       const dia = dias.find((d) => d.alertas.some((a) => a.uso === u))
       const alerta = dia ? { ...dia.alertas.find((a) => a.uso === u)!, data: dia.data } : null
-      resumo[u] = { banco: banco[u]!, menor, alerta }
+      const total = r2(entradas.filter((e) => e.contaId === banco[u]!.id).reduce((a, e) => a + e.valor, 0))
+      resumo[u] = { banco: banco[u]!, menor, alerta, comVendas: comVendas ? { cobre: !comVendas.some((d) => d.alertas.some((a) => a.uso === u)), total } : null }
     }
     return resumo
-  }, [lancamentos.data, faturas.data, cartoes.data, todas, hoje, fim])
+  }, [lancamentos.data, faturas.data, cartoes.data, todas, hoje, fim, simulacoes])
 }

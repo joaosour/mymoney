@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-12",
-    "titulo": "Notificação de alerta de banco 3 dias antes",
+    "titulo": "Vendas previstas salvas",
     "itens": [
-      "Quando um banco não vai dar conta da sua parte (Pessoal × Empresa), agenda um lembrete 3 dias antes às 09:00 (ou na hora, se já passou)",
-      "Atualiza o texto/valor e apaga o pendente se o problema sumir",
-      "Agendado ao abrir o Início, só no aparelho com notificações ativas; quem envia é o servidor (lembretes pendentes)",
-      "Card em Notificações para ligar/desligar, dias antes e horário; ícone próprio no histórico; testes do agendamento"
+      "Simulações da Projeção ficam salvas (aparelho e preferências do banco) até você tirar; botão Limpar; aviso \"data passou\"",
+      "Aparelho vendido sai sozinho; item de pedido que chegou passa a ser o aparelho do estoque; devolvido sai",
+      "Aviso do Início: o alerta continua sem contar as vendas, mas diz se as vendas previstas cobrem a falta",
+      "Testes do ajuste ao estoque"
     ]
   },
   {
-    "hash": "1cc0302",
+    "hash": "8dc9e67",
+    "data": "2026-12-12",
+    "titulo": "Vendas previstas salvas",
+    "itens": [
+      "Simulações da Projeção ficam salvas (aparelho e preferências do banco) até você tirar; botão Limpar; aviso \"data passou\"",
+      "Aparelho vendido sai sozinho; item de pedido que chegou passa a ser o aparelho do estoque; devolvido sai",
+      "Aviso do Início: o alerta continua sem contar as vendas, mas diz se as vendas previstas cobrem a falta",
+      "Testes do ajuste ao estoque"
+    ]
+  },
+  {
+    "hash": "b7ee4da",
     "data": "2026-12-12",
     "titulo": "Notificação de alerta de banco 3 dias antes",
     "itens": [

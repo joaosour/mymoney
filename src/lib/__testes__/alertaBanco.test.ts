@@ -6,10 +6,11 @@ import type { Conta } from "@/lib/tipos"
 
 const banco = (id: string) => ({ id, nome: id === "nu" ? "Nubank" : "Mercado Pago" }) as unknown as Conta
 const resumo = (alertaEmpresa: string | null): Record<"pessoal" | "empresa", ResumoUso> => ({
-  pessoal: { banco: banco("nu"), menor: { data: "2026-12-18", saldo: 985.11 }, alerta: null },
+  pessoal: { banco: banco("nu"), menor: { data: "2026-12-18", saldo: 985.11 }, alerta: null, comVendas: null },
   empresa: {
     banco: banco("mp"),
     menor: { data: "2026-12-18", saldo: -2696.54 },
+    comVendas: null,
     alerta: alertaEmpresa ? { uso: "empresa", falta: 2696.54, porque: "", dicas: [], data: alertaEmpresa } : null,
   },
 })

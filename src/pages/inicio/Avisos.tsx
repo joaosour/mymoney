@@ -11,6 +11,7 @@ import { formatarMoeda } from "@/lib/format"
 import type { Modo } from "@/lib/modo"
 import { useResumoPessoalEmpresa, type Uso } from "@/lib/pessoalEmpresa"
 import { useAgendarAlertasDeBanco } from "@/lib/alertaBanco"
+import { useSimulacoesSalvas } from "@/lib/simulacoesSalvas"
 import { cn } from "@/lib/utils"
 
 type Tom = "rose" | "amber" | "sky" | "emerald"
@@ -63,7 +64,7 @@ export function AvisosInicio({
   onAtrasados: () => void
 }) {
   const navigate = useNavigate()
-  const resumo = useResumoPessoalEmpresa(hoje, fim)
+  const resumo = useResumoPessoalEmpresa(hoje, fim, useSimulacoesSalvas())
   // Notificação dias antes do dia em que um banco não dá conta (Mais → Notificações)
   useAgendarAlertasDeBanco(resumo, hoje)
   const usos: Uso[] = modo === "tudo" ? ["pessoal", "empresa"] : [modo]
@@ -107,6 +108,11 @@ export function AvisosInicio({
             ) : (
               <>O {sobra.banco.nome} também não tem sobra.</>
             ))}
+          {r.comVendas && (
+            <span className={cn("mt-0.5 block", r.comVendas.cobre ? "text-emerald-300" : "text-amber-300")}>
+              {r.comVendas.cobre ? "Com as vendas previstas, cobre." : "Mesmo com as vendas previstas, ainda falta."}
+            </span>
+          )}
         </Linha>,
       )
     }

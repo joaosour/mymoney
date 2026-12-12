@@ -32,6 +32,7 @@ import {
 } from "@/lib/projecao"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { DetalheTransacao, linkFatura } from "@/components/transacoes"
+import { gravarSimulacoes, useLimparSimulacoesVendidas, useSimulacoesSalvas } from "@/lib/simulacoesSalvas"
 import { cn } from "@/lib/utils"
 
 import { SimularVenda } from "./SimularVenda"
@@ -99,8 +100,11 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   const [detalhe, setDetalhe] = useState<Transacao | null>(null)
   const navigate = useNavigate()
   const [aberto, setAberto] = useState<string | null>(null)
-  // Vendas simuladas: só nesta tela, somem ao sair (nada vai para o banco)
-  const [simulacoes, setSimulacoes] = useState<Simulacao[]>([])
+  // Vendas previstas (simulações): ficam salvas até você tirar; aparelho vendido sai sozinho.
+  // Não viram lançamento: só entram na conta da Projeção e do aviso do Início.
+  const simulacoes = useSimulacoesSalvas()
+  const setSimulacoes = (f: Simulacao[] | ((l: Simulacao[]) => Simulacao[])) => gravarSimulacoes(typeof f === "function" ? f(simulacoes) : f)
+  useLimparSimulacoesVendidas(simulacoes)
   const [simulando, setSimulando] = useState<Simulacao | "nova" | null>(null)
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
 
@@ -339,8 +343,13 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {simulacoes.length === 0
               ? "E se eu vender um aparelho ou receber um valor? Simule a entrada numa data."
-              : `${simulacoes.length === 1 ? "1 entrada simulada" : `${simulacoes.length} entradas simuladas`}: + ${formatarMoeda(simulacoes.reduce((a, s) => a + s.valor, 0))} (some ao sair da tela)`}
+              : `${simulacoes.length === 1 ? "1 entrada simulada" : `${simulacoes.length} entradas simuladas`}: + ${formatarMoeda(simulacoes.reduce((a, s) => a + s.valor, 0))} (fica salvo até você tirar)`}
           </p>
+          {simulacoes.length > 0 && (
+            <Button size="sm" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => setSimulacoes([])}>
+              Limpar
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="shrink-0" onClick={() => setSimulando("nova")}>
             <FlaskConicalIcon />
             Simular
@@ -353,6 +362,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSimulando(s)}>
                   <span className="shrink-0 text-muted-foreground tabular-nums">{dataCurta(s.data)}</span>
                   <span className="min-w-0 flex-1 truncate">{s.nome}</span>
+                  {s.data < hoje && <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[10px] text-amber-300">data passou</span>}
                   <span className="shrink-0 whitespace-nowrap text-emerald-400 tabular-nums">+ {formatarMoeda(s.valor)}</span>
                 </button>
                 <Button

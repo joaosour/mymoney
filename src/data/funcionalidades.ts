@@ -284,6 +284,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Simulações compartilhadas entre as abas da Projeção: aparelhos marcados (estoque, troca, a caminho, com data e botão Sugerir) e entradas avulsas",
       "Pessoal × Empresa: botão Registrar repasse no dia; tela de revisão (de onde, para onde, valor editável, data e por quê) e só grava ao confirmar, como transferência prevista com etiqueta repasse; repasse registrado não conta duas vezes na projeção",
       "Notificação de alerta de banco: quando um banco não vai dar conta da sua parte, avisa 3 dias antes às 09:00 (dias e hora ajustáveis em Notificações); atualiza ou apaga sozinho se o problema mudar",
+      "Vendas previstas (simulações da Projeção) ficam salvas e valem nos outros aparelhos; aparelho vendido sai sozinho, item de pedido que chegou vira o aparelho do estoque; botão Limpar e aviso de data passada; o aviso do Início diz se as vendas previstas cobrem a falta",
       "Pessoal × Empresa: cada registro do dia numa linha com fundo leve, nome e valor alinhados",
       "Prévia dentro do simulador: mostra o pior dia (negativo, ou o menor saldo) dos próximos 3 meses, com botões de mês, e o saldo muda enquanto você digita o valor; avisa quanto ainda falta para não ficar negativo",
       "No simulador: entradas incluídas aparecem logo abaixo do menor saldo (toque para editar, X para tirar, Limpar para zerar), com os dias em volta do pior dia e o saldo de antes riscado",

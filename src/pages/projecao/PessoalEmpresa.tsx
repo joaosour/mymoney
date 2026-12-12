@@ -24,7 +24,7 @@ import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, type Simu
 import type { Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { RegistrarRepasse, type PedidoRepasse } from "./RegistrarRepasse"
-import { bancosPadrao, outroUso, r2, simular, type DiaSim, type Entrada, type Uso } from "@/lib/pessoalEmpresa"
+import { bancosPadrao, entradasDe, outroUso, r2, simular, type DiaSim, type Entrada, type Uso } from "@/lib/pessoalEmpresa"
 
 type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
 
@@ -82,7 +82,7 @@ export function PessoalEmpresa({
   const marcados = new Set(simulacoes.map((s) => s.origem))
   const quandoDo = (i: ItemVenda, base = quandoVender) => (i.disponivel && i.disponivel > base ? i.disponivel : base)
   const simDoItem = (i: ItemVenda, data = quandoDo(i)): Simulacao => ({ id: `sim-${i.chave}`, origem: i.chave, nome: i.nome, valor: i.preco, data, contaId: banco.empresa!.id })
-  const entradas: Entrada[] = simulacoes.map((s) => ({ chave: s.id, nome: s.nome, valor: s.valor, data: s.data, contaId: s.contaId, aparelho: s.origem !== "avulsa" }))
+  const entradas: Entrada[] = entradasDe(simulacoes)
   const avulsas = simulacoes.filter((s) => s.origem === "avulsa")
   const vendas = simulacoes.filter((s) => s.origem !== "avulsa")
   const foraDosBancos = entradas.filter((e) => e.contaId !== banco.pessoal?.id && e.contaId !== banco.empresa?.id)
