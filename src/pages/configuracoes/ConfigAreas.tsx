@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 
 import { ConfigBotoesSalvar, ConfigDataAoConfirmar, ConfigTelaInicial, ConfigVelocidadeLetreiro, ConfigVoltarPrevisto } from "@/components/ConfigConfirmacoes"
+import { ConfigCorModo } from "@/components/ConfigCorModo"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { AreaConfig } from "@/lib/configArea"
 import { ConfigRecorrencias } from "@/pages/recorrencias/ConfigRecorrencias"
@@ -53,6 +54,7 @@ export function ConfigDaArea({ area }: { area: AreaConfig }) {
             <ConfigVelocidadeLetreiro />
           </Bloco>
           <ConfigTelaInicial />
+          <ConfigCorModo />
           <p className="text-[11px] text-muted-foreground">A ordem e o tamanho dos blocos ficam no botão “Organizar” do próprio Início.</p>
         </>
       )

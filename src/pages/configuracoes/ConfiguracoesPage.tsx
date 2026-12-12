@@ -81,6 +81,7 @@ import {
 import { useConfiguracoes, useCriarConta, useSalvarConfiguracao } from "@/lib/api-extrato"
 import { AgrupamentoBrickConfig, OrdemNavegacaoConfig } from "./ConfigBrickENavegacao"
 import { ConfigRecorrencias } from "@/pages/recorrencias/ConfigRecorrencias"
+import { ConfigCorModo } from "@/components/ConfigCorModo"
 import { AtalhoConfigConfig, ColarConfig, ImportarConfig, PosicaoAcoesConfig, VendaTransacaoConfig } from "./ConfigFormularios"
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta } from "@/lib/datas"
@@ -1148,6 +1149,7 @@ function SecaoPreferencias() {
           </CardContent>
         </Card>
         <ConfigTelaInicial />
+        <ConfigCorModo />
         <ConfigRecorrencias />
         <Card className="gap-3">
           <CardHeader>

@@ -1,4 +1,5 @@
 // Consultas que juntam conta e cartão: usadas pelo Início, Calendário, Projeção e Empresa.
+import { compararRecentes } from "@/lib/hora"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import { useFiltroDoModo, useModo } from "@/lib/modo"
@@ -86,11 +87,13 @@ export function useMovimentosRecentes(ate: string, pagina: number, porPagina = 1
                 .or(`categoria_id.is.null,categoria_id.not.in.(${lista})`)
       }
       const { data, error, count } = await consulta
+        // Mesma ordem do Extrato: data, hora (sem hora fica embaixo no dia) e quando foi criado
         .order("data", { ascending: false })
+        .order("hora", { ascending: false, nullsFirst: false })
         .order("criado_em", { ascending: false })
         .range(de, de + porPagina - 1)
       if (error) throw new Error(error.message)
-      return { itens: (data ?? []).map(normalizar), total: count ?? 0 }
+      return { itens: (data ?? []).map(normalizar).sort(compararRecentes), total: count ?? 0 }
     },
   })
 }

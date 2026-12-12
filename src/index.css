@@ -666,3 +666,41 @@ html.teclado-aberto {
     animation: none;
   }
 }
+
+/* Cor por modo (lib/corModo.ts): em "Só pessoal"/"Só empresa" as superfícies escuras ganham um
+   tom leve da cor do modo. --modo-h = matiz, --modo-f = intensidade (1 sutil … 2.6 forte). */
+html.dark[data-cor-modo] {
+  --background: oklch(0.135 calc(0.016 * var(--modo-f, 1)) var(--modo-h, 250));
+  --sidebar: oklch(0.165 calc(0.02 * var(--modo-f, 1)) var(--modo-h, 250));
+  --card: oklch(0.2 calc(0.022 * var(--modo-f, 1)) var(--modo-h, 250));
+  --popover: oklch(0.225 calc(0.026 * var(--modo-f, 1)) var(--modo-h, 250));
+  --secondary: oklch(0.265 calc(0.026 * var(--modo-f, 1)) var(--modo-h, 250));
+  --muted: oklch(0.265 calc(0.026 * var(--modo-f, 1)) var(--modo-h, 250));
+  --accent: oklch(0.28 calc(0.028 * var(--modo-f, 1)) var(--modo-h, 250));
+  --border: oklch(0.8 calc(0.06 * var(--modo-f, 1)) var(--modo-h, 250) / 13%);
+  --sidebar-border: oklch(0.8 calc(0.06 * var(--modo-f, 1)) var(--modo-h, 250) / 11%);
+  --modo-linha: oklch(0.78 0.14 var(--modo-h, 250));
+}
+html.dark[data-cor-modo] :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="alert-dialog-content"]):not([data-tela-cheia]) {
+  --card: oklch(0.265 calc(0.026 * var(--modo-f, 1)) var(--modo-h, 250));
+  --muted: oklch(0.295 calc(0.028 * var(--modo-f, 1)) var(--modo-h, 250));
+  --secondary: oklch(0.295 calc(0.028 * var(--modo-f, 1)) var(--modo-h, 250));
+  --accent: oklch(0.31 calc(0.03 * var(--modo-f, 1)) var(--modo-h, 250));
+}
+/* O index.html fixa #050505 no html/body (sem clarão ao abrir): aqui o fundo segue o tom */
+html.dark[data-cor-modo],
+html.dark[data-cor-modo] body {
+  background: var(--background);
+  transition: background-color 0.3s ease;
+}
+/* Linha fina no topo, na cor do modo */
+html.dark[data-cor-modo] body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 100;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--modo-linha) 20%, var(--modo-linha) 80%, transparent);
+  opacity: 0.85;
+}

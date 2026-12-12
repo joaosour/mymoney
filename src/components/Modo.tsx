@@ -1,5 +1,7 @@
+import { useEffect } from "react"
 import { BriefcaseIcon, LayersIcon, UserIcon, type LucideIcon } from "lucide-react"
 
+import { ligarCorModo, useCorModo } from "@/lib/corModo"
 import { NOMES_MODO, useModo, type Modo } from "@/lib/modo"
 import { cn } from "@/lib/utils"
 
@@ -63,6 +65,9 @@ export function SeloModo() {
  */
 export function FaixaModo() {
   const { modo, setModo } = useModo()
+  // Tela com a faixa: o app ganha a cor do modo (Configurações → Cor por modo)
+  const cor = useCorModo()
+  useEffect(() => ligarCorModo(modo, cor), [modo, cor])
   return (
     <div role="radiogroup" aria-label="Modo do app" className="grid h-8 grid-cols-3 gap-0.5 rounded-lg border bg-card/60 p-0.5">
       {(["tudo", "pessoal", "empresa"] as Modo[]).map((m) => {
