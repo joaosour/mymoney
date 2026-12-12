@@ -92,8 +92,9 @@ import type { Cartao, Conta, Entidade } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "../faturas/CartaoForm"
+import { SecaoBackup } from "./SecaoBackup"
 
-type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil"
+type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil" | "backup"
 
 const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
   { id: "preferencias", rotulo: "Preferências", icon: SlidersHorizontalIcon },
@@ -102,6 +103,7 @@ const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
   { id: "categorias", rotulo: "Categorias", icon: TagsIcon },
   { id: "bancos", rotulo: "Bancos", icon: LandmarkIcon },
   { id: "perfil", rotulo: "Perfil", icon: UserRoundIcon },
+  { id: "backup", rotulo: "Backup", icon: ArchiveIcon },
 ]
 
 export function ConfiguracoesPage() {
@@ -138,6 +140,7 @@ export function ConfiguracoesPage() {
       {secao === "categorias" && <SecaoCategorias />}
       {secao === "bancos" && <SecaoBancos />}
       {secao === "perfil" && <SecaoPerfil />}
+      {secao === "backup" && <SecaoBackup />}
     </>
   )
 }
