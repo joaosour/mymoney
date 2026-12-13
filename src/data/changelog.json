@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Adição rápida: a categoria é a própria etapa; \"Todas\" recolhida; sugestões compactas",
+    "titulo": "Categorias: tocar numa categoria abre as subcategorias e o Criar",
     "itens": [
-      "A tela de categoria depois da descrição deixou de ser uma pergunta extra. Agora é a etapa Categoria configurada (com as sugestões e \"Ver depois\" quando nada foi escolhido); desligada, não aparece.",
-      "Ligar a Categoria nos passos coloca a etapa logo depois da descrição.",
-      "Lista de categorias (todos os formulários): \"Todas (A–Z)\" começa recolhida e abre ao toque; à vista ficam só as mais usadas. A busca procura em todas.",
-      "Sugestões de categoria menores: cartões lado a lado, fonte menor."
+      "Escolher uma categoria (não sub) pelas mais usadas ou pelas sugestões da",
+      "adição rápida abre a lista \"Todas\" com as subcategorias dela, e o Criar, mesmo",
+      "quando ela não tem nenhuma. Sugestão que já é subcategoria continua seguindo",
+      "para o próximo passo."
     ]
   },
   {
-    "hash": "33ab6c2",
+    "hash": "7e613e7",
+    "data": "2026-12-13",
+    "titulo": "Categorias: tocar numa categoria abre as subcategorias e o Criar",
+    "itens": [
+      "Escolher uma categoria (não sub) pelas mais usadas ou pelas sugestões da",
+      "adição rápida abre a lista \"Todas\" com as subcategorias dela, e o Criar, mesmo",
+      "quando ela não tem nenhuma. Sugestão que já é subcategoria continua seguindo",
+      "para o próximo passo."
+    ]
+  },
+  {
+    "hash": "1aeaaf7",
     "data": "2026-12-13",
     "titulo": "Adição rápida: a categoria é a própria etapa; \"Todas\" recolhida; sugestões compactas",
     "itens": [

@@ -22,7 +22,10 @@ export function ChipsCategoria({
   valor,
   onChange,
   focarBusca,
+  abrir,
 }: {
+  /** Abre a lista de subcategorias (e o Criar) desta categoria; muda o `vez` para abrir de novo */
+  abrir?: { id: string; vez: number } | null
   tipo?: "despesa" | "receita"
   /** Abre já com o cursor na busca (teclado aberto) */
   focarBusca?: boolean
@@ -80,6 +83,12 @@ export function ChipsCategoria({
   const [busca, setBusca] = useState("")
   // "Todas (A–Z)" começa recolhida: à vista só as mais usadas (a busca procura em todas)
   const [verTodas, setVerTodas] = useState(false)
+  // Pedido de fora (ex.: tocou numa categoria sugerida): abre a lista e as subcategorias dela
+  useEffect(() => {
+    if (!abrir) return
+    setVerTodas(true)
+    setAberta(abrir.id)
+  }, [abrir])
   // Criar: como categoria ou como subcategoria de qual mãe
   const [comoSub, setComoSub] = useState(false)
   const [paiNovo, setPaiNovo] = useState<string | null>(null)
@@ -311,8 +320,8 @@ export function ChipsCategoria({
                     onClick={() => {
                       escolher(valor === c.id ? null : c.id)
                       setAberta(c.categoria_pai_id ?? c.id)
-                      // Categoria com subcategorias: abre a lista para escolher a sub
-                      if (!c.categoria_pai_id && filhasDe(c.id).length) setVerTodas(true)
+                      // Categoria (não sub): abre a lista para escolher ou criar a subcategoria
+                      if (!c.categoria_pai_id) setVerTodas(true)
                     }}
                     className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
                   >
