@@ -36,6 +36,8 @@ export const TABELAS = [
   "brick_interessados",
   "brick_interessado_fotos",
   "brick_modelos",
+  "brick_decrementadores",
+  "brick_simulacoes",
   "aparelhos",
   "historico_alteracoes",
 ] as const

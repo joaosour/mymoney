@@ -2,7 +2,7 @@
 // aparelho do cliente?), comparação de compras (um caro × dois mais baratos, pelo giro) e o cadastro
 // dos modelos com preço de venda, faixa de compra e o que o histórico diz de cada um.
 import { useMemo, useState, type ReactNode } from "react"
-import { ArrowLeftRightIcon, CalculatorIcon, CheckCircle2Icon, PlusIcon, ScaleIcon, SmartphoneIcon, Trash2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BookmarkIcon, CalculatorIcon, SaveIcon, CheckCircle2Icon, PlusIcon, ScaleIcon, SmartphoneIcon, Trash2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput, useModoValor } from "@/components/MoneyInput"
@@ -25,11 +25,23 @@ import {
   mesmoModelo,
   nomeCompleto,
   nomeModelo,
+  mudancasDePadrao,
+  somaDecrementos,
+  useDecrementadores,
+  useExcluirDecrementador,
   useExcluirModelo,
+  useExcluirSimulacao,
   useModelos,
+  useSalvarDecrementador,
   useSalvarModelo,
+  useSalvarSimulacao,
+  useSimulacoes,
   valoresDoProduto,
+  type Decrementador,
+  type DecrementoMarcado,
   type Historico,
+  type Mudanca,
+  type Vinculos,
   type ItemAdicional,
   type Modelo,
   type OpcaoCompra,
@@ -51,14 +63,35 @@ const SUBS: [Sub, string, ReactNode][] = [
 const memoria: {
   sub: Sub
   venda: { custo: number | null; gastos: number | null; preco: number | null; taxa: string; adicionais: ItemAdicional[] }
-  troca: { meuCusto: number | null; meuPreco: number | null; semTroca: number | null; entradaValor: number | null; entradaGastos: number | null; entradaRevenda: number | null; entradaModelo: string }
+  troca: FormTroca
   comparar: { a: OpcaoForm; b: OpcaoForm }
 } = {
   sub: "venda",
   venda: { custo: null, gastos: null, preco: null, taxa: "", adicionais: [] },
-  troca: { meuCusto: null, meuPreco: null, semTroca: null, entradaValor: null, entradaGastos: null, entradaRevenda: null, entradaModelo: "" },
+  troca: trocaVazia(),
   comparar: { a: { modelo: "", qtd: "2", custo: null, venda: null, giro: "" }, b: { modelo: "", qtd: "1", custo: null, venda: null, giro: "" } },
 }
+type FormTroca = {
+  meuCusto: number | null
+  meuPreco: number | null
+  semTroca: number | null
+  meuModeloId: number | null
+  entradaValor: number | null
+  entradaGastos: number | null
+  entradaRevenda: number | null
+  entradaModelo: string
+  decrementos: DecrementoMarcado[]
+  /** Valores que vieram do cadastro (para avisar quando ele mudar) */
+  vinculos: Vinculos
+  /** Simulação salva aberta */
+  simId: number | null
+  simNome: string
+}
+function trocaVazia(): FormTroca {
+  return { meuCusto: null, meuPreco: null, semTroca: null, meuModeloId: null, entradaValor: null, entradaGastos: null, entradaRevenda: null, entradaModelo: "", decrementos: [], vinculos: {}, simId: null, simNome: "" }
+}
+/** Nome de cada campo que pode vir do cadastro (no aviso de preço alterado) */
+const ROTULOS_TROCA: Record<string, string> = { meuCusto: "Custo do meu aparelho", meuPreco: "Preço na troca", entradaValor: "Pego por", entradaRevenda: "Vou vender por" }
 type OpcaoForm = { modelo: string; qtd: string; custo: number | null; venda: number | null; giro: string }
 
 const v0 = (n: number | null | undefined) => n ?? 0
@@ -105,7 +138,12 @@ export function CalculadoraBrick({ produtos }: { produtos: ProdutoCompleto[] }) 
       {sub === "venda" && <Venda produtos={produtos} modelos={lista} historicos={historicos} />}
       {sub === "troca" && <Troca produtos={produtos} modelos={lista} historicos={historicos} />}
       {sub === "comparar" && <Comparar modelos={lista} historicos={historicos} />}
-      {sub === "modelos" && <Modelos modelos={lista} historicos={historicos} carregando={modelos.isLoading} semTabela={modelos.data === null} />}
+      {sub === "modelos" && (
+        <>
+          <CadastroDecrementadores />
+          <Modelos modelos={lista} historicos={historicos} carregando={modelos.isLoading} semTabela={modelos.data === null} />
+        </>
+      )}
     </div>
   )
 }
@@ -187,7 +225,7 @@ function Preencher({
   produtos?: ProdutoCompleto[]
   modelos: Modelo[]
   historicos: Map<string, Historico>
-  onEscolher: (v: { nome: string; custo: number | null; preco: number | null; modelo: Modelo | null }) => void
+  onEscolher: (v: { nome: string; custo: number | null; preco: number | null; modelo: Modelo | null; deModelo?: { custo: boolean; preco: boolean } }) => void
   rotulo?: string
   soModelos?: boolean
 }) {
@@ -209,7 +247,13 @@ function Preencher({
           const m = modelos.find((x) => String(x.id) === id)
           if (!m) return
           const h = historicos.get(chaveDe(m))
-          onEscolher({ nome: nomeCompleto(m), custo: m.custo_max ?? h?.custoMedio ?? null, preco: m.preco_venda ?? h?.vendaMedia ?? null, modelo: m })
+          onEscolher({
+            nome: nomeCompleto(m),
+            custo: m.custo_max ?? h?.custoMedio ?? null,
+            preco: m.preco_venda ?? h?.vendaMedia ?? null,
+            modelo: m,
+            deModelo: { custo: m.custo_max != null, preco: m.preco_venda != null },
+          })
         }
       }}
     >
@@ -365,43 +409,132 @@ function Venda({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
 // Troca
 
 function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[]; modelos: Modelo[]; historicos: Map<string, Historico> }) {
-  const [f, setF] = useState(memoria.troca)
-  const [meuModelo, setMeuModelo] = useState<Modelo | null>(null)
-  const set = (p: Partial<typeof f>) =>
+  const [f, setF] = useState<FormTroca>(memoria.troca)
+  const decs = useDecrementadores()
+  const decrementadores = decs.data ?? []
+  const set = (p: Partial<FormTroca>) =>
     setF((x) => {
       const n = { ...x, ...p }
       memoria.troca = n
       return n
     })
+  /** Campo editado à mão: deixa de seguir o cadastro */
+  const campo = (k: "meuCusto" | "meuPreco" | "entradaValor" | "entradaRevenda", v: number | null) =>
+    setF((x) => {
+      const vinculos = { ...x.vinculos }
+      delete vinculos[k]
+      const n = { ...x, [k]: v, vinculos }
+      memoria.troca = n
+      return n
+    })
+  const meuModelo = modelos.find((m) => m.id === f.meuModeloId) ?? null
   const entradaModelo = modelos.find((m) => String(m.id) === f.entradaModelo) ?? null
   const semTroca = f.semTroca ?? f.meuPreco
-  const r = calcularTroca({
-    meuCusto: v0(f.meuCusto),
-    meuPreco: v0(f.meuPreco),
-    precoSemTroca: v0(semTroca),
-    entradaValor: v0(f.entradaValor),
-    entradaGastos: v0(f.entradaGastos),
-    entradaRevenda: v0(f.entradaRevenda),
-  })
+  const descontos = somaDecrementos(f.decrementos)
+  const pago = f.entradaValor == null ? null : Math.max(0, f.entradaValor - descontos)
+  const contas = (x: FormTroca, pagoX: number | null) =>
+    calcularTroca({
+      meuCusto: v0(x.meuCusto),
+      meuPreco: v0(x.meuPreco),
+      precoSemTroca: v0(x.semTroca ?? x.meuPreco),
+      entradaValor: v0(pagoX),
+      entradaGastos: v0(x.entradaGastos),
+      entradaRevenda: v0(x.entradaRevenda),
+    })
+  const r = contas(f, pago)
   const pronto = f.meuCusto != null && f.meuPreco != null && f.entradaValor != null
   const hEntrada = entradaModelo ? historicos.get(chaveDe(entradaModelo)) : null
   const giroEntrada = entradaModelo ? giroDe(entradaModelo, hEntrada ?? null) : null
+  const mudancas = mudancasDePadrao(f.vinculos, modelos, decrementadores)
+
+  function marcar(d: Decrementador, ligado: boolean) {
+    setF((x) => {
+      const vinculos = { ...x.vinculos }
+      delete vinculos[`dec:${d.id}`]
+      if (ligado) vinculos[`dec:${d.id}`] = { fonte: "decrementador", id: d.id, valor: d.valor }
+      const n = {
+        ...x,
+        decrementos: ligado ? [...x.decrementos, { id: d.id, nome: d.nome, valor: d.valor }] : x.decrementos.filter((y) => y.id !== d.id),
+        vinculos,
+      }
+      memoria.troca = n
+      return n
+    })
+  }
+  function mudarDecremento(i: number, p: Partial<DecrementoMarcado>) {
+    setF((x) => {
+      const d = x.decrementos[i]
+      const vinculos = { ...x.vinculos }
+      if (d.id != null && "valor" in p) delete vinculos[`dec:${d.id}`]
+      const n = { ...x, decrementos: x.decrementos.map((y, j) => (j === i ? { ...y, ...p } : y)), vinculos }
+      memoria.troca = n
+      return n
+    })
+  }
+
+  /** Aplica os valores novos do cadastro no formulário (o que mudou) */
+  function comMudancas(x: FormTroca, lista: Mudanca[]): FormTroca {
+    const n: FormTroca = { ...x, vinculos: { ...x.vinculos }, decrementos: [...x.decrementos] }
+    for (const m of lista) {
+      const v = n.vinculos[m.chave]
+      if (!v) continue
+      n.vinculos[m.chave] = { ...v, valor: m.depois }
+      if (m.chave.startsWith("dec:")) {
+        const id = Number(m.chave.slice(4))
+        n.decrementos = n.decrementos.map((d) => (d.id === id ? { ...d, valor: m.depois } : d))
+      } else (n as Record<string, unknown>)[m.chave] = m.depois
+    }
+    return n
+  }
 
   return (
     <>
+      <SimulacoesSalvas
+        f={f}
+        rotuloPadrao={[entradaModelo ? nomeCompleto(entradaModelo) : null, meuModelo ? `na troca do ${nomeCompleto(meuModelo)}` : null].filter(Boolean).join(" ") || "Troca"}
+        onAbrir={(nova) => set(nova)}
+        onNova={() => set(trocaVazia())}
+        onSalva={(id, nome) => set({ simId: id, simNome: nome })}
+      />
+
+      {mudancas.length > 0 && (
+        <AvisoMudancas
+          mudancas={mudancas}
+          rotulos={(k) => (k.startsWith("dec:") ? `Desconto · ${f.decrementos.find((d) => d.id === Number(k.slice(4)))?.nome ?? ""}` : (ROTULOS_TROCA[k] ?? k))}
+          antes={r}
+          depois={(() => {
+            const n = comMudancas(f, mudancas)
+            return contas(n, n.entradaValor == null ? null : Math.max(0, n.entradaValor - somaDecrementos(n.decrementos)))
+          })()}
+          salva={f.simId != null}
+          onAplicar={() => comMudancas(f, mudancas)}
+          onManter={() => {
+            // Mantém os valores antigos: esses campos deixam de seguir o cadastro
+            const vinculos = { ...f.vinculos }
+            for (const m of mudancas) delete vinculos[m.chave]
+            return { ...f, vinculos }
+          }}
+          onFeito={(n) => set(n)}
+        />
+      )}
+
       <Bloco titulo="Meu aparelho" descricao="O que estou vendendo.">
         <Preencher
           produtos={produtos}
           modelos={modelos}
           historicos={historicos}
           onEscolher={(v) => {
-            set({ meuCusto: v.custo, meuPreco: v.preco, semTroca: null })
-            setMeuModelo(v.modelo)
+            const vinculos = { ...f.vinculos }
+            delete vinculos.meuCusto
+            delete vinculos.meuPreco
+            if (v.modelo && v.deModelo?.custo) vinculos.meuCusto = { fonte: "modelo", id: v.modelo.id, campo: "custo_max", valor: v.custo }
+            if (v.modelo && v.deModelo?.preco) vinculos.meuPreco = { fonte: "modelo", id: v.modelo.id, campo: "preco_venda", valor: v.preco }
+            set({ meuCusto: v.custo, meuPreco: v.preco, semTroca: null, meuModeloId: v.modelo?.id ?? null, vinculos })
           }}
         />
         <div className="grid grid-cols-2 gap-2">
-          <Campo id="ct-custo" rotulo="Custo" valor={f.meuCusto} onChange={(v) => set({ meuCusto: v })} />
-          <Campo id="ct-preco" rotulo="Preço na troca" valor={f.meuPreco} onChange={(v) => set({ meuPreco: v })} />
+          <Campo id="ct-custo" rotulo="Custo" valor={f.meuCusto} onChange={(v) => campo("meuCusto", v)} />
+          <Campo id="ct-preco" rotulo="Preço na troca" valor={f.meuPreco} onChange={(v) => campo("meuPreco", v)} />
         </div>
         <Campo
           id="ct-semtroca"
@@ -419,7 +552,14 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
           onValueChange={(id) => {
             const m = modelos.find((x) => String(x.id) === id)
             const h = m ? historicos.get(chaveDe(m)) : null
-            set({ entradaModelo: id, entradaRevenda: m?.preco_venda ?? h?.vendaMedia ?? f.entradaRevenda, entradaValor: f.entradaValor ?? m?.custo_max ?? null })
+            const vinculos = { ...f.vinculos }
+            delete vinculos.entradaRevenda
+            delete vinculos.entradaValor
+            const revenda = m?.preco_venda ?? h?.vendaMedia ?? f.entradaRevenda
+            const valor = m?.custo_max ?? f.entradaValor
+            if (m?.preco_venda != null) vinculos.entradaRevenda = { fonte: "modelo", id: m.id, campo: "preco_venda", valor: m.preco_venda }
+            if (m?.custo_max != null) vinculos.entradaValor = { fonte: "modelo", id: m.id, campo: "custo_max", valor: m.custo_max }
+            set({ entradaModelo: id, entradaRevenda: revenda, entradaValor: valor, vinculos })
           }}
         >
           <SelectTrigger className="h-8 w-full text-xs">
@@ -437,11 +577,32 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
           </SelectContent>
         </Select>
         <div className="grid grid-cols-2 gap-2">
-          <Campo id="ct-entrada" rotulo="Pego por (custo)" valor={f.entradaValor} onChange={(v) => set({ entradaValor: v })} ajuda="O valor que dou nele" />
-          <Campo id="ct-revenda" rotulo="Vou vender por" valor={f.entradaRevenda} onChange={(v) => set({ entradaRevenda: v })} />
+          <Campo id="ct-entrada" rotulo="Pego por" valor={f.entradaValor} onChange={(v) => campo("entradaValor", v)} ajuda={descontos ? "Antes dos descontos" : "O valor que dou nele"} />
+          <Campo id="ct-revenda" rotulo="Vou vender por" valor={f.entradaRevenda} onChange={(v) => campo("entradaRevenda", v)} />
           <Campo id="ct-gastos" rotulo="Gastos com ele" valor={f.entradaGastos} onChange={(v) => set({ entradaGastos: v })} ajuda="Peça, bateria, película…" />
         </div>
-        <FaixaDoModelo modelo={entradaModelo} custo={f.entradaValor} />
+
+        <Decrementos
+          decrementadores={decrementadores}
+          semTabela={decs.data === null}
+          marcados={f.decrementos}
+          onMarcar={marcar}
+          onMudar={mudarDecremento}
+          onOutro={() => set({ decrementos: [...f.decrementos, { id: null, nome: "", valor: null }] })}
+          onTirar={(i) => set({ decrementos: f.decrementos.filter((_, j) => j !== i) })}
+        />
+        {descontos > 0 && f.entradaValor != null && (
+          <div className="flex items-baseline justify-between rounded-lg bg-violet-500/10 px-2.5 py-2 text-sm ring-1 ring-violet-400/20">
+            <span>
+              Pago de fato
+              <span className="block text-[11px] text-muted-foreground">
+                {formatarMoeda(f.entradaValor)} − {formatarMoeda(descontos)} de descontos
+              </span>
+            </span>
+            <strong className="tabular-nums">{formatarMoeda(pago)}</strong>
+          </div>
+        )}
+        <FaixaDoModelo modelo={entradaModelo} custo={pago} />
         {giroEntrada != null && (
           <p className="text-[11px] text-muted-foreground">
             Costuma levar ~{giroEntrada} dia{giroEntrada === 1 ? "" : "s"} para vender
@@ -464,7 +625,7 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
               />
               <Cenario
                 rotulo="Troca · conservador"
-                detalhe={`O que entra só sai pelo custo (${formatarMoeda(v0(f.entradaValor))})${v0(f.entradaGastos) ? ", perdendo os gastos" : ""}`}
+                detalhe={`O que entra só sai pelo que paguei (${formatarMoeda(v0(pago))})${v0(f.entradaGastos) ? ", perdendo os gastos" : ""}`}
                 lucro={r.conservador.lucro}
                 diferenca={r.conservador.diferenca}
                 tom="amber"
@@ -487,6 +648,362 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
         )}
       </Bloco>
     </>
+  )
+}
+
+/** Chavinhas dos decrementadores: marcada, mostra o valor (editável) embaixo */
+function Decrementos({
+  decrementadores,
+  semTabela,
+  marcados,
+  onMarcar,
+  onMudar,
+  onOutro,
+  onTirar,
+}: {
+  decrementadores: Decrementador[]
+  semTabela: boolean
+  marcados: DecrementoMarcado[]
+  onMarcar: (d: Decrementador, ligado: boolean) => void
+  onMudar: (i: number, p: Partial<DecrementoMarcado>) => void
+  onOutro: () => void
+  onTirar: (i: number) => void
+}) {
+  const ativos = decrementadores.filter((d) => d.ativo || marcados.some((m) => m.id === d.id))
+  // Marcados que não estão mais no cadastro (ou "outro") também aparecem
+  const avulsos = marcados.map((m, i) => ({ m, i })).filter(({ m }) => m.id == null || !ativos.some((d) => d.id === m.id))
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-xs font-medium text-muted-foreground">Estado do aparelho (descontos no que pago)</p>
+      {semTabela && <p className="text-[11px] text-amber-300">Rode a migração 20261213000200 para usar os decrementadores cadastrados.</p>}
+      {ativos.map((d) => {
+        const i = marcados.findIndex((m) => m.id === d.id)
+        const marcado = i >= 0
+        return (
+          <div key={d.id} className={cn("grid gap-1.5 rounded-lg px-2.5 py-2 ring-1 ring-white/5", marcado ? "bg-violet-500/[0.08]" : "bg-black/15")}>
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span className="min-w-0">
+                {d.nome}
+                <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">−{formatarMoeda(d.valor)}</span>
+              </span>
+              <Switch checked={marcado} onCheckedChange={(v) => onMarcar(d, v)} />
+            </label>
+            {marcado && (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-muted-foreground">Desconto</span>
+                <MoneyInput value={marcados[i].valor} onValueChange={(v) => onMudar(i, { valor: v })} className="h-8 text-xs" modo="reais" aria-label={`Desconto ${d.nome}`} />
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {avulsos.map(({ m, i }) => (
+        <div key={`o${i}`} className="grid grid-cols-[1fr_7rem_auto] items-center gap-1.5 rounded-lg bg-violet-500/[0.08] px-2.5 py-2 ring-1 ring-white/5">
+          <Input value={m.nome} onChange={(e) => onMudar(i, { nome: e.target.value })} placeholder="Ex.: Face ID com defeito" className="h-8 text-xs" aria-label="Motivo" />
+          <MoneyInput value={m.valor} onValueChange={(v) => onMudar(i, { valor: v })} className="h-8 text-xs" modo="reais" aria-label="Desconto" />
+          <Button size="icon" variant="ghost" className="size-8" onClick={() => onTirar(i)} aria-label="Tirar">
+            <Trash2Icon />
+          </Button>
+        </div>
+      ))}
+      <Button size="sm" variant="outline" className="h-7 justify-self-start text-xs" onClick={onOutro}>
+        <PlusIcon /> Outro desconto
+      </Button>
+    </div>
+  )
+}
+
+/** Abrir, salvar e excluir simulações salvas */
+function SimulacoesSalvas({
+  f,
+  rotuloPadrao,
+  onAbrir,
+  onNova,
+  onSalva,
+}: {
+  f: FormTroca
+  rotuloPadrao: string
+  onAbrir: (f: FormTroca) => void
+  onNova: () => void
+  onSalva: (id: number, nome: string) => void
+}) {
+  const sims = useSimulacoes("troca")
+  const salvar = useSalvarSimulacao()
+  const excluir = useExcluirSimulacao()
+  const [nomeando, setNomeando] = useState<"salvar" | "nova" | null>(null)
+  const [nome, setNome] = useState("")
+  const [salvando, setSalvando] = useState(false)
+  const lista = sims.data ?? []
+  const dadosDe = (x: FormTroca) => {
+    const { vinculos, simId, simNome, ...dados } = x
+    void simId
+    void simNome
+    return { dados: dados as Record<string, unknown>, vinculos }
+  }
+
+  async function gravar(comoNova: boolean, nomeFinal: string) {
+    setSalvando(true)
+    try {
+      const s = await salvar({ id: comoNova ? null : f.simId, nome: nomeFinal, tipo: "troca", ...dadosDe(f) })
+      onSalva(s.id, s.nome)
+      toast.success(comoNova || !f.simId ? "Simulação salva" : "Simulação atualizada", { description: s.nome })
+      setNomeando(null)
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Card className="min-w-0 gap-2 bg-linear-to-b from-amber-500/[0.06] via-card to-card px-3 py-3 ring-amber-400/10 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <BookmarkIcon className="size-4 shrink-0 text-amber-300" />
+        <p className="min-w-0 flex-1 truncate text-sm font-medium">{f.simId ? f.simNome : "Simulação nova"}</p>
+        {f.simId != null && (
+          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onNova}>
+            Nova
+          </Button>
+        )}
+      </div>
+      {sims.data === null ? (
+        <p className="text-[11px] text-amber-300">Para salvar simulações, rode a migração 20261213000200 no Supabase.</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {lista.length > 0 && (
+            <Select
+              value={f.simId ? String(f.simId) : ""}
+              onValueChange={(id) => {
+                const s = lista.find((x) => String(x.id) === id)
+                if (!s) return
+                onAbrir({ ...trocaVazia(), ...(s.dados as Partial<FormTroca>), vinculos: s.vinculos ?? {}, simId: s.id, simNome: s.nome })
+              }}
+            >
+              <SelectTrigger className="h-8 min-w-0 flex-1 text-xs">
+                <SelectValue placeholder={`Abrir salva (${lista.length})`} />
+              </SelectTrigger>
+              <SelectContent>
+                {lista.map((s) => (
+                  <SelectItem key={s.id} value={String(s.id)}>
+                    {s.nome} · {dataCurta(s.atualizado_em.slice(0, 10))}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => {
+              if (f.simId) void gravar(false, f.simNome)
+              else {
+                setNome(rotuloPadrao)
+                setNomeando("salvar")
+              }
+            }}
+          >
+            <SaveIcon /> {f.simId ? "Salvar alterações" : "Salvar"}
+          </Button>
+          {f.simId != null && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => {
+                  setNome(`${f.simNome} (cópia)`)
+                  setNomeando("nova")
+                }}
+              >
+                Salvar como nova
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-8 text-rose-300"
+                aria-label="Excluir simulação"
+                onClick={() => {
+                  if (!confirm(`Excluir a simulação “${f.simNome}”?`)) return
+                  void excluir(f.simId!)
+                    .then(() => {
+                      toast.success("Simulação excluída")
+                      onNova()
+                    })
+                    .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+                }}
+              >
+                <Trash2Icon />
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      <Dialog open={!!nomeando} onOpenChange={(o) => !o && setNomeando(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{nomeando === "nova" ? "Salvar como nova" : "Salvar simulação"}</DialogTitle>
+            <DialogDescription>Guarda todos os dados: os dois aparelhos, os descontos, preços e gastos.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1">
+            <Label htmlFor="sim-nome" className="text-xs">
+              Nome
+            </Label>
+            <Input id="sim-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: 11 do João na troca do 13" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNomeando(null)}>
+              Cancelar
+            </Button>
+            <Button disabled={salvando || !nome.trim()} onClick={() => void gravar(nomeando === "nova", nome.trim())}>
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  )
+}
+
+/** Aviso de que o cadastro de preços mudou desde que a simulação foi salva, com o resumo antes de aplicar */
+function AvisoMudancas({
+  mudancas,
+  rotulos,
+  antes,
+  depois,
+  salva,
+  onAplicar,
+  onManter,
+  onFeito,
+}: {
+  mudancas: Mudanca[]
+  rotulos: (chave: string) => string
+  antes: ReturnType<typeof calcularTroca>
+  depois: ReturnType<typeof calcularTroca>
+  salva: boolean
+  onAplicar: () => FormTroca
+  onManter: () => FormTroca
+  onFeito: (f: FormTroca) => void
+}) {
+  const [revisando, setRevisando] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const salvar = useSalvarSimulacao()
+  const fmt = (n: number | null) => (n == null ? "—" : formatarMoeda(n))
+
+  async function concluir(n: FormTroca, mensagem: string) {
+    setSalvando(true)
+    try {
+      // Simulação salva: grava na hora o que foi decidido
+      if (n.simId != null) {
+        const { vinculos, simId, simNome, ...dados } = n
+        await salvar({ id: simId, nome: simNome, tipo: "troca", dados: dados as Record<string, unknown>, vinculos })
+      }
+      onFeito(n)
+      setRevisando(false)
+      toast.success(mensagem)
+    } catch (e) {
+      toast.error("Não foi possível salvar", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const resultado: [string, number, number][] = [
+    ["Lucro sem troca", antes.semTroca, depois.semTroca],
+    ["Troca · vendendo pelo preço", antes.otimista.lucro, depois.otimista.lucro],
+    ["Troca · conservador", antes.conservador.lucro, depois.conservador.lucro],
+    ["Preço de empate", antes.empate, depois.empate],
+  ]
+
+  return (
+    <div className="grid gap-2 rounded-xl bg-amber-500/10 px-3 py-2.5 ring-1 ring-amber-400/25">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-200">
+        <TriangleAlertIcon className="size-4 shrink-0" />
+        Houve alteração de preço no cadastro
+      </p>
+      <ul className="grid gap-1 text-xs">
+        {mudancas.map((m) => (
+          <li key={m.chave} className="flex min-w-0 items-baseline gap-2">
+            <span className="min-w-0 flex-1">
+              {rotulos(m.chave)}
+              <span className="block text-[11px] text-muted-foreground">{m.fonte}</span>
+            </span>
+            <span className="shrink-0 tabular-nums">
+              <span className="text-muted-foreground line-through">{fmt(m.antes)}</span> → <strong>{fmt(m.depois)}</strong>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] text-foreground/80">Deseja aplicar os valores novos nesta simulação?</p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button size="sm" className="h-8 text-xs" onClick={() => setRevisando(true)}>
+          Aplicar
+        </Button>
+        <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={salvando} onClick={() => void concluir(onManter(), "Mantidos os valores antigos")}>
+          Manter os antigos
+        </Button>
+      </div>
+
+      <Dialog open={revisando} onOpenChange={(o) => !o && setRevisando(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirmar alteração</DialogTitle>
+            <DialogDescription>O que era antes e como fica com os preços novos do cadastro.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="overflow-hidden rounded-xl ring-1 ring-white/5">
+              <table className="w-full text-xs tabular-nums">
+                <thead>
+                  <tr className="bg-black/30 text-[11px] text-muted-foreground">
+                    <th className="px-2 py-2 text-left font-medium">Campo</th>
+                    <th className="px-2 py-2 text-right font-medium">Antes</th>
+                    <th className="px-2 py-2 text-right font-medium">Depois</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-black/15">
+                  {mudancas.map((m) => (
+                    <tr key={m.chave} className="border-t border-white/5">
+                      <td className="px-2 py-1.5">{rotulos(m.chave)}</td>
+                      <td className="px-2 py-1.5 text-right text-muted-foreground">{fmt(m.antes)}</td>
+                      <td className="px-2 py-1.5 text-right font-semibold">{fmt(m.depois)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="overflow-hidden rounded-xl ring-1 ring-white/5">
+              <table className="w-full text-xs tabular-nums">
+                <thead>
+                  <tr className="bg-black/30 text-[11px] text-muted-foreground">
+                    <th className="px-2 py-2 text-left font-medium">Resultado</th>
+                    <th className="px-2 py-2 text-right font-medium">Antes</th>
+                    <th className="px-2 py-2 text-right font-medium">Depois</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-black/15">
+                  {resultado.map(([rot, a, d]) => (
+                    <tr key={rot} className="border-t border-white/5">
+                      <td className="px-2 py-1.5">{rot}</td>
+                      <td className="px-2 py-1.5 text-right text-muted-foreground">{formatarMoeda(a)}</td>
+                      <td className={cn("px-2 py-1.5 text-right font-semibold", d > a + 0.005 ? "text-emerald-300" : d < a - 0.005 ? "text-rose-300" : "")}>{formatarMoeda(d)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {salva && <p className="text-[11px] text-muted-foreground">Ao confirmar, a simulação salva é atualizada.</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevisando(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={salvando} onClick={() => void concluir(onAplicar(), "Preços novos aplicados")}>
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
 
@@ -862,6 +1379,7 @@ function EditarModelo({ modelo, historico, onFechar }: { modelo: Modelo | null; 
               </p>
             )}
           </div>
+          {modelo && <p className="text-[11px] text-muted-foreground">Simulações salvas que usaram os valores antigos vão avisar da mudança e perguntar se aplica.</p>}
           <CampoNumero id="em-giro" rotulo="Dias para vender" valor={giro} onChange={setGiro} sufixo="dias" placeholder={historico?.diasMedios != null ? String(historico.diasMedios) : "15"} ajuda="Vazio: usa o histórico" />
           {historico && historico.vendidos > 0 && (
             <div className="grid gap-1 rounded-xl bg-violet-500/[0.07] p-2.5 text-xs ring-1 ring-violet-400/15">
@@ -930,3 +1448,113 @@ function EditarModelo({ modelo, historico, onFechar }: { modelo: Modelo | null; 
   )
 }
 
+
+// ---------------------------------------------------------------------------
+// Decrementadores (cadastro)
+
+function CadastroDecrementadores() {
+  const decs = useDecrementadores()
+  const [editando, setEditando] = useState<Decrementador | "novo" | null>(null)
+  if (decs.data === null)
+    return (
+      <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-400/20">
+        Para cadastrar decrementadores (tela trocada, bateria trocada…), rode a migração <code>20261213000200_brick_decrementadores_simulacoes.sql</code> no Supabase.
+      </p>
+    )
+  const lista = decs.data ?? []
+  return (
+    <Bloco titulo="Decrementadores" descricao="Descontos no valor de compra pelo estado do aparelho. Na troca, cada um vira uma chavinha; o valor pode ser ajustado na hora." tom="violet">
+      <div className="grid gap-1">
+        {lista.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            onClick={() => setEditando(d)}
+            className={cn("flex min-w-0 items-center gap-2 rounded-lg bg-black/15 px-2.5 py-2 text-left text-sm ring-1 ring-white/5 hover:bg-white/[0.03]", !d.ativo && "opacity-50")}
+          >
+            <span className="min-w-0 flex-1 truncate">{d.nome}</span>
+            <span className="shrink-0 text-violet-200 tabular-nums">−{formatarMoeda(d.valor)}</span>
+          </button>
+        ))}
+        {lista.length === 0 && !decs.isLoading && <p className="text-xs text-muted-foreground">Nenhum cadastrado.</p>}
+      </div>
+      <Button size="sm" variant="outline" className="h-7 justify-self-start text-xs" onClick={() => setEditando("novo")}>
+        <PlusIcon /> Decrementador
+      </Button>
+      {editando && <EditarDecrementador d={editando === "novo" ? null : editando} onFechar={() => setEditando(null)} />}
+    </Bloco>
+  )
+}
+
+function EditarDecrementador({ d, onFechar }: { d: Decrementador | null; onFechar: () => void }) {
+  const salvar = useSalvarDecrementador()
+  const excluir = useExcluirDecrementador()
+  const [nome, setNome] = useState(d?.nome ?? "")
+  const [valor, setValor] = useState<number | null>(d?.valor ?? null)
+  const [ativo, setAtivo] = useState(d?.ativo ?? true)
+  const [salvando, setSalvando] = useState(false)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{d ? d.nome : "Novo decrementador"}</DialogTitle>
+          <DialogDescription>Quanto descontar do valor de compra quando o aparelho tiver isso.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1">
+            <Label htmlFor="dc-nome" className="text-xs">
+              Nome
+            </Label>
+            <Input id="dc-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Tela trocada" />
+          </div>
+          <Campo id="dc-valor" rotulo="Desconto" valor={valor} onChange={setValor} />
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              Ativo
+              <span className="block text-[11px] text-muted-foreground">Desligado: não aparece na troca</span>
+            </span>
+            <Switch checked={ativo} onCheckedChange={setAtivo} />
+          </label>
+          {d && <p className="text-[11px] text-muted-foreground">Simulações salvas que usaram o valor antigo vão avisar da mudança e perguntar se aplica.</p>}
+        </div>
+        <DialogFooter className="gap-2">
+          {d && (
+            <Button
+              variant="ghost"
+              className="mr-auto text-rose-300"
+              onClick={() => {
+                if (!confirm(`Excluir “${d.nome}”?`)) return
+                void excluir(d.id)
+                  .then(() => {
+                    toast.success("Decrementador excluído")
+                    onFechar()
+                  })
+                  .catch((e: Error) => toast.error("Não foi possível excluir", { description: e.message }))
+              }}
+            >
+              <Trash2Icon /> Excluir
+            </Button>
+          )}
+          <Button variant="outline" onClick={onFechar}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={salvando || !nome.trim()}
+            onClick={() => {
+              setSalvando(true)
+              void salvar({ id: d?.id, nome: nome.trim(), valor: v0(valor), ativo })
+                .then(() => {
+                  toast.success(d ? "Decrementador atualizado" : "Decrementador cadastrado", { description: `${nome.trim()} · −${formatarMoeda(v0(valor))}` })
+                  onFechar()
+                })
+                .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+                .finally(() => setSalvando(false))
+            }}
+          >
+            Salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

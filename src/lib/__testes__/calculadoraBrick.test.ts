@@ -80,3 +80,26 @@ describe("histórico do modelo", () => {
     expect(h).toMatchObject({ vendidos: 2, vendaMedia: 1950, custoMedio: 1650, lucroMedio: 300, diasMedios: 3, emEstoque: 1, ultimaVenda: "2026-11-12" })
   })
 })
+
+describe("simulação salva × cadastro de preços", () => {
+  const modelo = { id: 7, linha: 11, variante: "normal" as const, armazenamento: 128, preco_venda: 1100, custo_min: 600, custo_max: 750, giro_dias: null, observacao: null, ativo: true }
+  const decs = [{ id: 1, nome: "Tela trocada", valor: 120, ordem: 1, ativo: true }]
+  it("avisa só o que mudou desde que foi salva", async () => {
+    const { mudancasDePadrao, somaDecrementos } = await import("@/lib/calculadoraBrick")
+    const m = mudancasDePadrao(
+      {
+        entradaRevenda: { fonte: "modelo", id: 7, campo: "preco_venda", valor: 1000 },
+        entradaValor: { fonte: "modelo", id: 7, campo: "custo_max", valor: 750 },
+        "dec:1": { fonte: "decrementador", id: 1, valor: 100 },
+        "dec:9": { fonte: "decrementador", id: 9, valor: 50 },
+      },
+      [modelo],
+      decs,
+    )
+    expect(m).toEqual([
+      { chave: "entradaRevenda", fonte: "iPhone 11 128GB · preço de venda", antes: 1000, depois: 1100 },
+      { chave: "dec:1", fonte: "Decrementador · Tela trocada", antes: 100, depois: 120 },
+    ])
+    expect(somaDecrementos([{ id: 1, nome: "Tela", valor: 100 }, { id: null, nome: "Outro", valor: 50.5 }, { id: 2, nome: "x", valor: null }])).toBe(150.5)
+  })
+})

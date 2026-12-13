@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Brick → Calculadora: venda, troca, comparar compras e modelos",
+    "titulo": "Calculadora → Troca: decrementadores e simulações salvas com aviso de preço alterado",
     "itens": [
-      "Venda: lucro, margem e retorno com custo, gastos, preço, taxa da maquininha e adicionais; preenche com um aparelho do estoque ou um modelo.",
-      "Troca: compara vender sem troca, trocar vendendo o aparelho que entra pelo preço e o cenário conservador (o que entra só sai pelo custo); mostra o dinheiro na mão, o que fica preso, o preço de empate e o veredito.",
-      "Comparar: duas opções de compra (ex.: 2× iPhone 12 × 1× iPhone 14 Pro) pelo capital, lucro e giro (dias para vender, do histórico), com lucro em 30 dias.",
-      "Modelos: preço de venda, compra ideal e máxima, giro e o histórico do Brick de cada modelo."
+      "Decrementadores (tela trocada, bateria trocada...) cadastrados em Modelos. Na troca viram chavinhas no aparelho que entra: marcada, desconta o valor do que pago e mostra o valor para ajustar. Dá também para lançar outro desconto.",
+      "Salvar a simulação da troca com todos os dados (abrir, salvar alterações, salvar como nova, excluir).",
+      "Cada valor que veio do cadastro fica ligado a ele. Se o modelo ou o decrementador mudar depois, a simulação avisa o que mudou. Ao aplicar, mostra o resumo antes × depois (campos e resultado) para confirmar. Também dá para manter os valores antigos."
     ]
   },
   {
-    "hash": "2604eb6",
+    "hash": "151b250",
+    "data": "2026-12-13",
+    "titulo": "Calculadora → Troca: decrementadores e simulações salvas com aviso de preço alterado",
+    "itens": [
+      "Decrementadores (tela trocada, bateria trocada...) cadastrados em Modelos. Na troca viram chavinhas no aparelho que entra: marcada, desconta o valor do que pago e mostra o valor para ajustar. Dá também para lançar outro desconto.",
+      "Salvar a simulação da troca com todos os dados (abrir, salvar alterações, salvar como nova, excluir).",
+      "Cada valor que veio do cadastro fica ligado a ele. Se o modelo ou o decrementador mudar depois, a simulação avisa o que mudou. Ao aplicar, mostra o resumo antes × depois (campos e resultado) para confirmar. Também dá para manter os valores antigos."
+    ]
+  },
+  {
+    "hash": "2283da0",
     "data": "2026-12-13",
     "titulo": "Brick → Calculadora: venda, troca, comparar compras e modelos",
     "itens": [

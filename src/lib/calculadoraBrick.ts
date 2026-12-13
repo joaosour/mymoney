@@ -252,3 +252,126 @@ export function valoresDoProduto(p: ProdutoCompleto) {
   const t = totaisDaVenda(p)
   return { custo: r2(Number(p.custo_total) || t.custoTotal), preco: r2(Number(p.preco_venda) || 0) }
 }
+
+// ---------------------------------------------------------------------------
+// Decrementadores: descontos no valor de compra pelo estado do aparelho (tela trocada, bateria...)
+
+export type Decrementador = { id: number; nome: string; valor: number; ordem: number; ativo: boolean }
+/** Decremento marcado numa simulação: o valor pode ser ajustado (o padrão fica guardado) */
+export type DecrementoMarcado = { id: number | null; nome: string; valor: number | null }
+
+export const somaDecrementos = (l: DecrementoMarcado[]) => r2(l.reduce((a, d) => a + (d.valor ?? 0), 0))
+
+export function useDecrementadores() {
+  return useQuery({
+    queryKey: ["brick", "decrementadores"],
+    enabled: !!supabase,
+    queryFn: async () => {
+      const r = await db().from("brick_decrementadores").select("*").order("ordem").order("nome").limit(200)
+      if (r.error) {
+        if (tabelaAusente(r.error.message)) return null
+        throw new Error(r.error.message)
+      }
+      return (r.data as Decrementador[]).map((d) => ({ ...d, valor: Number(d.valor) }))
+    },
+  })
+}
+
+export function useSalvarDecrementador() {
+  const qc = useQueryClient()
+  return async (d: Partial<Decrementador> & { nome: string; valor: number }) => {
+    const { id, ...dados } = d
+    const r = id ? await db().from("brick_decrementadores").update({ ...dados, atualizado_em: new Date().toISOString() }).eq("id", id) : await db().from("brick_decrementadores").insert(dados)
+    if (r.error) throw new Error(/duplicate|unique/i.test(r.error.message) ? "Já existe um decrementador com esse nome" : r.error.message)
+    await qc.invalidateQueries({ queryKey: ["brick", "decrementadores"] })
+  }
+}
+
+export function useExcluirDecrementador() {
+  const qc = useQueryClient()
+  return async (id: number) => {
+    const r = await db().from("brick_decrementadores").delete().eq("id", id)
+    if (r.error) throw new Error(r.error.message)
+    await qc.invalidateQueries({ queryKey: ["brick", "decrementadores"] })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Simulações salvas e o aviso de preço padrão alterado
+
+/**
+ * De onde veio um valor do formulário: um campo do modelo (preço de venda, compra máxima...) ou o
+ * valor de um decrementador, e quanto ele valia quando foi usado. Some quando o valor é editado à mão.
+ */
+export type Vinculo = { fonte: "modelo"; id: number; campo: "preco_venda" | "custo_min" | "custo_max" | "giro_dias"; valor: number | null } | { fonte: "decrementador"; id: number; valor: number | null }
+export type Vinculos = Record<string, Vinculo>
+
+export type Simulacao = { id: number; nome: string; tipo: "troca" | "venda" | "comparar"; dados: Record<string, unknown>; vinculos: Vinculos; criado_em: string; atualizado_em: string }
+
+export const NOMES_CAMPO_MODELO: Record<string, string> = { preco_venda: "preço de venda", custo_min: "compra ideal", custo_max: "compra máxima", giro_dias: "dias para vender" }
+
+/** Valor atual do cadastro para um vínculo (undefined: o modelo/decrementador não existe mais) */
+export function valorAtual(v: Vinculo, modelos: Modelo[], decrementadores: Decrementador[]): number | null | undefined {
+  if (v.fonte === "modelo") {
+    const m = modelos.find((x) => x.id === v.id)
+    return m ? m[v.campo] : undefined
+  }
+  const d = decrementadores.find((x) => x.id === v.id)
+  return d ? d.valor : undefined
+}
+
+export type Mudanca = { chave: string; fonte: string; antes: number | null; depois: number | null }
+
+/** O que mudou no cadastro desde que a simulação foi salva (só os valores que vieram do padrão) */
+export function mudancasDePadrao(vinculos: Vinculos, modelos: Modelo[], decrementadores: Decrementador[]): Mudanca[] {
+  const lista: Mudanca[] = []
+  for (const [chave, v] of Object.entries(vinculos)) {
+    const atual = valorAtual(v, modelos, decrementadores)
+    if (atual === undefined) continue
+    if ((atual ?? null) === (v.valor ?? null) || (atual != null && v.valor != null && Math.abs(atual - v.valor) < 0.005)) continue
+    let fonte: string
+    if (v.fonte === "modelo") {
+      const m = modelos.find((x) => x.id === v.id)!
+      fonte = `${nomeCompleto(m)} · ${NOMES_CAMPO_MODELO[v.campo]}`
+    } else fonte = `Decrementador · ${decrementadores.find((x) => x.id === v.id)!.nome}`
+    lista.push({ chave, fonte, antes: v.valor, depois: atual })
+  }
+  return lista
+}
+
+export function useSimulacoes(tipo: Simulacao["tipo"]) {
+  return useQuery({
+    queryKey: ["brick", "simulacoes", tipo],
+    enabled: !!supabase,
+    queryFn: async () => {
+      const r = await db().from("brick_simulacoes").select("*").eq("tipo", tipo).order("atualizado_em", { ascending: false }).limit(200)
+      if (r.error) {
+        if (tabelaAusente(r.error.message)) return null
+        throw new Error(r.error.message)
+      }
+      return r.data as Simulacao[]
+    },
+  })
+}
+
+export function useSalvarSimulacao() {
+  const qc = useQueryClient()
+  return async (s: { id?: number | null; nome: string; tipo: Simulacao["tipo"]; dados: Record<string, unknown>; vinculos: Vinculos }) => {
+    const { id, ...dados } = s
+    const r = id
+      ? await db().from("brick_simulacoes").update({ ...dados, atualizado_em: new Date().toISOString() }).eq("id", id).select("*").single()
+      : await db().from("brick_simulacoes").insert(dados).select("*").single()
+    if (r.error) throw new Error(tabelaAusente(r.error.message) ? "Falta rodar a migração 20261213000200 no Supabase" : r.error.message)
+    await qc.invalidateQueries({ queryKey: ["brick", "simulacoes"] })
+    return r.data as Simulacao
+  }
+}
+
+export function useExcluirSimulacao() {
+  const qc = useQueryClient()
+  return async (id: number) => {
+    const r = await db().from("brick_simulacoes").delete().eq("id", id)
+    if (r.error) throw new Error(r.error.message)
+    await qc.invalidateQueries({ queryKey: ["brick", "simulacoes"] })
+  }
+}
