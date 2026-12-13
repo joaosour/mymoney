@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Calculadora: não guarda \"tabela não existe\" no cache",
+    "titulo": "Calculadora: escolher modelo com busca, sem lista escondida",
     "itens": [
-      "Depois de rodar a migração, modelos, decrementadores e simulações aparecem na",
-      "hora, sem esperar o cache de 5 minutos vencer."
+      "A lista suspensa de modelos (e do estoque e das simulações salvas) ficava",
+      "escondida acima da tela. Agora abre uma janela com busca, em tela cheia no",
+      "celular (ex.: \"14 pro max 256\"). A lista de Modelos ganhou uma caixa de busca."
     ]
   },
   {
-    "hash": "302d690",
+    "hash": "89a906c",
+    "data": "2026-12-13",
+    "titulo": "Calculadora: escolher modelo com busca, sem lista escondida",
+    "itens": [
+      "A lista suspensa de modelos (e do estoque e das simulações salvas) ficava",
+      "escondida acima da tela. Agora abre uma janela com busca, em tela cheia no",
+      "celular (ex.: \"14 pro max 256\"). A lista de Modelos ganhou uma caixa de busca."
+    ]
+  },
+  {
+    "hash": "b0b9388",
     "data": "2026-12-13",
     "titulo": "Calculadora: não guarda \"tabela não existe\" no cache",
     "itens": [

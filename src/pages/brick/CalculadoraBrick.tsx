@@ -2,7 +2,7 @@
 // aparelho do cliente?), comparação de compras (um caro × dois mais baratos, pelo giro) e o cadastro
 // dos modelos com preço de venda, faixa de compra e o que o histórico diz de cada um.
 import { useMemo, useState, type ReactNode } from "react"
-import { ArrowLeftRightIcon, BookmarkIcon, CalculatorIcon, SaveIcon, CheckCircle2Icon, PlusIcon, ScaleIcon, SmartphoneIcon, Trash2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BookmarkIcon, CalculatorIcon, ChevronDownIcon, SaveIcon, SearchIcon, CheckCircle2Icon, PlusIcon, ScaleIcon, SmartphoneIcon, Trash2Icon, TriangleAlertIcon, XCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput, useModoValor } from "@/components/MoneyInput"
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useEstoqueAdicionais, type ProdutoCompleto } from "@/lib/api-brick"
 import {
@@ -230,11 +230,16 @@ function Preencher({
   soModelos?: boolean
 }) {
   const estoque = (produtos ?? []).filter((p) => p.status === "disponivel" || p.status === "reservado" || p.status === "em_consignacao")
-  const comPreco = modelos.filter((m) => m.ativo)
+  const opcoes: OpcaoSeletor[] = [
+    ...(soModelos ? [] : estoque.map((p) => ({ id: `p:${p.id}`, grupo: "No estoque", rotulo: `#${p.id} ${p.produto ?? ""}`, detalhe: p.preco_venda ? formatarMoeda(Number(p.preco_venda)) : undefined }))),
+    ...opcoesDeModelos(modelos),
+  ]
   return (
-    <Select
-      value=""
-      onValueChange={(v) => {
+    <Seletor
+      titulo={rotulo}
+      placeholder={rotulo}
+      opcoes={opcoes}
+      onEscolher={(v) => {
         const [tipo, id] = v.split(":")
         if (tipo === "p") {
           const p = estoque.find((x) => String(x.id) === id)
@@ -256,34 +261,109 @@ function Preencher({
           })
         }
       }}
-    >
-      <SelectTrigger className="h-8 w-full text-xs">
-        <SelectValue placeholder={rotulo} />
-      </SelectTrigger>
-      <SelectContent>
-        {!soModelos && estoque.length > 0 && (
-          <SelectGroup>
-            <SelectLabel>No estoque</SelectLabel>
-            {estoque.map((p) => (
-              <SelectItem key={`p${p.id}`} value={`p:${p.id}`}>
-                #{p.id} {p.produto}
-              </SelectItem>
+    />
+  )
+}
+
+type OpcaoSeletor = { id: string; grupo?: string; rotulo: string; detalhe?: string }
+
+/** Modelos ativos como opções (id "m:<id>"), com o preço de venda ao lado */
+function opcoesDeModelos(modelos: Modelo[], grupo = "Modelos"): OpcaoSeletor[] {
+  return modelos.filter((m) => m.ativo).map((m) => ({ id: `m:${m.id}`, grupo, rotulo: nomeCompleto(m), detalhe: m.preco_venda != null ? formatarMoeda(m.preco_venda) : undefined }))
+}
+
+const normalizar = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+/** Todas as palavras da busca aparecem no texto ("14 pro 256" acha "iPhone 14 Pro 256GB") */
+function combinaBusca(busca: string, texto: string) {
+  const alvo = normalizar(texto).replace(/(\d+)\s*gb/g, "$1gb $1")
+  return normalizar(busca)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((p) => alvo.includes(p))
+}
+
+/**
+ * Escolha com busca: abre uma janela própria (tela cheia no celular, acima do teclado) em vez da lista
+ * suspensa, que ficava escondida acima da tela.
+ */
+function Seletor({ titulo, placeholder, valor, opcoes, onEscolher, vazio = "Nada encontrado." }: { titulo: string; placeholder: string; valor?: string; opcoes: OpcaoSeletor[]; onEscolher: (id: string) => void; vazio?: string }) {
+  const [aberto, setAberto] = useState(false)
+  const [busca, setBusca] = useState("")
+  const atual = opcoes.find((o) => o.id === valor)
+  const filtradas = opcoes.filter((o) => !busca.trim() || combinaBusca(busca, `${o.rotulo} ${o.grupo ?? ""}`))
+  const grupos = new Map<string, OpcaoSeletor[]>()
+  for (const o of filtradas) grupos.set(o.grupo ?? "", [...(grupos.get(o.grupo ?? "") ?? []), o])
+  const escolher = (id: string) => {
+    setAberto(false)
+    setBusca("")
+    onEscolher(id)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setAberto(true)}
+        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-left text-xs shadow-xs dark:bg-input/30"
+      >
+        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className={cn("min-w-0 flex-1 truncate", !atual && "text-muted-foreground")}>{atual ? atual.rotulo : placeholder}</span>
+        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+      <Dialog
+        open={aberto}
+        onOpenChange={(o) => {
+          setAberto(o)
+          if (!o) setBusca("")
+        }}
+      >
+        <DialogContent
+          className={cn(
+            "flex flex-col gap-3 overflow-hidden p-4",
+            // Celular: ocupa a área visível (acima do teclado); desktop: janela no centro
+            "inset-x-0 top-[var(--vv-topo,0px)] bottom-auto h-[var(--vv-altura,100dvh)] max-h-none max-w-none translate-x-0 translate-y-0 rounded-none",
+            "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-[min(36rem,85dvh)] sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
+          )}
+        >
+          <DialogHeader>
+            <DialogTitle>{titulo}</DialogTitle>
+            <DialogDescription className="sr-only">Busque e toque para escolher</DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: 14 pro max 256" className="pl-9" aria-label="Buscar" />
+          </div>
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+            {filtradas.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{vazio}</p>}
+            {[...grupos.entries()].map(([g, itens]) => (
+              <section key={g} className="mb-2">
+                {g && <p className="sticky top-0 z-10 bg-popover/95 py-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase backdrop-blur">{g}</p>}
+                <ul className="grid gap-1">
+                  {itens.map((o) => (
+                    <li key={o.id}>
+                      <button
+                        type="button"
+                        onClick={() => escolher(o.id)}
+                        className={cn(
+                          "flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-sm ring-1 ring-white/5 hover:bg-white/[0.04]",
+                          o.id === valor && "bg-emerald-500/10 ring-emerald-400/30",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{o.rotulo}</span>
+                        {o.detalhe && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{o.detalhe}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </SelectGroup>
-        )}
-        {comPreco.length > 0 && (
-          <SelectGroup>
-            <SelectLabel>Modelos</SelectLabel>
-            {comPreco.map((m) => (
-              <SelectItem key={`m${m.id}`} value={`m:${m.id}`}>
-                {nomeCompleto(m)}
-                {m.preco_venda ? ` · ${formatarMoeda(m.preco_venda)}` : ""}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        )}
-      </SelectContent>
-    </Select>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -547,9 +627,13 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
       </Bloco>
 
       <Bloco titulo="Aparelho que entra" descricao="O do cliente: por quanto pego e por quanto penso em vender." tom="violet">
-        <Select
-          value={f.entradaModelo}
-          onValueChange={(id) => {
+        <Seletor
+          titulo="Modelo do aparelho que entra"
+          placeholder="Modelo (opcional)"
+          valor={f.entradaModelo ? `m:${f.entradaModelo}` : undefined}
+          opcoes={opcoesDeModelos(modelos)}
+          onEscolher={(v) => {
+            const id = v.slice(2)
             const m = modelos.find((x) => String(x.id) === id)
             const h = m ? historicos.get(chaveDe(m)) : null
             const vinculos = { ...f.vinculos }
@@ -561,21 +645,7 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
             if (m?.custo_max != null) vinculos.entradaValor = { fonte: "modelo", id: m.id, campo: "custo_max", valor: m.custo_max }
             set({ entradaModelo: id, entradaRevenda: revenda, entradaValor: valor, vinculos })
           }}
-        >
-          <SelectTrigger className="h-8 w-full text-xs">
-            <SelectValue placeholder="Modelo (opcional)" />
-          </SelectTrigger>
-          <SelectContent>
-            {modelos
-              .filter((m) => m.ativo)
-              .map((m) => (
-                <SelectItem key={m.id} value={String(m.id)}>
-                  {nomeCompleto(m)}
-                  {m.preco_venda ? ` · ${formatarMoeda(m.preco_venda)}` : ""}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+        />
         <div className="grid grid-cols-2 gap-2">
           <Campo id="ct-entrada" rotulo="Pego por" valor={f.entradaValor} onChange={(v) => campo("entradaValor", v)} ajuda={descontos ? "Antes dos descontos" : "O valor que dou nele"} />
           <Campo id="ct-revenda" rotulo="Vou vender por" valor={f.entradaRevenda} onChange={(v) => campo("entradaRevenda", v)} />
@@ -771,25 +841,19 @@ function SimulacoesSalvas({
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {lista.length > 0 && (
-            <Select
-              value={f.simId ? String(f.simId) : ""}
-              onValueChange={(id) => {
-                const s = lista.find((x) => String(x.id) === id)
-                if (!s) return
-                onAbrir({ ...trocaVazia(), ...(s.dados as Partial<FormTroca>), vinculos: s.vinculos ?? {}, simId: s.id, simNome: s.nome })
-              }}
-            >
-              <SelectTrigger className="h-8 min-w-0 flex-1 text-xs">
-                <SelectValue placeholder={`Abrir salva (${lista.length})`} />
-              </SelectTrigger>
-              <SelectContent>
-                {lista.map((s) => (
-                  <SelectItem key={s.id} value={String(s.id)}>
-                    {s.nome} · {dataCurta(s.atualizado_em.slice(0, 10))}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="min-w-0 flex-1">
+              <Seletor
+                titulo="Simulações salvas"
+                placeholder={`Abrir salva (${lista.length})`}
+                valor={f.simId ? String(f.simId) : undefined}
+                opcoes={lista.map((x) => ({ id: String(x.id), rotulo: x.nome, detalhe: dataCurta(x.atualizado_em.slice(0, 10)) }))}
+                onEscolher={(id) => {
+                  const s = lista.find((x) => String(x.id) === id)
+                  if (!s) return
+                  onAbrir({ ...trocaVazia(), ...(s.dados as Partial<FormTroca>), vinculos: s.vinculos ?? {}, simId: s.id, simNome: s.nome })
+                }}
+              />
+            </div>
           )}
           <Button
             size="sm"
@@ -1091,28 +1155,19 @@ function Comparar({ modelos, historicos }: { modelos: Modelo[]; historicos: Map<
         const h = m ? historicos.get(chaveDe(m)) : null
         return (
           <Bloco key={lado} titulo={lado === "a" ? "Opção A" : "Opção B"} tom={lado === "a" ? "emerald" : "violet"}>
-            <Select
-              value={fo.modelo}
-              onValueChange={(id) => {
+            <Seletor
+              titulo={`Modelo da opção ${lado.toUpperCase()}`}
+              placeholder="Modelo"
+              valor={fo.modelo ? `m:${fo.modelo}` : undefined}
+              opcoes={opcoesDeModelos(modelos)}
+              onEscolher={(v) => {
+                const id = v.slice(2)
                 const mm = modelos.find((x) => String(x.id) === id)
                 const hh = mm ? historicos.get(chaveDe(mm)) : null
                 const meio = mm?.custo_min != null && mm.custo_max != null ? Math.round((mm.custo_min + mm.custo_max) / 2) : (mm?.custo_max ?? mm?.custo_min ?? hh?.custoMedio ?? null)
                 set(lado, { modelo: id, custo: meio, venda: mm?.preco_venda ?? hh?.vendaMedia ?? null, giro: "" })
               }}
-            >
-              <SelectTrigger className="h-8 w-full text-xs">
-                <SelectValue placeholder="Modelo" />
-              </SelectTrigger>
-              <SelectContent>
-                {modelos
-                  .filter((x) => x.ativo)
-                  .map((x) => (
-                    <SelectItem key={x.id} value={String(x.id)}>
-                      {nomeCompleto(x)}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            />
             <div className="grid grid-cols-2 gap-2">
               <CampoNumero id={`cc-qtd-${lado}`} rotulo="Quantidade" valor={fo.qtd} onChange={(v) => set(lado, { qtd: v })} sufixo="un." />
               <CampoNumero
@@ -1201,8 +1256,9 @@ function Comparar({ modelos, historicos }: { modelos: Modelo[]; historicos: Map<
 function Modelos({ modelos, historicos, carregando, semTabela }: { modelos: Modelo[]; historicos: Map<string, Historico>; carregando: boolean; semTabela: boolean }) {
   const [editando, setEditando] = useState<Modelo | "novo" | null>(null)
   const [linha, setLinha] = useState<number | null>(null)
+  const [busca, setBusca] = useState("")
   const linhas = [...new Set(modelos.map((m) => m.linha))]
-  const visiveis = modelos.filter((m) => linha === null || m.linha === linha)
+  const visiveis = modelos.filter((m) => (linha === null || m.linha === linha) && (!busca.trim() || combinaBusca(busca, nomeCompleto(m))))
   const grupos = new Map<string, Modelo[]>()
   for (const m of visiveis) grupos.set(nomeModelo(m), [...(grupos.get(nomeModelo(m)) ?? []), m])
 
@@ -1228,9 +1284,14 @@ function Modelos({ modelos, historicos, carregando, semTabela }: { modelos: Mode
             <PlusIcon /> Modelo
           </Button>
         </div>
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar modelo (ex.: 14 pro max 256)" className="pl-9" aria-label="Buscar modelo" />
+        </div>
       </Bloco>
 
       {carregando && <p className="py-4 text-center text-xs text-muted-foreground">Carregando…</p>}
+      {!carregando && visiveis.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">Nenhum modelo encontrado.</p>}
       {[...grupos.entries()].map(([nome, itens]) => (
         <section key={nome} className="grid gap-1.5">
           <p className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{nome}</p>
