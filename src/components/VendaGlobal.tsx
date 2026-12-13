@@ -15,12 +15,12 @@ export function prepararTransacaoDaVenda() {
   void carregarTransacaoDaVenda().catch(() => undefined)
 }
 
-// A transação da venda que está aberta fica guardada: se o app precisar recarregar (versão nova)
-// no meio do caminho, o formulário volta aberto, já preenchido, em vez de a venda ficar sem ela.
+// A transação da venda que está aberta fica guardada no aparelho: se o app recarregar (versão nova)
+// ou o sistema fechá-lo no meio do caminho, o formulário volta aberto, já preenchido, em vez de a venda ficar sem ela.
 const CHAVE_PENDENTE = "mymoney:transacao-da-venda-pendente"
 function lerPendente(): VendaParaTransacao | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(CHAVE_PENDENTE) ?? "null") as VendaParaTransacao | null
+    const v = JSON.parse(localStorage.getItem(CHAVE_PENDENTE) ?? "null") as VendaParaTransacao | null
     return v?.produto?.id ? v : null
   } catch {
     return null
@@ -28,8 +28,8 @@ function lerPendente(): VendaParaTransacao | null {
 }
 function guardarPendente(v: VendaParaTransacao | null) {
   try {
-    if (v) sessionStorage.setItem(CHAVE_PENDENTE, JSON.stringify(v))
-    else sessionStorage.removeItem(CHAVE_PENDENTE)
+    if (v) localStorage.setItem(CHAVE_PENDENTE, JSON.stringify(v))
+    else localStorage.removeItem(CHAVE_PENDENTE)
   } catch {
     /* sem armazenamento */
   }

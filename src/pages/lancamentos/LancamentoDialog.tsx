@@ -42,6 +42,7 @@ import { temColunaHora, temEmprestimos } from "@/lib/hora";
 import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora";
 import { NIVEIS, type NivelAcerto } from "@/lib/emprestimos";
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm";
+import { useRetomavel } from "@/lib/sessaoApp";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   datasDaRecorrencia,
@@ -119,6 +120,13 @@ export function LancamentoDialog(props: Props) {
   const estadoAtualRef = useRef<() => EstadoForm>(null);
   const prontoRef = useRef<() => Rascunho | null>(null);
   const [geracao, setGeracao] = useState(0);
+  // App fechado com o formulário aberto: reabre preenchido (ver lib/sessaoApp).
+  // Aberto no meio de outro fluxo (aoFecharSemSalvar), quem abriu é que cuida.
+  useRetomavel(
+    props.open && !props.aoFecharSemSalvar,
+    () => ({ tipo: "lancamento-novo", chave: CHAVE_RASCUNHO, args: { contaId: props.conta.id } }),
+    () => estadoAtualRef.current?.() ?? null,
+  );
   const recomecar = useCallback(() => {
     apagarRascunho(CHAVE_RASCUNHO);
     naoSalvos.current = { lista: 0, formulario: false };

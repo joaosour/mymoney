@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
+import { useRetomavel } from "@/lib/sessaoApp"
 import { ListOrderedIcon, MinusCircleIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -106,6 +107,12 @@ export function DetalheItemFatura({
   }, [salvo, chaveRascunho, inicial])
   const [perguntarGrupo, setPerguntarGrupo] = useState(false)
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
+  // App fechado com o registro aberto: reabre (e, se estava editando, com o que mudou) — ver lib/sessaoApp
+  useRetomavel(
+    true,
+    () => ({ tipo: "transacao", chave: chaveRascunho, args: { item } }),
+    () => (sujo ? form : null),
+  )
   const estorno = form.credito
   const importado = !!item.importacao_id
   const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && ehDataValida(form.data) && (form.hora === "" || !!horaValida(form.hora)) && (!form.outraData || ehDataValida(form.processamento))

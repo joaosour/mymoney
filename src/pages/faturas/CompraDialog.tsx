@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
+import { useRetomavel } from "@/lib/sessaoApp"
 import { MinusCircleIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -100,6 +101,12 @@ export function CompraDialog(props: Props) {
   const estadoAtualRef = useRef<() => EstadoCompra>(null)
   const prontoRef = useRef<() => CompraPronta | null>(null)
   const [geracao, setGeracao] = useState(0)
+  // App fechado com o formulário aberto: reabre preenchido (ver lib/sessaoApp)
+  useRetomavel(
+    props.open && !props.aoFecharSemSalvar,
+    () => ({ tipo: "compra-cartao", chave: chaveRascunho, args: { cartaoId: props.cartao.id, competenciaVista: props.competenciaVista } }),
+    () => estadoAtualRef.current?.() ?? null,
+  )
   const recomecar = useCallback(() => {
     apagarRascunho(chaveRascunho)
     naoSalvos.current = { lista: 0, formulario: false }

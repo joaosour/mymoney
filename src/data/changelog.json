@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Adição rápida: escolher ou criar subcategoria já segue para a próxima etapa",
+    "titulo": "Calculadora Troca com volta do cliente e lucro detalhado; app retoma tela e formulário ao reabrir",
     "itens": [
-      "Na etapa Categoria, tocar numa subcategoria (no painel, nas mais usadas ou na",
-      "busca), em \"Sem subcategoria\" ou criar uma subcategoria escolhe e já vai para a",
-      "próxima etapa. Categoria com subcategorias continua só abrindo a lista. Voltando",
-      "para a etapa (ou abrindo a lista com algo já escolhido), \"Todas\" abre mostrando a",
-      "categoria escolhida e as subcategorias dela."
+      "Troca: campo \"Cliente dá de volta\" (vazio = calculada); mostra por quanto o meu sai de fato, desconto sobre o preço pedido, volta mínima para empatar e a sem risco; cada cenário separa o lucro no meu aparelho e no que entra.",
+      "Calculadora guarda os valores no aparelho (sobrevive ao app ser fechado).",
+      "lib/sessaoApp: ao sair do app grava a rota e o formulário aberto; ao reabrir volta para a tela e reabre o formulário preenchido (adição rápida, novo lançamento, compra no cartão, detalhe/edição de registro, venda e produto do Brick) via RetomarGlobal."
     ]
   },
   {
-    "hash": "4142a44",
+    "hash": "39587eb",
+    "data": "2026-12-13",
+    "titulo": "Calculadora Troca com volta do cliente e lucro detalhado; app retoma tela e formulário ao reabrir",
+    "itens": [
+      "Troca: campo \"Cliente dá de volta\" (vazio = calculada); mostra por quanto o meu sai de fato, desconto sobre o preço pedido, volta mínima para empatar e a sem risco; cada cenário separa o lucro no meu aparelho e no que entra.",
+      "Calculadora guarda os valores no aparelho (sobrevive ao app ser fechado).",
+      "lib/sessaoApp: ao sair do app grava a rota e o formulário aberto; ao reabrir volta para a tela e reabre o formulário preenchido (adição rápida, novo lançamento, compra no cartão, detalhe/edição de registro, venda e produto do Brick) via RetomarGlobal."
+    ]
+  },
+  {
+    "hash": "a3c654d",
     "data": "2026-12-13",
     "titulo": "Adição rápida: escolher ou criar subcategoria já segue para a próxima etapa",
     "itens": [

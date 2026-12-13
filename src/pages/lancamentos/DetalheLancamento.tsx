@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
+import { useRetomavel } from "@/lib/sessaoApp"
 import { ArrowDownIcon, ArrowUpIcon, CreditCardIcon, RepeatIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { formatarHora, temColunaHora } from "@/lib/hora"
@@ -104,6 +105,12 @@ export function DetalheLancamento({
       })
   }, [salvo, chaveRascunho, inicial])
   const sujo = JSON.stringify(form) !== JSON.stringify(inicial)
+  // App fechado com o registro aberto: reabre (e, se estava editando, com o que mudou) — ver lib/sessaoApp
+  useRetomavel(
+    true,
+    () => ({ tipo: "transacao", chave: chaveRascunho, args: { item } }),
+    () => (sujo ? form : null),
+  )
   const pagamentoFatura = item.natureza === "pagamento_fatura"
   const receita = form.natureza === "receita"
   const valido = form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && !!form.data

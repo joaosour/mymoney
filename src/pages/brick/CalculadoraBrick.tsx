@@ -59,17 +59,40 @@ const SUBS: [Sub, string, ReactNode][] = [
   ["modelos", "Modelos", <SmartphoneIcon key="m" className="size-3.5" />],
 ]
 
-// Os valores ficam enquanto o app está aberto (trocar de aba e voltar não perde a conta)
-const memoria: {
+// Os valores ficam guardados no aparelho: trocar de aba, sair do app ou ele reiniciar não perde a conta
+type Memoria = {
   sub: Sub
   venda: { custo: number | null; gastos: number | null; preco: number | null; taxa: string; adicionais: ItemAdicional[] }
   troca: FormTroca
   comparar: { a: OpcaoForm; b: OpcaoForm }
-} = {
-  sub: "venda",
-  venda: { custo: null, gastos: null, preco: null, taxa: "", adicionais: [] },
-  troca: trocaVazia(),
-  comparar: { a: { modelo: "", qtd: "2", custo: null, venda: null, giro: "" }, b: { modelo: "", qtd: "1", custo: null, venda: null, giro: "" } },
+}
+const CHAVE_MEMORIA = "mymoney:calculadora-brick"
+const memoria: Memoria = (() => {
+  const padrao: Memoria = {
+    sub: "venda",
+    venda: { custo: null, gastos: null, preco: null, taxa: "", adicionais: [] },
+    troca: trocaVazia(),
+    comparar: { a: { modelo: "", qtd: "2", custo: null, venda: null, giro: "" }, b: { modelo: "", qtd: "1", custo: null, venda: null, giro: "" } },
+  }
+  try {
+    const g = JSON.parse(localStorage.getItem(CHAVE_MEMORIA) ?? "null") as Partial<Memoria> | null
+    if (!g) return padrao
+    return { ...padrao, ...g, venda: { ...padrao.venda, ...g.venda }, troca: { ...padrao.troca, ...g.troca }, comparar: { ...padrao.comparar, ...g.comparar } }
+  } catch {
+    return padrao
+  }
+})()
+function guardarMemoria() {
+  try {
+    localStorage.setItem(CHAVE_MEMORIA, JSON.stringify(memoria))
+  } catch {
+    /* sem armazenamento */
+  }
+}
+// Grava ao sair do app (ou ao recarregar): é quando o celular pode fechar o app sem avisar
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && guardarMemoria())
+  window.addEventListener("pagehide", guardarMemoria)
 }
 type FormTroca = {
   meuCusto: number | null
@@ -80,6 +103,8 @@ type FormTroca = {
   entradaGastos: number | null
   entradaRevenda: number | null
   entradaModelo: string
+  /** Volta combinada com o cliente (null: preço na troca − pago no aparelho dele) */
+  volta: number | null
   decrementos: DecrementoMarcado[]
   /** Valores que vieram do cadastro (para avisar quando ele mudar) */
   vinculos: Vinculos
@@ -88,7 +113,7 @@ type FormTroca = {
   simNome: string
 }
 function trocaVazia(): FormTroca {
-  return { meuCusto: null, meuPreco: null, semTroca: null, meuModeloId: null, entradaValor: null, entradaGastos: null, entradaRevenda: null, entradaModelo: "", decrementos: [], vinculos: {}, simId: null, simNome: "" }
+  return { meuCusto: null, meuPreco: null, semTroca: null, meuModeloId: null, entradaValor: null, entradaGastos: null, entradaRevenda: null, entradaModelo: "", volta: null, decrementos: [], vinculos: {}, simId: null, simNome: "" }
 }
 /** Nome de cada campo que pode vir do cadastro (no aviso de preço alterado) */
 const ROTULOS_TROCA: Record<string, string> = { meuCusto: "Custo do meu aparelho", meuPreco: "Preço na troca", entradaValor: "Pego por", entradaRevenda: "Vou vender por" }
@@ -169,14 +194,14 @@ function Bloco({ titulo, descricao, tom = "emerald", children }: { titulo: strin
   )
 }
 
-function Campo({ rotulo, valor, onChange, ajuda, id }: { rotulo: string; valor: number | null; onChange: (v: number | null) => void; ajuda?: ReactNode; id: string }) {
+function Campo({ rotulo, valor, onChange, ajuda, id, placeholder }: { rotulo: string; valor: number | null; onChange: (v: number | null) => void; ajuda?: ReactNode; id: string; placeholder?: string }) {
   const modo = useModoValor()
   return (
     <div className="grid min-w-0 content-start gap-1">
       <Label htmlFor={id} className="text-xs">
         {rotulo}
       </Label>
-      <MoneyInput id={id} modo={modo} value={valor} onValueChange={onChange} />
+      <MoneyInput id={id} modo={modo} value={valor} onValueChange={onChange} placeholder={placeholder} />
       {ajuda && <span className="text-[11px] text-muted-foreground">{ajuda}</span>}
     </div>
   )
@@ -520,9 +545,13 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
       entradaValor: v0(pagoX),
       entradaGastos: v0(x.entradaGastos),
       entradaRevenda: v0(x.entradaRevenda),
+      volta: x.volta,
     })
   const r = contas(f, pago)
-  const pronto = f.meuCusto != null && f.meuPreco != null && f.entradaValor != null
+  const pronto = f.meuCusto != null && (f.meuPreco != null || f.volta != null) && f.entradaValor != null
+  const nomeMeu = meuModelo ? nomeCompleto(meuModelo) : "Meu aparelho"
+  const nomeEntra = entradaModelo ? nomeCompleto(entradaModelo) : "O que entra"
+  const gastosEntra = v0(f.entradaGastos)
   const hEntrada = entradaModelo ? historicos.get(chaveDe(entradaModelo)) : null
   const giroEntrada = entradaModelo ? giroDe(entradaModelo, hEntrada ?? null) : null
   const mudancas = mudancasDePadrao(f.vinculos, modelos, decrementadores)
@@ -681,24 +710,73 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
         )}
       </Bloco>
 
-      <Bloco titulo="Resultado" tom="sky" descricao={pronto ? `O cliente paga ${formatarMoeda(r.volta)} + o aparelho dele.` : "Preencha custo, preço e o valor do aparelho que entra."}>
+      <Bloco titulo="Volta do cliente" descricao="Quanto o cliente dá em dinheiro, além do aparelho dele." tom="emerald">
+        <Campo
+          id="ct-volta"
+          rotulo="Cliente dá de volta"
+          valor={f.volta}
+          // Vazio: a volta calculada aparece apagada no campo
+          placeholder={f.meuPreco != null && f.entradaValor != null ? formatarMoeda(r.volta).replace(/^R\$\s*/, "") : undefined}
+          onChange={(v) => set({ volta: v })}
+          ajuda={
+            f.volta == null ? (
+              f.meuPreco != null && f.entradaValor != null ? (
+                `Vazio: ${formatarMoeda(r.volta)} (preço na troca − o que pago no dele). Digite se o cliente propôs outro valor.`
+              ) : (
+                "Quanto o cliente propôs dar em dinheiro (ou deixe vazio para calcular pelo preço na troca)."
+              )
+            ) : (
+              <>
+                O meu sai por {formatarMoeda(r.precoMeu)}
+                {f.meuPreco != null && Math.abs(r.descontoNoMeu) > 0.005 && (r.descontoNoMeu > 0 ? ` (${formatarMoeda(r.descontoNoMeu)} de desconto sobre ${formatarMoeda(f.meuPreco)})` : ` (${formatarMoeda(-r.descontoNoMeu)} acima de ${formatarMoeda(f.meuPreco)})`)}.{" "}
+                <button type="button" className="underline underline-offset-2" onClick={() => set({ volta: null })}>
+                  Usar a calculada
+                </button>
+              </>
+            )
+          }
+        />
+        {f.meuCusto != null && f.entradaValor != null && f.entradaRevenda != null && (
+          <Linhas
+            itens={[
+              { rotulo: "Volta mínima para empatar com vender sem troca", valor: formatarMoeda(r.voltaMinima) },
+              { rotulo: "Sem risco (mesmo se o dele sair só pelo que paguei)", valor: formatarMoeda(r.voltaSegura) },
+            ]}
+          />
+        )}
+      </Bloco>
+
+      <Bloco titulo="Resultado" tom="sky" descricao={pronto ? `O cliente paga ${formatarMoeda(r.volta)} + o aparelho dele.` : "Preencha custo, preço (ou a volta) e o valor do aparelho que entra."}>
         {pronto && (
           <>
             <div className="grid gap-1.5">
-              <Cenario rotulo="Sem troca" detalhe={`Vende o seu por ${formatarMoeda(v0(semTroca))}`} lucro={r.semTroca} />
+              <Cenario
+                rotulo="Sem troca"
+                detalhe={`Vende o seu por ${formatarMoeda(v0(semTroca))}`}
+                lucro={r.semTroca}
+                partes={[{ rotulo: nomeMeu, conta: `${formatarMoeda(v0(semTroca))} − custo ${formatarMoeda(v0(f.meuCusto))}`, valor: r.semTroca }]}
+              />
               <Cenario
                 rotulo="Troca · vendendo pelo preço"
                 detalhe={`O que entra sai por ${formatarMoeda(v0(f.entradaRevenda))}`}
                 lucro={r.otimista.lucro}
                 diferenca={r.otimista.diferenca}
                 tom="violet"
+                partes={[
+                  { rotulo: nomeMeu, conta: `sai por ${formatarMoeda(r.precoMeu)} (${formatarMoeda(r.volta)} + ${formatarMoeda(v0(pago))}) − custo ${formatarMoeda(v0(f.meuCusto))}`, valor: r.otimista.lucroMeu },
+                  { rotulo: nomeEntra, conta: `vendo por ${formatarMoeda(v0(f.entradaRevenda))} − pago ${formatarMoeda(v0(pago))}${gastosEntra ? ` − gastos ${formatarMoeda(gastosEntra)}` : ""}`, valor: r.otimista.lucroEntrada },
+                ]}
               />
               <Cenario
                 rotulo="Troca · conservador"
-                detalhe={`O que entra só sai pelo que paguei (${formatarMoeda(v0(pago))})${v0(f.entradaGastos) ? ", perdendo os gastos" : ""}`}
+                detalhe={`O que entra só sai pelo que paguei (${formatarMoeda(v0(pago))})${gastosEntra ? ", perdendo os gastos" : ""}`}
                 lucro={r.conservador.lucro}
                 diferenca={r.conservador.diferenca}
                 tom="amber"
+                partes={[
+                  { rotulo: nomeMeu, conta: `sai por ${formatarMoeda(r.precoMeu)} − custo ${formatarMoeda(v0(f.meuCusto))}`, valor: r.conservador.lucroMeu },
+                  { rotulo: nomeEntra, conta: `vendo por ${formatarMoeda(v0(pago))} − pago ${formatarMoeda(v0(pago))}${gastosEntra ? ` − gastos ${formatarMoeda(gastosEntra)}` : ""}`, valor: r.conservador.lucroEntrada },
+                ]}
               />
             </div>
             <Linhas
@@ -709,7 +787,6 @@ function Troca({ produtos, modelos, historicos }: { produtos: ProdutoCompleto[];
                   valor: formatarMoeda(Math.abs(r.caixaNaHora)),
                   classe: r.caixaNaHora < 0 ? "text-amber-300" : "text-emerald-300",
                 },
-                { rotulo: "Lucro só no aparelho que entra", valor: formatarMoeda(r.lucroEntrada), classe: corLucro(r.lucroEntrada) },
                 { rotulo: "Para empatar, o que entra precisa sair por", valor: formatarMoeda(r.empate), destaque: true },
               ]}
             />
@@ -1071,22 +1148,52 @@ function AvisoMudancas({
   )
 }
 
-function Cenario({ rotulo, detalhe, lucro, diferenca, tom = "emerald" }: { rotulo: string; detalhe: string; lucro: number; diferenca?: number; tom?: "emerald" | "violet" | "amber" }) {
+function Cenario({
+  rotulo,
+  detalhe,
+  lucro,
+  diferenca,
+  tom = "emerald",
+  partes,
+}: {
+  rotulo: string
+  detalhe: string
+  lucro: number
+  diferenca?: number
+  tom?: "emerald" | "violet" | "amber"
+  /** De onde vem o lucro (ex.: quanto ganho no meu e quanto no que entra) */
+  partes?: { rotulo: string; conta: string; valor: number }[]
+}) {
   const cores = { emerald: "bg-emerald-500/[0.06] ring-emerald-400/15", violet: "bg-violet-500/[0.06] ring-violet-400/15", amber: "bg-amber-500/[0.06] ring-amber-400/15" }
   return (
-    <div className={cn("flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 ring-1", cores[tom])}>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm">{rotulo}</p>
-        <p className="text-[11px] break-words text-muted-foreground">{detalhe}</p>
+    <div className={cn("grid min-w-0 gap-1.5 rounded-lg px-2.5 py-2 ring-1", cores[tom])}>
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm">{rotulo}</p>
+          <p className="text-[11px] break-words text-muted-foreground">{detalhe}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={cn("text-sm font-semibold tabular-nums", corLucro(lucro))}>{formatarMoeda(lucro)}</p>
+          {diferenca !== undefined && (
+            <p className={cn("text-[11px] tabular-nums", Math.abs(diferenca) < 0.005 ? "text-muted-foreground" : corLucro(diferenca))}>
+              {Math.abs(diferenca) < 0.005 ? "igual" : sinal(diferenca)} vs sem troca
+            </p>
+          )}
+        </div>
       </div>
-      <div className="shrink-0 text-right">
-        <p className={cn("text-sm font-semibold tabular-nums", corLucro(lucro))}>{formatarMoeda(lucro)}</p>
-        {diferenca !== undefined && (
-          <p className={cn("text-[11px] tabular-nums", Math.abs(diferenca) < 0.005 ? "text-muted-foreground" : corLucro(diferenca))}>
-            {Math.abs(diferenca) < 0.005 ? "igual" : sinal(diferenca)} vs sem troca
-          </p>
-        )}
-      </div>
+      {partes && partes.length > 0 && (
+        <dl className="grid gap-1 border-t border-white/10 pt-1.5">
+          {partes.map((p, i) => (
+            <div key={i} className="flex items-baseline justify-between gap-2 text-[11px]">
+              <dt className="min-w-0">
+                <span className="text-foreground/85">{p.rotulo}</span>
+                <span className="block break-words text-muted-foreground tabular-nums">{p.conta}</span>
+              </dt>
+              <dd className={cn("shrink-0 font-medium tabular-nums", corLucro(p.valor))}>{sinal(p.valor)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   )
 }

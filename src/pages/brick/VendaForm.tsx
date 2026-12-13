@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
+import { useRetomavel } from "@/lib/sessaoApp"
 import { FaixaTrava } from "@/components/FaixaTrava"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
@@ -261,6 +262,13 @@ function FormVenda({
       setSalvando(false)
     }
   }
+
+  // App fechado com a venda aberta: reabre preenchida (ver lib/sessaoApp)
+  useRetomavel(
+    true,
+    () => ({ tipo: "venda", chave: chaveRascunho, args: { produto: inicial, transacao, travado: bloqueado } }),
+    (): RascunhoVenda => ({ produtoId, valor, data, obs, comprador, compradorContato, compradorEndereco, negociante, negocianteContato, pagamento, adicionais, linhasPag }),
+  )
 
   async function sair() {
     const sujo = adicionais.length > 0 || comprador.trim() !== (inicial?.comprador ?? "") || valor !== (inicial?.preco_venda_final ?? inicial?.preco_venda ?? null)

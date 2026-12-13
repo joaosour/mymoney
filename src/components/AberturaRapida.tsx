@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react"
-import { ouvirReabrirRapida } from "@/lib/rascunhoRapida"
+import { guardarRascunhoRapida, ouvirReabrirRapida, type RascunhoRapida } from "@/lib/rascunhoRapida"
+import { formParaRetomar, pegarFormParaRetomar } from "@/lib/sessaoApp"
 
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
@@ -15,6 +16,12 @@ const AdicaoRapida = lazy(() => carregarFormulario().then((m) => ({ default: m.A
 
 // Só uma vez por abertura do app (trocar de tela não reabre)
 let jaAbriu = false
+
+// O app foi fechado pelo sistema com um formulário aberto (lib/sessaoApp): se era a adição rápida,
+// ela reabre como estava; se era outro, ele é quem reabre (RetomarGlobal) e esta não abre por cima
+const retomarRapida = formParaRetomar()?.tipo === "rapida"
+const retomarOutro = !!formParaRetomar() && !retomarRapida
+if (retomarRapida) void carregarFormulario()
 
 // Atalho do iPhone/Android: abrir o app em "/?rapido=conta" (ou cartao) abre o formulário na hora,
 // mesmo com a abertura automática desligada. O parâmetro some do endereço logo em seguida.
@@ -48,7 +55,17 @@ export function AberturaRapida() {
   const pronto = !!config.data && !!contas.data?.length
   if (!jaAbriu) {
     // A adição rápida tem prioridade: o aviso de pendências espera ela fechar
-    if (pedidoUrl && pronto) {
+    if (retomarOutro) {
+      jaAbriu = true
+    } else if (retomarRapida && pronto) {
+      jaAbriu = true
+      const r = pegarFormParaRetomar(["rapida"])
+      if (r?.dados) guardarRascunhoRapida(r.dados as RascunhoRapida)
+      queueMicrotask(() => definirAbertura("rapida-aberta"))
+      setAberto(true)
+    } else if (retomarRapida && !config.isError && !(contas.data && contas.data.length === 0)) {
+      // espera config e contas chegarem
+    } else if (pedidoUrl && pronto) {
       jaAbriu = true
       queueMicrotask(() => definirAbertura("rapida-aberta"))
       setAberto(true)

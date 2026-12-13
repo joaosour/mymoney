@@ -19,6 +19,7 @@ import { supabaseConfigurado } from "@/lib/supabase"
 import { useNavegacao } from "@/lib/useNavegacao"
 import { AlbumGlobal } from "@/components/Album"
 import { VendaGlobal } from "@/components/VendaGlobal"
+import { RetomarGlobal } from "@/components/RetomarGlobal"
 import { ouvirPedidoFlash, pedidoFlash } from "@/lib/pagarPeloFlash"
 const PagarPeloFlashGlobal = lazy(() => import("@/components/PagarPeloFlash"))
 import type { ItemNavegacao } from "@/navigation"
@@ -245,6 +246,7 @@ export function AppLayout() {
       <ProtecaoErro discreto reiniciarCom={location.pathname}><DecisoesBrick /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><AlbumGlobal /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><VendaGlobal /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><RetomarGlobal /></ProtecaoErro>
       {flashAberto && (
         <ProtecaoErro discreto reiniciarCom={location.pathname}>
           <Suspense fallback={null}>

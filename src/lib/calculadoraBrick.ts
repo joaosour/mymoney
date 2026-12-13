@@ -142,33 +142,49 @@ export type EntradaTroca = {
   entradaGastos: number
   /** Por quanto pretendo vender o aparelho que entra */
   entradaRevenda: number
+  /**
+   * O que o cliente dá de volta em dinheiro, quando combinado direto (ex.: "dou 1.000 + o meu").
+   * Sem ele, a volta é o preço na troca − o valor do aparelho que entra.
+   */
+  volta?: number | null
 }
 
-export type Cenario = { lucro: number; diferenca: number }
+/** Lucro de um cenário, separado no que ganho com o meu aparelho e com o que entra */
+export type Cenario = { lucro: number; diferenca: number; lucroMeu: number; lucroEntrada: number }
 
 export function calcularTroca(e: EntradaTroca) {
   const semTroca = r2(e.precoSemTroca - e.meuCusto)
   /** O que o cliente paga em dinheiro na troca */
-  const volta = r2(e.meuPreco - e.entradaValor)
+  const volta = r2(e.volta ?? e.meuPreco - e.entradaValor)
+  /** Por quanto o meu aparelho sai de fato: a volta + o valor que dou no aparelho que entra */
+  const precoMeu = r2(volta + e.entradaValor)
+  /** Desconto (+) ou ágio (−) em relação ao preço que pedi na troca, quando a volta foi combinada à parte */
+  const descontoNoMeu = r2(e.meuPreco - precoMeu)
+  /** Lucro só no meu aparelho, vendido por `precoMeu` */
+  const lucroMeu = r2(precoMeu - e.meuCusto)
   /** Dinheiro que entra na hora menos o custo do meu aparelho (negativo = dinheiro preso no aparelho que entrou) */
   const caixaNaHora = r2(volta - e.meuCusto - e.entradaGastos)
   const cenario = (revendaEntrada: number): Cenario => {
-    const lucro = r2(volta + revendaEntrada - e.entradaGastos - e.meuCusto)
-    return { lucro, diferenca: r2(lucro - semTroca) }
+    const lucroEntrada = r2(revendaEntrada - e.entradaValor - e.entradaGastos)
+    const lucro = r2(lucroMeu + lucroEntrada)
+    return { lucro, diferenca: r2(lucro - semTroca), lucroMeu, lucroEntrada }
   }
   const otimista = cenario(e.entradaRevenda)
   // Conservador: o aparelho que entra só sai pelo valor que dei nele (os gastos com ele se perdem)
   const conservador = cenario(e.entradaValor)
   // Por quanto o aparelho que entra precisa sair para a troca empatar com vender sem troca
   const empate = r2(e.precoSemTroca - volta + e.entradaGastos)
-  const lucroEntrada = r2(e.entradaRevenda - e.entradaValor - e.entradaGastos)
+  const lucroEntrada = otimista.lucroEntrada
   /** Desconto que dei no meu aparelho por fazer a troca (o meu preço na troca acima do sem troca é ágio) */
-  const agioNoMeu = r2(e.meuPreco - e.precoSemTroca)
+  const agioNoMeu = r2(precoMeu - e.precoSemTroca)
+  // Volta mínima para a troca empatar com vender sem troca (no esperado e no conservador)
+  const voltaMinima = r2(e.precoSemTroca - e.entradaRevenda + e.entradaGastos)
+  const voltaSegura = r2(e.precoSemTroca - e.entradaValor + e.entradaGastos)
   // vale: não perde nem no pior caso e ganha no esperado; empata: dá no mesmo; so-otimista: só compensa se revender bem
   const naoPerde = conservador.diferenca >= -0.005
   const ganha = otimista.diferenca > 0.005
   const veredito: "vale" | "empata" | "nao-vale" | "so-otimista" = naoPerde && ganha ? "vale" : naoPerde ? "empata" : ganha ? "so-otimista" : "nao-vale"
-  return { semTroca, volta, caixaNaHora, otimista, conservador, empate, lucroEntrada, agioNoMeu, veredito }
+  return { semTroca, volta, precoMeu, descontoNoMeu, lucroMeu, caixaNaHora, otimista, conservador, empate, lucroEntrada, agioNoMeu, voltaMinima, voltaSegura, veredito }
 }
 
 // ---------------------------------------------------------------------------

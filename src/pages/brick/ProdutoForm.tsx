@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
+import { useRetomavel } from "@/lib/sessaoApp"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
@@ -233,6 +234,12 @@ function FormProduto({
   // Lançar a compra no extrato ao salvar (abre a transação da compra já preenchida)
   // (no cadastro já vem ligado; na edição fica desligado até você ligar)
   const [lancarCompra, setLancarCompra] = useState(salvo?.lancarCompra ?? !editar)
+  // App fechado com o cadastro aberto: reabre preenchido (as fotos ainda não enviadas não voltam)
+  useRetomavel(
+    true,
+    () => ({ tipo: "produto", chave: chaveRascunho, args: { editar, statusInicial, compraInicial, travado: bloqueado } }),
+    (): RascunhoProduto => ({ form, linhasPag, venderAgora, lancarCompra }),
+  )
   useEffect(() => {
     if (salvo)
       avisarRascunhoRecuperado(() => {

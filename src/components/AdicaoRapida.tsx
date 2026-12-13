@@ -52,6 +52,7 @@ import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
 import { guardarRascunhoRapida, pegarRascunhoRapida } from "@/lib/rascunhoRapida"
+import { useRetomavel } from "@/lib/sessaoApp"
 
 export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao | "confirmarData"
@@ -213,6 +214,12 @@ export function AdicaoRapida({
   })
   const [form, setForm] = useState<Form>(vazio)
   const [i, setI] = useState(0)
+  // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
+  useRetomavel(
+    aberto,
+    () => ({ tipo: "rapida" }),
+    () => ({ modo, form, i, confirmando }),
+  )
   // Campo aberto pela fileira de progresso que não é uma das etapas (ex.: Origem quando ela está
   // desligada nas configurações): aparece no lugar da etapa e, ao concluir, volta para ela
   const [avulso, setAvulso] = useState<Passo | null>(null)

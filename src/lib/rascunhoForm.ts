@@ -4,6 +4,7 @@
 import { toast } from "sonner"
 
 import { perguntarComExtra } from "@/components/Pergunta"
+import { dadosRetomados, esquecerRetomados } from "@/lib/sessaoApp"
 
 const PREFIXO = "mymoney:rascunho:"
 /** Rascunhos mais velhos que isto são esquecidos */
@@ -12,6 +13,9 @@ const VALIDADE = 30 * 24 * 60 * 60 * 1000
 type Guardado<T> = { em: number; valor: T }
 
 export function lerRascunho<T>(chave: string): T | null {
+  // O app foi fechado com este formulário aberto: volta como estava (vem antes do rascunho salvo)
+  const retomado = dadosRetomados<T>(chave)
+  if (retomado != null) return retomado
   try {
     const bruto = localStorage.getItem(PREFIXO + chave)
     if (!bruto) return null
@@ -36,6 +40,7 @@ export function gravarRascunho<T>(chave: string, valor: T) {
 }
 
 export function apagarRascunho(chave: string) {
+  esquecerRetomados(chave)
   try {
     localStorage.removeItem(PREFIXO + chave)
   } catch {

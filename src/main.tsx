@@ -9,6 +9,7 @@ import { centralizarTrilhos } from './lib/trilho'
 import { queryClient } from './lib/queryClient'
 import { guardarConsultas, restaurarConsultas } from './lib/cacheConsultas'
 import { avisarTempoDeAbertura } from './lib/tempoAbertura'
+import { restaurarRota, vigiarSessao } from './lib/sessaoApp'
 
 // iPhone instalado: correção escolhida para a faixa embaixo da barra (Configurações)
 aplicarModoTelaIos()
@@ -20,6 +21,10 @@ registrarServiceWorker()
 vigiarVersaoNova()
 // Filtros que deslizam para o lado: o item tocado vem para o centro
 centralizarTrilhos()
+
+// O app foi fechado pelo sistema numa tela: volta para ela (e o formulário aberto, se havia)
+restaurarRota()
+vigiarSessao()
 
 // Abre já com os dados da última vez (guardados no aparelho); a versão nova chega por trás.
 // Espera no máximo 300 ms por eles: se demorar, abre do jeito normal e eles entram depois.
