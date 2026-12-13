@@ -573,6 +573,7 @@ export function AdicaoRapida({
             )}
             <ChipsCategoria
               refBusca={foco}
+              onConcluir={() => (avulso ? irParaAvulso(null) : i < passos.length - 1 ? irPara(i + 1) : undefined)}
               abrir={abrirCat}
               tipo={modo === "conta" ? form.tipo : "despesa"}
               valor={form.categoria_id}

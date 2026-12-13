@@ -24,7 +24,13 @@ export function ChipsCategoria({
   focarBusca,
   abrir,
   refBusca,
+  onConcluir,
 }: {
+  /**
+   * Escolha "final" (subcategoria, "Sem subcategoria" ou uma sub criada): quem usa pode seguir
+   * sozinho (a adição rápida vai para a próxima etapa). Categoria com subs só abre a lista.
+   */
+  onConcluir?: (id: string) => void
   /** Ref do campo de busca (ex.: a adição rápida põe o cursor nele ao chegar na etapa) */
   refBusca?: Ref<HTMLInputElement>
   /** Abre a lista de subcategorias (e o Criar) desta categoria; muda o `vez` para abrir de novo */
@@ -85,8 +91,9 @@ export function ChipsCategoria({
   // Qual categoria está com as subcategorias abertas (independe da escolhida)
   const [aberta, setAberta] = useState<string | null>(maeAtual)
   const [busca, setBusca] = useState("")
-  // "Todas (A–Z)" começa recolhida: à vista só as mais usadas (a busca procura em todas)
-  const [verTodas, setVerTodas] = useState(false)
+  // "Todas (A–Z)" começa recolhida, sem escolha: à vista só as mais usadas (a busca procura em todas)
+  // Já com uma escolha (ex.: voltou para a etapa): abre mostrando a categoria e as subs dela
+  const [verTodas, setVerTodas] = useState(!!valor)
   // Pedido de fora (ex.: tocou numa categoria sugerida): abre a lista e as subcategorias dela
   useEffect(() => {
     if (!abrir) return
@@ -142,8 +149,9 @@ export function ChipsCategoria({
       escolher(r.id, { nome: r.nome, paiNome: todasCats.find((c) => c.id === pai)?.nome ?? null, tipo })
       setCriandoEm(null)
       setNomeSub("")
-      depoisDaBusca()
       toast.success(r.jaExistia ? `“${r.nome}” já existia: selecionada` : `Subcategoria “${r.nome}” criada`)
+      if (onConcluir) return onConcluir(r.id)
+      depoisDaBusca()
     } catch (e) {
       toast.error("Não foi possível criar", { description: (e as Error).message })
     }
@@ -174,8 +182,9 @@ export function ChipsCategoria({
       setVerTodas(true)
       setBusca("")
       setComoSub(false)
-      depoisDaBusca()
       toast.success(r.jaExistia ? `“${r.nome}” já existia: selecionada` : `Categoria “${r.nome}” criada`)
+      if (pai && onConcluir) return onConcluir(r.id)
+      depoisDaBusca()
     } catch (e) {
       toast.error("Não foi possível criar", { description: (e as Error).message })
     }
@@ -249,6 +258,7 @@ export function ChipsCategoria({
                 setAberta(c.categoria_pai_id ?? c.id)
                 setVerTodas(true)
                 setBusca("")
+                if (c.nivel && onConcluir) return onConcluir(c.id)
                 depoisDaBusca()
               }}
               className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
@@ -325,6 +335,11 @@ export function ChipsCategoria({
                     key={c.id}
                     type="button"
                     onClick={() => {
+                      // Subcategoria com quem segue sozinho: escolhe (sem desmarcar) e segue
+                      if (c.nivel && onConcluir) {
+                        escolher(c.id)
+                        return onConcluir(c.id)
+                      }
                       escolher(valor === c.id ? null : c.id)
                       setAberta(c.categoria_pai_id ?? c.id)
                       // Abre a lista com as subcategorias da categoria (ou as irmãs da sub) e o Criar
@@ -398,11 +413,22 @@ export function ChipsCategoria({
                         <CornerDownRightIcon className="size-3.5" /> Subcategoria de {c.nome}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        <button type="button" onClick={() => escolher(c.id)} className={chipSub(valor === c.id)}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            escolher(c.id)
+                            onConcluir?.(c.id)
+                          }}
+                          className={chipSub(valor === c.id)}
+                        >
                           Sem subcategoria
                         </button>
                         {filhasDe(c.id).map((f) => (
-                          <button key={f.id} type="button" onClick={() => escolher(valor === f.id ? c.id : f.id)} className={chipSub(valor === f.id)}>
+                          <button key={f.id} type="button" onClick={() => {
+                              if (!onConcluir) return escolher(valor === f.id ? c.id : f.id)
+                              escolher(f.id)
+                              onConcluir(f.id)
+                            }} className={chipSub(valor === f.id)}>
                             {f.nome}
                           </button>
                         ))}
