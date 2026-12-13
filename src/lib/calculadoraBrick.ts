@@ -214,6 +214,9 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 export function useModelos() {
   return useQuery({
     queryKey: ["brick", "modelos"],
+    // "Tabela ainda não existe" (null) não fica guardado: depois de rodar a migração já aparece
+    staleTime: (q) => (q.state.data === null ? 0 : 5 * 60 * 1000),
+    refetchOnMount: (q) => (q.state.data === null ? "always" : true),
     enabled: !!supabase,
     queryFn: async () => {
       const r = await db().from("brick_modelos").select("*").limit(1000)
@@ -265,6 +268,9 @@ export const somaDecrementos = (l: DecrementoMarcado[]) => r2(l.reduce((a, d) =>
 export function useDecrementadores() {
   return useQuery({
     queryKey: ["brick", "decrementadores"],
+    // "Tabela ainda não existe" (null) não fica guardado: depois de rodar a migração já aparece
+    staleTime: (q) => (q.state.data === null ? 0 : 5 * 60 * 1000),
+    refetchOnMount: (q) => (q.state.data === null ? "always" : true),
     enabled: !!supabase,
     queryFn: async () => {
       const r = await db().from("brick_decrementadores").select("*").order("ordem").order("nome").limit(200)
@@ -342,6 +348,9 @@ export function mudancasDePadrao(vinculos: Vinculos, modelos: Modelo[], decremen
 export function useSimulacoes(tipo: Simulacao["tipo"]) {
   return useQuery({
     queryKey: ["brick", "simulacoes", tipo],
+    // "Tabela ainda não existe" (null) não fica guardado: depois de rodar a migração já aparece
+    staleTime: (q) => (q.state.data === null ? 0 : 5 * 60 * 1000),
+    refetchOnMount: (q) => (q.state.data === null ? "always" : true),
     enabled: !!supabase,
     queryFn: async () => {
       const r = await db().from("brick_simulacoes").select("*").eq("tipo", tipo).order("atualizado_em", { ascending: false }).limit(200)
