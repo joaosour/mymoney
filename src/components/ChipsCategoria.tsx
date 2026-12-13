@@ -68,6 +68,7 @@ export function ChipsCategoria({
         onChange(r.id)
         setTipo(tipoInicial)
         setAberta(pai?.id ?? r.id)
+        setVerTodas(true)
         const rotulo = c.paiNome ? `${c.paiNome} › ${c.nome}` : c.nome
         toast.success(r.jaExistia ? `Usando “${rotulo}” de ${nomeDoTipo}` : `“${rotulo}” criada também em ${nomeDoTipo}`)
       } catch (e) {
@@ -167,6 +168,7 @@ export function ChipsCategoria({
       escolher(r.id, { nome: r.nome, paiNome: pai ? (todasCats.find((c) => c.id === pai)?.nome ?? null) : null, tipo })
       // Abre as subcategorias (e o Criar) logo abaixo: da mãe, ou da própria categoria nova
       setAberta(pai ?? r.id)
+      setVerTodas(true)
       setBusca("")
       setComoSub(false)
       depoisDaBusca()
@@ -241,6 +243,7 @@ export function ChipsCategoria({
               onClick={() => {
                 escolher(c.id)
                 setAberta(c.categoria_pai_id ?? c.id)
+                setVerTodas(true)
                 setBusca("")
                 depoisDaBusca()
               }}
@@ -320,8 +323,8 @@ export function ChipsCategoria({
                     onClick={() => {
                       escolher(valor === c.id ? null : c.id)
                       setAberta(c.categoria_pai_id ?? c.id)
-                      // Categoria (não sub): abre a lista para escolher ou criar a subcategoria
-                      if (!c.categoria_pai_id) setVerTodas(true)
+                      // Abre a lista com as subcategorias da categoria (ou as irmãs da sub) e o Criar
+                      setVerTodas(true)
                     }}
                     className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
                   >
