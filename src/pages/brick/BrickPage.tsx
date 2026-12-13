@@ -38,11 +38,13 @@ import { PedidoDialog } from "./PedidoForm"
 import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { VendaDialog } from "./VendaForm"
+import { CalculadoraBrick } from "./CalculadoraBrick"
 
-type Aba = "painel" | "analise" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
+type Aba = "painel" | "analise" | "calculadora" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
 const ABAS: [Aba, string][] = [
   ["painel", "Painel"],
   ["analise", "Análise"],
+  ["calculadora", "Calculadora"],
   ["investimentos", "Investimentos"],
   ["estoque", "Estoque"],
   ["produtos", "Produtos"],
@@ -233,6 +235,8 @@ export function BrickPage() {
         <PainelBrick produtos={lista} organizando={organizando} onConcluirOrganizar={() => setOrganizando(false)} onAbrirDevolucoes={() => setAba("devolucoes")} onEditarProduto={(p) => setProdutoDialog({ editar: p, travado: true })} onEditarVenda={(p) => setVendaDialog({ produto: p, travado: true })} />
       ) : aba === "analise" ? (
         <AnaliseBrick produtos={lista} onAbrirVenda={(p) => setVendaDialog({ produto: p, travado: true })} onAbrirProduto={(p) => setProdutoDialog({ editar: p, travado: true })} />
+      ) : aba === "calculadora" ? (
+        <CalculadoraBrick produtos={lista} />
       ) : aba === "interessados" ? (
         <InteressadosBrick produtos={lista} />
       ) : aba === "devolucoes" ? (
