@@ -223,8 +223,6 @@ export function AdicaoRapida({
   // Campo aberto pela fileira de progresso que não é uma das etapas (ex.: Origem quando ela está
   // desligada nas configurações): aparece no lugar da etapa e, ao concluir, volta para ela
   const [avulso, setAvulso] = useState<Passo | null>(null)
-  // Tocou numa categoria sugerida que é "mãe": abre as subcategorias dela (e o Criar) na lista
-  const [abrirCat, setAbrirCat] = useState<{ id: string; vez: number } | null>(null)
   const [fila, setFila] = useState<NaFila[]>([])
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
   // O que foi salvo nesta sessão do formulário (lista em cadeia)
@@ -287,17 +285,14 @@ export function AdicaoRapida({
     flushSync(() => {
       setI(k)
       setAvulso(null)
-      setAbrirCat(null)
     })
     focarPasso()
   }
   /** Escolheu a categoria sugerida: o tipo acompanha. Subcategoria segue; categoria abre as subs para escolher */
   function escolherCategoria(c: { id: string; tipo: "despesa" | "receita" }) {
     flushSync(() => setForm((f) => ({ ...f, categoria_id: c.id, tipo: modo === "conta" ? c.tipo : f.tipo })))
-    if (!categorias.data?.find((x) => x.id === c.id)?.categoria_pai_id) {
-      setAbrirCat({ id: c.id, vez: Date.now() })
-      return
-    }
+    // A sugestão já é a escolha: segue para o próximo passo (mesmo sendo uma categoria sem sub).
+    // As "mais usadas" e a lista é que abrem as subcategorias para escolher.
     if (avulso) irParaAvulso(null)
     else if (i < passos.length - 1) irPara(i + 1)
   }
@@ -581,7 +576,6 @@ export function AdicaoRapida({
             <ChipsCategoria
               refBusca={foco}
               onConcluir={() => (avulso ? irParaAvulso(null) : i < passos.length - 1 ? irPara(i + 1) : undefined)}
-              abrir={abrirCat}
               tipo={modo === "conta" ? form.tipo : "despesa"}
               valor={form.categoria_id}
               onChange={(v) => {

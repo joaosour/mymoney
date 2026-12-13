@@ -2,15 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Calculadora Troca com volta do cliente e lucro detalhado; app retoma tela e formulário ao reabrir",
+    "titulo": "Adição rápida: tocar numa categoria sugerida já segue para o próximo passo",
     "itens": [
-      "Troca: campo \"Cliente dá de volta\" (vazio = calculada); mostra por quanto o meu sai de fato, desconto sobre o preço pedido, volta mínima para empatar e a sem risco; cada cenário separa o lucro no meu aparelho e no que entra.",
-      "Calculadora guarda os valores no aparelho (sobrevive ao app ser fechado).",
-      "lib/sessaoApp: ao sair do app grava a rota e o formulário aberto; ao reabrir volta para a tela e reabre o formulário preenchido (adição rápida, novo lançamento, compra no cartão, detalhe/edição de registro, venda e produto do Brick) via RetomarGlobal."
+      "A sugestão (pelos registros) é a escolha, mesmo sendo categoria sem sub. Nas mais usadas e na",
+      "lista, tocar numa categoria continua abrindo as subcategorias dela embaixo."
     ]
   },
   {
-    "hash": "39587eb",
+    "hash": "4003862",
+    "data": "2026-12-13",
+    "titulo": "Adição rápida: tocar numa categoria sugerida já segue para o próximo passo",
+    "itens": [
+      "A sugestão (pelos registros) é a escolha, mesmo sendo categoria sem sub. Nas mais usadas e na",
+      "lista, tocar numa categoria continua abrindo as subcategorias dela embaixo."
+    ]
+  },
+  {
+    "hash": "e9e34a4",
     "data": "2026-12-13",
     "titulo": "Calculadora Troca com volta do cliente e lucro detalhado; app retoma tela e formulário ao reabrir",
     "itens": [
