@@ -216,9 +216,6 @@ export function AdicaoRapida({
   // Campo aberto pela fileira de progresso que não é uma das etapas (ex.: Origem quando ela está
   // desligada nas configurações): aparece no lugar da etapa e, ao concluir, volta para ela
   const [avulso, setAvulso] = useState<Passo | null>(null)
-  // Logo depois da descrição: pergunta a categoria (com sugestões); "Ver depois" segue sem ela
-  const [perguntaCat, setPerguntaCat] = useState(false)
-  const [catAdiada, setCatAdiada] = useState(false)
   const [fila, setFila] = useState<NaFila[]>([])
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
   // O que foi salvo nesta sessão do formulário (lista em cadeia)
@@ -237,7 +234,7 @@ export function AdicaoRapida({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const etapa = passos[Math.min(i, passos.length - 1)]
   /** O campo que está na tela: o avulso (aberto pela fileira de progresso) ou a etapa atual */
-  const passo: Passo = perguntaCat ? "categoria" : (avulso ?? etapa)
+  const passo: Passo = avulso ?? etapa
   const conta = contas.data?.find((c) => c.id === form.conta_id)
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? (modo === "conta" ? (conta?.entidade_padrao ?? "pessoal") : "pessoal")
@@ -281,34 +278,15 @@ export function AdicaoRapida({
     flushSync(() => {
       setI(k)
       setAvulso(null)
-      setPerguntaCat(false)
     })
     focarPasso()
-  }
-  /** Saindo da descrição: sem categoria ainda, pergunta antes de seguir */
-  function seguirDaDescricao(categoria: string | null) {
-    if (!confirmando && !categoria && !catAdiada && i < passos.length - 1 && passos[i + 1] !== "categoria") {
-      flushSync(() => setPerguntaCat(true))
-      focarPasso()
-      return
-    }
-    if (i < passos.length - 1) irPara(i + 1)
-    else if (prontoParaSalvar) salvar()
   }
   /** Escolheu a categoria (sugestão ou lista): o tipo acompanha a categoria e segue */
   function escolherCategoria(c: { id: string; tipo: "despesa" | "receita" }) {
     flushSync(() => setForm((f) => ({ ...f, categoria_id: c.id, tipo: modo === "conta" ? c.tipo : f.tipo })))
-    if (perguntaCat || (!avulso && i < passos.length - 1)) irPara(i + 1)
-    else if (avulso) irParaAvulso(null)
+    if (avulso) irParaAvulso(null)
+    else if (i < passos.length - 1) irPara(i + 1)
   }
-  function verCategoriaDepois() {
-    setCatAdiada(true)
-    irPara(i + 1)
-  }
-  // Novo lançamento (descrição limpa): volta a perguntar a categoria
-  useEffect(() => {
-    if (!form.descricao) setCatAdiada(false)
-  }, [form.descricao])
   /** Abre (ou fecha, com null) um campo que não é etapa, sem sair da etapa em que estava */
   function irParaAvulso(p: Passo | null) {
     flushSync(() => setAvulso(p))
@@ -329,20 +307,11 @@ export function AdicaoRapida({
 
   function avancar() {
     if (!valido(passo)) return
-    if (perguntaCat) return irPara(i + 1)
     if (avulso) return irParaAvulso(null)
-    if (passo === "descricao") return seguirDaDescricao(form.categoria_id)
     if (i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
     else if (prontoParaSalvar) salvar()
   }
-  const voltar = () => {
-    if (perguntaCat) {
-      flushSync(() => setPerguntaCat(false))
-      return focarPasso()
-    }
-    if (avulso) irParaAvulso(null)
-    else irPara(Math.max(0, i - 1))
-  }
+  const voltar = () => (avulso ? irParaAvulso(null) : irPara(Math.max(0, i - 1)))
   /** Escolheu uma opção (Despesa/Receita, conta, cartão...): já avança */
   function escolherEAvancar<K extends keyof Form>(k: K, v: Form[K]) {
     flushSync(() => set(k, v))
@@ -600,8 +569,6 @@ export function AdicaoRapida({
               valor={form.categoria_id}
               onChange={(v) => {
                 set("categoria_id", v)
-                // Na pergunta logo após a descrição, escolher já segue
-                if (v && perguntaCat) irPara(i + 1)
               }}
             />
           </div>
@@ -833,7 +800,7 @@ export function AdicaoRapida({
             .filter((p) => p !== "revisao")
             .map((p) => {
               const k = passos.indexOf(p)
-              const atual = !avulso && !perguntaCat && k === i
+              const atual = !avulso && k === i
               const valor = resumo(p)
               return (
                 <button
@@ -894,7 +861,7 @@ export function AdicaoRapida({
         <div className="relative grid min-h-28 content-end gap-2">
           <p className="text-sm font-medium text-muted-foreground">
             {NOMES_PASSO[passo]}
-            <span className="ml-1 text-xs opacity-60">{perguntaCat ? "sugerida pela descrição" : avulso ? "fora das etapas" : `${i + 1}/${passos.length}`}</span>
+            <span className="ml-1 text-xs opacity-60">{avulso ? "fora das etapas" : `${i + 1}/${passos.length}`}</span>
           </p>
           {campo(passo)}
           {passo === "descricao" && parecidos.length > 0 && (
@@ -937,7 +904,7 @@ export function AdicaoRapida({
                     tipo: modo === "conta" && s.vezes > 0 ? (s.receita ? "receita" : "despesa") : f.tipo,
                   })),
                 )
-                seguirDaDescricao(form.categoria_id ?? s.categoria_id)
+                if (i < passos.length - 1) irPara(i + 1)
               }}
             />
           )}
@@ -1036,8 +1003,9 @@ export function AdicaoRapida({
                 </>
               )}
             </div>
-          ) : perguntaCat && !form.categoria_id ? (
-            <Button type="button" variant="secondary" size="lg" className="h-12 text-base" onClick={verCategoriaDepois}>
+          ) : passo === "categoria" && !form.categoria_id ? (
+            // Etapa da categoria sem escolha: segue sem ela
+            <Button type="button" variant="secondary" size="lg" className="h-12 text-base" onClick={avancar}>
               Ver depois <ChevronRightIcon />
             </Button>
           ) : (

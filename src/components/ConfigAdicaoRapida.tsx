@@ -133,6 +133,15 @@ export function ConfigAdicaoRapida() {
   )
 }
 
+/** Liga um campo: a categoria entra logo depois da descrição (é perguntada com as sugestões dela); os outros, antes da revisão */
+function ligar(escolhidos: string[], p: string) {
+  const l = escolhidos.filter((x) => x !== "revisao")
+  const k = l.indexOf("descricao")
+  if (p === "categoria" && k >= 0) l.splice(k + 1, 0, p)
+  else l.push(p)
+  return escolhidos.includes("revisao") ? [...l, "revisao"] : l
+}
+
 function Passos({
   titulo,
   todos,
@@ -179,7 +188,7 @@ function Passos({
               <Switch
                 checked={ligado}
                 disabled={p === "descricao" || p === "valor"}
-                onCheckedChange={(v) => onChange(v ? [...escolhidos.filter((x) => x !== "revisao"), p, ...(escolhidos.includes("revisao") ? ["revisao"] : [])] : escolhidos.filter((x) => x !== p))}
+                onCheckedChange={(v) => onChange(v ? ligar(escolhidos, p) : escolhidos.filter((x) => x !== p))}
               />
             </li>
           )

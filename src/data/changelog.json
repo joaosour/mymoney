@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Adição rápida: pergunta a categoria logo após a descrição, com sugestões",
+    "titulo": "Adição rápida: a categoria é a própria etapa; \"Todas\" recolhida; sugestões compactas",
     "itens": [
-      "Ao confirmar a descrição sem categoria, abre a pergunta da categoria. As sugestões vêm dos registros do último ano: a mesma descrição vale mais, depois as parecidas, e as mais recentes pesam mais. Completam com palavras conhecidas (mercado, uber, salário...) e o nome da categoria na descrição. Cada sugestão diz o porquê. Escolher já segue e acerta despesa/receita. \"Ver depois\" pula sem categoria.",
-      "A categoria também mostra as sugestões quando é um passo configurado.",
-      "Confere a descrição: avisa se parece um valor ou está curta demais, e separa \"Mercado 52,90\" em descrição e valor com um toque."
+      "A tela de categoria depois da descrição deixou de ser uma pergunta extra. Agora é a etapa Categoria configurada (com as sugestões e \"Ver depois\" quando nada foi escolhido); desligada, não aparece.",
+      "Ligar a Categoria nos passos coloca a etapa logo depois da descrição.",
+      "Lista de categorias (todos os formulários): \"Todas (A–Z)\" começa recolhida e abre ao toque; à vista ficam só as mais usadas. A busca procura em todas.",
+      "Sugestões de categoria menores: cartões lado a lado, fonte menor."
     ]
   },
   {
-    "hash": "4eaa8a3",
+    "hash": "33ab6c2",
+    "data": "2026-12-13",
+    "titulo": "Adição rápida: a categoria é a própria etapa; \"Todas\" recolhida; sugestões compactas",
+    "itens": [
+      "A tela de categoria depois da descrição deixou de ser uma pergunta extra. Agora é a etapa Categoria configurada (com as sugestões e \"Ver depois\" quando nada foi escolhido); desligada, não aparece.",
+      "Ligar a Categoria nos passos coloca a etapa logo depois da descrição.",
+      "Lista de categorias (todos os formulários): \"Todas (A–Z)\" começa recolhida e abre ao toque; à vista ficam só as mais usadas. A busca procura em todas.",
+      "Sugestões de categoria menores: cartões lado a lado, fonte menor."
+    ]
+  },
+  {
+    "hash": "b9fae23",
     "data": "2026-12-13",
     "titulo": "Adição rápida: pergunta a categoria logo após a descrição, com sugestões",
     "itens": [

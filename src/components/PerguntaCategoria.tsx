@@ -72,32 +72,33 @@ export function SugestoesCategoria({
   if (!lista.length)
     return <p className={cn("text-xs text-muted-foreground", className)}>Sem sugestão para “{descricao.trim()}”: escolha abaixo ou veja depois.</p>
   return (
-    <div className={cn("grid gap-1.5", className)}>
-      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-        <SparklesIcon className="size-3.5 text-amber-300" /> Sugestões para “{descricao.trim()}”
+    <div className={cn("grid gap-1", className)}>
+      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+        <SparklesIcon className="size-3 text-amber-300" /> Sugestões para “{descricao.trim()}”
       </p>
-      <ul className="grid gap-1.5">
+      <ul className="flex flex-wrap gap-1">
         {lista.map((s, k) => {
           const c = cats.find((x) => x.id === s.id)
           const marcada = valor === s.id
           return (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0 max-w-full">
               <button
                 type="button"
+                title={s.motivo}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => c && onEscolher({ id: c.id, tipo: c.tipo })}
                 className={cn(
-                  "flex w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors active:bg-muted",
+                  "flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-left transition-colors active:bg-muted",
                   marcada ? "border-emerald-400/60 bg-emerald-500/15" : k === 0 ? "border-amber-400/40 bg-amber-500/10" : "border-border",
                 )}
               >
-                {s.vezes > 0 ? <HistoryIcon className="size-4 shrink-0 text-muted-foreground" /> : <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{rotulo(s.id)}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">{s.motivo}</span>
-                </span>
-                <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px]", c?.tipo === "receita" ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300")}>
-                  {c?.tipo === "receita" ? "receita" : "despesa"}
+                {s.vezes > 0 ? <HistoryIcon className="size-3 shrink-0 text-muted-foreground" /> : <SparklesIcon className="size-3 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0">
+                  <span className="block truncate text-xs leading-tight font-medium">
+                    {rotulo(s.id)}
+                    {c?.tipo === "receita" && <span className="ml-1 text-[10px] font-normal text-emerald-300">receita</span>}
+                  </span>
+                  <span className="block truncate text-[10px] leading-tight text-muted-foreground">{s.motivo}</span>
                 </span>
               </button>
             </li>

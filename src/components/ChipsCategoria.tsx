@@ -78,6 +78,8 @@ export function ChipsCategoria({
   // Qual categoria está com as subcategorias abertas (independe da escolhida)
   const [aberta, setAberta] = useState<string | null>(maeAtual)
   const [busca, setBusca] = useState("")
+  // "Todas (A–Z)" começa recolhida: à vista só as mais usadas (a busca procura em todas)
+  const [verTodas, setVerTodas] = useState(false)
   // Criar: como categoria ou como subcategoria de qual mãe
   const [comoSub, setComoSub] = useState(false)
   const [paiNovo, setPaiNovo] = useState<string | null>(null)
@@ -309,6 +311,8 @@ export function ChipsCategoria({
                     onClick={() => {
                       escolher(valor === c.id ? null : c.id)
                       setAberta(c.categoria_pai_id ?? c.id)
+                      // Categoria com subcategorias: abre a lista para escolher a sub
+                      if (!c.categoria_pai_id && filhasDe(c.id).length) setVerTodas(true)
                     }}
                     className={c.nivel ? chipSub(valor === c.id) : cn(chip(valor === c.id), "px-3 py-1.5")}
                   >
@@ -318,8 +322,19 @@ export function ChipsCategoria({
               </div>
             </div>
           )}
-          {maisUsadas.length > 0 && <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Todas (A–Z)</p>}
-          <div className="flex flex-wrap gap-1.5">
+          {maisUsadas.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={verTodas}
+              onClick={() => setVerTodas((v) => !v)}
+              className="flex w-full items-center gap-1 rounded-lg border px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:bg-muted/40"
+            >
+              <span className="flex-1">Todas (A–Z) · {lista.length}</span>
+              <ChevronDownIcon className={cn("size-4 transition-transform duration-150", verTodas && "rotate-180")} />
+            </button>
+          )}
+          {(verTodas || maisUsadas.length === 0) && (
+          <div className="flex flex-wrap gap-1.5 animate-in fade-in-0 slide-in-from-top-1">
             {maes.map((c) => {
               const qtdFilhas = filhasDe(c.id).length
               const ativa = maeAtual === c.id
@@ -420,6 +435,7 @@ export function ChipsCategoria({
               )
             })}
           </div>
+          )}
         </>
       )}
     </div>
