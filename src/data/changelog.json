@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Categorias: abrir subcategorias também expande \"Todas\"",
+    "titulo": "Adição rápida: cursor na busca ao chegar na etapa Categoria",
     "itens": [
-      "Tocar numa subcategoria das mais usadas (ex.: \"Alimentação › Feira\"), num",
-      "resultado da busca ou criar uma categoria abria o painel da categoria dentro da",
-      "lista \"Todas\", que continuava recolhida: a tela só rolava. Agora a lista abre",
-      "junto, com as subcategorias e o Criar."
+      "Ao chegar na etapa Categoria, o cursor já fica na busca de categoria (com o",
+      "teclado aberto no celular), pronto para digitar."
     ]
   },
   {
-    "hash": "e5bb078",
+    "hash": "4522f87",
+    "data": "2026-12-13",
+    "titulo": "Adição rápida: cursor na busca ao chegar na etapa Categoria",
+    "itens": [
+      "Ao chegar na etapa Categoria, o cursor já fica na busca de categoria (com o",
+      "teclado aberto no celular), pronto para digitar."
+    ]
+  },
+  {
+    "hash": "2e39c21",
     "data": "2026-12-13",
     "titulo": "Categorias: abrir subcategorias também expande \"Todas\"",
     "itens": [

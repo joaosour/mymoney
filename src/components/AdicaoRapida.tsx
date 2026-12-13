@@ -572,6 +572,7 @@ export function AdicaoRapida({
               <SugestoesCategoria descricao={form.descricao} valor={form.categoria_id} soDespesa={modo === "cartao"} tipo={modo === "conta" ? form.tipo : "despesa"} onEscolher={escolherCategoria} />
             )}
             <ChipsCategoria
+              refBusca={foco}
               abrir={abrirCat}
               tipo={modo === "conta" ? form.tipo : "despesa"}
               valor={form.categoria_id}

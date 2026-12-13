@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type Ref } from "react"
 import { ChevronDownIcon, CornerDownRightIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,7 +23,10 @@ export function ChipsCategoria({
   onChange,
   focarBusca,
   abrir,
+  refBusca,
 }: {
+  /** Ref do campo de busca (ex.: a adição rápida põe o cursor nele ao chegar na etapa) */
+  refBusca?: Ref<HTMLInputElement>
   /** Abre a lista de subcategorias (e o Criar) desta categoria; muda o `vez` para abrir de novo */
   abrir?: { id: string; vez: number } | null
   tipo?: "despesa" | "receita"
@@ -217,6 +220,7 @@ export function ChipsCategoria({
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar ou criar categoria"
+          ref={refBusca}
           autoFocus={focarBusca}
           className="h-9 pr-8 pl-9"
           aria-label="Buscar categoria"
