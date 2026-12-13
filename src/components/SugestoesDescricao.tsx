@@ -13,7 +13,7 @@ export type Sugestao = { texto: string; vezes: number; categoria_id: string | nu
 const COMUNS = ["Mercado", "Padaria", "Farmácia", "Combustível", "Almoço", "Lanche", "Uber", "iFood", "Feira", "Açougue", "Estacionamento", "Academia"]
 
 /** Remove prefixos de banco ("Pix enviado ·", "Débito ·") para virar uma descrição limpa. */
-function limpar(t: { descricao: string; apelido: string | null }) {
+export function limpar(t: { descricao: string; apelido: string | null }) {
   if (t.apelido) return t.apelido
   const partes = t.descricao.split(" · ")
   return partes.length > 1 && /^(pix|d[eé]bito|compra|boleto|transfer)/i.test(partes[0]) ? partes.slice(1).join(" · ") : t.descricao

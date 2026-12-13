@@ -68,6 +68,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Filtros que deslizam para o lado (contas, abas, chips): o item tocado vem para o centro da tela, e ao entrar na tela o item já marcado aparece centralizado",
       "Edição em lote (Extrato e Lançamentos): toque no ícone para selecionar; cada campo pode ficar como está, igual para todos ou ser editado um a um",
       "Adição rápida: sugere previstos parecidos enquanto digita e confirma o escolhido (valor, hora e data configuráveis); chave no Início para abrir com o app",
+      "Adição rápida: ao confirmar a descrição sem categoria, pergunta a categoria com sugestões pelos seus registros (mesma descrição, parecidas, as mais recentes pesam mais) e por palavras conhecidas, com o porquê de cada uma; escolher já segue e acerta despesa/receita; “Ver depois” pula",
+      "Adição rápida: confere a descrição (avisa se parece um valor ou está curta demais) e separa “Mercado 52,90” em descrição e valor com um toque",
       "Adição rápida: digitou no modo Inteiro e tocou em Centavos, o número vira centavos na hora (2000 → R$ 20,00)",
       "Campos de valor dos formulários digitam em centavos, sem vírgula (45000 → R$ 450,00); o Inteiro/Centavos fica só na adição rápida",
       "Adição rápida: no topo, uma linha com cada etapa e o que já foi escolhido (toque volta para ela) e, tracejados, os campos fora das etapas (toque abre o campo ali mesmo); contas e cartões em cartões pequenos, dois por linha; a folha tem só a altura do conteúdo e fica encostada no teclado em todas as etapas",
