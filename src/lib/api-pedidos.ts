@@ -51,6 +51,7 @@ export type PagamentoBrick = {
   id: number
   produto_id: number | null
   pedido_id: number | null
+  venda_adicional_id?: number | null
   tipo: TipoPagamento
   metodo: string | null
   valor: number

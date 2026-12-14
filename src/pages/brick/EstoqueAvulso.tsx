@@ -1,6 +1,6 @@
 // Itens avulsos do estoque (carregador, cabo, capa...): cadastro, ajuste e venda sem aparelho,
 // definindo na hora a quantidade e o valor. O dinheiro recebido entra na carteira.
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { MinusIcon, PencilIcon, PlusIcon, ShoppingBagIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -13,9 +13,24 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { excluirItemEstoque, salvarItemEstoque, useEstoqueAdicionais, useInvalidarTudo, venderAvulso, type ItemEstoque } from "@/lib/api-brick"
-import { salvarPagamentos, type LinhaPagamento } from "@/lib/api-carteira"
-import { ehDataValida, hojeISO } from "@/lib/datas"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import {
+  editarVendaAvulsa,
+  excluirItemEstoque,
+  salvarItemEstoque,
+  useEstoqueAdicionais,
+  useInvalidarTudo,
+  useProdutosBrick,
+  venderAvulso,
+  type DadosAvulsa,
+  type ItemEstoque,
+  type ProdutoBrick,
+  type VendaAvulsa,
+} from "@/lib/api-brick"
+import { resumoPagamentos, salvarPagamentos, type LinhaPagamento } from "@/lib/api-carteira"
+import { usePagamentosBrick } from "@/lib/api-pedidos"
+import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -93,9 +108,7 @@ export function EstoqueAvulso() {
           )}
         </DialogContent>
       </Dialog>
-      <Dialog open={!!vendendo} onOpenChange={(o) => !o && setVendendo(null)}>
-        <DialogContent className="overflow-y-auto sm:max-w-sm">{vendendo && <FormVenda item={vendendo} onFechar={() => setVendendo(null)} />}</DialogContent>
-      </Dialog>
+      <VendaAvulsaDialog item={vendendo} onFechar={() => setVendendo(null)} />
     </div>
   )
 }
@@ -171,29 +184,136 @@ function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | 
   )
 }
 
-function FormVenda({ item, onFechar }: { item: ItemEstoque; onFechar: () => void }) {
+/** Venda avulsa: nova (do estoque de itens) ou editando uma já registrada */
+export function VendaAvulsaDialog({ item, venda, onFechar }: { item: ItemEstoque | null; venda?: VendaAvulsa | null; onFechar: () => void }) {
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-sm" onInteractOutside={(e) => e.preventDefault()}>
+        {item && <FormVenda key={venda?.id ?? item.id} item={item} venda={venda ?? null} onFechar={onFechar} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const SEM_REF = "__sem__"
+const agoraHHMM = () => {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+}
+
+function FormVenda({ item, venda, onFechar }: { item: ItemEstoque; venda: VendaAvulsa | null; onFechar: () => void }) {
   const invalidar = useInvalidarTudo()
-  const [qtd, setQtd] = useState(1)
-  const [unit, setUnit] = useState<number | null>(item.preco_venda)
-  const [data, setData] = useState(hojeISO())
+  const produtos = useProdutosBrick()
+  const pagamentos = usePagamentosBrick()
+  const [qtd, setQtd] = useState(venda?.quantidade ?? 1)
+  const [unit, setUnit] = useState<number | null>(venda?.preco_venda_unitario ?? item.preco_venda)
+  const [data, setData] = useState(venda?.data ?? hojeISO())
+  const [hora, setHora] = useState(venda?.hora ?? agoraHHMM())
+  const [comprador, setComprador] = useState(venda?.comprador ?? "")
+  const [contato, setContato] = useState(venda?.comprador_contato ?? "")
+  const [obs, setObs] = useState(venda?.obs ?? "")
+  const [refId, setRefId] = useState<string>(venda?.venda_ref_produto_id ? String(venda.venda_ref_produto_id) : SEM_REF)
   const [linhas, setLinhas] = useState<LinhaPagamento[]>([])
+  const [carregouPag, setCarregouPag] = useState(!venda)
   const [salvando, setSalvando] = useState(false)
+  // Editando: começa com o "como foi pago" já registrado
+  if (!carregouPag && pagamentos.data) {
+    setCarregouPag(true)
+    setLinhas(
+      pagamentos.data
+        .filter((p) => p.venda_adicional_id === venda!.id && p.tipo === "venda" && !p.transacao_id && (p.metodo === "pix" || p.metodo === "cartao" || p.metodo === "dinheiro"))
+        .map((p) => ({ metodo: p.metodo as LinhaPagamento["metodo"], valor: p.valor })),
+    )
+  }
+  const temTransacao = !!venda && (pagamentos.data ?? []).some((p) => p.venda_adicional_id === venda.id && !!p.transacao_id)
+  // Vendas de iPhone (mais recentes primeiro) para puxar os dados do cliente
+  const vendas = useMemo(
+    () =>
+      (produtos.data ?? [])
+        .filter((p) => p.status === "vendido" && p.data_venda)
+        .sort((a, b) => (b.data_venda ?? "").localeCompare(a.data_venda ?? ""))
+        .slice(0, 40),
+    [produtos.data],
+  )
+  const ref = vendas.find((p) => String(p.id) === refId) ?? (produtos.data ?? []).find((p) => String(p.id) === refId) ?? null
+  // Na edição, o que já foi vendido nesta venda conta como disponível
+  const disponivel = item.quantidade_estoque + (venda?.quantidade ?? 0)
   const total = Math.round((unit ?? 0) * qtd * 100) / 100
-  const lucro = ((unit ?? 0) - item.custo) * qtd
+  const custoUnit = venda?.custo_unitario ?? item.custo
+  const lucro = ((unit ?? 0) - custoUnit) * qtd
   const motivos = [
     !(qtd >= 1) && "a quantidade precisa ser pelo menos 1",
-    qtd > item.quantidade_estoque && `só há ${item.quantidade_estoque} em estoque`,
+    qtd > disponivel && `só há ${disponivel} em estoque`,
     !(unit != null && unit > 0) && "informe o valor de venda",
     !ehDataValida(data) && "data inválida",
+    !/^\d{2}:\d{2}$/.test(hora) && "hora inválida",
     ...motivosDoPagamento(linhas, total),
   ]
+
+  function puxarCliente(id: string) {
+    setRefId(id)
+    const p = vendas.find((x) => String(x.id) === id)
+    if (!p) return
+    if (p.comprador) setComprador(p.comprador)
+    if (p.comprador_contato) setContato(p.comprador_contato)
+  }
+
+  async function salvar() {
+    setSalvando(true)
+    try {
+      const nome = `${qtd}× ${item.nome}`
+      const dados: DadosAvulsa = {
+        comprador: comprador.trim() || null,
+        comprador_contato: contato.trim() || null,
+        forma_pagamento: resumoPagamentos(linhas) || null,
+        obs: obs.trim() || null,
+        venda_ref_produto_id: ref?.id ?? null,
+      }
+      const id = venda ? venda.id : await venderAvulso(item, qtd, unit!, data, hora, dados)
+      if (venda) await editarVendaAvulsa(venda, item, qtd, unit!, data, hora, dados)
+      // "Como foi pago": o que for em dinheiro entra na carteira
+      if (linhas.length || venda) await salvarPagamentos({ vendaAdicionalId: id }, "venda", linhas, data, `Venda avulsa: ${item.nome}`)
+      await invalidar()
+      toast.success(venda ? "Venda avulsa atualizada" : "Venda avulsa registrada", { description: `${nome} · ${formatarMoeda(total)}${dados.comprador ? ` · ${dados.comprador}` : ""}` })
+      onFechar()
+      // Lançar no extrato: o que não foi em dinheiro (o dinheiro já fica na carteira)
+      const emDinheiro = linhas.filter((l) => l.metodo === "dinheiro").reduce((a, l) => a + l.valor, 0)
+      const noExtrato = Math.round((total - emDinheiro) * 100) / 100
+      if (!temTransacao && noExtrato > 0.005) {
+        const sim = await perguntar({
+          titulo: "Lançar no extrato?",
+          descricao: `Abre a receita de ${formatarMoeda(noExtrato)} (${nome}${dados.comprador ? ` · ${dados.comprador}` : ""}) já preenchida para conferir e salvar.${emDinheiro > 0 ? ` O que foi em dinheiro (${formatarMoeda(emDinheiro)}) fica na carteira.` : ""}`,
+          sim: "Lançar no extrato",
+          nao: "Agora não",
+        })
+        if (sim)
+          abrirTransacaoDaVenda({
+            produto: { id: -id, produto: nome, comprador: dados.comprador, categoria: null } as ProdutoBrick,
+            valor: noExtrato,
+            data,
+            hora,
+            avulsa: { id },
+          })
+      }
+    } catch (e) {
+      toast.error(venda ? "Não foi possível salvar" : "Não foi possível vender", { description: (e as Error).message })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Vender · {item.nome}</DialogTitle>
-        <DialogDescription>{item.quantidade_estoque} em estoque. Defina a quantidade e o valor da venda.</DialogDescription>
+        <DialogTitle>
+          {venda ? "Editar venda" : "Vender"} · {item.nome}
+        </DialogTitle>
+        <DialogDescription>
+          {disponivel} disponíve{disponivel === 1 ? "l" : "is"}
+          {venda ? " (contando os desta venda)" : ""}. Custo {formatarMoeda(custoUnit)} cada.
+        </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-3">
+      <div className="grid min-w-0 gap-3">
         <div className="grid grid-cols-[auto_1fr] items-end gap-3">
           <div className="grid gap-1.5">
             <Label>Quantidade</Label>
@@ -202,7 +322,7 @@ function FormVenda({ item, onFechar }: { item: ItemEstoque; onFechar: () => void
                 <MinusIcon />
               </Button>
               <span className="w-8 text-center text-sm tabular-nums">{qtd}</span>
-              <Button type="button" variant="outline" size="icon-sm" aria-label="Mais" disabled={qtd >= item.quantidade_estoque} onClick={() => setQtd((q) => q + 1)}>
+              <Button type="button" variant="outline" size="icon-sm" aria-label="Mais" disabled={qtd >= disponivel} onClick={() => setQtd((q) => q + 1)}>
                 <PlusIcon />
               </Button>
             </div>
@@ -212,35 +332,57 @@ function FormVenda({ item, onFechar }: { item: ItemEstoque; onFechar: () => void
             <MoneyInput id="va-unit" value={unit} onValueChange={setUnit} />
           </div>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="va-data">Data</Label>
-          <Input id="va-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+        <div className="grid grid-cols-[1fr_7rem] gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="va-data">Data</Label>
+            <Input id="va-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="va-hora">Hora</Label>
+            <Input id="va-hora" type="time" step={60} value={hora} onChange={(e) => setHora(e.target.value)} />
+          </div>
         </div>
-        <PagamentoDividido total={total} linhas={linhas} onChange={setLinhas} rotulo="Como foi pago (opcional). O que for em dinheiro entra na carteira." />
+
+        <section className="grid min-w-0 gap-2 rounded-xl border bg-muted/30 p-3">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Cliente</p>
+          <Select value={refId} onValueChange={puxarCliente}>
+            <SelectTrigger className="w-full min-w-0" aria-label="Cliente de uma venda de iPhone">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SEM_REF}>Puxar o cliente de uma venda de iPhone…</SelectItem>
+              {ref && !vendas.some((p) => p.id === ref.id) && (
+                <SelectItem value={String(ref.id)}>
+                  {ref.produto} · {ref.comprador ?? "sem nome"}
+                </SelectItem>
+              )}
+              {vendas.map((p) => (
+                <SelectItem key={p.id} value={String(p.id)}>
+                  {dataCurta((p.data_venda ?? "").slice(0, 10))} · {p.produto} · {p.comprador ?? "sem nome"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="grid grid-cols-2 gap-2">
+            <Input value={comprador} onChange={(e) => setComprador(e.target.value)} placeholder="Nome" aria-label="Nome do cliente" />
+            <Input value={contato} onChange={(e) => setContato(e.target.value)} placeholder="Contato" aria-label="Contato do cliente" />
+          </div>
+          {ref && <p className="text-[11px] text-muted-foreground">Fica anotado como do mesmo cliente da venda do {ref.produto} (as transações não são ligadas).</p>}
+        </section>
+
+        <PagamentoDividido total={total} linhas={linhas} onChange={setLinhas} rotulo="Forma de pagamento (opcional). O que for em dinheiro entra na carteira." />
+        <Input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" aria-label="Observação" />
         <p className={cn("rounded-lg border px-3 py-2 text-xs", lucro >= 0 ? "text-green-300" : "text-red-300")}>
           Total {formatarMoeda(total)} · lucro {formatarMoeda(lucro)}
         </p>
+        {temTransacao && <p className="text-[11px] text-emerald-300">Já tem transação no extrato ligada. Mudou o valor? Ajuste também a transação.</p>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar
         </Button>
-        <Button
-          disabled={salvando} onClickCapture={barrarSe(motivos)}
-          onClick={() => {
-            setSalvando(true)
-            void (async () => {
-              const id = await venderAvulso(item, qtd, unit!, data)
-              if (linhas.length) await salvarPagamentos({ vendaAdicionalId: id }, "venda", linhas, data, `Venda avulsa: ${item.nome}`)
-              await invalidar()
-              toast.success("Venda avulsa registrada", { description: `${qtd}× ${item.nome} · ${formatarMoeda(total)}` })
-              onFechar()
-            })()
-              .catch((e: Error) => toast.error("Não foi possível vender", { description: e.message }))
-              .finally(() => setSalvando(false))
-          }}
-        >
-          Registrar venda
+        <Button disabled={salvando} onClickCapture={barrarSe(motivos)} onClick={() => void salvar()}>
+          {venda ? "Salvar" : "Registrar venda"}
         </Button>
       </DialogFooter>
     </>

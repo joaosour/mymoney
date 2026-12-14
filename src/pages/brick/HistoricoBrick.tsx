@@ -7,7 +7,8 @@ import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { cancelarVenda, excluirVendaAvulsa, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, useInvalidarTudo, useVendasAvulsas, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
+import { cancelarVenda, excluirVendaAvulsa, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, useInvalidarTudo, useVendasAvulsas, type ItemEstoque, type ProdutoBrick, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { nomeDoItem, usePagamentosBrick, usePedidos } from "@/lib/api-pedidos"
 import { abrirAlbum } from "@/components/Album"
 import { combinaBuscaVarios, textosDaData } from "@/lib/buscaValor"
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils"
 import { LinhasDetalhe, ResultadoVenda, diasEntre, linhasDaVenda, linhasDoAparelho } from "./DetalhesVenda"
 import { PrejuizoDialog } from "./PrejuizoDialog"
 import { DevolucaoClienteDialog } from "./DevolucaoCliente"
+import { VendaAvulsaDialog } from "./EstoqueAvulso"
 import { Grupos, SeletorAgrupamento, agrupar, chaveData, useAgrupamento } from "./Agrupamento"
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 
@@ -54,6 +56,7 @@ export function HistoricoBrick({
   const itensEstoque = useEstoqueAdicionais()
   const pagamentos = usePagamentosBrick()
   const pedidos = usePedidos()
+  const [editandoAvulsa, setEditandoAvulsa] = useState<{ item: ItemEstoque; v: VendaAvulsa } | null>(null)
   const nomeItem = (id: number) => itensEstoque.data?.find((i) => i.id === id)?.nome ?? `Item ${id}`
 
   const viaDe = (p: ProdutoCompleto) => {
@@ -81,7 +84,11 @@ export function HistoricoBrick({
         if (it.produto_id) doPedido.set(it.produto_id, [`pedido#${pd.id};`, pd.fornecedor_nome, pd.fornecedor_contato, soDigitos(pd.fornecedor_contato), nomeDoItem(it), pd.observacao, textosDaData(pd.data_pedido)].filter(Boolean).join(" "))
     // Tudo o que se sabe do aparelho: o produto, quem comprou, de quem veio, o pedido, a venda e os adicionais
     const texto = (i: Item) => {
-      if (i.tipo !== "aparelho") return `${nomeItem(i.v.item_id)} avulso`
+      if (i.tipo !== "aparelho") {
+        const v = i.v
+        const ref = v.venda_ref_produto_id ? produtos.find((p) => p.id === v.venda_ref_produto_id) : null
+        return [`${nomeItem(v.item_id)} avulso`, v.comprador, v.comprador_contato, soDigitos(v.comprador_contato), v.forma_pagamento, v.obs, ref?.produto].filter(Boolean).join(" ")
+      }
       const p = i.p
       return [
         p.produto, p.categoria, p.obsprod, p.obsprod2, p.desc_adicional, `#${p.id}`,
@@ -133,7 +140,20 @@ export function HistoricoBrick({
         onTrocar={() => onTrocarAparelho(i.p)}
         onTransacao={() => onLancarTransacao(i.p)}
       />
-    ) : <CartaoAvulso key={`a${i.v.id}`} v={i.v} nome={nomeItem(i.v.item_id)} />
+    ) : (
+      <CartaoAvulso
+        key={`a${i.v.id}`}
+        v={i.v}
+        nome={nomeItem(i.v.item_id)}
+        temTransacao={(pagamentos.data ?? []).some((x) => x.venda_adicional_id === i.v.id && !!x.transacao_id)}
+        ref_={i.v.venda_ref_produto_id ? (produtos.find((p) => p.id === i.v.venda_ref_produto_id) ?? null) : null}
+        onEditar={() => {
+          const item = itensEstoque.data?.find((x) => x.id === i.v.item_id)
+          if (item) setEditandoAvulsa({ item, v: i.v })
+          else toast.error("O item desta venda não está mais no estoque de itens")
+        }}
+      />
+    )
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
@@ -170,39 +190,73 @@ export function HistoricoBrick({
       ) : (
         lista.map(renderItem)
       )}
+      <VendaAvulsaDialog item={editandoAvulsa?.item ?? null} venda={editandoAvulsa?.v} onFechar={() => setEditandoAvulsa(null)} />
     </div>
   )
 }
 
-function CartaoAvulso({ v, nome }: { v: VendaAvulsa; nome: string }) {
+function CartaoAvulso({ v, nome, temTransacao, ref_, onEditar }: { v: VendaAvulsa; nome: string; temTransacao: boolean; ref_: ProdutoCompleto | null; onEditar: () => void }) {
   const invalidar = useInvalidarTudo()
+  const total = v.preco_venda_unitario * v.quantidade
   return (
-    <Card className="gap-0 px-3 py-2.5">
+    <Card className="gap-1.5 px-3 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-medium break-words">
             {v.quantidade}× {nome} <span className="text-xs font-normal text-muted-foreground">avulso</span>
           </p>
-          <p className="text-xs text-muted-foreground">{dataCurta(v.data)}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {dataCurta(v.data)}
+            {v.hora && v.hora !== "12:00" ? ` ${v.hora}` : ""}
+            {v.comprador ? ` · ${v.comprador}` : ""}
+          </p>
+          <p className="flex min-w-0 flex-wrap gap-1 text-[10px]">
+            {v.forma_pagamento && <span className="rounded border px-1 py-px text-muted-foreground">{v.forma_pagamento}</span>}
+            {temTransacao && <span className="rounded border border-emerald-500/40 px-1 py-px text-emerald-300">transação ligada</span>}
+            {ref_ && <span className="rounded border border-sky-500/40 px-1 py-px text-sky-300">cliente do {ref_.produto}</span>}
+          </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold tabular-nums">{formatarMoeda(v.preco_venda_unitario * v.quantidade)}</p>
+          <p className="text-sm font-semibold tabular-nums">{formatarMoeda(total)}</p>
           <p className="text-[11px] text-green-400 tabular-nums">lucro {formatarMoeda(v.lucro_unitario * v.quantidade)}</p>
         </div>
+      </div>
+      {v.obs && <p className="text-[11px] break-words text-muted-foreground">{v.obs}</p>}
+      <div className="flex flex-wrap gap-1">
+        <Button size="sm" variant="outline" className="h-7 px-2" onClick={onEditar}>
+          <PencilIcon /> Editar
+        </Button>
+        {!temTransacao && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-2"
+            onClick={() =>
+              abrirTransacaoDaVenda({
+                produto: { id: -v.id, produto: `${v.quantidade}× ${nome}`, comprador: v.comprador, categoria: null } as ProdutoBrick,
+                valor: total,
+                data: v.data,
+                hora: v.hora && v.hora !== "12:00" ? v.hora : undefined,
+                avulsa: { id: v.id },
+              })
+            }
+          >
+            <BanknoteIcon /> Lançar no extrato
+          </Button>
+        )}
         <Button
-          size="icon-sm"
+          size="sm"
           variant="ghost"
-          aria-label="Desfazer venda avulsa"
-          title="Desfazer (volta ao estoque)"
+          className="h-7 px-2 text-muted-foreground"
           onClick={async () => {
-            if (!(await perguntar({ titulo: "Desfazer esta venda avulsa?", descricao: `${v.quantidade}× ${nome} voltam ao estoque de itens.`, sim: "Desfazer", nao: "Cancelar" }))) return
+            if (!(await perguntar({ titulo: "Desfazer esta venda avulsa?", descricao: `${v.quantidade}× ${nome} voltam ao estoque de itens.${temTransacao ? " A transação do extrato continua lá (exclua por lá se quiser)." : ""}`, sim: "Desfazer", nao: "Cancelar" }))) return
             void excluirVendaAvulsa(v)
               .then(() => invalidar())
               .then(() => toast.success("Venda avulsa desfeita"))
               .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))
           }}
         >
-          <Undo2Icon />
+          <Undo2Icon /> Desfazer
         </Button>
       </div>
     </Card>

@@ -35,6 +35,10 @@ export type VendaParaTransacao = {
   data: string
   /** "compra": despesa da compra do aparelho; "devolucao": dinheiro devolvido ao cliente (padrão: venda) */
   tipo?: "venda" | "compra" | "devolucao"
+  /** Venda avulsa (carregador, cabo…): a receita fica ligada a ela, não a um aparelho */
+  avulsa?: { id: number }
+  /** Hora da venda ("HH:MM"); sem ela, usa a de agora (menos os minutos configurados) */
+  hora?: string
 }
 
 /** Próximo dia útil (pula sábado e domingo) */
@@ -100,7 +104,7 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(compra ? "pago" : cfg.situacao)
   const [valor, setValor] = useState<number | null>(venda.valor || null)
   const [data, setData] = useState(venda.data || hojeISO())
-  const [hora, setHora] = useState(venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : "")
+  const [hora, setHora] = useState(venda.hora ?? (venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : ""))
   const [descricao, setDescricao] = useState(() =>
     devolucao
       ? `Devolução ao cliente${venda.produto.comprador ? ` ${venda.produto.comprador}` : ""} · ${venda.produto.produto ?? "aparelho"}`
@@ -156,7 +160,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
           categoria_id: categoriaId,
           entidade,
           etiquetas,
-          observacao: devolucao
+          observacao: venda.avulsa
+            ? `Venda avulsa Brick #${venda.avulsa.id}${venda.produto.comprador ? ` · ${venda.produto.comprador}` : ""}`
+            : devolucao
             ? `Devolução ao cliente · Brick #${venda.produto.id}`
             : compra
             ? `Compra Brick #${venda.produto.id}`
@@ -168,7 +174,10 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
       if (r.error) throw new Error(r.error.message)
       const criada = { ...(r.data as Transacao), valor: Number((r.data as Transacao).valor) }
       try {
-        if (devolucao) {
+        if (venda.avulsa) {
+          const l = await supabase.from("brick_pagamentos").insert({ venda_adicional_id: venda.avulsa.id, tipo: "venda", metodo: "pix", valor, data, transacao_id: criada.id })
+          if (l.error) throw new Error(l.error.message)
+        } else if (devolucao) {
           // Devolução: fica só no extrato (a observação diz de qual aparelho)
         } else if (compra) {
           // Compra: vira a "transação da compra" do aparelho

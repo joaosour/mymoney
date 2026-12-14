@@ -165,7 +165,23 @@ export async function tentar<T extends { error: { message: string } | null }>(p:
 // ---------------------------------------------------------------------------
 // Vendas avulsas e itens do estoque de adicionais
 
-export type VendaAvulsa = { id: number; item_id: number; quantidade: number; custo_unitario: number; preco_venda_unitario: number; lucro_unitario: number; data: string }
+export type VendaAvulsa = {
+  id: number
+  item_id: number
+  quantidade: number
+  custo_unitario: number
+  preco_venda_unitario: number
+  lucro_unitario: number
+  data: string
+  /** "HH:MM" (vendas antigas ficam ao meio-dia) */
+  hora: string
+  comprador: string | null
+  comprador_contato: string | null
+  forma_pagamento: string | null
+  obs: string | null
+  /** Venda de iPhone do mesmo cliente (só referência) */
+  venda_ref_produto_id: number | null
+}
 
 export function useVendasAvulsas() {
   return useQuery({
@@ -174,6 +190,7 @@ export function useVendasAvulsas() {
     queryFn: async () => {
       const r = await db().from("venda_adicionais").select("*").is("produto_id", null).order("criado_em", { ascending: false }).limit(5000)
       if (r.error) throw new Error(r.error.message)
+      const txt = (v: unknown) => (v == null || v === "" ? null : String(v))
       return ((r.data ?? []) as Record<string, unknown>[]).map(
         (a): VendaAvulsa => ({
           id: a.id as number,
@@ -182,11 +199,42 @@ export function useVendasAvulsas() {
           custo_unitario: n(a.custo_unitario),
           preco_venda_unitario: n(a.preco_venda_unitario),
           lucro_unitario: n(a.lucro_unitario),
+          // A data e a hora ficam como foram digitadas (sem converter fuso)
           data: String(a.criado_em ?? "").slice(0, 10),
+          hora: String(a.criado_em ?? "").slice(11, 16) || "12:00",
+          comprador: txt(a.comprador),
+          comprador_contato: txt(a.comprador_contato),
+          forma_pagamento: txt(a.forma_pagamento),
+          obs: txt(a.obs),
+          venda_ref_produto_id: a.venda_ref_produto_id == null ? null : Number(a.venda_ref_produto_id),
         }),
       )
     },
   })
+}
+
+/** Dados do cliente e do pagamento de uma venda avulsa (precisam da migração 20261214000200) */
+export type DadosAvulsa = {
+  comprador: string | null
+  comprador_contato: string | null
+  forma_pagamento: string | null
+  obs: string | null
+  venda_ref_produto_id: number | null
+}
+export const SQL_VENDA_AVULSA = "20261214000200_brick_venda_avulsa_dados.sql"
+const faltaColuna = (msg: string) => /column|schema cache/i.test(msg) && /comprador|forma_pagamento|obs|venda_ref/i.test(msg)
+/** Grava com os dados novos; sem a migração, grava sem eles e avisa */
+async function comDadosAvulsa<T>(gravar: (extras: Partial<DadosAvulsa>) => PromiseLike<{ data: T; error: { message: string } | null }>, dados: DadosAvulsa) {
+  const r = await gravar(dados)
+  if (r.error && faltaColuna(r.error.message)) {
+    toast.warning("Cliente e forma de pagamento não foram gravados", {
+      id: "venda-avulsa-migracao",
+      duration: 12000,
+      description: `Rode a migração ${SQL_VENDA_AVULSA} no SQL Editor do Supabase.`,
+    })
+    return checar(await gravar({}))
+  }
+  return checar(r)
 }
 
 export async function salvarItemEstoque(item: { id?: number; nome: string; custo: number; preco_venda: number; quantidade_estoque: number }) {
@@ -199,19 +247,27 @@ export async function excluirItemEstoque(id: number) {
 }
 
 /** Venda de um item avulso (sem aparelho): baixa o estoque e guarda a venda */
-export async function venderAvulso(item: ItemEstoque, quantidade: number, valorUnitario: number, data: string) {
+export async function venderAvulso(item: ItemEstoque, quantidade: number, valorUnitario: number, data: string, hora: string, dados: DadosAvulsa) {
   const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", item.id).single()) as { quantidade_estoque: number }
   const antes = n(atual.quantidade_estoque)
   if (quantidade > antes) throw new Error(`Só há ${antes} em estoque`)
-  const linha = checar(
-    await db()
-      .from("venda_adicionais")
-      .insert({ produto_id: null, item_id: item.id, quantidade, custo_unitario: item.custo, preco_venda_unitario: valorUnitario, lucro_unitario: valorUnitario - item.custo, criado_em: `${data}T12:00:00` })
-      .select("id")
-      .single(),
-  ) as { id: number }
+  const base = { produto_id: null, item_id: item.id, quantidade, custo_unitario: item.custo, preco_venda_unitario: valorUnitario, lucro_unitario: valorUnitario - item.custo, criado_em: `${data}T${hora || "12:00"}:00` }
+  const linha = (await comDadosAvulsa((extras) => db().from("venda_adicionais").insert({ ...base, ...extras }).select("id").single(), dados)) as { id: number }
   checar(await db().from("estoque_adicionais").update({ quantidade_estoque: antes - quantidade }).eq("id", item.id))
   return linha.id
+}
+
+/** Edita a venda avulsa: a diferença de quantidade sai (ou volta) do estoque do item */
+export async function editarVendaAvulsa(v: VendaAvulsa, item: ItemEstoque, quantidade: number, valorUnitario: number, data: string, hora: string, dados: DadosAvulsa) {
+  const delta = quantidade - v.quantidade
+  if (delta !== 0) {
+    const atual = checar(await db().from("estoque_adicionais").select("quantidade_estoque").eq("id", item.id).single()) as { quantidade_estoque: number }
+    const antes = n(atual.quantidade_estoque)
+    if (delta > antes) throw new Error(`Só há ${antes} a mais em estoque`)
+    checar(await db().from("estoque_adicionais").update({ quantidade_estoque: antes - delta }).eq("id", item.id))
+  }
+  const base = { quantidade, preco_venda_unitario: valorUnitario, lucro_unitario: valorUnitario - v.custo_unitario, criado_em: `${data}T${hora || "12:00"}:00` }
+  await comDadosAvulsa((extras) => db().from("venda_adicionais").update({ ...base, ...extras }).eq("id", v.id).select("id"), dados)
 }
 
 export async function excluirVendaAvulsa(v: VendaAvulsa) {

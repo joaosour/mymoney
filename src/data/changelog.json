@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Brick: devolução do cliente com troca e dinheiro, status Em manutenção e consertos",
+    "titulo": "Brick: venda avulsa com cliente, hora e pagamento, edição e lançamento no extrato",
     "itens": [
-      "Vendas → \"Cliente devolveu\": crédito do cliente = outro aparelho do estoque (vendido na troca) + dinheiro devolvido; a venda é desfeita, o aparelho vai para Em manutenção (ou estoque), transação/carteira/adicionais da venda passam para o aparelho da troca, abre a despesa do dinheiro devolvido; com desfazer.",
-      "Devoluções → Com defeito / em manutenção: lançar conserto (custo adicional) e pronto para vender.",
-      "Capital em Brick: grupo \"Com defeito / em manutenção\" pelo custo total.",
-      "Migração 20261214000100 (status em_manutencao + brick_devolucoes_cliente)."
+      "Venda avulsa: data, hora, cliente (ou puxado de uma venda de iPhone, só como referência), forma de pagamento e observação; ao salvar pergunta se lança no extrato (receita ligada à venda avulsa via brick_pagamentos; dinheiro fica na carteira).",
+      "Vendas: editar venda avulsa (estoque ajustado pela diferença) e \"Lançar no extrato\".",
+      "Migração 20261214000200 (colunas de cliente/pagamento em venda_adicionais); sem ela grava sem esses dados e avisa."
     ]
   },
   {
-    "hash": "267acd8",
+    "hash": "86cdde1",
+    "data": "2026-12-13",
+    "titulo": "Brick: venda avulsa com cliente, hora e pagamento, edição e lançamento no extrato",
+    "itens": [
+      "Venda avulsa: data, hora, cliente (ou puxado de uma venda de iPhone, só como referência), forma de pagamento e observação; ao salvar pergunta se lança no extrato (receita ligada à venda avulsa via brick_pagamentos; dinheiro fica na carteira).",
+      "Vendas: editar venda avulsa (estoque ajustado pela diferença) e \"Lançar no extrato\".",
+      "Migração 20261214000200 (colunas de cliente/pagamento em venda_adicionais); sem ela grava sem esses dados e avisa."
+    ]
+  },
+  {
+    "hash": "fe4f083",
     "data": "2026-12-13",
     "titulo": "Brick: devolução do cliente com troca e dinheiro, status Em manutenção e consertos",
     "itens": [
