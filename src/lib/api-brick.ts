@@ -10,7 +10,7 @@ import { toast } from "sonner"
 
 import { supabase } from "@/lib/supabase"
 
-export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido" | "em_troca"
+export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido" | "em_troca" | "em_manutencao"
 
 export type ProdutoBrick = {
   id: number
@@ -67,6 +67,7 @@ export const STATUS_BRICK: Record<StatusBrick, { rotulo: string; classe: string 
   vendido: { rotulo: "Vendido", classe: "border-border bg-muted text-muted-foreground" },
   devolvido: { rotulo: "Devolvido", classe: "border-rose-500/40 bg-rose-500/10 text-rose-300" },
   em_troca: { rotulo: "Em troca", classe: "border-amber-500/40 bg-amber-500/10 text-amber-300" },
+  em_manutencao: { rotulo: "Em manutenção", classe: "border-orange-500/40 bg-orange-500/10 text-orange-300" },
 }
 export const CATEGORIAS_BRICK = ["Celular", "Notebook", "Tablet", "Acessorio", "Outros"]
 

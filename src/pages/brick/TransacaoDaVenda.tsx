@@ -33,8 +33,8 @@ export type VendaParaTransacao = {
   produto: ProdutoBrick
   valor: number
   data: string
-  /** "compra": despesa da compra do aparelho (padrão: venda) */
-  tipo?: "venda" | "compra"
+  /** "compra": despesa da compra do aparelho; "devolucao": dinheiro devolvido ao cliente (padrão: venda) */
+  tipo?: "venda" | "compra" | "devolucao"
 }
 
 /** Próximo dia útil (pula sábado e domingo) */
@@ -94,13 +94,19 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   const padrao = contaPadraoDaVenda(lista, cfg)
   const [contaId, setContaId] = useState<string | null>(padrao?.id ?? null)
   const contaEfetiva = contaId ?? padrao?.id ?? null
-  const compra = venda.tipo === "compra"
+  const devolucao = venda.tipo === "devolucao"
+  // Dinheiro saindo (compra do aparelho ou devolução ao cliente): despesa
+  const compra = venda.tipo === "compra" || devolucao
   const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(compra ? "pago" : cfg.situacao)
   const [valor, setValor] = useState<number | null>(venda.valor || null)
   const [data, setData] = useState(venda.data || hojeISO())
   const [hora, setHora] = useState(venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : "")
   const [descricao, setDescricao] = useState(() =>
-    compra ? `Compra ${venda.produto.produto ?? "aparelho"}` : descricaoDaVenda(cfg.descricao, venda.produto, venda.valor),
+    devolucao
+      ? `Devolução ao cliente${venda.produto.comprador ? ` ${venda.produto.comprador}` : ""} · ${venda.produto.produto ?? "aparelho"}`
+      : compra
+        ? `Compra ${venda.produto.produto ?? "aparelho"}`
+        : descricaoDaVenda(cfg.descricao, venda.produto, venda.valor),
   )
   // Categoria e etiquetas padrão são as da venda (receita): na compra começam vazias
   const [categoriaId, setCategoriaId] = useState<string | null>(compra ? null : cfg.categoriaId)
@@ -109,11 +115,12 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   const [tocouCategoria, setTocouCategoria] = useState(false)
   const ehIphone = /iphone/i.test(`${venda.produto.produto ?? ""} ${venda.produto.categoria ?? ""}`)
   useEffect(() => {
-    if (tocouCategoria || !ehIphone || categoriaId || !categorias.data) return
-    const nome = compra ? /^compra\s*(de\s*)?iphone/i : /^venda\s*(de\s*)?iphone/i
+    if (tocouCategoria || (!ehIphone && !devolucao) || categoriaId || !categorias.data) return
+    // Devolução: a categoria de estorno/devolução ao cliente, se existir
+    const nome = devolucao ? /estorno|devolu|ressarc/i : compra ? /^compra\s*(de\s*)?iphone/i : /^venda\s*(de\s*)?iphone/i
     const achada = categorias.data.find((c) => nome.test(c.nome.trim()))
     if (achada) setCategoriaId(achada.id)
-  }, [categorias.data, tocouCategoria, ehIphone, categoriaId, compra])
+  }, [categorias.data, tocouCategoria, ehIphone, categoriaId, compra, devolucao])
   const [entidade, setEntidade] = useState<Entidade>(compra ? "empresa" : cfg.entidade)
   const [etiquetas, setEtiquetas] = useState<string[]>(compra ? [] : cfg.etiquetas)
   const [salvando, setSalvando] = useState(false)
@@ -149,7 +156,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
           categoria_id: categoriaId,
           entidade,
           etiquetas,
-          observacao: compra
+          observacao: devolucao
+            ? `Devolução ao cliente · Brick #${venda.produto.id}`
+            : compra
             ? `Compra Brick #${venda.produto.id}`
             : `Venda Brick #${venda.produto.id}${venda.produto.comprador ? ` · ${venda.produto.comprador}` : ""}`,
         },
@@ -159,7 +168,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
       if (r.error) throw new Error(r.error.message)
       const criada = { ...(r.data as Transacao), valor: Number((r.data as Transacao).valor) }
       try {
-        if (compra) {
+        if (devolucao) {
+          // Devolução: fica só no extrato (a observação diz de qual aparelho)
+        } else if (compra) {
           // Compra: vira a "transação da compra" do aparelho
           const l = await supabase.from("produtos").update({ compra_transacao_id: criada.id }).eq("id", venda.produto.id)
           if (l.error) throw new Error(l.error.message)
@@ -169,13 +180,13 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
         toast.warning(`Transação lançada, mas não foi ligada ${compra ? "ao aparelho" : "à venda"}`, { description: (e as Error).message })
       }
       await invalidar()
-      toast.success(compra ? "Transação da compra lançada" : "Transação da venda lançada", {
+      toast.success(devolucao ? "Devolução lançada no extrato" : compra ? "Transação da compra lançada" : "Transação da venda lançada", {
         description: `${descricao.trim()} · ${formatarMoeda(valor)} · ${situacao === "pago" ? "concluída" : "prevista"}`,
         action: {
           label: "Desfazer",
           onClick: () =>
             void (async () => {
-              if (compra) await supabase!.from("produtos").update({ compra_transacao_id: null }).eq("id", venda.produto.id)
+              if (compra && !devolucao) await supabase!.from("produtos").update({ compra_transacao_id: null }).eq("id", venda.produto.id)
               await supabase!.from("brick_pagamentos").delete().eq("transacao_id", criada.id)
               await supabase!.from("transacoes").delete().eq("id", criada.id)
               await invalidar()
@@ -193,9 +204,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{compra ? "Transação da compra" : "Transação da venda"}</DialogTitle>
+        <DialogTitle>{devolucao ? "Dinheiro devolvido ao cliente" : compra ? "Transação da compra" : "Transação da venda"}</DialogTitle>
         <DialogDescription>
-          {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: fica ligada {compra ? "ao aparelho (transação da compra)" : "à venda"}.
+          {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: {devolucao ? "entra no extrato como despesa da empresa." : <>fica ligada {compra ? "ao aparelho (transação da compra)" : "à venda"}.</>}
         </DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-4">

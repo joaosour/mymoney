@@ -192,7 +192,7 @@ export function useVendasAReceber(produtos: ProdutoBrick[]) {
 
 /** `produtoId`: a linha é um aparelho cadastrado (tocar abre o cadastro); `venda`: abre o registro da venda */
 export type LinhaCapital = { chave: string; nome: string; sub?: string; valor: number; produtoId?: number | null; venda?: boolean }
-export type GrupoCapital = { id: "saldo" | "estoque" | "caminho" | "voltando" | "receber"; nome: string; ajuda: string; total: number; qtd: number | null; linhas: LinhaCapital[] }
+export type GrupoCapital = { id: "saldo" | "estoque" | "manutencao" | "caminho" | "voltando" | "receber"; nome: string; ajuda: string; total: number; qtd: number | null; linhas: LinhaCapital[] }
 
 export function useCapitalBrick(produtos: ProdutoCompleto[]) {
   const saldo = useSaldoCompras()
@@ -210,6 +210,17 @@ export function useCapitalBrick(produtos: ProdutoCompleto[]) {
     const lEstoque = produtos
       .filter((p) => emEstoque(p.status))
       .map((p) => ({ chave: `p-${p.id}`, nome: p.produto ?? `Aparelho #${p.id}`, sub: `#${p.id}`, valor: r2(n(p.custo)), produtoId: p.id }))
+      .sort((a, b) => b.valor - a.valor)
+    // Voltaram com defeito (devolvidos pelo cliente) e esperam conserto: parados, pelo custo total
+    const lManutencao = produtos
+      .filter((p) => p.status === "em_manutencao")
+      .map((p) => ({
+        chave: `m-${p.id}`,
+        nome: p.produto ?? `Aparelho #${p.id}`,
+        sub: `#${p.id}${p.devolvido_em ? ` · voltou ${p.devolvido_em.slice(0, 10).split("-").reverse().slice(0, 2).join("/")}` : ""}${n(p.custo_adicional) ? ` · inclui ${n(p.custo_adicional).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} de adicionais/consertos` : ""}`,
+        valor: r2(n(p.custo_total) || n(p.custo)),
+        produtoId: p.id,
+      }))
       .sort((a, b) => b.valor - a.valor)
     const lCaminho = dev.pedidos
       .filter((p) => p.status === "pendente" || p.status === "em_transito")
@@ -234,6 +245,14 @@ export function useCapitalBrick(produtos: ProdutoCompleto[]) {
     return [
       { id: "saldo", nome: "Saldo na conta", ajuda: "Contas da empresa (saldo de hoje) e a carteira em dinheiro.", total: soma(lSaldo), qtd: null, linhas: lSaldo },
       { id: "estoque", nome: "Em estoque", ajuda: "Disponíveis, reservados e em consignação, pelo valor bruto de compra (sem frete, juros e custos adicionais).", total: soma(lEstoque), qtd: lEstoque.length, linhas: lEstoque },
+      {
+        id: "manutencao",
+        nome: "Com defeito / em manutenção",
+        ajuda: "Aparelhos que voltaram com problema (ex.: devolvidos pelo cliente) e esperam conserto, pelo custo total (compra + consertos lançados). Ficam parados até voltarem ao estoque.",
+        total: soma(lManutencao),
+        qtd: lManutencao.length,
+        linhas: lManutencao,
+      },
       { id: "caminho", nome: "Pedidos a caminho", ajuda: "Aparelhos de pedidos pendentes ou em trânsito que ainda não entraram no estoque, pelo valor bruto do item.", total: soma(lCaminho), qtd: lCaminho.length, linhas: lCaminho },
       { id: "voltando", nome: "Voltando do fornecedor", ajuda: "Devolvidos que ainda voltam (troca ou reembolso), pelo valor bruto. O que virou prejuízo fica fora.", total: soma(lVoltando), qtd: lVoltando.length, linhas: lVoltando },
       { id: "receber", nome: "Vendas a receber", ajuda: "Aparelhos já vendidos com a entrada lançada como prevista (ainda não caiu na conta).", total: soma(lReceber), qtd: lReceber.length, linhas: lReceber },

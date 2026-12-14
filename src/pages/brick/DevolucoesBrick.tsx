@@ -19,9 +19,10 @@ import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { Manutencao } from "./DevolucaoCliente"
 import { desfazerDevolucao, mudarPrevisao, mudarTipo, registrarDevolucao, useDevolucoes, voltando, type Devolucao } from "./capital"
 
-export function DevolucoesBrick({ produtos, onVerPedido }: { produtos: ProdutoCompleto[]; onVerPedido: (id: number) => void }) {
+export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { produtos: ProdutoCompleto[]; onVerPedido: (id: number) => void; onAbrirProduto?: (p: ProdutoCompleto) => void }) {
   const dev = useDevolucoes(produtos)
   const invalidar = useInvalidarBrick()
   const [nova, setNova] = useState(false)
@@ -128,6 +129,7 @@ export function DevolucoesBrick({ produtos, onVerPedido }: { produtos: ProdutoCo
 
   return (
     <div className="grid min-w-0 gap-3">
+      <Manutencao produtos={produtos} onAbrirProduto={onAbrirProduto} />
       <Card className="min-w-0 gap-1 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">

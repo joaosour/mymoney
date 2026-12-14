@@ -15,6 +15,7 @@ import { useCapitalBrick, type GrupoCapital, type LinhaCapital } from "./capital
 const CORES: Record<GrupoCapital["id"], string> = {
   saldo: "bg-emerald-500",
   estoque: "bg-sky-500",
+  manutencao: "bg-orange-500",
   caminho: "bg-violet-500",
   voltando: "bg-amber-500",
   receber: "bg-teal-400",

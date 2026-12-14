@@ -1,6 +1,6 @@
 // Histórico de vendas do Brick: busca, período, totais e detalhe de cada venda.
 import { useMemo, useState } from "react"
-import { AlertOctagonIcon, ArrowLeftRightIcon, BanknoteIcon, ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon } from "lucide-react"
+import { AlertOctagonIcon, ArrowLeftRightIcon, PackageXIcon, BanknoteIcon, ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { perguntar } from "@/components/Pergunta"
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils"
 
 import { LinhasDetalhe, ResultadoVenda, diasEntre, linhasDaVenda, linhasDoAparelho } from "./DetalhesVenda"
 import { PrejuizoDialog } from "./PrejuizoDialog"
+import { DevolucaoClienteDialog } from "./DevolucaoCliente"
 import { Grupos, SeletorAgrupamento, agrupar, chaveData, useAgrupamento } from "./Agrupamento"
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 
@@ -211,6 +212,7 @@ function CartaoAvulso({ v, nome }: { v: VendaAvulsa; nome: string }) {
 function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: { p: ProdutoCompleto; onEditar: () => void; onTrocar: () => void; onTransacao: () => void; temTransacao: boolean; via: string }) {
   const [aberto, setAberto] = useState(false)
   const [prejuizo, setPrejuizo] = useState(false)
+  const [devolveu, setDevolveu] = useState(false)
   const t = totaisDaVenda(p)
   const invalidar = useInvalidarBrick()
   const capa = p.arquivos.find((a) => a.ehImagem)
@@ -299,12 +301,16 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
             <Button size="sm" variant="ghost" className={cn("text-muted-foreground", temTransacao && "col-span-2")} onClick={() => void desfazer()}>
               <Undo2Icon /> Desfazer venda
             </Button>
+            <Button size="sm" variant="outline" className="col-span-2 border-orange-500/40 text-orange-300" onClick={() => setDevolveu(true)}>
+              <PackageXIcon /> Cliente devolveu (defeito, troca ou reembolso)
+            </Button>
             <Button size="sm" variant="ghost" className="col-span-2 text-red-300" onClick={() => setPrejuizo(true)}>
               <AlertOctagonIcon /> Registrar ressarcimento ou prejuízo
             </Button>
           </div>
         </CardContent>
       )}
+      <DevolucaoClienteDialog produto={devolveu ? p : null} onFechar={() => setDevolveu(false)} />
       <PrejuizoDialog aberto={prejuizo} onFechar={() => setPrejuizo(false)} produtoId={p.id} tipoInicial="venda_ressarcimento" titulo={`Prejuízo · ${p.produto ?? "venda"}`} />
     </Card>
   )

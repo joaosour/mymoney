@@ -246,6 +246,7 @@ export function BrickPage() {
             setPedidoAberto(id)
             setAba("pedidos")
           }}
+          onAbrirProduto={(p) => setProdutoDialog({ editar: p, travado: true })}
         />
       ) : aba === "vendas" ? (
         <HistoricoBrick
@@ -381,7 +382,7 @@ function Estoque({
       )
   }, [produtos, filtro, busca, soEstoque])
 
-  const porStatus = (["disponivel", "reservado", "em_consignacao", "em_troca", "devolvido", "vendido"] as StatusBrick[])
+  const porStatus = (["disponivel", "reservado", "em_consignacao", "em_manutencao", "em_troca", "devolvido", "vendido"] as StatusBrick[])
     .filter((s) => contagem[s])
     .map((s): [FiltroEstoque, string] => [s, `${STATUS_BRICK[s].rotulo} (${contagem[s]})`])
   const filtros: [FiltroEstoque, string][] = soEstoque

@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-13",
-    "titulo": "Adição rápida: tocar numa categoria sugerida já segue para o próximo passo",
+    "titulo": "Brick: devolução do cliente com troca e dinheiro, status Em manutenção e consertos",
     "itens": [
-      "A sugestão (pelos registros) é a escolha, mesmo sendo categoria sem sub. Nas mais usadas e na",
-      "lista, tocar numa categoria continua abrindo as subcategorias dela embaixo."
+      "Vendas → \"Cliente devolveu\": crédito do cliente = outro aparelho do estoque (vendido na troca) + dinheiro devolvido; a venda é desfeita, o aparelho vai para Em manutenção (ou estoque), transação/carteira/adicionais da venda passam para o aparelho da troca, abre a despesa do dinheiro devolvido; com desfazer.",
+      "Devoluções → Com defeito / em manutenção: lançar conserto (custo adicional) e pronto para vender.",
+      "Capital em Brick: grupo \"Com defeito / em manutenção\" pelo custo total.",
+      "Migração 20261214000100 (status em_manutencao + brick_devolucoes_cliente)."
     ]
   },
   {
-    "hash": "4003862",
+    "hash": "267acd8",
+    "data": "2026-12-13",
+    "titulo": "Brick: devolução do cliente com troca e dinheiro, status Em manutenção e consertos",
+    "itens": [
+      "Vendas → \"Cliente devolveu\": crédito do cliente = outro aparelho do estoque (vendido na troca) + dinheiro devolvido; a venda é desfeita, o aparelho vai para Em manutenção (ou estoque), transação/carteira/adicionais da venda passam para o aparelho da troca, abre a despesa do dinheiro devolvido; com desfazer.",
+      "Devoluções → Com defeito / em manutenção: lançar conserto (custo adicional) e pronto para vender.",
+      "Capital em Brick: grupo \"Com defeito / em manutenção\" pelo custo total.",
+      "Migração 20261214000100 (status em_manutencao + brick_devolucoes_cliente)."
+    ]
+  },
+  {
+    "hash": "5b667b5",
     "data": "2026-12-13",
     "titulo": "Adição rápida: tocar numa categoria sugerida já segue para o próximo passo",
     "itens": [
