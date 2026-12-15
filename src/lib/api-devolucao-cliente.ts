@@ -182,17 +182,6 @@ export async function registrarDevolucaoCliente(d: DadosDevolucaoCliente) {
 // ---------------------------------------------------------------------------
 // Manutenção
 
-/** Lança um conserto: soma no custo adicional (e no custo total) do aparelho */
-export async function registrarConserto(p: ProdutoBrick, valor: number, descricao: string, data: string) {
-  const adicional = r2(n(p.custo_adicional) + valor)
-  const texto = `${data.split("-").reverse().join("/")} conserto${descricao.trim() ? `: ${descricao.trim()}` : ""} (${valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})`
-  await atualizarProduto(p.id, {
-    custo_adicional: adicional,
-    custo_total: r2(n(p.custo) + adicional),
-    desc_adicional: [p.desc_adicional?.trim(), texto].filter(Boolean).join(" · "),
-  })
-}
-
 /** Consertado: volta ao estoque (disponível), com o preço de venda escolhido */
 export async function prontoParaVender(p: ProdutoBrick, preco: number | null) {
   await atualizarProduto(p.id, { status: "disponivel", ...(preco != null ? { preco_venda: r2(preco) } : {}) })

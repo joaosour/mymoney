@@ -3,7 +3,7 @@
 // de fornecedor. Dados reais de public.produtos, public.pedidos e das transações do MyMoney.
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
-import { ChevronDownIcon, FileTextIcon, LayoutDashboardIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon } from "lucide-react"
+import { ChevronDownIcon, FileTextIcon, LayoutDashboardIcon, ImageOffIcon, PencilIcon, PlusIcon, SearchIcon, ShoppingBagIcon, SmartphoneIcon, TruckIcon, Undo2Icon, WrenchIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,8 @@ import { STATUS_BRICK, emEstoque, podeVender, totaisDaVenda, trocarAparelhoDaVen
 import { toast } from "sonner"
 import { perguntar } from "@/components/Pergunta"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { teveManutencao, useCustosAdicionais } from "@/lib/api-custos-adicionais"
+import { CustosAdicionaisDialog, SeloManutencao } from "./CustosAdicionais"
 import { nomeDoItem, usePedidos, type Pedido, type PedidoItem } from "@/lib/api-pedidos"
 import { LinhasDetalhe, linhasDaVenda } from "./DetalhesVenda"
 import { EscolherProdutos } from "./EscolherProdutos"
@@ -456,6 +458,9 @@ function CartaoProduto({
   onVender: () => void
 }) {
   const [aberto, setAberto] = useState(false)
+  const [custos, setCustos] = useState(false)
+  const historicoCustos = useCustosAdicionais()
+  const manutencao = teveManutencao(p, historicoCustos.data?.get(p.id))
   const fotos = p.arquivos.filter((a) => a.ehImagem)
   const documentos = p.arquivos.filter((a) => !a.ehImagem)
   const capa = fotos[0]
@@ -479,7 +484,10 @@ function CartaoProduto({
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm leading-snug font-medium break-words">{p.produto || "Aparelho sem nome"}</p>
+          <p className="flex items-start gap-1.5 text-sm leading-snug font-medium break-words">
+            <span className="min-w-0">{p.produto || "Aparelho sem nome"}</span>
+            {manutencao && <SeloManutencao />}
+          </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {[p.categoria, vendido && p.data_venda ? `vendido ${dataCurta(p.data_venda.slice(0, 10))}` : p.dtcompra ? `comprado ${dataCurta(p.dtcompra.slice(0, 10))}` : null]
               .filter(Boolean)
@@ -522,10 +530,10 @@ function CartaoProduto({
             </div>
           </div>
           {p.custo_adicional ? (
-            <p className="text-muted-foreground">
+            <button type="button" onClick={() => setCustos(true)} className="text-left text-muted-foreground underline-offset-2 hover:underline">
               Custo adicional {formatarMoeda(p.custo_adicional)}
-              {p.desc_adicional ? ` (${p.desc_adicional})` : ""}
-            </p>
+              {p.desc_adicional ? ` (${p.desc_adicional})` : ""} · ver histórico
+            </button>
           ) : null}
           {noPedido && (
             <button type="button" onClick={() => onVerPedido(noPedido.pedido.id)} className="grid gap-0.5 rounded-md border border-sky-500/30 bg-sky-500/5 px-2 py-1.5 text-left text-sky-100">
@@ -592,6 +600,9 @@ function CartaoProduto({
             <Button size="sm" variant="outline" onClick={onEditar}>
               <PencilIcon /> Editar cadastro
             </Button>
+            <Button size="sm" variant="outline" onClick={() => setCustos(true)}>
+              <WrenchIcon /> Custos adicionais
+            </Button>
             {emEstoque(p.status) && (
               <Button size="sm" variant="ghost" className="text-amber-300" onClick={onDevolver}>
                 <Undo2Icon /> Devolver
@@ -600,6 +611,7 @@ function CartaoProduto({
           </div>
         </div>
       )}
+      <CustosAdicionaisDialog produto={custos ? p : null} onFechar={() => setCustos(false)} />
     </Card>
   )
 }

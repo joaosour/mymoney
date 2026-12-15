@@ -1,6 +1,6 @@
 // Histórico de vendas do Brick: busca, período, totais e detalhe de cada venda.
 import { useMemo, useState } from "react"
-import { AlertOctagonIcon, ArrowLeftRightIcon, PackageXIcon, BanknoteIcon, ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon } from "lucide-react"
+import { AlertOctagonIcon, ArrowLeftRightIcon, PackageXIcon, BanknoteIcon, ChevronDownIcon, PencilIcon, SearchIcon, Undo2Icon, WrenchIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { perguntar } from "@/components/Pergunta"
@@ -21,6 +21,8 @@ import { LinhasDetalhe, ResultadoVenda, diasEntre, linhasDaVenda, linhasDoAparel
 import { PrejuizoDialog } from "./PrejuizoDialog"
 import { DevolucaoClienteDialog } from "./DevolucaoCliente"
 import { VendaAvulsaDialog } from "./EstoqueAvulso"
+import { CustosAdicionaisDialog, SeloManutencao } from "./CustosAdicionais"
+import { teveManutencao, useCustosAdicionais } from "@/lib/api-custos-adicionais"
 import { Grupos, SeletorAgrupamento, agrupar, chaveData, useAgrupamento } from "./Agrupamento"
 import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Periodo } from "./FiltroPeriodo"
 
@@ -267,6 +269,9 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
   const [aberto, setAberto] = useState(false)
   const [prejuizo, setPrejuizo] = useState(false)
   const [devolveu, setDevolveu] = useState(false)
+  const [custos, setCustos] = useState(false)
+  const historicoCustos = useCustosAdicionais()
+  const manutencao = teveManutencao(p, historicoCustos.data?.get(p.id))
   const t = totaisDaVenda(p)
   const invalidar = useInvalidarBrick()
   const capa = p.arquivos.find((a) => a.ehImagem)
@@ -310,7 +315,10 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
         )}
         <div className="grid min-w-0 flex-1 gap-0.5">
           {/* 1ª linha: o aparelho (até 2 linhas) */}
-          <p className="line-clamp-2 text-sm leading-snug font-medium">{p.produto}</p>
+          <p className="flex items-start gap-1.5 text-sm leading-snug font-medium">
+            <span className="line-clamp-2 min-w-0">{p.produto}</span>
+            {manutencao && <SeloManutencao />}
+          </p>
           {/* 2ª linha: quando · para quem */}
           <p className="truncate text-xs text-muted-foreground">
             {p.data_venda ? dataCurta(p.data_venda.slice(0, 10)) : "sem data"}
@@ -355,6 +363,9 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
             <Button size="sm" variant="ghost" className={cn("text-muted-foreground", temTransacao && "col-span-2")} onClick={() => void desfazer()}>
               <Undo2Icon /> Desfazer venda
             </Button>
+            <Button size="sm" variant="outline" className="col-span-2" onClick={() => setCustos(true)}>
+              <WrenchIcon /> Custos adicionais{p.custo_adicional ? ` (${formatarMoeda(p.custo_adicional)})` : ""}
+            </Button>
             <Button size="sm" variant="outline" className="col-span-2 border-orange-500/40 text-orange-300" onClick={() => setDevolveu(true)}>
               <PackageXIcon /> Cliente devolveu (defeito, troca ou reembolso)
             </Button>
@@ -365,6 +376,7 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
         </CardContent>
       )}
       <DevolucaoClienteDialog produto={devolveu ? p : null} onFechar={() => setDevolveu(false)} />
+      <CustosAdicionaisDialog produto={custos ? p : null} onFechar={() => setCustos(false)} />
       <PrejuizoDialog aberto={prejuizo} onFechar={() => setPrejuizo(false)} produtoId={p.id} tipoInicial="venda_ressarcimento" titulo={`Prejuízo · ${p.produto ?? "venda"}`} />
     </Card>
   )

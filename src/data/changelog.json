@@ -1,16 +1,26 @@
 [
   {
     "hash": "",
-    "data": "2026-12-13",
-    "titulo": "Brick: venda avulsa com cliente, hora e pagamento, edição e lançamento no extrato",
+    "data": "2026-12-15",
+    "titulo": "Brick: histórico de custos adicionais por aparelho e selo de manutenção",
     "itens": [
-      "Venda avulsa: data, hora, cliente (ou puxado de uma venda de iPhone, só como referência), forma de pagamento e observação; ao salvar pergunta se lança no extrato (receita ligada à venda avulsa via brick_pagamentos; dinheiro fica na carteira).",
-      "Vendas: editar venda avulsa (estoque ajustado pela diferença) e \"Lançar no extrato\".",
-      "Migração 20261214000200 (colunas de cliente/pagamento em venda_adicionais); sem ela grava sem esses dados e avisa."
+      "Tabela brick_custos_adicionais (migração 20261215000100): data, tipo, descrição e valor; a soma mantém custo_adicional/custo_total (e o lucro, se vendido). Valor antigo aparece como \"sem detalhe\" e pode ser detalhado.",
+      "Janela \"Custos adicionais\" no cartão do aparelho, na venda e no cadastro (campo vira a soma); \"Lançar conserto\" da manutenção usa o histórico.",
+      "Ícone de manutenção ao lado do nome no estoque, produtos e vendas."
     ]
   },
   {
-    "hash": "86cdde1",
+    "hash": "cadf61a",
+    "data": "2026-12-15",
+    "titulo": "Brick: histórico de custos adicionais por aparelho e selo de manutenção",
+    "itens": [
+      "Tabela brick_custos_adicionais (migração 20261215000100): data, tipo, descrição e valor; a soma mantém custo_adicional/custo_total (e o lucro, se vendido). Valor antigo aparece como \"sem detalhe\" e pode ser detalhado.",
+      "Janela \"Custos adicionais\" no cartão do aparelho, na venda e no cadastro (campo vira a soma); \"Lançar conserto\" da manutenção usa o histórico.",
+      "Ícone de manutenção ao lado do nome no estoque, produtos e vendas."
+    ]
+  },
+  {
+    "hash": "ea031e4",
     "data": "2026-12-13",
     "titulo": "Brick: venda avulsa com cliente, hora e pagamento, edição e lançamento no extrato",
     "itens": [

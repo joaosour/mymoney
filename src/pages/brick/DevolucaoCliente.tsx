@@ -18,10 +18,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { emEstoque, useInvalidarTudo, useProdutosBrick, type ProdutoBrick, type ProdutoCompleto } from "@/lib/api-brick"
-import { contasDaDevolucao, prontoParaVender, registrarConserto, registrarDevolucaoCliente, SQL_DEVOLUCAO_CLIENTE, useDevolucoesCliente } from "@/lib/api-devolucao-cliente"
+import { contasDaDevolucao, prontoParaVender, registrarDevolucaoCliente, SQL_DEVOLUCAO_CLIENTE, useDevolucoesCliente } from "@/lib/api-devolucao-cliente"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+import { CustosAdicionaisDialog } from "./CustosAdicionais"
 
 const n = (v: unknown) => (v == null ? 0 : Number(v))
 const sinal = (v: number) => (v > 0.005 ? `+${formatarMoeda(v)}` : formatarMoeda(v))
@@ -272,7 +274,11 @@ export function Manutencao({ produtos, onAbrirProduto }: { produtos: ProdutoComp
                       </span>
                     </span>
                   </button>
-                  {p.desc_adicional && <p className="text-[11px] break-words text-muted-foreground">{p.desc_adicional}</p>}
+                  {p.desc_adicional && (
+                    <button type="button" onClick={() => setConserto(p)} className="text-left text-[11px] break-words text-muted-foreground underline-offset-2 hover:underline">
+                      {p.desc_adicional}
+                    </button>
+                  )}
                   {preco > 0 && (
                     <p className="text-[11px] text-muted-foreground">
                       Vendendo por {formatarMoeda(preco)}: lucro <span className={cn("tabular-nums", preco - custoTotal >= 0 ? "text-emerald-300" : "text-rose-300")}>{sinal(preco - custoTotal)}</span>
@@ -317,91 +323,8 @@ export function Manutencao({ produtos, onAbrirProduto }: { produtos: ProdutoComp
           </details>
         )}
       </Card>
-      <ConsertoDialog produto={conserto} onFechar={() => setConserto(null)} />
+      <CustosAdicionaisDialog produto={conserto} tipoInicial="manutencao" onFechar={() => setConserto(null)} />
       <ProntoDialog produto={pronto} onFechar={() => setPronto(null)} />
-    </>
-  )
-}
-
-function ConsertoDialog({ produto, onFechar }: { produto: ProdutoCompleto | null; onFechar: () => void }) {
-  return (
-    <Dialog open={!!produto} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="sm:max-w-sm">{produto && <FormConserto key={produto.id} produto={produto} onFechar={onFechar} />}</DialogContent>
-    </Dialog>
-  )
-}
-
-function FormConserto({ produto, onFechar }: { produto: ProdutoCompleto; onFechar: () => void }) {
-  const invalidar = useInvalidarTudo()
-  const [valor, setValor] = useState<number | null>(null)
-  const [descricao, setDescricao] = useState("")
-  const [data, setData] = useState(hojeISO())
-  const [salvando, setSalvando] = useState(false)
-  const custoTotal = n(produto.custo_total) || n(produto.custo)
-  const novo = custoTotal + n(valor)
-  const preco = n(produto.preco_venda)
-  const motivos = [!(valor && valor > 0) && "informe o valor do conserto", !ehDataValida(data) && "data inválida"]
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Lançar conserto</DialogTitle>
-        <DialogDescription>{produto.produto}: soma no custo adicional do aparelho (o custo total sobe e o lucro da próxima venda já desconta).</DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="cs-valor" className="text-xs">
-              Quanto custou
-            </Label>
-            <MoneyInput id="cs-valor" value={valor} onValueChange={setValor} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="cs-data" className="text-xs">
-              Data
-            </Label>
-            <Input id="cs-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
-          </div>
-        </div>
-        <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="O que foi feito (ex.: troca da tela)" aria-label="O que foi feito" />
-        <dl className="grid gap-1 rounded-xl bg-black/20 px-3 py-2.5 text-sm ring-1 ring-white/5">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Custo total hoje</dt>
-            <dd className="tabular-nums">{formatarMoeda(custoTotal)}</dd>
-          </div>
-          <div className="flex justify-between gap-3 font-semibold">
-            <dt>Com o conserto</dt>
-            <dd className="tabular-nums">{formatarMoeda(novo)}</dd>
-          </div>
-          {preco > 0 && (
-            <div className="flex justify-between gap-3 text-xs">
-              <dt className="text-muted-foreground">Lucro vendendo por {formatarMoeda(preco)}</dt>
-              <dd className={cn("tabular-nums", preco - novo >= 0 ? "text-emerald-300" : "text-rose-300")}>{sinal(preco - novo)}</dd>
-            </div>
-          )}
-        </dl>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onFechar}>
-          Cancelar
-        </Button>
-        <Button
-          disabled={salvando}
-          onClickCapture={barrarSe(motivos)}
-          onClick={() => {
-            setSalvando(true)
-            void registrarConserto(produto, valor!, descricao, data)
-              .then(() => invalidar())
-              .then(() => {
-                toast.success("Conserto lançado", { description: `${produto.produto}: custo total ${formatarMoeda(novo)}` })
-                onFechar()
-              })
-              .catch((e: Error) => toast.error("Não foi possível lançar", { description: e.message }))
-              .finally(() => setSalvando(false))
-          }}
-        >
-          Lançar
-        </Button>
-      </DialogFooter>
     </>
   )
 }

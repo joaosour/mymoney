@@ -47,6 +47,8 @@ import { cn } from "@/lib/utils"
 import { EscolherTransacao } from "./EscolherTransacao"
 import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
 import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
+import { CustosAdicionaisDialog } from "./CustosAdicionais"
+import { registrarCustoInicial, semDetalhe, useCustosAdicionais } from "@/lib/api-custos-adicionais"
 import type { CompraParaCadastro } from "./InvestimentosBrick"
 
 type Form = {
@@ -234,6 +236,13 @@ function FormProduto({
   // Lançar a compra no extrato ao salvar (abre a transação da compra já preenchida)
   // (no cadastro já vem ligado; na edição fica desligado até você ligar)
   const [lancarCompra, setLancarCompra] = useState(salvo?.lancarCompra ?? !editar)
+  // Editando: o custo adicional vem do histórico (lançado pela janela de custos, que já grava)
+  const historicoCustos = useCustosAdicionais()
+  const custosDoProduto = editar ? (historicoCustos.data?.get(editar.id) ?? []) : []
+  const comHistorico = !!editar && historicoCustos.data != null
+  const [vendoCustos, setVendoCustos] = useState(false)
+  // O que a janela de custos já gravou (o custo total e o lucro no banco já contam isso)
+  const [jaGravado, setJaGravado] = useState(0)
   // App fechado com o cadastro aberto: reabre preenchido (as fotos ainda não enviadas não voltam)
   useRetomavel(
     true,
@@ -298,11 +307,12 @@ function FormProduto({
     categoria: form.categoria,
     custo: form.custo ?? 0,
     custo_adicional: form.custo_adicional ?? 0,
-    desc_adicional: form.desc_adicional.trim() || null,
+    // Com histórico de custos, a descrição é o resumo dele (gravado pela janela de custos)
+    ...(comHistorico && custosDoProduto.length ? {} : { desc_adicional: form.desc_adicional.trim() || null }),
     custo_total: custoTotal,
     // Vendido: o lucro acompanha a correção do custo (só a diferença, para não desfazer a conta de uma venda com troca)
-    ...(vendido && editar?.preco_venda_final != null && Math.abs(custoTotal - (editar.custo_total ?? 0)) > 0.004
-      ? { lucro: r2((editar.lucro ?? editar.preco_venda_final - (editar.custo_total ?? 0)) - (custoTotal - (editar.custo_total ?? 0))) }
+    ...(vendido && editar?.preco_venda_final != null && Math.abs(custoTotal - ((editar.custo_total ?? 0) + jaGravado)) > 0.004
+      ? { lucro: r2((editar.lucro ?? editar.preco_venda_final - (editar.custo_total ?? 0)) - jaGravado - (custoTotal - ((editar.custo_total ?? 0) + jaGravado))) }
       : {}),
     preco_venda: form.preco_venda ?? 0,
     dtcompra: form.dtcompra,
@@ -374,6 +384,8 @@ function FormProduto({
       } else {
         const novo = await criarProduto(campos())
         try {
+          // O custo adicional do cadastro vira o 1º lançamento do histórico (frete/juros do pedido ou outro)
+          await registrarCustoInicial(novo.id, form.custo_adicional ?? 0, form.dtcompra, form.desc_adicional || null, doPedido && /frete|juros/i.test(form.desc_adicional) ? "frete" : "outro")
           await salvarPagamentoDaCompra(novo.id)
           if (doPedido) await ligarProdutoAoItem(doPedido.item.id, novo.id)
         } catch (e) {
@@ -655,7 +667,16 @@ function FormProduto({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="bp-adic">Custo adicional</Label>
-              <MoneyInput id="bp-adic" value={form.custo_adicional} onValueChange={(v) => set("custo_adicional", v)} />
+              {comHistorico ? (
+                <Button id="bp-adic" type="button" variant="outline" className="justify-between tabular-nums" onClick={() => setVendoCustos(true)}>
+                  {formatarMoeda(form.custo_adicional ?? 0)}
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    {custosDoProduto.length ? `${custosDoProduto.length} lançamento${custosDoProduto.length > 1 ? "s" : ""}` : "histórico"} ›
+                  </span>
+                </Button>
+              ) : (
+                <MoneyInput id="bp-adic" value={form.custo_adicional} onValueChange={(v) => set("custo_adicional", v)} />
+              )}
               {doPedido && (
                 <Sugestao
                   valor={extraDoPedido}
@@ -669,7 +690,17 @@ function FormProduto({
               )}
             </div>
           </div>
-          {(form.custo_adicional ?? 0) > 0 && (
+          {comHistorico && editar && (
+            <CustosAdicionaisDialog
+              produto={vendoCustos ? { ...editar, custo_adicional: form.custo_adicional, desc_adicional: form.desc_adicional || null } : null}
+              onFechar={() => setVendoCustos(false)}
+              onMudou={(v) => {
+                setJaGravado((g) => g + (v - (form.custo_adicional ?? 0)))
+                setForm((f) => ({ ...f, custo_adicional: v }))
+              }}
+            />
+          )}
+          {comHistorico && editar && (form.custo_adicional ?? 0) > 0 && semDetalhe({ custo_adicional: form.custo_adicional }, custosDoProduto) <= 0.004 ? null : (form.custo_adicional ?? 0) > 0 && (
             <Input value={form.desc_adicional} onChange={(e) => set("desc_adicional", e.target.value)} placeholder="Descrição do custo adicional (ex.: troca de tela)" />
           )}
           <p className="text-xs text-muted-foreground">
