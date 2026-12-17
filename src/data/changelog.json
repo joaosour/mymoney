@@ -2,15 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-17",
-    "titulo": "Brick: lançar custo adicional no extrato",
+    "titulo": "Ordem por data e hora em todas as listas de lançamentos",
     "itens": [
-      "Cada custo do histórico ganha \"Lançar no extrato\": abre a despesa (empresa) preenchida com valor, data, descrição e categoria (manutenção do iPhone, senão Compra iPhone; acessório → Compra acessórios; nunca a de outra coisa) e liga a transação ao custo (\"no extrato\").",
-      "Ao lançar um custo novo, pergunta se quer lançar no extrato.",
-      "Migração 20261217000100 (brick_custos_adicionais.transacao_id); sem ela a janela avisa."
+      "compararCronologico (inverso de compararRecentes) em lib/hora.",
+      "Conferir saldos (últimos registros), itens da fatura, useLancamentos, useTransacoesPeriodo, transações do iPhone, carteiras especiais, candidatos, recebimentos do Flash, pendências e movimentos de empréstimo passam a ordenar pela hora no mesmo dia.",
+      "Linha de transação com data mostra a hora ao lado do dia."
     ]
   },
   {
-    "hash": "0f2c224",
+    "hash": "456bada",
+    "data": "2026-12-17",
+    "titulo": "Ordem por data e hora em todas as listas de lançamentos",
+    "itens": [
+      "compararCronologico (inverso de compararRecentes) em lib/hora.",
+      "Conferir saldos (últimos registros), itens da fatura, useLancamentos, useTransacoesPeriodo, transações do iPhone, carteiras especiais, candidatos, recebimentos do Flash, pendências e movimentos de empréstimo passam a ordenar pela hora no mesmo dia.",
+      "Linha de transação com data mostra a hora ao lado do dia."
+    ]
+  },
+  {
+    "hash": "a284e4c",
     "data": "2026-12-17",
     "titulo": "Brick: lançar custo adicional no extrato",
     "itens": [

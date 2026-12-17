@@ -16,7 +16,7 @@ import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/
 import { competenciaDaData, dataCurta, dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
-import { temEmprestimos } from "@/lib/hora"
+import { compararRecentes, temEmprestimos } from "@/lib/hora"
 import { cn } from "@/lib/utils"
 import { CompraDialog, type CompraPronta, type EstadoCompra } from "@/pages/faturas/CompraDialog"
 import { LancamentoDialog, type EstadoForm } from "@/pages/lancamentos/LancamentoDialog"
@@ -464,7 +464,8 @@ function UltimosRegistros({ item, onAbrir }: { item: ItemConferencia; onAbrir: (
   const daFatura = useItensFatura(item.tipo === "fatura" ? item.fatura.id : undefined)
   const lista = useMemo(() => {
     const base = item.tipo === "conta" ? (daConta.data ?? []).filter((t) => t.status === "pago") : (daFatura.data ?? [])
-    return [...base].sort((a, b) => b.data.localeCompare(a.data) || b.criado_em.localeCompare(a.criado_em))
+    // Mesma ordem do Extrato: data, hora (sem hora embaixo no dia) e quando foi criado
+    return [...base].sort(compararRecentes)
   }, [item.tipo, daConta.data, daFatura.data])
   const carregando = item.tipo === "conta" ? daConta.isLoading : daFatura.isLoading
   if (carregando) return <div className="h-48 animate-pulse rounded-lg bg-muted/40" />

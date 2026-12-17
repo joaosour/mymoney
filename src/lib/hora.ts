@@ -79,3 +79,6 @@ export function compararRecentes(a: ItemOrdem, b: ItemOrdem) {
   const vb = b.vinculo_id ?? b.id ?? ""
   return va < vb ? 1 : va > vb ? -1 : 0
 }
+
+/** Do mais antigo ao mais novo, com a hora (o inverso de compararRecentes) */
+export const compararCronologico = (a: ItemOrdem, b: ItemOrdem) => compararRecentes(b, a)

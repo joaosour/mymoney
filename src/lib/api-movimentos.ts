@@ -1,5 +1,5 @@
 // Consultas que juntam conta e cartão: usadas pelo Início, Calendário, Projeção e Empresa.
-import { compararRecentes } from "@/lib/hora"
+import { compararCronologico, compararRecentes } from "@/lib/hora"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import { useFiltroDoModo, useModo } from "@/lib/modo"
@@ -59,6 +59,7 @@ export function useTransacoesPeriodo(inicio: string, fim: string) {
           const d = dataEfetiva(t)
           return d >= inicio && d <= fim
         })
+        .sort(compararCronologico)
     },
   })
 }
@@ -114,7 +115,9 @@ export function useTransacoesIphone() {
       if (categorias.length) filtro.push(`categoria_id.in.(${categorias.join(",")})`)
       return (
         checar(await db().from("transacoes").select(SELECT_COM_FATURA).or(filtro.join(",")).order("data", { ascending: false })) ?? []
-      ).map(normalizar)
+      )
+        .map(normalizar)
+        .sort(compararRecentes)
     },
   })
 }

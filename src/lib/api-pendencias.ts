@@ -1,5 +1,6 @@
 // Pendências: o que estava previsto para até hoje e ainda não foi resolvido —
 // lançamentos previstos (pagar/receber) e faturas vencidas sem pagamento.
+import { compararCronologico } from "@/lib/hora"
 import { useMemo, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 
@@ -41,7 +42,7 @@ export function usePendencias() {
         .lte("data", hoje)
         .order("data")
       if (error) throw new Error(error.message)
-      return (data ?? []).map(normalizar)
+      return (data ?? []).map(normalizar).sort(compararCronologico)
     },
   })
   const faturas = useFaturasAPagar(inicio, hoje)

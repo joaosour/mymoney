@@ -1,5 +1,6 @@
 // Peças compartilhadas para "explicar um número": lista das transações envolvidas,
 // linha de transação e a tela de detalhe certa (cartão ou conta), com edição e exclusão.
+import { formatarHora } from "@/lib/hora"
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { ArrowLeftIcon, CreditCardIcon, InfoIcon, Link2Icon, RepeatIcon, TagIcon, TagsIcon, ReceiptTextIcon } from "lucide-react"
@@ -113,7 +114,12 @@ export function LinhaTransacao({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{nomeDe(item)}</span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-            {mostrarData && <span className="shrink-0 tabular-nums">{dataLonga(dataEfetiva(item)).replace(/ de \d{4}$/, "")} ·</span>}
+            {mostrarData && (
+              <span className="shrink-0 tabular-nums">
+                {dataLonga(dataEfetiva(item)).replace(/ de \d{4}$/, "")}
+                {formatarHora(item.hora) ? `, ${formatarHora(item.hora)}` : ""} ·
+              </span>
+            )}
             {cartao && <CreditCardIcon className="size-3 shrink-0" />}
             <span className="truncate">
               {[origem, nomeCategoria, item.parcela_numero ? `${item.parcela_numero}/${item.parcela_total}` : null]

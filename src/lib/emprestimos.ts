@@ -183,7 +183,7 @@ export function useEmprestimos() {
     queryFn: async () => {
       const [{ data: emps, error }, { data: movs, error: e2 }, metas] = await Promise.all([
         db().from("emprestimos").select("*").order("data", { ascending: false }).order("criado_em", { ascending: false }),
-        db().from("transacoes").select(SELECT_MOV).not("emprestimo_id", "is", null).order("data").limit(5000),
+        db().from("transacoes").select(SELECT_MOV).not("emprestimo_id", "is", null).order("data").order("hora", { nullsFirst: false }).limit(5000),
         lerMetas(),
       ])
       if (error) throw new Error(error.message)

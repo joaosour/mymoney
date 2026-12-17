@@ -7,7 +7,7 @@ import { useFiltroDoModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { avisarLancado, pausarAcompanhamento } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
-import { comHora, horaAgora, temEmprestimos } from "@/lib/hora"
+import { comHora, compararRecentes, horaAgora, temEmprestimos } from "@/lib/hora"
 import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos } from "@/lib/emprestimos"
 import { arvoreDeCategorias, type Cartao, type Conta, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
@@ -118,7 +118,8 @@ export function useItensFatura(faturaId: string | undefined) {
           .order("data", { ascending: false })
           .order("criado_em", { ascending: false }),
       )
-      return (rows ?? []).map((t) => ({ ...t, valor: Number(t.valor), etiquetas: t.etiquetas ?? [] })) as Transacao[]
+      // Mais recente em cima, pela data e pela hora
+      return ((rows ?? []).map((t) => ({ ...t, valor: Number(t.valor), etiquetas: t.etiquetas ?? [] })) as Transacao[]).sort(compararRecentes)
     },
   })
 }

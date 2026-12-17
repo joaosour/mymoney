@@ -14,7 +14,7 @@ import { perguntar } from "@/components/Pergunta"
 import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
-import { comHora, horaAgora } from "@/lib/hora"
+import { comHora, compararCronologico, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
 import { ehTransferencia, type Conta, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
@@ -92,7 +92,8 @@ export function useLancamentos(inicio: string, fim: string, contaId?: string | n
         .lte("data", fim)
       if (contaId) consulta = consulta.eq("conta_id", contaId)
       const rows = checar(await consulta.order("data").order("criado_em"))
-      return (rows ?? []).map(normalizarTransacao)
+      // Do mais antigo ao mais novo, com a hora no mesmo dia
+      return (rows ?? []).map(normalizarTransacao).sort(compararCronologico)
     },
   })
 }

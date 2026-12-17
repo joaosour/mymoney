@@ -28,7 +28,7 @@ import { FLASH_PADRAO, useConfiguracoes, useSalvarConfiguracao, type CarteiraFla
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { comHora, horaAgora } from "@/lib/hora"
+import { comHora, compararRecentes, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -400,7 +400,7 @@ function FormConverter({ vr, saldo, bancos, onFechar }: { vr: Conta; saldo: numb
         .order("data", { ascending: false })
         .limit(30)
       if (r.error) throw new Error(r.error.message)
-      return (r.data as Transacao[]).map((t) => ({ ...t, valor: Number(t.valor) }))
+      return (r.data as Transacao[]).map((t) => ({ ...t, valor: Number(t.valor) })).sort(compararRecentes)
     },
   })
   const sugeridos = (recebidos.data ?? []).filter((t) => !recebido || Math.abs(t.valor - recebido) < Math.max(5, recebido * 0.15)).slice(0, 6)

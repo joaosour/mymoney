@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch"
 import { criarEmprestimo, excluirEmprestimo, marcarForaDosGastos, salvarMeta, saldoDaConta, useInvalidarAcerto, type NivelAcerto } from "@/lib/emprestimos"
 import { temEmprestimos } from "@/lib/hora"
 import { formatarMoeda } from "@/lib/format"
-import { comHora, horaAgora } from "@/lib/hora"
+import { comHora, compararRecentes, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -59,7 +59,7 @@ export function useMovimentos(contaIds: string[]) {
     queryFn: async () => {
       const r = await supabase!.from("transacoes").select("*").in("conta_id", contaIds).order("data", { ascending: false }).order("hora", { ascending: false, nullsFirst: false }).limit(200)
       if (r.error) throw new Error(r.error.message)
-      return (r.data as Transacao[]).map((t) => ({ ...t, valor: Number(t.valor) }))
+      return (r.data as Transacao[]).map((t) => ({ ...t, valor: Number(t.valor) })).sort(compararRecentes)
     },
   })
 }
@@ -86,7 +86,10 @@ export function useCandidatos(termos: string[], excluirContaIds: string[], dias 
         .order("data", { ascending: false })
         .limit(100)
       if (r.error) throw new Error(r.error.message)
-      return (r.data as Transacao[]).filter((t) => !excluirContaIds.includes(t.conta_id!)).map((t) => ({ ...t, valor: Number(t.valor) }))
+      return (r.data as Transacao[])
+        .filter((t) => !excluirContaIds.includes(t.conta_id!))
+        .map((t) => ({ ...t, valor: Number(t.valor) }))
+        .sort(compararRecentes)
     },
   })
 }
