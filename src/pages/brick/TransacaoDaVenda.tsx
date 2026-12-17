@@ -22,7 +22,7 @@ import { VENDA_TRANSACAO_PADRAO, useConfiguracoes, type ConfigVendaTransacao } f
 import { useCategorias } from "@/lib/api"
 import { useContas } from "@/lib/api-lancamentos"
 import { ligarTransacao } from "@/lib/api-pedidos"
-import { hojeISO, somarDias } from "@/lib/datas"
+import { dataCurta, hojeISO, proximoDiaUtil } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { comHora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
@@ -39,17 +39,13 @@ export type VendaParaTransacao = {
   avulsa?: { id: number }
   /** Hora da venda ("HH:MM"); sem ela, usa a de agora (menos os minutos configurados) */
   hora?: string
+  /** Data da venda, quando o dinheiro cai em outro dia (`data` é a do recebimento, ex.: cartão no dia seguinte) */
+  dataVenda?: string
+  /** "1 de 2": recebimentos em datas diferentes abrem um depois do outro */
+  parte?: string
 }
 
-/** Próximo dia útil (pula sábado e domingo) */
-export function proximoDiaUtil(iso: string) {
-  let d = somarDias(iso, 1)
-  for (;;) {
-    const dia = new Date(`${d}T12:00:00`).getDay()
-    if (dia !== 0 && dia !== 6) return d
-    d = somarDias(d, 1)
-  }
-}
+export { proximoDiaUtil }
 
 /** Hora de agora menos `min` minutos (não volta para o dia anterior) */
 function horaMenos(min: number) {
@@ -101,10 +97,12 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   const devolucao = venda.tipo === "devolucao"
   // Dinheiro saindo (compra do aparelho ou devolução ao cliente): despesa
   const compra = venda.tipo === "compra" || devolucao
-  const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(compra ? "pago" : cfg.situacao)
+  // Recebimento em outro dia que a venda: ainda não caiu se for depois de hoje
+  const recebeDepois = !!venda.dataVenda && venda.data !== venda.dataVenda
+  const [situacao, setSituacao] = useState<"pago" | "pendente" | null>(compra ? "pago" : recebeDepois ? (venda.data > hojeISO() ? "pendente" : "pago") : cfg.situacao)
   const [valor, setValor] = useState<number | null>(venda.valor || null)
   const [data, setData] = useState(venda.data || hojeISO())
-  const [hora, setHora] = useState(venda.hora ?? (venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : ""))
+  const [hora, setHora] = useState(recebeDepois ? "" : (venda.hora ?? (venda.data === hojeISO() ? horaMenos(compra ? 0 : cfg.minutosAntes) : "")))
   const [descricao, setDescricao] = useState(() =>
     devolucao
       ? `Devolução ao cliente${venda.produto.comprador ? ` ${venda.produto.comprador}` : ""} · ${venda.produto.produto ?? "aparelho"}`
@@ -131,7 +129,9 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
 
   function escolherSituacao(s: "pago" | "pendente") {
     setSituacao(s)
-    // Cartão/pagamento que só cai no dia útil seguinte: previsto já vai para lá
+    // Cartão/pagamento que só cai no dia útil seguinte: previsto já vai para lá (se a data do
+    // recebimento já veio da venda, fica como está)
+    if (recebeDepois) return
     if (s === "pendente" && !compra && cfg.previstoProximoDiaUtil && data === (venda.data || hojeISO())) setData(proximoDiaUtil(data))
     if (s === "pago" && data !== (venda.data || hojeISO()) && data === proximoDiaUtil(venda.data || hojeISO())) setData(venda.data || hojeISO())
   }
@@ -213,12 +213,20 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{devolucao ? "Dinheiro devolvido ao cliente" : compra ? "Transação da compra" : "Transação da venda"}</DialogTitle>
+        <DialogTitle>
+          {devolucao ? "Dinheiro devolvido ao cliente" : compra ? "Transação da compra" : "Transação da venda"}
+          {venda.parte ? ` (${venda.parte})` : ""}
+        </DialogTitle>
         <DialogDescription>
           {venda.produto.produto} · {formatarMoeda(venda.valor)}. Confira e salve: {devolucao ? "entra no extrato como despesa da empresa." : <>fica ligada {compra ? "ao aparelho (transação da compra)" : "à venda"}.</>}
         </DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-4">
+        {recebeDepois && (
+          <p className="rounded-lg border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-xs text-sky-200">
+            Venda em {dataCurta(venda.dataVenda!)} · recebimento em {dataCurta(venda.data)}: a transação entra no extrato na data em que o dinheiro cai.
+          </p>
+        )}
         {/* A pergunta principal: já caiu ou ainda vai cair? */}
         <div className="grid gap-2">
           <Label>{compra ? "O dinheiro já saiu?" : "O dinheiro já caiu?"}</Label>

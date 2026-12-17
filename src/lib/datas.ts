@@ -118,3 +118,13 @@ export function dataLonga(iso: string) {
   const semana = new Date(ano, mes - 1, dia).toLocaleDateString("pt-BR", { weekday: "short" })
   return `${semana.replace(".", "")}, ${dia} de ${MESES[mes - 1]}`
 }
+
+/** Próximo dia útil (pula sábado e domingo) */
+export function proximoDiaUtil(iso: string) {
+  let d = somarDias(iso, 1)
+  for (;;) {
+    const dia = new Date(`${d}T12:00:00`).getDay()
+    if (dia !== 0 && dia !== 6) return d
+    d = somarDias(d, 1)
+  }
+}

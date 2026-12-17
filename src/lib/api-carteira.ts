@@ -142,7 +142,17 @@ export async function excluirMovCarteira(id: number) {
 
 export type MetodoPagamento = "pix" | "cartao" | "dinheiro"
 export const NOMES_METODO: Record<MetodoPagamento, string> = { pix: "Pix", cartao: "Cartão", dinheiro: "Dinheiro" }
-export type LinhaPagamento = { metodo: MetodoPagamento; valor: number }
+/** `data`: quando o dinheiro cai (ex.: cartão no dia útil seguinte); sem ela, a data da venda */
+export type LinhaPagamento = { metodo: MetodoPagamento; valor: number; data?: string }
+
+/** O que vai para o extrato, por data de recebimento (o dinheiro fica na carteira). Sem detalhe: tudo na data da venda */
+export function recebimentosPorData(linhas: LinhaPagamento[], dataVenda: string, total: number) {
+  const usadas = linhas.filter((l) => l.valor > 0)
+  if (!usadas.length) return total > 0.005 ? [{ data: dataVenda, valor: r2(total) }] : []
+  const m = new Map<string, number>()
+  for (const l of usadas) if (l.metodo !== "dinheiro") m.set(l.data || dataVenda, r2((m.get(l.data || dataVenda) ?? 0) + l.valor))
+  return [...m].sort(([a], [b]) => a.localeCompare(b)).map(([data, valor]) => ({ data, valor }))
+}
 
 export const resumoPagamentos = (l: LinhaPagamento[]) =>
   l
@@ -160,7 +170,7 @@ export async function salvarPagamentos(dono: Dono, tipo: "venda" | "compra", lin
   await trocarMovimento(dono, tipo, dinheiro, data, descricao)
   // As transações ligadas (extrato/cartão) continuam: só sai o detalhe "como foi pago"
   await tentar(db().from("brick_pagamentos").delete().eq(k, v).eq("tipo", tipo).is("transacao_id", null))
-  if (validas.length) await tentar(db().from("brick_pagamentos").insert(validas.map((l) => ({ ...col, tipo, metodo: l.metodo, valor: l.valor, data }))))
+  if (validas.length) await tentar(db().from("brick_pagamentos").insert(validas.map((l) => ({ ...col, tipo, metodo: l.metodo, valor: l.valor, data: l.data || data }))))
 }
 
 export async function removerPagamentos(dono: Dono, tipo: "venda" | "compra") {

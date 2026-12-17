@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { cancelarVenda, excluirVendaAvulsa, totaisDaVenda, useEstoqueAdicionais, useInvalidarBrick, useInvalidarTudo, useVendasAvulsas, type ItemEstoque, type ProdutoBrick, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
-import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { abrirRecebimentos } from "@/components/VendaGlobal"
+import { recebimentosPorData, type LinhaPagamento } from "@/lib/api-carteira"
 import { nomeDoItem, usePagamentosBrick, usePedidos } from "@/lib/api-pedidos"
 import { abrirAlbum } from "@/components/Album"
 import { combinaBuscaVarios, textosDaData } from "@/lib/buscaValor"
@@ -148,6 +149,9 @@ export function HistoricoBrick({
         v={i.v}
         nome={nomeItem(i.v.item_id)}
         temTransacao={(pagamentos.data ?? []).some((x) => x.venda_adicional_id === i.v.id && !!x.transacao_id)}
+        linhas={(pagamentos.data ?? [])
+          .filter((x) => x.venda_adicional_id === i.v.id && x.tipo === "venda" && !x.transacao_id && (x.metodo === "pix" || x.metodo === "cartao" || x.metodo === "dinheiro"))
+          .map((x) => ({ metodo: x.metodo as LinhaPagamento["metodo"], valor: x.valor, data: x.data?.slice(0, 10) }))}
         ref_={i.v.venda_ref_produto_id ? (produtos.find((p) => p.id === i.v.venda_ref_produto_id) ?? null) : null}
         onEditar={() => {
           const item = itensEstoque.data?.find((x) => x.id === i.v.item_id)
@@ -197,7 +201,22 @@ export function HistoricoBrick({
   )
 }
 
-function CartaoAvulso({ v, nome, temTransacao, ref_, onEditar }: { v: VendaAvulsa; nome: string; temTransacao: boolean; ref_: ProdutoCompleto | null; onEditar: () => void }) {
+function CartaoAvulso({
+  v,
+  nome,
+  temTransacao,
+  linhas,
+  ref_,
+  onEditar,
+}: {
+  v: VendaAvulsa
+  nome: string
+  temTransacao: boolean
+  /** Como foi pago (com a data em que cada parte cai) */
+  linhas: LinhaPagamento[]
+  ref_: ProdutoCompleto | null
+  onEditar: () => void
+}) {
   const invalidar = useInvalidarTudo()
   const total = v.preco_venda_unitario * v.quantidade
   return (
@@ -234,13 +253,17 @@ function CartaoAvulso({ v, nome, temTransacao, ref_, onEditar }: { v: VendaAvuls
             variant="outline"
             className="h-7 px-2"
             onClick={() =>
-              abrirTransacaoDaVenda({
-                produto: { id: -v.id, produto: `${v.quantidade}× ${nome}`, comprador: v.comprador, categoria: null } as ProdutoBrick,
-                valor: total,
-                data: v.data,
-                hora: v.hora && v.hora !== "12:00" ? v.hora : undefined,
-                avulsa: { id: v.id },
-              })
+              recebimentosPorData(linhas, v.data, total).length === 0
+                ? toast.info("Foi tudo em dinheiro: fica na carteira, não vai para o extrato")
+                : abrirRecebimentos(
+                {
+                  produto: { id: -v.id, produto: `${v.quantidade}× ${nome}`, comprador: v.comprador, categoria: null } as ProdutoBrick,
+                  hora: v.hora && v.hora !== "12:00" ? v.hora : undefined,
+                  avulsa: { id: v.id },
+                },
+                recebimentosPorData(linhas, v.data, total),
+                v.data,
+              )
             }
           >
             <BanknoteIcon /> Lançar no extrato

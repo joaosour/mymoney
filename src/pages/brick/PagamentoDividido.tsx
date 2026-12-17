@@ -4,6 +4,8 @@ import { PlusIcon, Trash2Icon } from "lucide-react"
 
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { dataCurta, proximoDiaUtil } from "@/lib/datas"
 import { NOMES_METODO, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -29,7 +31,10 @@ export function PagamentoDividido({
   onChange,
   limiteDinheiro,
   rotulo,
+  dataVenda,
 }: {
+  /** Venda: mostra quando cada parte cai na conta (cartão vem no dia útil seguinte) */
+  dataVenda?: string
   total: number
   linhas: LinhaPagamento[]
   onChange: (l: LinhaPagamento[]) => void
@@ -40,6 +45,9 @@ export function PagamentoDividido({
   const soma = r2(linhas.reduce((a, l) => a + (l.valor || 0), 0))
   const falta = r2(total - soma)
   const set = (i: number, c: Partial<LinhaPagamento>) => onChange(linhas.map((l, k) => (k === i ? { ...l, ...c } : l)))
+  // Trocar a forma: cartão cai no dia útil seguinte; Pix e dinheiro, no dia da venda
+  const trocarMetodo = (i: number, m: MetodoPagamento) =>
+    set(i, { metodo: m, data: dataVenda && m === "cartao" ? proximoDiaUtil(dataVenda) : undefined })
   return (
     <div className="grid gap-2">
       <p className="text-xs text-muted-foreground">{rotulo}</p>
@@ -47,7 +55,7 @@ export function PagamentoDividido({
         <div key={i} className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
           <div className="flex gap-1">
             {METODOS.map((m) => (
-              <button key={m} type="button" onClick={() => set(i, { metodo: m })} className={cn("rounded-md border border-dashed px-2 py-1 text-[11px] font-medium text-muted-foreground", l.metodo === m && "border-solid border-primary bg-primary text-primary-foreground")}>
+              <button key={m} type="button" onClick={() => (l.metodo === m ? undefined : trocarMetodo(i, m))} className={cn("rounded-md border border-dashed px-2 py-1 text-[11px] font-medium text-muted-foreground", l.metodo === m && "border-solid border-primary bg-primary text-primary-foreground")}>
                 {NOMES_METODO[m]}
               </button>
             ))}
@@ -56,6 +64,19 @@ export function PagamentoDividido({
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Tirar forma de pagamento" onClick={() => onChange(linhas.filter((_, k) => k !== i))}>
             <Trash2Icon />
           </Button>
+          {dataVenda && l.metodo !== "dinheiro" && (
+            <label className="col-span-3 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-1 text-[11px] text-muted-foreground">
+              <span className="whitespace-nowrap">Cai na conta em</span>
+              <Input
+                type="date"
+                value={l.data || dataVenda}
+                onChange={(e) => set(i, { data: e.target.value && e.target.value !== dataVenda ? e.target.value : undefined })}
+                className="h-7 w-auto px-2 text-xs"
+                aria-label={`Data em que o ${NOMES_METODO[l.metodo]} cai na conta`}
+              />
+              {l.data && l.data !== dataVenda ? <span className="whitespace-nowrap text-sky-300">venda em {dataCurta(dataVenda)}</span> : <span className="whitespace-nowrap">mesmo dia da venda</span>}
+            </label>
+          )}
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">

@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
+import { abrirRecebimentos } from "@/components/VendaGlobal"
 import {
   editarVendaAvulsa,
   excluirItemEstoque,
@@ -28,7 +28,7 @@ import {
   type ProdutoBrick,
   type VendaAvulsa,
 } from "@/lib/api-brick"
-import { resumoPagamentos, salvarPagamentos, type LinhaPagamento } from "@/lib/api-carteira"
+import { recebimentosPorData, resumoPagamentos, salvarPagamentos, type LinhaPagamento } from "@/lib/api-carteira"
 import { usePagamentosBrick } from "@/lib/api-pedidos"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -222,7 +222,7 @@ function FormVenda({ item, venda, onFechar }: { item: ItemEstoque; venda: VendaA
     setLinhas(
       pagamentos.data
         .filter((p) => p.venda_adicional_id === venda!.id && p.tipo === "venda" && !p.transacao_id && (p.metodo === "pix" || p.metodo === "cartao" || p.metodo === "dinheiro"))
-        .map((p) => ({ metodo: p.metodo as LinhaPagamento["metodo"], valor: p.valor })),
+        .map((p) => ({ metodo: p.metodo as LinhaPagamento["metodo"], valor: p.valor, ...(p.data && p.data.slice(0, 10) !== venda!.data ? { data: p.data.slice(0, 10) } : {}) })),
     )
   }
   const temTransacao = !!venda && (pagamentos.data ?? []).some((p) => p.venda_adicional_id === venda.id && !!p.transacao_id)
@@ -278,22 +278,21 @@ function FormVenda({ item, venda, onFechar }: { item: ItemEstoque; venda: VendaA
       onFechar()
       // Lançar no extrato: o que não foi em dinheiro (o dinheiro já fica na carteira)
       const emDinheiro = linhas.filter((l) => l.metodo === "dinheiro").reduce((a, l) => a + l.valor, 0)
-      const noExtrato = Math.round((total - emDinheiro) * 100) / 100
+      // Um recebimento por data em que o dinheiro cai (ex.: cartão no dia útil seguinte)
+      const grupos = recebimentosPorData(linhas, data, total)
+      const noExtrato = Math.round(grupos.reduce((a, g) => a + g.valor, 0) * 100) / 100
+      const emOutroDia = grupos.filter((g) => g.data !== data)
       if (!temTransacao && noExtrato > 0.005) {
         const sim = await perguntar({
           titulo: "Lançar no extrato?",
-          descricao: `Abre a receita de ${formatarMoeda(noExtrato)} (${nome}${dados.comprador ? ` · ${dados.comprador}` : ""}) já preenchida para conferir e salvar.${emDinheiro > 0 ? ` O que foi em dinheiro (${formatarMoeda(emDinheiro)}) fica na carteira.` : ""}`,
+          descricao: `Abre a receita de ${formatarMoeda(noExtrato)} (${nome}${dados.comprador ? ` · ${dados.comprador}` : ""}) já preenchida para conferir e salvar.${emDinheiro > 0 ? ` O que foi em dinheiro (${formatarMoeda(emDinheiro)}) fica na carteira.` : ""}${
+            emOutroDia.length ? ` ${emOutroDia.map((g) => `${formatarMoeda(g.valor)} cai em ${dataCurta(g.data)}`).join(", ")}: entra no extrato nessa data.` : ""
+          }`,
           sim: "Lançar no extrato",
           nao: "Agora não",
         })
         if (sim)
-          abrirTransacaoDaVenda({
-            produto: { id: -id, produto: nome, comprador: dados.comprador, categoria: null } as ProdutoBrick,
-            valor: noExtrato,
-            data,
-            hora,
-            avulsa: { id },
-          })
+          abrirRecebimentos({ produto: { id: -id, produto: nome, comprador: dados.comprador, categoria: null } as ProdutoBrick, hora, avulsa: { id } }, grupos, data)
       }
     } catch (e) {
       toast.error(venda ? "Não foi possível salvar" : "Não foi possível vender", { description: (e as Error).message })
@@ -370,7 +369,7 @@ function FormVenda({ item, venda, onFechar }: { item: ItemEstoque; venda: VendaA
           {ref && <p className="text-[11px] text-muted-foreground">Fica anotado como do mesmo cliente da venda do {ref.produto} (as transações não são ligadas).</p>}
         </section>
 
-        <PagamentoDividido total={total} linhas={linhas} onChange={setLinhas} rotulo="Forma de pagamento (opcional). O que for em dinheiro entra na carteira." />
+        <PagamentoDividido total={total} linhas={linhas} onChange={setLinhas} dataVenda={data} rotulo="Forma de pagamento (opcional). O que for em dinheiro entra na carteira." />
         <Input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" aria-label="Observação" />
         <p className={cn("rounded-lg border px-3 py-2 text-xs", lucro >= 0 ? "text-green-300" : "text-red-300")}>
           Total {formatarMoeda(total)} · lucro {formatarMoeda(lucro)}

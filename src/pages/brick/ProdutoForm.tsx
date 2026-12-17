@@ -123,10 +123,13 @@ export function ProdutoDialog({
   statusInicial,
   compraInicial,
   travado,
+  irParaSituacao,
   onFechar,
   onVenderAgora,
 }: {
   aberto: boolean
+  /** Abrir já destravado e rolado até a Situação (botão "Status" do cartão) */
+  irParaSituacao?: boolean
   editar: ProdutoCompleto | null
   /** Abrir já com um status (ex.: "devolvido" pelo botão Devolver) */
   statusInicial?: StatusBrick
@@ -140,7 +143,7 @@ export function ProdutoDialog({
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
-        {aberto && <FormProduto key={editar?.id ?? compraInicial?.transacaoId ?? "novo"} editar={editar} statusInicial={statusInicial} compraInicial={compraInicial} travado={travado} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
+        {aberto && <FormProduto key={editar?.id ?? compraInicial?.transacaoId ?? "novo"} editar={editar} statusInicial={statusInicial} compraInicial={compraInicial} travado={travado && !irParaSituacao} irParaSituacao={irParaSituacao} onFechar={onFechar} onVenderAgora={onVenderAgora} />}
       </DialogContent>
     </Dialog>
   )
@@ -180,9 +183,9 @@ function Sugestao({ valor, atual, texto, origem, onUsar }: { valor: number | nul
   )
 }
 
-function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Secao({ titulo, id, children }: { titulo: string; id?: string; children: ReactNode }) {
   return (
-    <section className="grid min-w-0 gap-3 rounded-xl border bg-muted/30 p-3">
+    <section id={id} className="grid min-w-0 gap-3 rounded-xl border bg-muted/30 p-3">
       <p className="-mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{titulo}</p>
       {children}
     </section>
@@ -194,9 +197,11 @@ function FormProduto({
   statusInicial,
   compraInicial,
   travado,
+  irParaSituacao,
   onFechar,
   onVenderAgora,
 }: {
+  irParaSituacao?: boolean
   editar: ProdutoCompleto | null
   statusInicial?: StatusBrick
   compraInicial?: CompraParaCadastro | null
@@ -206,6 +211,17 @@ function FormProduto({
 }) {
   const comTrava = !!travado && !!editar
   const [bloqueado, setBloqueado] = useState(comTrava)
+  // Botão "Status": rola até a Situação e destaca por um instante
+  useEffect(() => {
+    if (!irParaSituacao) return
+    const t = setTimeout(() => {
+      const el = document.getElementById("bp-situacao")
+      el?.scrollIntoView({ behavior: "smooth", block: "center" })
+      el?.classList.add("ring-2", "ring-primary")
+      setTimeout(() => el?.classList.remove("ring-2", "ring-primary"), 1600)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [irParaSituacao])
   const invalidar = useInvalidarBrick()
   const invalidarTudo = useInvalidarTudo()
   const carteira = useCarteira()
@@ -668,11 +684,9 @@ function FormProduto({
             <div className="grid gap-1.5">
               <Label htmlFor="bp-adic">Custo adicional</Label>
               {comHistorico ? (
-                <Button id="bp-adic" type="button" variant="outline" className="justify-between tabular-nums" onClick={() => setVendoCustos(true)}>
-                  {formatarMoeda(form.custo_adicional ?? 0)}
-                  <span className="text-[11px] font-normal text-muted-foreground">
-                    {custosDoProduto.length ? `${custosDoProduto.length} lançamento${custosDoProduto.length > 1 ? "s" : ""}` : "histórico"} ›
-                  </span>
+                <Button id="bp-adic" type="button" variant="outline" className="min-w-0 justify-between gap-1 px-2.5 tabular-nums" onClick={() => setVendoCustos(true)}>
+                  <span className="truncate">{formatarMoeda(form.custo_adicional ?? 0)}</span>
+                  <span className="shrink-0 text-[11px] font-normal text-muted-foreground">{custosDoProduto.length ? `${custosDoProduto.length}×` : "ver"} ›</span>
                 </Button>
               ) : (
                 <MoneyInput id="bp-adic" value={form.custo_adicional} onValueChange={(v) => set("custo_adicional", v)} />
@@ -714,7 +728,7 @@ function FormProduto({
           </p>
         </Secao>
 
-        <Secao titulo="Situação">
+        <Secao titulo="Situação" id="bp-situacao">
           {vendido ? (
             <p className="text-xs text-muted-foreground">Vendido: para mudar, use “Editar venda” ou “Desfazer venda” no histórico.</p>
           ) : (

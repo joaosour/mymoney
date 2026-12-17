@@ -18,10 +18,10 @@ import { useRetomavel } from "@/lib/sessaoApp"
 import { FaixaTrava } from "@/components/FaixaTrava"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
-import { removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
+import { recebimentosPorData, removerPagamentos, resumoPagamentos, salvarPagamentos, type LinhaPagamento, type MetodoPagamento } from "@/lib/api-carteira"
 import { ligarTransacao, usePagamentosBrick } from "@/lib/api-pedidos"
 import { VENDA_TRANSACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
-import { abrirTransacaoDaVenda, prepararTransacaoDaVenda } from "@/components/VendaGlobal"
+import { abrirRecebimentos, prepararTransacaoDaVenda } from "@/components/VendaGlobal"
 import type { Transacao } from "@/lib/tipos"
 import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
 import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
@@ -37,7 +37,7 @@ import {
   type ProdutoBrick,
   type StatusBrick,
 } from "@/lib/api-brick"
-import { hojeISO } from "@/lib/datas"
+import { dataCurta, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -153,7 +153,7 @@ function FormVenda({
   if (editando && !carregouPag && pagamentosSalvos.data) {
     setCarregouPag(true)
     // (as transações ligadas à venda ficam de fora: não são "como foi pago", são o lançamento)
-    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === inicial!.id && p.tipo === "venda" && p.metodo && !p.transacao_id).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor })))
+    setLinhasPag(pagamentosSalvos.data.filter((p) => p.produto_id === inicial!.id && p.tipo === "venda" && p.metodo && !p.transacao_id).map((p) => ({ metodo: p.metodo as MetodoPagamento, valor: p.valor, ...(p.data && p.data.slice(0, 10) !== inicial!.data_venda?.slice(0, 10) ? { data: p.data.slice(0, 10) } : {}) })))
   }
 
   const disponiveis = (produtos.data ?? []).filter((p) => podeVender(p.status))
@@ -242,17 +242,21 @@ function FormVenda({
       const cfg = { ...VENDA_TRANSACAO_PADRAO, ...(config.data?.vendaTransacao ?? {}) }
       if (!editando && !transacao && cfg.perguntar) {
         // O que não foi em dinheiro (dinheiro vai para a carteira, não para a conta)
-        const naoDinheiro = linhasPag.filter((l) => l.metodo !== "dinheiro" && l.valor > 0).reduce((a, l) => a + l.valor, 0)
-        const sugerido = linhasPag.some((l) => l.valor > 0) ? naoDinheiro : totalVenda
+        // Um recebimento por data em que o dinheiro cai (ex.: cartão no dia útil seguinte)
+        const grupos = recebimentosPorData(linhasPag, data, totalVenda)
+        const sugerido = grupos.reduce((a, g) => a + g.valor, 0)
+        const emOutroDia = grupos.filter((g) => g.data !== data)
         if (sugerido > 0) {
           const vendido = { ...produto, ...campos, status: "vendido" }
           setTimeout(() => {
             void perguntar({
               titulo: "Lançar a transação da venda?",
-              descricao: `${formatarMoeda(sugerido)} de ${produto.produto ?? "aparelho"}. Abre o formulário já preenchido (conta, hora, descrição) para conferir e salvar.`,
+              descricao: `${formatarMoeda(sugerido)} de ${produto.produto ?? "aparelho"}. Abre o formulário já preenchido (conta, hora, descrição) para conferir e salvar.${
+                emOutroDia.length ? ` ${emOutroDia.map((g) => `${formatarMoeda(g.valor)} cai em ${dataCurta(g.data)}`).join(", ")}: entra no extrato nessa data${grupos.length > 1 ? " (uma transação por data)" : ""}.` : ""
+              }`,
               sim: "Lançar transação",
               nao: "Agora não",
-            }).then((sim) => sim && abrirTransacaoDaVenda({ produto: vendido, valor: sugerido, data }))
+            }).then((sim) => sim && abrirRecebimentos({ produto: vendido }, grupos, data))
           }, 250)
         }
       }
@@ -384,7 +388,13 @@ function FormVenda({
           )}
           <div className="grid gap-1.5">
             <Label htmlFor="bv-pag">Forma de pagamento</Label>
-            <PagamentoDividido total={totalVenda} linhas={linhasPag} onChange={setLinhasPag} rotulo="Se pagou em mais de um jeito (Pix + dinheiro, cartão + dinheiro...), detalhe o valor de cada. O que for em dinheiro entra na carteira." />
+            <PagamentoDividido
+              total={totalVenda}
+              linhas={linhasPag}
+              onChange={setLinhasPag}
+              dataVenda={data}
+              rotulo="Detalhe como foi pago (Pix, cartão, dinheiro ou dividido). O que for em dinheiro entra na carteira; o cartão cai no dia útil seguinte (dá para mudar a data)."
+            />
             <Input id="bv-pag" value={pagamento} onChange={(e) => setPagamento(e.target.value)} placeholder="Anotação livre (ex.: cartão em 2x)" />
           </div>
           <div className="grid gap-1.5">

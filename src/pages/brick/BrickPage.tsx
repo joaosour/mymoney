@@ -137,7 +137,7 @@ export function BrickPage() {
   }, [aba])
   const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
-  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro; travado?: boolean } | null>(null)
+  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro; travado?: boolean; situacao?: boolean } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null; travado?: boolean } | null>(null)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
   const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
@@ -268,6 +268,7 @@ export function BrickPage() {
           }}
           onEditar={(p) => setProdutoDialog({ editar: p, travado: true })}
           onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
+          onStatus={(p) => setProdutoDialog({ editar: p, situacao: true })}
           onVender={(p) => setVendaDialog({ produto: p })}
         />
       ) : (
@@ -296,6 +297,7 @@ export function BrickPage() {
               }}
               onEditar={(p) => setProdutoDialog({ editar: p, travado: true })}
               onDevolver={(p) => setProdutoDialog({ editar: p, status: "devolvido" })}
+              onStatus={(p) => setProdutoDialog({ editar: p, situacao: true })}
               onVender={(p) => setVendaDialog({ produto: p })}
             />
           )}
@@ -308,6 +310,7 @@ export function BrickPage() {
         statusInicial={produtoDialog?.status}
         compraInicial={produtoDialog?.compra}
         travado={produtoDialog?.travado}
+        irParaSituacao={produtoDialog?.situacao}
         onFechar={() => setProdutoDialog(null)}
         onVenderAgora={(p) => setVendaDialog({ produto: p })}
       />
@@ -346,6 +349,7 @@ function Estoque({
   onVerPedido,
   onEditar,
   onDevolver,
+  onStatus,
   onVender,
 }: {
   modo: "estoque" | "produtos"
@@ -353,6 +357,7 @@ function Estoque({
   onVerPedido: (id: number) => void
   onEditar: (p: ProdutoCompleto) => void
   onDevolver: (p: ProdutoCompleto) => void
+  onStatus: (p: ProdutoCompleto) => void
   onVender: (p: ProdutoCompleto) => void
 }) {
   const soEstoque = modo === "estoque"
@@ -427,7 +432,7 @@ function Estoque({
           {soEstoque && produtos.length === 0 ? "Nada em estoque agora. Os vendidos e devolvidos estão na aba Produtos." : "Nenhum aparelho com esse filtro."}
         </p>
       ) : (
-        lista.map((p) => <CartaoProduto key={p.id} p={p} noPedido={pedidoDoProduto.get(p.id)} onVerPedido={onVerPedido} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onVender={() => onVender(p)} />)
+        lista.map((p) => <CartaoProduto key={p.id} p={p} noPedido={pedidoDoProduto.get(p.id)} onVerPedido={onVerPedido} onEditar={() => onEditar(p)} onDevolver={() => onDevolver(p)} onStatus={() => onStatus(p)} onVender={() => onVender(p)} />)
       )}
     </div>
   )
@@ -448,6 +453,7 @@ function CartaoProduto({
   onVerPedido,
   onEditar,
   onDevolver,
+  onStatus,
   onVender,
 }: {
   p: ProdutoCompleto
@@ -455,6 +461,7 @@ function CartaoProduto({
   onVerPedido: (id: number) => void
   onEditar: () => void
   onDevolver: () => void
+  onStatus: () => void
   onVender: () => void
 }) {
   const [aberto, setAberto] = useState(false)
@@ -599,6 +606,9 @@ function CartaoProduto({
             )}
             <Button size="sm" variant="outline" onClick={onEditar}>
               <PencilIcon /> Editar cadastro
+            </Button>
+            <Button size="sm" variant="outline" onClick={onStatus}>
+              <PencilIcon /> Status
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCustos(true)}>
               <WrenchIcon /> Custos adicionais

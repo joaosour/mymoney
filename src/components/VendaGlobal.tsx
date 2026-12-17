@@ -53,6 +53,21 @@ export function abrirTransacaoDaVenda(v: VendaParaTransacao, depois?: () => void
   guardarPendente(v)
   mudar({ transacaoDaVenda: v })
 }
+/**
+ * Lança o recebimento de uma venda: um formulário por data em que o dinheiro cai (ex.: Pix hoje e
+ * cartão no dia útil seguinte), um depois do outro, cada um com a sua data.
+ */
+export function abrirRecebimentos(base: Omit<VendaParaTransacao, "valor" | "data" | "dataVenda" | "parte">, grupos: { data: string; valor: number }[], dataVenda: string) {
+  const abrir = (i: number) => {
+    const g = grupos[i]
+    if (!g) return
+    abrirTransacaoDaVenda(
+      { ...base, valor: g.valor, data: g.data, dataVenda, ...(grupos.length > 1 ? { parte: `${i + 1} de ${grupos.length}` } : {}) },
+      i + 1 < grupos.length ? () => abrir(i + 1) : undefined,
+    )
+  }
+  abrir(0)
+}
 function fecharTransacao() {
   guardarPendente(null)
   mudar({ transacaoDaVenda: null })
