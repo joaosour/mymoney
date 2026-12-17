@@ -2,15 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-17",
-    "titulo": "Brick: foto de capa e ordem das fotos; fotos do cadastro voltam com o rascunho",
+    "titulo": "Campo de hora: −30min/−1h depois do +1h continuam a partir do campo",
     "itens": [
-      "Migração 20261217000200: iphone_fotos.ordem (aplicada pelo CLI). Fotos vêm por ordem e, sem ordem, pela de envio; a primeira foto é a capa (cards e histórico já usam a primeira).",
-      "ProdutoForm: ★ define a capa, ‹ › reordenam (aparelho salvo: grava na hora com desfazer em caso de erro); selo CAPA; prévia das fotos ainda não enviadas, com botão de tirar.",
-      "Fotos/PDFs do cadastro novo ficam no IndexedDB junto do rascunho e voltam se o app fechar ou recarregar; somem ao salvar ou descartar."
+      "O +1h não guardava o valor como \"posto por atalho\", então o próximo −1h recomeçava da hora",
+      "de agora. Lógica dos atalhos em horaDoAtalho (pura), com testes da sequência −30 ×3, +1h, −1h."
     ]
   },
   {
-    "hash": "c57d904",
+    "hash": "6f1893a",
+    "data": "2026-12-17",
+    "titulo": "Campo de hora: −30min/−1h depois do +1h continuam a partir do campo",
+    "itens": [
+      "O +1h não guardava o valor como \"posto por atalho\", então o próximo −1h recomeçava da hora",
+      "de agora. Lógica dos atalhos em horaDoAtalho (pura), com testes da sequência −30 ×3, +1h, −1h."
+    ]
+  },
+  {
+    "hash": "2239596",
     "data": "2026-12-17",
     "titulo": "Brick: foto de capa e ordem das fotos; fotos do cadastro voltam com o rascunho",
     "itens": [

@@ -82,15 +82,7 @@ export function CampoHora({
       else onChange("")
       return
     }
-    // +1h: soma à hora que está no campo (ou à de agora, se vazio)
-    if (min < 0) {
-      const nova = horaMenosDe(horaValida(value) ?? horaMenos(0), min)
-      ultimoAtalho.current = null
-      onChange(nova)
-      return
-    }
-    const base = min > 0 && ultimoAtalho.current !== null && ultimoAtalho.current === value ? value : null
-    const nova = base ? horaMenosDe(base, min) : horaMenos(min)
+    const nova = horaDoAtalho(value, ultimoAtalho.current, min)
     ultimoAtalho.current = nova
     onChange(nova)
   }
@@ -164,6 +156,19 @@ const ATALHOS: [string, number | null][] = [
 ]
 /** Depois da lista: avança 1h a partir da hora do campo (toque de novo para mais 1h) */
 const ATALHOS_MAIS: [string, number | null][] = [["+1h", -60]]
+
+/**
+ * Hora que um atalho põe no campo. "+1h" (min < 0) soma à hora do campo (ou à de agora, se vazio).
+ * "−30min", "−1h"...: se a hora do campo veio de um atalho (qualquer um, inclusive o +1h), tiram a
+ * partir dela, então dá para encadear; se foi digitada (ou está vazia), tiram a partir de agora.
+ * `agora` só para os testes.
+ */
+export function horaDoAtalho(valor: string, ultimoAtalho: string | null, min: number, agora?: string) {
+  const deAgora = (m: number) => (agora ? horaMenosDe(agora, m) : horaMenos(m))
+  if (min < 0) return horaMenosDe(horaValida(valor) ?? deAgora(0), min)
+  const base = min > 0 && ultimoAtalho !== null && ultimoAtalho === valor ? valor : null
+  return base ? horaMenosDe(base, min) : deAgora(min)
+}
 
 /** "HH:MM" menos `min` minutos (negativo = mais); fica dentro do dia (00:00 a 23:59) */
 function horaMenosDe(hora: string, min: number) {
