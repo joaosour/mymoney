@@ -2,17 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-17",
-    "titulo": "Importar extrato: motivo em toda linha desmarcada e detecção de 0 a 0",
+    "titulo": "Importar extrato: vários arquivos de uma vez e \"Onde está a diferença?\"",
     "itens": [
-      "motivoFora: cada linha desmarcada mostra o porquê (já importado, já lançado com outro nome, recebidos juntos, antes do início, 0 a 0, desmarcado por você), com faixa e fundo coloridos.",
-      "analisarExtrato: pares entrada/saída de mesmo valor em até N dias, fora do app, vêm desmarcados (zeroAZero aponta o outro lado); o mais próximo primeiro, um par por movimento.",
-      "Filtro \"0 a 0\"; \"Já lançados\" inclui os importados antes.",
-      "Config da importação: ligar/desligar o 0 a 0 e limite de dias (padrão 10).",
-      "Testes do 0 a 0."
+      "juntarLeituras: arquivos do mesmo banco viram uma leitura só, em ordem de data, sem repetir o que aparece em dois (dias sobrepostos); saldo inicial do primeiro, final do último.",
+      "Input e arrastar aceitam vários arquivos.",
+      "analisarDivergencia + painel: saldo de fim de dia banco x app (com o que vai ser importado), dia em que a diferença começou, valores sem par de cada lado em cada dia que mudou (com aviso de mesmo valor em outro dia); 0 a 0 desmarcado não conta. Item do extrato abre a linha.",
+      "Testes de juntar e da divergência."
     ]
   },
   {
-    "hash": "8177b46",
+    "hash": "a3c879c",
+    "data": "2026-12-17",
+    "titulo": "Importar extrato: vários arquivos de uma vez e \"Onde está a diferença?\"",
+    "itens": [
+      "juntarLeituras: arquivos do mesmo banco viram uma leitura só, em ordem de data, sem repetir o que aparece em dois (dias sobrepostos); saldo inicial do primeiro, final do último.",
+      "Input e arrastar aceitam vários arquivos.",
+      "analisarDivergencia + painel: saldo de fim de dia banco x app (com o que vai ser importado), dia em que a diferença começou, valores sem par de cada lado em cada dia que mudou (com aviso de mesmo valor em outro dia); 0 a 0 desmarcado não conta. Item do extrato abre a linha.",
+      "Testes de juntar e da divergência."
+    ]
+  },
+  {
+    "hash": "7605d8e",
     "data": "2026-12-17",
     "titulo": "Importar extrato: motivo em toda linha desmarcada e detecção de 0 a 0",
     "itens": [

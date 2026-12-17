@@ -62,6 +62,8 @@ import {
   type MovimentoImportado,
   type TipoMovimento,
 } from "@/lib/extrato"
+import { juntarLeituras } from "@/lib/extrato/juntar"
+import { DivergenciaExtrato } from "./DivergenciaExtrato"
 import { formatarMoeda } from "@/lib/format"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import type { Cartao, Categoria, Conta } from "@/lib/tipos"
@@ -145,10 +147,12 @@ function Importador({
     setCriandoConta(false)
   }
 
-  async function carregar(arquivo: File) {
+  /** Um ou mais arquivos do mesmo banco (ex.: novembro e dezembro): viram uma leitura só */
+  async function carregar(arquivos: File[]) {
+    if (!arquivos.length) return
     setLendo(true)
     try {
-      const l = await lerArquivoExtrato(arquivo)
+      const l = juntarLeituras(await Promise.all(arquivos.map((a) => lerArquivoExtrato(a))))
       if (l.movimentos.length === 0) {
         toast.error("Nenhum movimento encontrado no arquivo")
         return
@@ -186,8 +190,7 @@ function Importador({
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
-              const f = e.dataTransfer.files[0]
-              if (f) void carregar(f)
+              void carregar([...e.dataTransfer.files])
             }}
             className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
           >
@@ -195,8 +198,10 @@ function Importador({
               <UploadIcon className="size-5" />
             </div>
             <div>
-              <p className="font-medium">{lendo ? "Lendo arquivo..." : "Escolher extrato (.ofx, .csv ou .pdf)"}</p>
-              <p className="mt-1 text-sm text-muted-foreground">ou arraste o arquivo para cá</p>
+              <p className="font-medium">{lendo ? "Lendo..." : "Escolher extrato (.ofx, .csv ou .pdf)"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                ou arraste para cá · dá para escolher mais de um do mesmo banco (ex.: novembro e dezembro): viram uma lista só, para achar diferenças
+              </p>
             </div>
           </button>
           <input
@@ -204,9 +209,9 @@ function Importador({
             type="file"
             accept=".ofx,.qfx,.csv,.pdf,text/csv,application/pdf,application/x-ofx"
             className="hidden"
+            multiple
             onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void carregar(f)
+              void carregar([...(e.target.files ?? [])])
               e.target.value = ""
             }}
           />
@@ -640,6 +645,19 @@ function RevisaoExtrato({
           </div>
         </section>
 
+        <DivergenciaExtrato
+          contaId={conta.id}
+          movimentos={movimentos}
+          saldoInicioBanco={analise.saldoInicioPeriodo}
+          base={base}
+          fim={fim}
+          onIrPara={(chave) => {
+            setFiltro("todos")
+            setAberto(chave)
+            setTimeout(() => document.getElementById(`mov-${chave}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
+          }}
+        />
+
         {analise.saldoInicioPeriodo != null && meta.periodo && (
           <section className="mb-4 flex items-start justify-between gap-3 rounded-xl border p-4">
             <div className="text-sm">
@@ -790,6 +808,7 @@ function LinhaMovimento({
 
   return (
     <li
+      id={`mov-${m.chave}`}
       className={cn(
         // Desmarcado: faixa colorida à esquerda e fundo, com o motivo logo embaixo
         fora?.tom === "zero" && "border-l-4 border-l-violet-400 bg-violet-500/[0.07]",
