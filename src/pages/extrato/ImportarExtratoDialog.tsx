@@ -9,6 +9,9 @@ import {
   CopyCheckIcon,
   CreditCardIcon,
   FileTextIcon,
+  HistoryIcon,
+  MinusCircleIcon,
+  RepeatIcon,
   TagIcon,
   UploadIcon,
 } from "lucide-react"
@@ -134,6 +137,7 @@ function Importador({
       dataInicio,
       existentes,
       desmarcarParecidos: lerConfigImportar().desmarcarParecidos,
+      diasZeroAZero: lerConfigImportar().zeroAZero ? lerConfigImportar().diasZeroAZero : null,
     })
     const sugerirSaldo =
       analise.saldoInicioPeriodo != null && periodo.inicio >= dataInicio && conta.data_saldo_inicial > periodo.inicio
@@ -383,7 +387,31 @@ function NovaContaDoExtrato({
 
 // ---------------- Revisão ----------------
 
-type Filtro = "todos" | "receitas" | "despesas" | "transferencias" | "faturas" | "iphone" | "avisos" | "lancados" | "fora"
+type Filtro = "todos" | "receitas" | "despesas" | "transferencias" | "faturas" | "iphone" | "avisos" | "lancados" | "zero" | "fora"
+
+/**
+ * Por que o movimento está desmarcado (null: marcado). Aparece em toda linha desmarcada, sem
+ * precisar abrir. `tom`: "zero" (entrou e saiu, 0 a 0), "lancado" (já está no app), "fora".
+ */
+function motivoFora(m: MovimentoImportado): { texto: string; tom: "zero" | "lancado" | "fora" } | null {
+  if (m.incluir) return null
+  if (m.antesDoInicio) return { texto: "Antes do início do app: não entra", tom: "fora" }
+  if (m.zeroAZero) {
+    const z = m.zeroAZero
+    const [entrada, saida] = m.valor > 0 ? [m.data, z.data] : [z.data, m.data]
+    const dias = z.dias === 0 ? "no mesmo dia" : `${z.dias} dia${z.dias > 1 ? "s" : ""} ${saida >= entrada ? "depois" : "antes"}`
+    return {
+      texto: `0 a 0 com “${z.titulo}”: entrou ${formatarMoeda(Math.abs(m.valor))} em ${dataCurta(entrada)} e saiu ${saida === entrada ? "no mesmo dia" : `em ${dataCurta(saida)} (${dias})`}. Está no extrato, mas não no app`,
+      tom: "zero",
+    }
+  }
+  if (m.duplicada) {
+    const junto = m.avisos.find((a) => a.startsWith("Já lançado como"))
+    return { texto: junto ? junto.replace(/: desmarcado para não duplicar\.$/, "") : "Já importado antes: o mesmo registro já está na conta", tom: "lancado" }
+  }
+  if (m.parecido?.dias === 0) return { texto: `Já lançado com outro nome: “${m.parecido.descricao}”, mesmo valor e data`, tom: "lancado" }
+  return { texto: "Desmarcado por você", tom: "fora" }
+}
 
 /** Barra de ações das telas de importação: colada embaixo, sem as margens do rodapé padrão dos modais */
 const RODAPE = "flex shrink-0 items-center gap-2 border-t bg-popover px-4 pt-3 pb-[calc(var(--seguro-baixo,0px)+0.75rem)]"
@@ -432,6 +460,14 @@ function RevisaoExtrato({
     })
   }, [cfg.desmarcarParecidos, movimentos, revisao, setRevisao])
 
+  // Ligar/desligar o 0 a 0 na engrenagem vale na hora para os pares já achados
+  const zeroAntes = useRef(cfg.zeroAZero)
+  useEffect(() => {
+    if (zeroAntes.current === cfg.zeroAZero) return
+    zeroAntes.current = cfg.zeroAZero
+    setRevisao({ ...revisao, movimentos: movimentos.map((m) => (m.zeroAZero && !m.antesDoInicio ? { ...m, incluir: !cfg.zeroAZero } : m)) })
+  }, [cfg.zeroAZero, movimentos, revisao, setRevisao])
+
   function alterar(chaves: string[], campos: Partial<MovimentoImportado>) {
     const set = new Set(chaves)
     setRevisao({ ...revisao, movimentos: movimentos.map((m) => (set.has(m.chave) ? { ...m, ...campos } : m)) })
@@ -452,7 +488,9 @@ function RevisaoExtrato({
       case "avisos":
         return m.avisos.length > 0
       case "lancados":
-        return m.parecido?.dias === 0
+        return m.parecido?.dias === 0 || m.duplicada
+      case "zero":
+        return !!m.zeroAZero
       case "fora":
         return !m.incluir
       default:
@@ -474,7 +512,8 @@ function RevisaoExtrato({
       antes: movimentos.filter((m) => m.antesDoInicio).length,
       conciliados: inc.reduce((a, m) => a + (m.previstoId ? 1 : (m.previstosJuntos?.length ?? 0)), 0),
       avisos: movimentos.filter((m) => m.avisos.length).length,
-      lancados: movimentos.filter((m) => m.parecido?.dias === 0).length,
+      lancados: movimentos.filter((m) => m.parecido?.dias === 0 || m.duplicada).length,
+      zero: movimentos.filter((m) => m.zeroAZero).length,
       fora: movimentos.filter((m) => !m.incluir).length,
       somaIncluida: inc.reduce((a, m) => a + m.valor, 0),
     }
@@ -628,6 +667,7 @@ function RevisaoExtrato({
             <ToggleGroupItem value="iphone">iPhone ({stats.iphone})</ToggleGroupItem>
             <ToggleGroupItem value="avisos">Avisos ({stats.avisos})</ToggleGroupItem>
             <ToggleGroupItem value="lancados">Já lançados ({stats.lancados})</ToggleGroupItem>
+            {stats.zero > 0 && <ToggleGroupItem value="zero">0 a 0 ({stats.zero})</ToggleGroupItem>}
             <ToggleGroupItem value="fora">Fora ({stats.fora})</ToggleGroupItem>
           </ToggleGroup>
         </div>
@@ -746,14 +786,22 @@ function LinhaMovimento({
     ? ["receita", "transferencia_entrada"]
     : ["despesa", "transferencia_saida", "pagamento_fatura"]
   const listaCategorias = m.tipo === "receita" ? categorias.receita : m.tipo === "despesa" ? categorias.despesa : []
+  const fora = motivoFora(m)
 
   return (
-    <li>
-      <div className={cn("flex items-center gap-2 px-3 py-2", !m.incluir && "opacity-50")}>
+    <li
+      className={cn(
+        // Desmarcado: faixa colorida à esquerda e fundo, com o motivo logo embaixo
+        fora?.tom === "zero" && "border-l-4 border-l-violet-400 bg-violet-500/[0.07]",
+        fora?.tom === "lancado" && "border-l-4 border-l-amber-400 bg-amber-500/[0.05]",
+        fora?.tom === "fora" && "border-l-4 border-l-muted-foreground/40 bg-muted/20",
+      )}
+    >
+      <div className={cn("flex items-center gap-2 px-3 py-2", fora && "[&_.titulo-mov]:text-muted-foreground")}>
         <Switch checked={m.incluir} onCheckedChange={(v) => onAlterar({ incluir: v })} aria-label="Incluir na importação" />
         <button type="button" onClick={onAbrir} className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm">{m.titulo}</p>
+            <p className="titulo-mov truncate text-sm">{m.titulo}</p>
             <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className={rotulo.classe}>{rotulo.texto}</span>
               {m.categoriaNome && <span>· {m.categoriaNome}</span>}
@@ -778,13 +826,39 @@ function LinhaMovimento({
         </button>
       </div>
 
-      {/* Registro do app que parece ser este mesmo movimento (linha inteira, sem esmaecer) */}
-      {m.parecido?.dias === 0 && (
+      {/* Por que está desmarcado: sempre visível, sem precisar abrir */}
+      {fora && (
+        <p
+          className={cn(
+            "-mt-1 flex items-start gap-1.5 px-3 pb-2 text-[11px] leading-snug font-medium",
+            fora.tom === "zero" ? "text-violet-300" : fora.tom === "lancado" ? "text-amber-300" : "text-muted-foreground",
+          )}
+        >
+          {fora.tom === "zero" ? (
+            <RepeatIcon className="mt-px size-3.5 shrink-0" />
+          ) : fora.tom === "lancado" ? (
+            <CopyCheckIcon className="mt-px size-3.5 shrink-0" />
+          ) : m.antesDoInicio ? (
+            <HistoryIcon className="mt-px size-3.5 shrink-0" />
+          ) : (
+            <MinusCircleIcon className="mt-px size-3.5 shrink-0" />
+          )}
+          <span className="min-w-0 break-words">Fora da importação · {fora.texto}</span>
+        </p>
+      )}
+      {/* Marcado de volta, mas parece o mesmo de um registro do app */}
+      {m.incluir && m.parecido?.dias === 0 && (
         <p className="-mt-1 flex items-start gap-1.5 px-3 pb-2 text-[11px] leading-snug text-amber-300">
           <CopyCheckIcon className="mt-px size-3.5 shrink-0" />
           <span className="min-w-0 break-words">
-            Já lançado em {dataCurta(m.parecido.data)}: “{m.parecido.descricao}” · mesmo valor e data
+            Marcado, mas parece já lançado em {dataCurta(m.parecido.data)}: “{m.parecido.descricao}” · mesmo valor e data
           </span>
+        </p>
+      )}
+      {m.incluir && m.zeroAZero && (
+        <p className="-mt-1 flex items-start gap-1.5 px-3 pb-2 text-[11px] leading-snug text-violet-300/80">
+          <RepeatIcon className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">Marcado, mas forma 0 a 0 com “{m.zeroAZero.titulo}” ({dataCurta(m.zeroAZero.data)})</span>
         </p>
       )}
       {m.parecido?.dias === 1 && mostrarProximos && (

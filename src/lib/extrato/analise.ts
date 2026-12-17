@@ -86,6 +86,8 @@ export function analisarExtrato(
     existentes: Existente[]
     /** Desmarca o que já parece lançado no app (mesmo valor e mesma data). Padrão: sim */
     desmarcarParecidos?: boolean
+    /** Entrou e saiu o mesmo valor em até N dias (0: mesmo dia): desmarca os dois (0 a 0). null: não procura. Padrão: 10 */
+    diasZeroAZero?: number | null
   },
 ) {
   const { conta, contas, cartoes, dataInicio } = opcoes
@@ -215,6 +217,7 @@ export function analisarExtrato(
       duplicada,
       parecido: null,
       antesDoInicio,
+      zeroAZero: null as MovimentoImportado["zeroAZero"],
       avisos,
     }
   })
@@ -296,6 +299,42 @@ export function analisarExtrato(
     m.avisos.push(
       `Vale por ${partes.length} previstos (${partes.map((p) => `“${p.apelido || p.descricao}” ${fmt(Math.abs(p.valor))}`).join(" + ")}): confirma cada um e liga como ${m.valor > 0 ? "recebidos" : "pagos"} juntos, em vez de criar outro.`,
     )
+  }
+
+  // ---------- Entrou e saiu: 0 a 0 ----------
+  // Uma entrada e uma saída de mesmo valor em até N dias (em qualquer ordem), que não estão no app:
+  // o dinheiro só passou pela conta. Os dois vêm desmarcados. O par mais próximo primeiro; cada
+  // movimento entra em um par só.
+  const diasZero = opcoes.diasZeroAZero === undefined ? 10 : opcoes.diasZeroAZero
+  if (diasZero != null && diasZero >= 0) {
+    const livre = (x: MovimentoImportado) =>
+      !x.duplicada && !x.previstoId && !x.previstosJuntos?.length && x.parecido?.dias !== 0 && !x.antesDoInicio && !x.zeroAZero && x.tipo !== "pagamento_fatura"
+    const pares: { a: MovimentoImportado; b: MovimentoImportado; dias: number; ordem: number }[] = []
+    movimentos.forEach((a, i) => {
+      if (a.valor <= 0 || !livre(a)) return
+      movimentos.forEach((b, j) => {
+        if (b.valor >= 0 || !livre(b) || !igual(a.valor, -b.valor)) return
+        const dias = diasEntre(a.data, b.data)
+        // Entrada antes da saída é o caso comum (passou pela conta); a ordem do arquivo desempata
+        if (dias <= diasZero) pares.push({ a, b, dias, ordem: Math.abs(i - j) })
+      })
+    })
+    pares.sort((x, y) => x.dias - y.dias || x.ordem - y.ordem)
+    for (const { a, b, dias } of pares) {
+      if (a.zeroAZero || b.zeroAZero) continue
+      const quando = dias === 0 ? "no mesmo dia" : `${dias} dia${dias > 1 ? "s" : ""} depois`
+      const [primeiro, segundo] = a.data <= b.data ? [a, b] : [b, a]
+      for (const [m, outro] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        m.zeroAZero = { chave: outro.chave, titulo: outro.titulo, data: outro.data, valor: outro.valor, dias }
+        m.incluir = false
+        m.avisos.push(
+          `Entrou e saiu ${fmt(Math.abs(a.valor))} (${primeiro === a ? "entrada" : "saída"} em ${primeiro.data.split("-").reverse().join("/")}, ${segundo === a ? "entrada" : "saída"} ${quando}): fica 0 a 0. Desmarcado, porque não costuma ser lançado no app.`,
+        )
+      }
+    }
   }
 
   // ---------- Conferências ----------

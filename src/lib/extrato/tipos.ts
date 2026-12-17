@@ -70,6 +70,11 @@ export type MovimentoImportado = MovimentoBruto & {
    */
   parecido: { id: string; descricao: string; data: string; dias: number } | null
   antesDoInicio: boolean
+  /**
+   * Entrou e saiu o mesmo valor no extrato (ex.: +850 hoje e −850 amanhã): fica 0 a 0 e não costuma
+   * estar no app. Aponta o outro lado do par.
+   */
+  zeroAZero?: { chave: string; titulo: string; data: string; valor: number; dias: number } | null
   avisos: string[]
 }
 

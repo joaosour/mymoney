@@ -3,12 +3,14 @@
 // - desmarcarParecidos: o movimento do arquivo com o mesmo valor e a mesma data de um registro já
 //   lançado (com outro nome) vem desmarcado, para não duplicar.
 // - mostrarProximos: mostra também, em letra pequena, o registro de mesmo valor com 1 dia de diferença.
+// - zeroAZero / diasZeroAZero: entrou e saiu o mesmo valor (ex.: +850 e −850) em até N dias: os dois
+//   vêm desmarcados, porque ficam 0 a 0 e não costumam ser lançados no app.
 import { useSyncExternalStore } from "react"
 
 import { gravarPreferencia } from "@/lib/preferencias"
 
-export type ConfigImportar = { desmarcarParecidos: boolean; mostrarProximos: boolean }
-const PADRAO: ConfigImportar = { desmarcarParecidos: true, mostrarProximos: true }
+export type ConfigImportar = { desmarcarParecidos: boolean; mostrarProximos: boolean; zeroAZero: boolean; diasZeroAZero: number }
+const PADRAO: ConfigImportar = { desmarcarParecidos: true, mostrarProximos: true, zeroAZero: true, diasZeroAZero: 10 }
 const CHAVE = "mymoney:importar"
 const EVENTO = "mymoney:importar"
 
@@ -32,7 +34,7 @@ export function lerConfigImportar(): ConfigImportar {
 }
 
 export function gravarConfigImportar(c: ConfigImportar) {
-  const igual = c.desmarcarParecidos === PADRAO.desmarcarParecidos && c.mostrarProximos === PADRAO.mostrarProximos
+  const igual = (Object.keys(PADRAO) as (keyof ConfigImportar)[]).every((k) => c[k] === PADRAO[k])
   gravarPreferencia(CHAVE, igual ? null : JSON.stringify(c))
   window.dispatchEvent(new Event(EVENTO))
 }

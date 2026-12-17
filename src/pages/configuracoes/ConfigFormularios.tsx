@@ -202,6 +202,34 @@ export function ImportarConfig() {
         </span>
         <Switch checked={cfg.mostrarProximos} onCheckedChange={(v) => gravarConfigImportar({ ...cfg, mostrarProximos: v })} />
       </label>
+      <div className="grid gap-2">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>
+            Desmarcar o que entrou e saiu (0 a 0)
+            <span className="block text-[11px] text-muted-foreground">
+              Uma entrada e uma saída do mesmo valor (ex.: +R$ 850 e −R$ 850) que não estão no app: o dinheiro só passou pela conta. As duas vêm
+              desmarcadas, com o motivo na linha, e dá para marcar de volta.
+            </span>
+          </span>
+          <Switch checked={cfg.zeroAZero} onCheckedChange={(v) => gravarConfigImportar({ ...cfg, zeroAZero: v })} />
+        </label>
+        {cfg.zeroAZero && (
+          <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            <span className="mr-1">Até</span>
+            {[0, 1, 3, 7, 10, 15, 30].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => gravarConfigImportar({ ...cfg, diasZeroAZero: d })}
+                className={cn("rounded-full border px-2.5 py-1", cfg.diasZeroAZero === d ? "border-primary bg-primary text-primary-foreground" : "border-dashed")}
+              >
+                {d === 0 ? "mesmo dia" : `${d} dia${d > 1 ? "s" : ""}`}
+              </button>
+            ))}
+            <span className="ml-1">de diferença (vale na próxima leitura do arquivo)</span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
