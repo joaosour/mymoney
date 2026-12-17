@@ -4,6 +4,7 @@
 import { toast } from "sonner"
 
 import { perguntarComExtra } from "@/components/Pergunta"
+import { apagarArquivosRascunho } from "@/lib/rascunhoArquivos"
 import { dadosRetomados, esquecerRetomados } from "@/lib/sessaoApp"
 
 const PREFIXO = "mymoney:rascunho:"
@@ -41,6 +42,7 @@ export function gravarRascunho<T>(chave: string, valor: T) {
 
 export function apagarRascunho(chave: string) {
   esquecerRetomados(chave)
+  apagarArquivosRascunho(chave)
   try {
     localStorage.removeItem(PREFIXO + chave)
   } catch {

@@ -98,7 +98,8 @@ export function useProdutosBrick() {
     queryFn: async () => {
       const [prod, fotos, adic] = await Promise.all([
         db().from("produtos").select("*").order("id", { ascending: false }).limit(10000),
-        db().from("iphone_fotos").select("id, iphone_id, url, path, criado_em").order("criado_em").limit(10000),
+        // Ordem escolhida (a primeira foto é a capa); sem ordem, a de envio, depois das ordenadas
+        db().from("iphone_fotos").select("id, iphone_id, url, path, criado_em, ordem").order("ordem", { ascending: true, nullsFirst: false }).order("criado_em").limit(10000),
         db().from("venda_adicionais").select("*").limit(10000),
       ])
       if (prod.error) throw new Error(prod.error.message)
@@ -398,7 +399,7 @@ export function storage() {
   return { url, headers: { apikey: chave, Authorization: `Bearer ${chave}` } }
 }
 
-export async function enviarArquivo(produtoId: number, arquivo: File): Promise<ArquivoBrick> {
+export async function enviarArquivo(produtoId: number, arquivo: File, ordem?: number): Promise<ArquivoBrick> {
   const { url, headers } = storage()
   const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")
   const path = `${produtoId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
@@ -417,8 +418,22 @@ export async function enviarArquivo(produtoId: number, arquivo: File): Promise<A
     )
   }
   const publica = `${url}/storage/v1/object/public/fotos/${path}`
-  const linha = checar(await db().from("iphone_fotos").insert({ iphone_id: produtoId, url: publica, path }).select("id").single()) as { id: string }
+  const linha = checar(await db().from("iphone_fotos").insert({ iphone_id: produtoId, url: publica, path, ...(ordem != null ? { ordem } : {}) }).select("id").single()) as { id: string }
   return { id: linha.id, iphone_id: produtoId, url: publica, path, ehImagem: ehImagem(publica) }
+}
+
+/** Grava a ordem das fotos e documentos do aparelho (a primeira foto é a capa) */
+export async function ordenarArquivos(lista: ArquivoBrick[]) {
+  await Promise.all(lista.map(async (a, i) => checar(await db().from("iphone_fotos").update({ ordem: i }).eq("id", a.id))))
+}
+
+/** Move o item para `para` (os outros andam uma casa) */
+export function moverNaLista<T>(lista: T[], de: number, para: number): T[] {
+  if (de === para || para < 0 || para >= lista.length) return lista
+  const nova = [...lista]
+  const [x] = nova.splice(de, 1)
+  nova.splice(para, 0, x)
+  return nova
 }
 
 export async function removerArquivo(a: ArquivoBrick) {

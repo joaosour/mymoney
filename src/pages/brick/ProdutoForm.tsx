@@ -1,6 +1,6 @@
 // Cadastro e edição de um aparelho do Brick (public.produtos), com fotos/documentos e devolução.
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { CameraIcon, FileTextIcon, Loader2Icon, Trash2Icon } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { CameraIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, Loader2Icon, StarIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { CampoTextoLongo } from "@/components/CampoTextoLongo"
@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho, perguntarAoSair } from "@/lib/rascunhoForm"
 import { useRetomavel } from "@/lib/sessaoApp"
+import { guardarArquivosRascunho, lerArquivosRascunho } from "@/lib/rascunhoArquivos"
 import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { barrarSe } from "@/components/Pecas"
 import { abrirAlbum } from "@/components/Album"
@@ -29,6 +30,8 @@ import {
   atualizarProduto,
   criarProduto,
   enviarArquivo,
+  moverNaLista,
+  ordenarArquivos,
   excluirProduto,
   excluirProdutoCompleto,
   removerArquivo,
@@ -259,7 +262,32 @@ function FormProduto({
   const [vendoCustos, setVendoCustos] = useState(false)
   // O que a janela de custos já gravou (o custo total e o lucro no banco já contam isso)
   const [jaGravado, setJaGravado] = useState(0)
-  // App fechado com o cadastro aberto: reabre preenchido (as fotos ainda não enviadas não voltam)
+  // Fotos escolhidas no cadastro (enviadas só ao salvar): guardadas neste aparelho com o rascunho,
+  // voltam se o app fechar sozinho ou recarregar
+  const [carregouPendentes, setCarregouPendentes] = useState(!!editar)
+  useEffect(() => {
+    if (editar) return
+    let valendo = true
+    void lerArquivosRascunho(chaveRascunho).then((fs) => {
+      if (!valendo) return
+      if (fs.length) {
+        setPendentes(fs)
+        toast("Fotos recuperadas", { id: "fotos-recuperadas", description: `${fs.length} arquivo(s) escolhido(s) antes voltaram ao cadastro.` })
+      }
+      setCarregouPendentes(true)
+    })
+    return () => {
+      valendo = false
+    }
+    // só ao abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (!editar && carregouPendentes) void guardarArquivosRascunho(chaveRascunho, pendentes)
+  }, [pendentes, carregouPendentes, editar, chaveRascunho])
+  const previasPendentes = useMemo(() => pendentes.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [pendentes])
+  useEffect(() => () => previasPendentes.forEach((u) => u && URL.revokeObjectURL(u)), [previasPendentes])
+  // App fechado com o cadastro aberto: reabre preenchido (as fotos escolhidas voltam pelo IndexedDB)
   useRetomavel(
     true,
     () => ({ tipo: "produto", chave: chaveRascunho, args: { editar, statusInicial, compraInicial, travado: bloqueado } }),
@@ -272,6 +300,7 @@ function FormProduto({
         setForm(inicial)
         setLinhasPag([])
         setVenderAgora(false)
+        setPendentes([])
       })
     // só ao abrir
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -504,6 +533,23 @@ function FormProduto({
     if (falhas.length) toast.error(`${falhas.length} arquivo(s) não foram enviados`, { description: falhas.join(" · ") })
     else toast.success(files.length > 1 ? `${files.length} arquivos enviados` : "Arquivo enviado")
   }
+
+  /** Reordena as fotos já enviadas (a primeira foto é a capa): grava na hora */
+  async function mover(de: number, para: number) {
+    const nova = moverNaLista(arquivos, de, para)
+    if (nova === arquivos) return
+    const antes = arquivos
+    setArquivos(nova)
+    try {
+      await ordenarArquivos(nova)
+      await invalidar()
+    } catch (e) {
+      setArquivos(antes)
+      toast.error("Não foi possível mudar a ordem", { description: (e as Error).message })
+    }
+  }
+  const capaId = arquivos.find((a) => a.ehImagem)?.id
+  const capaPendente = pendentes.findIndex((f) => f.type.startsWith("image/"))
 
   async function remover(a: ArquivoBrick) {
     if (!(await perguntar({ titulo: "Remover este arquivo?", descricao: "A foto ou documento sai do produto e do armazenamento.", sim: "Remover", nao: "Cancelar" }))) return
@@ -830,19 +876,44 @@ function FormProduto({
           {(arquivos.length > 0 || pendentes.length > 0) && (
             <div className="grid grid-cols-4 gap-1.5">
               {arquivos.map((a, k) => (
-                <div key={a.id} className="relative aspect-square overflow-hidden rounded-md bg-muted">
+                <div key={a.id} className={cn("relative aspect-square overflow-hidden rounded-md bg-muted", a.id === capaId && "ring-2 ring-amber-400")}>
                   {/* div em vez de botão: continua abrindo com o formulário travado */}
-<div role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()} aria-label="Abrir no álbum" onClick={() => abrirAlbum(arquivos, k, form.produto || "Fotos e documentos")} className="cursor-pointer flex size-full items-center justify-center text-muted-foreground">
+                  <div role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.click()} aria-label="Abrir no álbum" onClick={() => abrirAlbum(arquivos, k, form.produto || "Fotos e documentos")} className="cursor-pointer flex size-full items-center justify-center text-muted-foreground">
                     {a.ehImagem ? <img src={a.url} alt="" loading="lazy" className="size-full object-cover" /> : <FileTextIcon className="size-6" />}
                   </div>
                   <button type="button" aria-label="Remover arquivo" onClick={() => void remover(a)} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
                     <Trash2Icon className="size-3.5" />
                   </button>
+                  {a.id === capaId && <span className="absolute top-1 left-1 rounded bg-amber-400 px-1 text-[9px] font-semibold text-black">CAPA</span>}
+                  <ControlesOrdem
+                    capa={a.id === capaId}
+                    podeCapa={a.ehImagem}
+                    primeiro={k === 0}
+                    ultimo={k === arquivos.length - 1}
+                    onCapa={() => void mover(k, 0)}
+                    onMover={(d) => void mover(k, k + d)}
+                  />
                 </div>
               ))}
               {pendentes.map((f, i) => (
-                <div key={i} className="flex aspect-square items-center justify-center rounded-md border border-dashed p-1 text-center text-[10px] break-all text-muted-foreground">
-                  {f.name}
+                <div key={`${f.name}-${i}`} className={cn("relative aspect-square overflow-hidden rounded-md border border-dashed bg-muted", i === capaPendente && "ring-2 ring-amber-400")}>
+                  {previasPendentes[i] ? (
+                    <img src={previasPendentes[i]!} alt="" className="size-full object-cover" />
+                  ) : (
+                    <div className="flex size-full items-center justify-center p-1 text-center text-[10px] break-all text-muted-foreground">{f.name}</div>
+                  )}
+                  <button type="button" aria-label="Tirar arquivo" onClick={() => setPendentes((l) => l.filter((_, j) => j !== i))} className="absolute top-1 right-1 rounded bg-black/60 p-1 text-white">
+                    <XIcon className="size-3.5" />
+                  </button>
+                  {i === capaPendente && <span className="absolute top-1 left-1 rounded bg-amber-400 px-1 text-[9px] font-semibold text-black">CAPA</span>}
+                  <ControlesOrdem
+                    capa={i === capaPendente}
+                    podeCapa={f.type.startsWith("image/")}
+                    primeiro={i === 0}
+                    ultimo={i === pendentes.length - 1}
+                    onCapa={() => setPendentes((l) => moverNaLista(l, i, 0))}
+                    onMover={(d) => setPendentes((l) => moverNaLista(l, i, i + d))}
+                  />
                 </div>
               ))}
             </div>
@@ -851,7 +922,10 @@ function FormProduto({
           <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={enviando} onClick={() => entrada.current?.click()}>
             {enviando ? <Loader2Icon className="animate-spin" /> : <CameraIcon />} {enviando ? "Enviando..." : "Adicionar fotos ou PDF"}
           </Button>
-          {!editar && pendentes.length > 0 && <p className="text-[11px] text-muted-foreground">Os arquivos são enviados ao salvar.</p>}
+          {(arquivos.length > 1 || pendentes.length > 1) && (
+            <p className="text-[11px] text-muted-foreground">A primeira foto é a capa: toque na ★ para escolher outra, ou use ‹ › para mudar a ordem.</p>
+          )}
+          {!editar && pendentes.length > 0 && <p className="text-[11px] text-muted-foreground">Os arquivos são enviados ao salvar (ficam guardados neste aparelho até lá).</p>}
         </Secao>
 
         {!editar && (
@@ -916,5 +990,39 @@ function FormProduto({
         }}
       />
     </>
+  )
+}
+
+/** ★ (vira capa) e ‹ › (muda a ordem) na miniatura da foto */
+function ControlesOrdem({
+  capa,
+  podeCapa,
+  primeiro,
+  ultimo,
+  onCapa,
+  onMover,
+}: {
+  capa: boolean
+  podeCapa: boolean
+  primeiro: boolean
+  ultimo: boolean
+  onCapa: () => void
+  onMover: (d: -1 | 1) => void
+}) {
+  const botao = "rounded p-0.5 text-white disabled:opacity-30"
+  return (
+    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/55 px-0.5">
+      <button type="button" aria-label="Mover para a esquerda" disabled={primeiro} onClick={() => onMover(-1)} className={botao}>
+        <ChevronLeftIcon className="size-4" />
+      </button>
+      {podeCapa && (
+        <button type="button" aria-label={capa ? "É a capa" : "Definir como capa"} title={capa ? "É a capa" : "Definir como capa"} disabled={capa} onClick={onCapa} className={cn(botao, "disabled:opacity-100")}>
+          <StarIcon className={cn("size-4", capa && "fill-amber-400 text-amber-400")} />
+        </button>
+      )}
+      <button type="button" aria-label="Mover para a direita" disabled={ultimo} onClick={() => onMover(1)} className={botao}>
+        <ChevronRightIcon className="size-4" />
+      </button>
+    </div>
   )
 }
