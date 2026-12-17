@@ -19,7 +19,9 @@ export const NOMES_TIPO_CUSTO: Record<TipoCusto, string> = {
   outro: "Outro",
 }
 
-export type CustoAdicional = { id: number; produto_id: number; data: string; valor: number; tipo: TipoCusto; descricao: string | null }
+/** transacao_id: despesa lançada no extrato (undefined: falta a migração 20261217000100) */
+export type CustoAdicional = { id: number; produto_id: number; data: string; valor: number; tipo: TipoCusto; descricao: string | null; transacao_id?: string | null }
+export const SQL_CUSTOS_TRANSACAO = "20261217000100_brick_custos_transacao.sql"
 
 function db() {
   if (!supabase) throw new Error("Supabase não configurado (.env.local)")
@@ -83,10 +85,14 @@ function resumo(lista: Pick<CustoAdicional, "tipo" | "descricao">[], extra?: str
 
 export type NovoCusto = { data: string; valor: number; tipo: TipoCusto; descricao: string }
 
+/** Lança um custo; devolve o novo custo adicional do produto e o id do lançamento */
 export async function adicionarCusto(p: ProdutoBrick, lista: CustoAdicional[], c: NovoCusto) {
-  checar(await db().from("brick_custos_adicionais").insert({ produto_id: p.id, data: c.data, valor: r2(c.valor), tipo: c.tipo, descricao: c.descricao.trim() || null }))
+  const novo = checar(
+    await db().from("brick_custos_adicionais").insert({ produto_id: p.id, data: c.data, valor: r2(c.valor), tipo: c.tipo, descricao: c.descricao.trim() || null }).select("id").single(),
+  ) as { id: number }
   const antigo = semDetalhe(p, lista) > 0.004 ? p.desc_adicional : null
-  return somarNoProduto(p, r2(c.valor), resumo([...lista, { tipo: c.tipo, descricao: c.descricao }], antigo))
+  const adicional = await somarNoProduto(p, r2(c.valor), resumo([...lista, { tipo: c.tipo, descricao: c.descricao }], antigo))
+  return { adicional, id: novo.id }
 }
 
 export async function editarCusto(p: ProdutoBrick, lista: CustoAdicional[], antigo: CustoAdicional, c: NovoCusto) {

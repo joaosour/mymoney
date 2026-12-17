@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-17",
-    "titulo": "Brick: botão Status no cartão e data de recebimento separada da venda",
+    "titulo": "Brick: lançar custo adicional no extrato",
     "itens": [
-      "Cartão do aparelho: botão \"Status\" abre o cadastro destravado, rolado e destacado na Situação.",
-      "Pagamento da venda (aparelho e avulsa): cada Pix/cartão tem \"Cai na conta em\" (cartão vem no próximo dia útil), gravado em brick_pagamentos.data. Lançar no extrato abre uma transação por data de recebimento, com a data do dinheiro caindo (prevista se futura) e aviso da data da venda.",
-      "proximoDiaUtil movido para lib/datas; recebimentosPorData com testes.",
-      "Botão do custo adicional no cadastro não estoura mais no celular."
+      "Cada custo do histórico ganha \"Lançar no extrato\": abre a despesa (empresa) preenchida com valor, data, descrição e categoria (manutenção do iPhone, senão Compra iPhone; acessório → Compra acessórios; nunca a de outra coisa) e liga a transação ao custo (\"no extrato\").",
+      "Ao lançar um custo novo, pergunta se quer lançar no extrato.",
+      "Migração 20261217000100 (brick_custos_adicionais.transacao_id); sem ela a janela avisa."
     ]
   },
   {
-    "hash": "49b42c5",
+    "hash": "0f2c224",
+    "data": "2026-12-17",
+    "titulo": "Brick: lançar custo adicional no extrato",
+    "itens": [
+      "Cada custo do histórico ganha \"Lançar no extrato\": abre a despesa (empresa) preenchida com valor, data, descrição e categoria (manutenção do iPhone, senão Compra iPhone; acessório → Compra acessórios; nunca a de outra coisa) e liga a transação ao custo (\"no extrato\").",
+      "Ao lançar um custo novo, pergunta se quer lançar no extrato.",
+      "Migração 20261217000100 (brick_custos_adicionais.transacao_id); sem ela a janela avisa."
+    ]
+  },
+  {
+    "hash": "b800cc3",
     "data": "2026-12-17",
     "titulo": "Brick: botão Status no cartão e data de recebimento separada da venda",
     "itens": [

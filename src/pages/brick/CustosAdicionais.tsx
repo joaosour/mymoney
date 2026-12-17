@@ -2,12 +2,13 @@
 // editar, excluir e detalhar o valor antigo (de antes do histórico). Cada mudança já grava e
 // atualiza o custo adicional / custo total do produto (e o lucro, se já foi vendido).
 import { useState } from "react"
-import { PencilIcon, PlusIcon, Trash2Icon, WrenchIcon } from "lucide-react"
+import { BanknoteIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon, WrenchIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
 import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
+import { abrirTransacaoDaVenda } from "@/components/VendaGlobal"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -16,6 +17,7 @@ import { useInvalidarTudo, useProdutosBrick, type ProdutoBrick } from "@/lib/api
 import {
   NOMES_TIPO_CUSTO,
   SQL_CUSTOS_ADICIONAIS,
+  SQL_CUSTOS_TRANSACAO,
   adicionarCusto,
   detalharSemDetalhe,
   editarCusto,
@@ -78,6 +80,24 @@ function Conteudo({ base, tipoInicial, onMudou, onFechar }: { base: ProdutoBrick
   const vendido = p.status === "vendido"
   const preco = vendido ? n(p.preco_venda_final) : n(p.preco_venda)
   const semTabela = custos.data === null
+  // Sem a coluna transacao_id (migração não rodada) não dá para ligar o custo à despesa
+  const semLigacao = lista.length > 0 && !("transacao_id" in lista[0])
+
+  /** Fecha esta janela e abre a despesa do custo já preenchida (fica ligada a ele) */
+  function lancarNoExtrato(c: Pick<CustoAdicional, "id" | "valor" | "data" | "tipo" | "descricao">) {
+    onFechar()
+    setTimeout(
+      () =>
+        abrirTransacaoDaVenda({
+          produto: p,
+          valor: c.valor,
+          data: c.data,
+          tipo: "custo",
+          custo: { id: c.id, descricao: c.descricao?.trim() || NOMES_TIPO_CUSTO[c.tipo], tipo: c.tipo },
+        }),
+      250,
+    )
+  }
 
   async function feito(acao: () => Promise<number>, msg: string) {
     try {
@@ -100,6 +120,9 @@ function Conteudo({ base, tipoInicial, onMudou, onFechar }: { base: ProdutoBrick
         <DialogDescription>{p.produto}: manutenções, peças, frete… Cada um soma no custo total do aparelho{vendido ? " e sai do lucro da venda" : ""}.</DialogDescription>
       </DialogHeader>
 
+      {semLigacao && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Para lançar os custos no extrato, rode a migração {SQL_CUSTOS_TRANSACAO} no Supabase.</p>
+      )}
       {semTabela && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Rode a migração {SQL_CUSTOS_ADICIONAIS} no Supabase para guardar o histórico.</p>}
 
       <dl className="grid grid-cols-3 gap-2 rounded-xl bg-black/20 px-3 py-2.5 text-xs ring-1 ring-white/5">
@@ -152,7 +175,20 @@ function Conteudo({ base, tipoInicial, onMudou, onFechar }: { base: ProdutoBrick
               </span>
               {c.descricao && <span className="block break-words text-muted-foreground">{c.descricao}</span>}
             </span>
-            <span className="shrink-0 font-semibold tabular-nums">{formatarMoeda(c.valor)}</span>
+            <span className="grid shrink-0 justify-items-end gap-1">
+              <span className="font-semibold tabular-nums">{formatarMoeda(c.valor)}</span>
+              {c.transacao_id ? (
+                <span className="flex items-center gap-0.5 rounded border border-emerald-500/40 px-1 text-[10px] text-emerald-300">
+                  <CheckIcon className="size-3" /> no extrato
+                </span>
+              ) : (
+                !semLigacao && (
+                  <button type="button" onClick={() => lancarNoExtrato(c)} className="flex items-center gap-0.5 rounded border border-sky-500/40 px-1 text-[10px] text-sky-300 hover:bg-sky-500/10">
+                    <BanknoteIcon className="size-3" /> Lançar no extrato
+                  </button>
+                )
+              )}
+            </span>
             <Button size="icon-sm" variant="ghost" aria-label="Editar custo" onClick={() => setEditando({ c })}>
               <PencilIcon />
             </Button>
@@ -161,7 +197,7 @@ function Conteudo({ base, tipoInicial, onMudou, onFechar }: { base: ProdutoBrick
               variant="ghost"
               aria-label="Excluir custo"
               onClick={async () => {
-                if (!(await perguntar({ titulo: "Excluir este custo?", descricao: `${NOMES_TIPO_CUSTO[c.tipo]} de ${formatarMoeda(c.valor)}: sai do custo do aparelho.`, sim: "Excluir", nao: "Cancelar" }))) return
+                if (!(await perguntar({ titulo: "Excluir este custo?", descricao: `${NOMES_TIPO_CUSTO[c.tipo]} de ${formatarMoeda(c.valor)}: sai do custo do aparelho.${c.transacao_id ? " A despesa lançada no extrato continua lá (apague por lá, se for o caso)." : ""}`, sim: "Excluir", nao: "Cancelar" }))) return
                 await feito(() => excluirCusto(p, lista, c), "Custo excluído")
               }}
             >
@@ -180,7 +216,24 @@ function Conteudo({ base, tipoInicial, onMudou, onFechar }: { base: ProdutoBrick
           onCancelar={() => setEditando(null)}
           onSalvar={(c) => {
             if (editando.c === "sem-detalhe") return feito(() => detalharSemDetalhe(p, lista, c), "Custo detalhado")
-            if (editando.c === "novo") return feito(() => adicionarCusto(p, lista, c), "Custo lançado")
+            if (editando.c === "novo") {
+              let novoId = 0
+              return feito(async () => {
+                const r = await adicionarCusto(p, lista, c)
+                novoId = r.id
+                return r.adicional
+              }, "Custo lançado").then(async (ok) => {
+                if (!ok || !novoId) return ok
+                const sim = await perguntar({
+                  titulo: "Lançar no extrato?",
+                  descricao: `Abre a despesa de ${formatarMoeda(c.valor)} (${c.descricao.trim() || NOMES_TIPO_CUSTO[c.tipo]}) já preenchida para conferir e salvar.`,
+                  sim: "Lançar no extrato",
+                  nao: "Agora não",
+                })
+                if (sim) lancarNoExtrato({ id: novoId, valor: c.valor, data: c.data, tipo: c.tipo, descricao: c.descricao })
+                return ok
+              })
+            }
             const antigo = editando.c
             return feito(() => editarCusto(p, lista, antigo, c), "Custo atualizado")
           }}
