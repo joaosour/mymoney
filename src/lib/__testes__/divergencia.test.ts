@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { analisarDivergencia } from "@/lib/extrato/divergencia"
+import { analisarDivergencia, DESCRICAO_AJUSTE } from "@/lib/extrato/divergencia"
 import { juntarLeituras } from "@/lib/extrato/juntar"
 import type { LeituraExtrato, MovimentoBruto, MovimentoImportado } from "@/lib/extrato/tipos"
 
@@ -64,5 +64,26 @@ describe("onde está a diferença", () => {
     })!
     expect(d.final).toBe(0)
     expect(d.dias[0].suspeitos[0]).toMatchObject({ lado: "extrato", outroDia: "2026-12-15" })
+  })
+  it("ajuste lançado no primeiro dia: a diferença inicial some", () => {
+    const sem = analisarDivergencia({
+      movimentos: [mov("Rend", "2026-12-01", 1)],
+      saldoInicioBanco: 100.45,
+      base: { valor: 100, data: "2026-12-01" },
+      app: [{ id: "r", data: "2026-12-01", valor: 1, descricao: "Rendimentos" }],
+    })!
+    expect(sem.diferencaInicial).toBe(0.45)
+    const com = analisarDivergencia({
+      movimentos: [mov("Rend", "2026-12-01", 1)],
+      saldoInicioBanco: 100.45,
+      base: { valor: 100, data: "2026-12-01" },
+      app: [
+        { id: "r", data: "2026-12-01", valor: 1, descricao: "Rendimentos" },
+        { id: "aj", data: "2026-12-01", valor: 0.45, descricao: DESCRICAO_AJUSTE },
+      ],
+    })!
+    expect(com.diferencaInicial).toBe(0)
+    expect(com.final).toBe(0)
+    expect(com.dias[0].suspeitos).toEqual([])
   })
 })

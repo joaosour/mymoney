@@ -5,6 +5,8 @@
 import type { MovimentoImportado } from "./tipos"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
+/** Descrição do ajuste lançado pelo botão "Lançar ajuste" (conta como saldo do começo do dia) */
+export const DESCRICAO_AJUSTE = "Ajuste de saldo (correção com o extrato do banco)"
 const centavos = (v: number) => Math.round(v * 100)
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
 
@@ -54,7 +56,9 @@ export function analisarDivergencia(p: {
 
   // Saldos no começo do dia `de`
   let banco = p.saldoInicioBanco + noBanco.filter((m) => m.data < de).reduce((a, m) => a + m.valor, 0)
-  let app = base.valor + noApp.filter((m) => m.data < de).reduce((a, m) => a + m.valor, 0)
+  // O ajuste do primeiro dia (botão "Lançar ajuste") faz parte do saldo do começo dele
+  const ajusteInicial = (m: { data: string; titulo: string; id?: string }) => m.data === de && !!m.id && m.titulo === DESCRICAO_AJUSTE
+  let app = base.valor + noApp.filter((m) => m.data < de || ajusteInicial(m)).reduce((a, m) => a + m.valor, 0)
   const diferencaInicial = r2(banco - app)
 
   // Valores sem par em cada dia (mesmo valor dos dois lados se anulam, qualquer que seja o nome)
@@ -62,7 +66,7 @@ export function analisarDivergencia(p: {
   const datas = [...new Set([...noBanco.map((m) => m.data), ...noApp.map((m) => m.data)])].filter((d) => d >= de && d <= fim).sort()
   for (const d of datas) {
     const ext = noBanco.filter((m) => m.data === d)
-    const ap = [...noApp.filter((m) => m.data === d)]
+    const ap = [...noApp.filter((m) => m.data === d && !ajusteInicial(m))]
     const sobra: MovimentoImportado[] = []
     for (const m of ext) {
       const i = ap.findIndex((a) => centavos(a.valor) === centavos(m.valor))
@@ -85,7 +89,7 @@ export function analisarDivergencia(p: {
   let anterior = diferencaInicial
   for (const d of datas) {
     banco += noBanco.filter((m) => m.data === d).reduce((a, m) => a + m.valor, 0)
-    app += noApp.filter((m) => m.data === d).reduce((a, m) => a + m.valor, 0)
+    app += noApp.filter((m) => m.data === d && !ajusteInicial(m)).reduce((a, m) => a + m.valor, 0)
     const diferenca = r2(banco - app)
     const s = semPar.get(d)!
     dias.push({

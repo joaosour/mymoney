@@ -2,16 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-17",
-    "titulo": "Importar extrato: vários arquivos de uma vez e \"Onde está a diferença?\"",
+    "titulo": "Importar extrato: lançar ajuste da diferença que já existia no primeiro dia",
     "itens": [
-      "juntarLeituras: arquivos do mesmo banco viram uma leitura só, em ordem de data, sem repetir o que aparece em dois (dias sobrepostos); saldo inicial do primeiro, final do último.",
-      "Input e arrastar aceitam vários arquivos.",
-      "analisarDivergencia + painel: saldo de fim de dia banco x app (com o que vai ser importado), dia em que a diferença começou, valores sem par de cada lado em cada dia que mudou (com aviso de mesmo valor em outro dia); 0 a 0 desmarcado não conta. Item do extrato abre a linha.",
-      "Testes de juntar e da divergência."
+      "Painel \"Onde está a diferença?\": com diferença inicial, botão \"Lançar ajuste\" cria receita (banco a mais) ou despesa (app a mais), concluída, 00:00, no primeiro dia comparado; pergunta antes e tem desfazer.",
+      "A análise conta esse ajuste como saldo do começo do dia (não reaparece a diferença nem o botão).",
+      "Teste do ajuste."
     ]
   },
   {
-    "hash": "a3c879c",
+    "hash": "28b3a45",
+    "data": "2026-12-17",
+    "titulo": "Importar extrato: lançar ajuste da diferença que já existia no primeiro dia",
+    "itens": [
+      "Painel \"Onde está a diferença?\": com diferença inicial, botão \"Lançar ajuste\" cria receita (banco a mais) ou despesa (app a mais), concluída, 00:00, no primeiro dia comparado; pergunta antes e tem desfazer.",
+      "A análise conta esse ajuste como saldo do começo do dia (não reaparece a diferença nem o botão).",
+      "Teste do ajuste."
+    ]
+  },
+  {
+    "hash": "3a57b85",
     "data": "2026-12-17",
     "titulo": "Importar extrato: vários arquivos de uma vez e \"Onde está a diferença?\"",
     "itens": [

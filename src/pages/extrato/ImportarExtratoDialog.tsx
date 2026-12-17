@@ -647,6 +647,7 @@ function RevisaoExtrato({
 
         <DivergenciaExtrato
           contaId={conta.id}
+          entidade={conta.entidade_padrao === "empresa" ? "empresa" : "pessoal"}
           movimentos={movimentos}
           saldoInicioBanco={analise.saldoInicioPeriodo}
           base={base}

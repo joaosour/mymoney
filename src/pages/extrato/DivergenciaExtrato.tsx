@@ -3,19 +3,57 @@
 // não conta (ver lib/extrato/divergencia).
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2Icon, ChevronDownIcon, SearchIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronDownIcon, SearchIcon, WrenchIcon } from "lucide-react"
+import { toast } from "sonner"
+
+import { perguntar } from "@/components/Pergunta"
+import { Button } from "@/components/ui/button"
+import { useInvalidarTudo } from "@/lib/api-brick"
+import { comHora } from "@/lib/hora"
+import { supabase } from "@/lib/supabase"
 
 import { buscarExistentesDaConta } from "@/lib/api-extrato"
 import { dataCurta } from "@/lib/datas"
-import { analisarDivergencia, type DiaDivergencia } from "@/lib/extrato/divergencia"
+import { analisarDivergencia, DESCRICAO_AJUSTE, type DiaDivergencia } from "@/lib/extrato/divergencia"
 import type { MovimentoImportado } from "@/lib/extrato/tipos"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const sinal = (v: number) => `${v > 0 ? "+" : "−"} ${formatarMoeda(Math.abs(v))}`
 
+/**
+ * Lança no app uma entrada (banco tem a mais) ou saída (app tem a mais) de ajuste no dia, logo no
+ * começo dele: o saldo do app passa a bater com o do banco desse dia em diante.
+ */
+async function lancarCorrecao(contaId: string, entidade: "pessoal" | "empresa", data: string, diferenca: number, motivo: string) {
+  if (!supabase) throw new Error("Sem conexão")
+  const r = await supabase
+    .from("transacoes")
+    .insert(
+      comHora(
+        {
+          natureza: diferenca > 0 ? "receita" : "despesa",
+          descricao: DESCRICAO_AJUSTE,
+          valor: Math.round(Math.abs(diferenca) * 100) / 100,
+          data,
+          status: "pago",
+          conta_id: contaId,
+          entidade,
+          etiquetas: [],
+          observacao: motivo,
+        },
+        "00:00",
+      ),
+    )
+    .select("id")
+    .single()
+  if (r.error) throw new Error(r.error.message)
+  return (r.data as { id: string }).id
+}
+
 export function DivergenciaExtrato({
   contaId,
+  entidade,
   movimentos,
   saldoInicioBanco,
   base,
@@ -23,6 +61,7 @@ export function DivergenciaExtrato({
   onIrPara,
 }: {
   contaId: string
+  entidade: "pessoal" | "empresa"
   movimentos: MovimentoImportado[]
   saldoInicioBanco: number | null
   base: { valor: number; data: string }
@@ -32,6 +71,39 @@ export function DivergenciaExtrato({
 }) {
   const [aberta, setAberta] = useState(false)
   const [todosDias, setTodosDias] = useState(false)
+  const [corrigindo, setCorrigindo] = useState(false)
+  const invalidar = useInvalidarTudo()
+
+  async function corrigir(data: string, diferenca: number, motivo: string) {
+    const entra = diferenca > 0
+    const sim = await perguntar({
+      titulo: `Lançar ${entra ? "entrada" : "saída"} de ajuste de ${formatarMoeda(Math.abs(diferenca))}?`,
+      descricao: `Vai no dia ${dataCurta(data)}, logo no começo do dia (00:00), como “Ajuste de saldo (correção com o extrato do banco)”, já concluída. Daí em diante o saldo do app passa a bater com o do banco. Dá para desfazer em seguida.`,
+      sim: "Lançar ajuste",
+      nao: "Cancelar",
+    })
+    if (!sim) return
+    setCorrigindo(true)
+    try {
+      const id = await lancarCorrecao(contaId, entidade, data, diferenca, motivo)
+      await invalidar()
+      toast.success("Ajuste lançado", {
+        description: `${entra ? "+" : "−"} ${formatarMoeda(Math.abs(diferenca))} em ${dataCurta(data)}`,
+        action: {
+          label: "Desfazer",
+          onClick: () =>
+            void (async () => {
+              await supabase!.from("transacoes").delete().eq("id", id)
+              await invalidar()
+            })(),
+        },
+      })
+    } catch (e) {
+      toast.error("Não foi possível lançar o ajuste", { description: (e as Error).message })
+    } finally {
+      setCorrigindo(false)
+    }
+  }
   const ate = fim ?? movimentos.at(-1)?.data ?? base.data
   const registros = useQuery({
     queryKey: ["extrato", "divergencia", contaId, base.data, ate],
@@ -77,10 +149,21 @@ export function DivergenciaExtrato({
             que entrou e saiu (0 a 0) e ficou de fora não conta.
           </p>
           {Math.abs(d.diferencaInicial) >= 0.005 && (
-            <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-200">
-              Já começa com {sinal(d.diferencaInicial)} em {dataCurta(d.de)}: o saldo do app no começo desse dia não é o do banco (antes do extrato). Escolha também o
-              extrato do mês anterior para achar onde.
-            </p>
+            <div className="grid gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-200">
+              <p>
+                Já começa com {sinal(d.diferencaInicial)} em {dataCurta(d.de)}: o saldo do app no começo desse dia não é o do banco. Para achar a origem, escolha também
+                o extrato do mês anterior. Se a diferença sempre existiu, lance um ajuste nesse dia: corrige todos os dias seguintes.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="justify-self-start border-amber-400/50 bg-transparent text-amber-100"
+                disabled={corrigindo}
+                onClick={() => void corrigir(d.de, d.diferencaInicial, `Diferença com o banco que já existia no começo de ${dataCurta(d.de)} (achada na importação do extrato)`)}
+              >
+                <WrenchIcon /> Lançar ajuste de {sinal(d.diferencaInicial)} em {dataCurta(d.de)}
+              </Button>
+            </div>
           )}
           {lista.length === 0 && <p className="text-muted-foreground">Nenhum dia mudou a diferença.</p>}
           <ul className="grid gap-2">
