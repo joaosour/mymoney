@@ -693,6 +693,31 @@ html.teclado-aberto {
 }
 
 /* Troca de tela: a tela nova entra com um leve fade (a primeira, ao abrir o app, não anima) */
+/* Abertura do app (html[data-abrindo], posto no main.tsx e tirado logo depois): o fundo, o
+   escurecido e o formulário rápido surgem juntos, num movimento só. Só opacidade e transform:
+   não atrasa nem refaz o layout. */
+@keyframes entrada-app {
+  from {
+    opacity: 0;
+  }
+}
+html[data-abrindo] #raiz-app {
+  animation: entrada-app 0.28s ease-out;
+}
+html[data-abrindo] :is([data-slot="dialog-overlay"], [data-slot="dialog-content"])[data-state="open"] {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-abrindo] [data-slot="dialog-content"][data-state="open"] {
+  --tw-enter-translate-y: 0.75rem;
+  --tw-enter-scale: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-abrindo] :is(#raiz-app, [data-slot="dialog-overlay"], [data-slot="dialog-content"]) {
+    animation: none;
+  }
+}
+
 @keyframes entrada-tela {
   from {
     opacity: 0;

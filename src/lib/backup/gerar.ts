@@ -9,7 +9,8 @@ import { criarZip, type ArquivoZip } from "./zip"
 
 /**
  * Tabelas do app (as que o código usa). Fica de fora: push_inscricoes (inscrições dos aparelhos,
- * não valem em outro servidor) e as views (vw_*), que as migrações recriam.
+ * não valem em outro servidor), app_aberturas (medidas de
+ * velocidade), tabelas antigas que o app não usa (lookup_*, phones, pedido_transacoes) e as views (vw_*), que as migrações recriam.
  */
 export const TABELAS = [
   "configuracoes",
@@ -33,6 +34,8 @@ export const TABELAS = [
   "brick_pagamentos",
   "brick_carteira",
   "brick_prejuizos",
+  "brick_custos_adicionais",
+  "brick_devolucoes_cliente",
   "brick_interessados",
   "brick_interessado_fotos",
   "brick_modelos",

@@ -9,6 +9,7 @@ import { centralizarTrilhos } from './lib/trilho'
 import { queryClient } from './lib/queryClient'
 import { guardarConsultas, restaurarConsultas } from './lib/cacheConsultas'
 import { registrarAbertura } from './lib/registrarAbertura'
+import { formularioDaAbertura } from './components/AberturaRapida'
 import { restaurarRota, vigiarSessao } from './lib/sessaoApp'
 
 // Diagnóstico de abertura: daqui para trás foi rede e arquivos; daqui para frente, o app
@@ -35,7 +36,10 @@ const restaurando = restaurarConsultas(queryClient)
 let comDadosGuardados = false
 void restaurando.then((ok) => (comDadosGuardados = ok))
 guardarConsultas(queryClient)
-void Promise.race([restaurando, new Promise((ok) => setTimeout(ok, 300))]).then(() => {
+void Promise.race([Promise.all([restaurando, formularioDaAbertura()]), new Promise((ok) => setTimeout(ok, 300))]).then(() => {
+  // Entrada suave: tudo surge junto (ver html[data-abrindo] no index.css)
+  document.documentElement.dataset.abrindo = ''
+  setTimeout(() => delete document.documentElement.dataset.abrindo, 2000)
   registrarAbertura(queryClient, { codigo: inicioDoCodigo, comCache: () => comDadosGuardados })
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

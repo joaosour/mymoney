@@ -2,18 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Abertura: versão nova baixada inteira por trás, sem recarregar; diagnóstico gravado no banco",
+    "titulo": "Abertura suave: tela e formulário rápido surgem juntos; backup com custos adicionais e devoluções de cliente",
     "itens": [
-      "Service worker: a versão nova só vale depois de baixada inteira (arquivos.json, gerado no build); até lá abre a guardada. Antes o app recarregava logo após abrir e baixava na hora.",
-      "Versão pronta: aviso com \"Atualizar\"; sem tocar, entra na próxima abertura.",
-      "Busca no cache ignora Vary (a versão antiga não achava os próprios arquivos).",
-      "Dados guardados no aparelho sobrevivem à publicação quando as consultas não mudaram.",
-      "App instalado pede armazenamento persistente.",
-      "Sai o aviso \"Abriu em X s\"; cada abertura vai para app_aberturas (migração 20261218000100, aplicada): tempo por etapa, buscas lentas, aparelho e versão. Só inserção, sem dados pessoais."
+      "O formulário rápido é desenhado junto com a tela (antes entrava um tempo depois, por cima).",
+      "Fundo, escurecido e formulário surgem num movimento só, de menos de meio segundo.",
+      "A bolinha de carregamento só aparece se a busca passar de meio segundo.",
+      "Backup: entram brick_custos_adicionais e brick_devolucoes_cliente, que estavam de fora."
     ]
   },
   {
-    "hash": "68e44bb",
+    "hash": "fd6f486",
+    "data": "2026-12-18",
+    "titulo": "Abertura suave: tela e formulário rápido surgem juntos; backup com custos adicionais e devoluções de cliente",
+    "itens": [
+      "O formulário rápido é desenhado junto com a tela (antes entrava um tempo depois, por cima).",
+      "Fundo, escurecido e formulário surgem num movimento só, de menos de meio segundo.",
+      "A bolinha de carregamento só aparece se a busca passar de meio segundo.",
+      "Backup: entram brick_custos_adicionais e brick_devolucoes_cliente, que estavam de fora."
+    ]
+  },
+  {
+    "hash": "b0e6944",
     "data": "2026-12-18",
     "titulo": "Abertura: versão nova baixada inteira por trás, sem recarregar; diagnóstico gravado no banco",
     "itens": [

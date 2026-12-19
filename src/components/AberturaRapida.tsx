@@ -10,9 +10,22 @@ import { lerCache } from "@/lib/cacheLocal"
 
 // O formulário só é baixado quando a opção está ligada — e já no início, se a última
 // configuração conhecida (guardada no aparelho) diz que ele abre com o app
-const carregarFormulario = () => import("@/components/AdicaoRapida")
+type Formulario = typeof import("@/components/AdicaoRapida").AdicaoRapida
+let baixado: Formulario | null = null
+const carregarFormulario = () =>
+  import("@/components/AdicaoRapida").then((m) => {
+    baixado = m.AdicaoRapida
+    return m
+  })
 if (lerCache<{ adicaoRapida?: { abrir?: string } }>("configuracoes")?.adicaoRapida?.abrir !== "nao") void carregarFormulario()
 const AdicaoRapida = lazy(() => carregarFormulario().then((m) => ({ default: m.AdicaoRapida })))
+
+/** O formulário vai abrir junto com o app? Resolve quando ele já pode ser desenhado (main.tsx espera
+ *  um instante por isto, para a tela e o formulário entrarem juntos e não um depois do outro) */
+export const formularioDaAbertura = () =>
+  pedidoUrl || retomarRapida || (!retomarOutro && lerCache<{ adicaoRapida?: { abrir?: string } }>("configuracoes")?.adicaoRapida?.abrir !== "nao")
+    ? carregarFormulario().catch(() => undefined)
+    : Promise.resolve()
 
 // Só uma vez por abertura do app (trocar de tela não reabre)
 let jaAbriu = false
@@ -94,11 +107,13 @@ export function AberturaRapida() {
       )?.id ?? null,
     [categorias.data],
   )
+  // Já baixado: desenha direto (o lazy faria o formulário entrar um tempo depois da tela)
+  const [Formulario] = useState<{ C: Formulario | typeof AdicaoRapida }>(() => ({ C: baixado ?? AdicaoRapida }))
   if (!pronto || !aberto) return null
   const modo = pedidoUrl ?? (config.data!.adicaoRapida.abrir === "cartao" ? "cartao" : "conta")
   return (
     <Suspense fallback={null}>
-      <AdicaoRapida aberto={aberto} onFechar={fechar} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
+      <Formulario.C aberto={aberto} onFechar={fechar} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
     </Suspense>
   )
 }

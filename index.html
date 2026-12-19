@@ -37,7 +37,16 @@
         border-radius: 50%;
         border: 3px solid #ffffff22;
         border-top-color: #ffffffaa;
-        animation: abrindo 0.7s linear infinite;
+        /* Só aparece se demorar: numa abertura rápida seria mais uma coisa piscando */
+        opacity: 0;
+        animation:
+          abrindo 0.7s linear infinite,
+          abrindo-surge 0.3s ease-out 0.6s forwards;
+      }
+      @keyframes abrindo-surge {
+        to {
+          opacity: 1;
+        }
       }
       @keyframes abrindo {
         to {
