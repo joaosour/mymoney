@@ -72,6 +72,8 @@ export type FontePagamento = {
   /** Pagamento que trouxe esta fonte (para desfazer junto) */
   pagamento_id?: string
   emprestimo_id?: string | null
+  /** vinculo_id da transferência que já existia (repasse): não é excluída junto com o pagamento */
+  repasse_id?: string
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100
@@ -470,6 +472,8 @@ export type FonteNova = {
   emprestimo: boolean
   /** Já está registrada no app? (então só anota na fatura, sem criar a transferência) */
   jaRegistrada: boolean
+  /** Transferência já registrada que pagou esta parte (vinculo_id), para não contar em outra fatura */
+  repasseId?: string
   /** Carteira sem dinheiro suficiente: registra antes uma entrada na carteira */
   entradaCarteira?: { valor: number; descricao: string } | null
 }
@@ -559,6 +563,8 @@ export async function pagarFaturaComFontes({
         reg.transacoes.push(...r.ids)
         reg.deltas.push(...r.deltas)
         reg.resumo.push(`Transferência ${nome(f.deContaId)} → ${nome(contaId)}: ${fmt(f.valor)}`)
+      } else if (f.repasseId) {
+        reg.resumo.push(`${fmt(f.valor)} já tinham vindo do ${nome(f.deContaId)}`)
       }
       gravadas.push({
         id: crypto.randomUUID(),
@@ -570,6 +576,7 @@ export async function pagarFaturaComFontes({
         transacoes: ids,
         pagamento_id: pagamentoId,
         emprestimo_id: emprestimoId,
+        ...(f.repasseId ? { repasse_id: f.repasseId } : {}),
       })
     }
     checar(

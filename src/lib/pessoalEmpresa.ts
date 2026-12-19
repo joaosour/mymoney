@@ -14,6 +14,11 @@ import { ehTransferencia, nomeDe, type Conta } from "@/lib/tipos"
 export type Uso = "pessoal" | "empresa"
 /** Etiqueta das transferências criadas pelo botão "Registrar repasse" */
 export const ETIQUETA_REPASSE = "repasse"
+/** Repasse feito em outro dia: "repasse:AAAA-MM-DD" guarda o dia do gasto que ele cobre */
+export const etiquetasDoRepasse = (alvo: string) => [ETIQUETA_REPASSE, `${ETIQUETA_REPASSE}:${alvo}`]
+/** Dia do gasto que o repasse cobre (sem a etiqueta, o dia da própria transferência) */
+export const alvoDoRepasse = (t: { data: string; etiquetas?: string[] | null }) =>
+  (t.etiquetas ?? []).map((e) => e.match(/^repasse:(\d{4}-\d{2}-\d{2})$/)?.[1]).find(Boolean) ?? t.data
 export const r2 = (v: number) => Math.round(v * 100) / 100
 export const outroUso = (u: Uso): Uso => (u === "pessoal" ? "empresa" : "pessoal")
 
@@ -87,11 +92,11 @@ export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: stri
         }
       }
     }
-    // Repasse já registrado (transferência com a etiqueta "repasse" nesse dia): o dinheiro já anda
+    // Repasse já registrado para esse dia (mesmo que feito antes): o dinheiro já anda
     // pelos lançamentos, então sai da conta do repasse automático (não conta duas vezes)
     let registrado = 0 // > 0: empresa → pessoal
     for (const m of movs) {
-      if (m.data !== d || m.tipo !== "lancamento" || m.item.natureza !== "transferencia_saida" || !(m.item.etiquetas ?? []).includes(ETIQUETA_REPASSE)) continue
+      if (m.tipo !== "lancamento" || m.item.natureza !== "transferencia_saida" || !(m.item.etiquetas ?? []).includes(ETIQUETA_REPASSE) || alvoDoRepasse(m.item) !== d) continue
       const u = usoDoBanco(m.contaId)
       if (u) registrado += u === "empresa" ? m.valor : -m.valor
     }

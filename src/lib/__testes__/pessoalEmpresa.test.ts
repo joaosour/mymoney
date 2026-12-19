@@ -84,4 +84,13 @@ describe("Pessoal × Empresa", () => {
     expect(d18.repasses).toEqual([expect.objectContaining({ de: "empresa", valor: 200 })])
     expect(d18.saldo).toEqual({ pessoal: 700, empresa: 1800 })
   })
+
+  it("repasse feito antes do vencimento não é sugerido de novo no dia da fatura", () => {
+    const rep = (contaId: string, natureza: string) =>
+      ({ ...lanc(contaId, "2026-12-16", 1200, natureza), etiquetas: ["repasse", "repasse:2026-12-18"], vinculo_id: "v3", status: "pago" }) as unknown as Transacao
+    const movs = movimentosDe([rep("mp", "transferencia_saida"), rep("nu", "transferencia_entrada")], [fatura("2026-12-18", 1500, 1200)], () => "nu")
+    const dias = simular(movs, bancos, "2026-12-16", "2026-12-18", true, [])
+    expect(dias.flatMap((d) => d.repasses)).toEqual([])
+    expect(dias.at(-1)!.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+  })
 })

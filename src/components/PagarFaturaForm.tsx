@@ -1,9 +1,9 @@
 // Pagar fatura (usado nas Faturas, Lançamentos e Pendências). A conta escolhida precisa ter o
 // dinheiro: se não tiver, pergunta de onde veio o restante (transferência de outra conta,
 // que pode ser um empréstimo, ou dinheiro da carteira) e já cria esses registros.
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { ArrowLeftRightIcon, BanknoteIcon, CircleAlertIcon, PlusIcon, XIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanknoteIcon, CheckCircle2Icon, CircleAlertIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -23,6 +23,7 @@ import { desfazerPagamentoCriado, pagarFaturaComFontes, saldoDaConta, useInvalid
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { temEmprestimos } from "@/lib/hora"
+import { usarRepasses, useRepassesLivres } from "@/lib/repasses"
 import { supabase } from "@/lib/supabase"
 import type { Conta, FaturaResumo } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -81,14 +82,41 @@ export function PagarFaturaForm({
   const parteOutra = r2((outraEnt === "empresa" ? parteEmpresaTotal : fatura.total_fatura - parteEmpresaTotal) * proporcao)
   const contasOutra = (contas.data ?? []).filter((c) => c.entidade_padrao === outraEnt && c.id !== carteira?.id)
   // O que as contas da outra entidade mandaram para pagar a parte dela (empréstimo não conta: esse a conta que paga devolve)
-  const fontesOutra = fontes.filter((f) => entidadeDe(f.deContaId) === outraEnt && !f.emprestimo)
-  const colocadoOutra = r2(fontesOutra.reduce((a, f) => a + (f.valor || 0), 0))
   const usaParte = temEmprestimos() && parteOutra > 0.005 && contasOutra.length > 0
+  // O que a outra entidade já tinha mandado para esta conta (repasse): já está no saldo, então só
+  // anota de onde veio. O repasse registrado entra sozinho; outra transferência, se a pessoa tocar.
+  const livres = useRepassesLivres(contaId, contasOutra.map((c) => c.id), data, usaParte)
+  const [escolhidos, setEscolhidos] = useState<string[]>([])
+  const [dispensados, setDispensados] = useState<string[]>([])
+  const usos = useMemo(
+    () => (usaParte ? usarRepasses(livres.data ?? [], parteOutra, fatura.data_vencimento, escolhidos, dispensados) : []),
+    [usaParte, livres.data, parteOutra, fatura.data_vencimento, escolhidos, dispensados],
+  )
+  const sugestoes = (livres.data ?? []).filter((r) => !usos.some((u) => u.repasse.vinculo === r.vinculo)).slice().sort((a, b) => b.data.localeCompare(a.data)).slice(0, 4)
+  const fontesRepasse: Fonte[] = usos.map((u) => ({
+    chave: u.repasse.vinculo,
+    deContaId: u.repasse.deContaId,
+    valor: u.valor,
+    emprestimo: false,
+    jaRegistrada: true,
+    repasseId: u.repasse.vinculo,
+    entradaCarteira: null,
+  }))
+  const usarTransferencia = (vinculo: string) => {
+    setDispensados((l) => l.filter((x) => x !== vinculo))
+    setEscolhidos((l) => [...l.filter((x) => x !== vinculo), vinculo])
+  }
+  const largarTransferencia = (vinculo: string) => {
+    setEscolhidos((l) => l.filter((x) => x !== vinculo))
+    setDispensados((l) => [...l, vinculo])
+  }
+  const fontesOutra = [...fontesRepasse, ...fontes].filter((f) => entidadeDe(f.deContaId) === outraEnt && !f.emprestimo)
+  const colocadoOutra = r2(fontesOutra.reduce((a, f) => a + (f.valor || 0), 0))
   const [semFonteOutra, setSemFonteOutra] = useState(false)
   // Ainda não disse de onde veio o dinheiro da outra parte
-  const perguntarParte = usaParte && fontesOutra.length === 0 && !semFonteOutra
+  const perguntarParte = usaParte && !livres.isLoading && fontesOutra.length === 0 && !semFonteOutra
   // > 0: a conta que paga está cobrindo a parte da outra; < 0: a outra colocou mais que a parte dela
-  const cobre = usaParte && !perguntarParte ? r2(parteOutra - colocadoOutra) : 0
+  const cobre = usaParte && !livres.isLoading && !perguntarParte ? r2(parteOutra - colocadoOutra) : 0
   const [contaOutraId, setContaOutraId] = useState("")
   const contaOutra =
     contas.data?.find((c) => c.id === contaOutraId) ??
@@ -124,7 +152,7 @@ export function PagarFaturaForm({
 
   const [problemas, setProblemas] = useState<Record<string, string | null>>({})
   const fontesOk = fontes.every((f) => f.valor > 0 && !!f.deContaId && !problemas[f.chave])
-  const valido = !!contaId && !!valor && valor > 0 && ehDataValida(data) && saldo.isSuccess && falta <= 0.005 && fontesOk && !perguntarParte
+  const valido = !!contaId && !!valor && valor > 0 && ehDataValida(data) && saldo.isSuccess && falta <= 0.005 && fontesOk && !perguntarParte && !(usaParte && livres.isLoading)
 
   function adicionarFonte(tipo: "conta" | "carteira") {
     const outra =
@@ -140,7 +168,7 @@ export function PagarFaturaForm({
 
   const pagar = useMutation({
     mutationFn: async () => {
-      let lista = fontes
+      let lista = [...fontesRepasse, ...fontes]
       // Primeira vez usando a carteira: cria a conta "Carteira (dinheiro)"
       if (lista.some((f) => f.deContaId === CARTEIRA_NOVA)) {
         const { data: nova, error } = await supabase!
@@ -197,6 +225,32 @@ export function PagarFaturaForm({
           </div>
         </div>
 
+        {/* Repasse já feito: o dinheiro da outra parte já está no saldo desta conta */}
+        {usos.length > 0 && (
+          <div className="grid gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm">
+            <p className="flex gap-2">
+              <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />
+              <span className="min-w-0">
+                Desta fatura, <strong className="tabular-nums">{formatarMoeda(parteOutra)}</strong> é {outraEnt === "empresa" ? "da empresa" : "pessoal"}, e o dinheiro já está no{" "}
+                {conta?.nome}. Nenhuma transferência nova vai ser criada.
+              </span>
+            </p>
+            {usos.map(({ repasse: r, valor: v }) => (
+              <div key={r.vinculo} className="flex min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs">
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words">{r.descricao}</span>
+                  <span className="block text-muted-foreground tabular-nums">
+                    {dataCurta(r.data)} · {formatarMoeda(r.valor)} · usa {formatarMoeda(v)} aqui
+                  </span>
+                </span>
+                <Button variant="ghost" size="icon-sm" aria-label="Não usar esta transferência" title="Não usar esta transferência" onClick={() => largarTransferencia(r.vinculo)}>
+                  <XIcon />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* A fatura tem parte da outra entidade: de qual conta dela veio o dinheiro? */}
         {perguntarParte && (
           <div className="grid gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 p-3 text-sm">
@@ -204,6 +258,21 @@ export function PagarFaturaForm({
               Desta fatura, <strong className="tabular-nums">{formatarMoeda(parteOutra)}</strong> é {outraEnt === "empresa" ? "da empresa" : "pessoal"}. Pagando com o{" "}
               {conta?.nome} ({entPag}): o dinheiro {outraEnt === "empresa" ? "da empresa" : "pessoal"} veio de qual conta?
             </p>
+            {sugestoes.length > 0 && (
+              <div className="grid gap-1.5">
+                <p className="text-xs text-muted-foreground">Já transferi antes (só anota, não cria outra):</p>
+                {sugestoes.map((r) => (
+                  <Button key={r.vinculo} size="sm" variant="outline" className="h-auto justify-start py-1.5 text-left whitespace-normal" onClick={() => usarTransferencia(r.vinculo)}>
+                    <CheckCircle2Icon />
+                    <span className="min-w-0 break-words">
+                      {formatarMoeda(r.livre)}
+                      {r.usado > 0 && " que sobraram"} em {dataCurta(r.data)} · {r.descricao}
+                    </span>
+                  </Button>
+                ))}
+                <p className="text-xs text-muted-foreground">Ou transferir agora:</p>
+              </div>
+            )}
             <div className="flex flex-wrap gap-1.5">
               {contasOutra.map((c) => (
                 <Button key={c.id} size="sm" variant="outline" onClick={() => void adicionarFonteDaOutra(c)}>

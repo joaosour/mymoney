@@ -1,15 +1,30 @@
 [
   {
     "hash": "",
-    "data": "2026-12-17",
-    "titulo": "Campo de hora: −30min/−1h depois do +1h continuam a partir do campo",
+    "data": "2026-12-18",
+    "titulo": "Pagar fatura reconhece o repasse já feito; repasse pode ser lançado na hora",
     "itens": [
-      "O +1h não guardava o valor como \"posto por atalho\", então o próximo −1h recomeçava da hora",
-      "de agora. Lógica dos atalhos em horaDoAtalho (pura), com testes da sequência −30 ×3, +1h, −1h."
+      "Pagar fatura: transferências pagas da outra entidade para a conta que paga (45 dias) são procuradas; o repasse registrado e não usado cobre a parte dela sozinho, sem nova transferência nem empréstimo. As outras aparecem em \"Já transferi antes\".",
+      "A fonte guarda repasse_id em fontes_pagamento (jsonb, sem SQL): não conta em duas faturas e desfazer o pagamento não apaga o repasse.",
+      "Registrar repasse: \"Lançar agora\" (pago, data e hora, aviso de saldo) ou \"Deixar previsto\".",
+      "Etiqueta repasse:AAAA-MM-DD guarda o dia do gasto: feito antes, não é sugerido de novo.",
+      "Testes de repasses e da projeção."
     ]
   },
   {
-    "hash": "6f1893a",
+    "hash": "241b32c",
+    "data": "2026-12-18",
+    "titulo": "Pagar fatura reconhece o repasse já feito; repasse pode ser lançado na hora",
+    "itens": [
+      "Pagar fatura: transferências pagas da outra entidade para a conta que paga (45 dias) são procuradas; o repasse registrado e não usado cobre a parte dela sozinho, sem nova transferência nem empréstimo. As outras aparecem em \"Já transferi antes\".",
+      "A fonte guarda repasse_id em fontes_pagamento (jsonb, sem SQL): não conta em duas faturas e desfazer o pagamento não apaga o repasse.",
+      "Registrar repasse: \"Lançar agora\" (pago, data e hora, aviso de saldo) ou \"Deixar previsto\".",
+      "Etiqueta repasse:AAAA-MM-DD guarda o dia do gasto: feito antes, não é sugerido de novo.",
+      "Testes de repasses e da projeção."
+    ]
+  },
+  {
+    "hash": "43580c6",
     "data": "2026-12-17",
     "titulo": "Campo de hora: −30min/−1h depois do +1h continuam a partir do campo",
     "itens": [
