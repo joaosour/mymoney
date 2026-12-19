@@ -27,9 +27,37 @@ export function recarregarParaVersaoNova() {
 }
 
 /** Versão que está aberta (o nome do arquivo principal; o mesmo que o service worker usa) */
-const versaoAberta = () =>
+export const versaoAberta = () =>
   document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.src.match(/assets\/index-([\w-]+)\.js/)?.[1] ?? null
 let avisada: string | null = null
+
+/** Pede ao service worker para baixar a versão do servidor agora; true = há uma nova pronta para abrir */
+export async function buscarVersaoNova(): Promise<boolean> {
+  const sw = navigator.serviceWorker?.controller
+  // Sem service worker o app vem sempre da rede: basta recarregar
+  if (!sw) return true
+  const aberta = versaoAberta()
+  avisada = null
+  const r = await new Promise<{ versao?: string; erro?: string }>((ok) => {
+    const canal = new MessageChannel()
+    const limite = setTimeout(() => ok({ erro: "demorou demais" }), 90_000)
+    canal.port1.onmessage = (e) => {
+      clearTimeout(limite)
+      ok(e.data as { versao?: string; erro?: string })
+    }
+    sw.postMessage({ tipo: "conferir-versao" }, [canal.port2])
+  })
+  if (r.erro) throw new Error(r.erro)
+  return !!r.versao && r.versao !== aberta
+}
+
+/** Último recurso: esquece os arquivos guardados (não os seus dados) e abre direto do servidor */
+export async function baixarTudoDeNovo() {
+  const r = await fetch("/index.html", { cache: "no-store" }).catch(() => null)
+  if (!r?.ok) throw new Error("Sem resposta do servidor")
+  for (const nome of await caches.keys()) if (nome.startsWith("mm-")) await caches.delete(nome)
+  window.location.reload()
+}
 
 /**
  * O app abre do que está guardado no aparelho (na hora), então pode abrir numa versão anterior.

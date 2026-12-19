@@ -34,6 +34,20 @@ async function gavetaAtual() {
   return geracao
 }
 
+/** Um tropeço da rede não derruba a atualização inteira: tenta o arquivo até 3 vezes */
+async function buscarArquivo(url) {
+  for (let vez = 1; ; vez++) {
+    try {
+      const r = await fetch(url)
+      if (arquivoBom(r)) return r
+      throw new Error(`não baixou ${url}`)
+    } catch (e) {
+      if (vez === 3) throw e
+      await new Promise((ok) => setTimeout(ok, vez * 800))
+    }
+  }
+}
+
 /** Baixa para a gaveta da versão os arquivos que ainda não estão no aparelho (falha se faltar algum) */
 async function baixarVersao(versao) {
   const resposta = await fetch("/arquivos.json", { cache: "no-store" })
@@ -46,8 +60,7 @@ async function baixarVersao(versao) {
   const baixar = async () => {
     for (let url = fila.shift(); url; url = fila.shift()) {
       if (await gaveta.match(url, ACHAR)) continue
-      const arquivo = (await caches.match(url, ACHAR)) || (await fetch(url))
-      if (!arquivoBom(arquivo)) throw new Error(`não baixou ${url}`)
+      const arquivo = (await caches.match(url, ACHAR)) || (await buscarArquivo(url))
       await gaveta.put(url, arquivo)
     }
   }
@@ -65,7 +78,7 @@ async function conferirServidor() {
   const guardada = await paginaGuardada()
   const atual = guardada ? versaoDe(await guardada.text()) : null
   const resposta = await fetch("/index.html", { cache: "no-store" })
-  if (!resposta.ok) return
+  if (!resposta.ok) throw new Error("o servidor não respondeu")
   const nova = versaoDe(await resposta.clone().text())
   await baixarVersao(nova)
   if (nova !== atual) {
@@ -77,6 +90,7 @@ async function conferirServidor() {
   }
   const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
   for (const j of janelas) j.postMessage({ tipo: "versao-pronta", versao: nova })
+  return nova
 }
 
 async function pagina(evento) {
@@ -87,7 +101,15 @@ async function pagina(evento) {
 
 // O app voltou para a frente sem recarregar: pede para conferir
 self.addEventListener("message", (e) => {
-  if (!LOCAL && e.data && e.data.tipo === "conferir-versao") e.waitUntil(atualizar().catch(() => undefined))
+  if (LOCAL || !e.data || e.data.tipo !== "conferir-versao") return
+  // Pedido pelo botão "Atualizar agora": responde se deu certo ou o que faltou
+  const responder = (r) => e.ports[0] && e.ports[0].postMessage(r)
+  e.waitUntil(
+    atualizar().then(
+      (versao) => responder({ versao }),
+      (erro) => responder({ erro: String((erro && erro.message) || erro) }),
+    ),
+  )
 })
 
 async function arquivo(pedido) {

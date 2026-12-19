@@ -94,6 +94,7 @@ import { cn } from "@/lib/utils"
 import { CartaoDialog } from "../faturas/CartaoForm"
 import { SecaoBackup } from "./SecaoBackup"
 import { GRUPO_DO_ITEM, idDoItem, itemDoEndereco, mostrarItem, type ItemConfig } from "@/lib/linkConfig"
+import { ConfigVersao } from "@/components/ConfigVersao"
 import { AcessoConta } from "./AcessoConta"
 
 type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil" | "backup"
@@ -1116,7 +1117,16 @@ function SecaoPreferencias({ item }: { item: ItemConfig | null }) {
           </CardContent>
         </Card>
       </GrupoConfig>
-      <GrupoConfig id="app" titulo="App e aparelho" descricao="Modo geral, barra do iPhone, busca de lugares e atalho de configurações">
+      <GrupoConfig id="app" titulo="App e aparelho" descricao="Versão, modo geral, barra do iPhone, busca de lugares e atalho de configurações">
+        <Card id={idDoItem("versao")} className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Versão do app</CardTitle>
+            <p className="text-xs text-muted-foreground">O app se atualiza sozinho na abertura seguinte. Aqui dá para atualizar na hora.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigVersao />
+          </CardContent>
+        </Card>
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Modo geral do app</CardTitle>

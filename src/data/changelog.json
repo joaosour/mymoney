@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Atualização do app: mais firme e com botão para atualizar na hora",
+    "itens": [
+      "Se a internet falhar no meio do download da versão nova, o app tenta de novo em vez de desistir",
+      "Configurações → Preferências → App e aparelho mostra a versão aberta e tem \"Atualizar agora\"",
+      "Se não der para atualizar, mostra o motivo e oferece baixar o app de novo, sem mexer nos dados"
+    ]
+  },
+  {
+    "hash": "afa7a89",
+    "data": "2026-12-19",
     "titulo": "Início: botão de abrir automático alinhado; raio de 50 metros",
     "itens": [
       "O botão tem a mesma altura dos outros e o texto numa linha só; no automático, fica azul",

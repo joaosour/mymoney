@@ -15,6 +15,7 @@ export const GRUPO_DO_ITEM = {
   recorrencias: "app",
   navegacao: "app",
   brick: "app",
+  versao: "app",
 } as const
 export type ItemConfig = keyof typeof GRUPO_DO_ITEM
 
