@@ -3,7 +3,7 @@
 // outro uso (ex.: iPhone na fatura do Nubank), o banco dono repassa essa parte no mesmo dia.
 // Se um banco não der conta da sua parte, aparece um alerta no dia com quanto falta, por quê e
 // o que pode cobrir (saldo do outro banco, venda de aparelhos marcada).
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangleIcon, ArrowLeftRightIcon, ArrowRightIcon, CheckCircle2Icon, CheckIcon, ChevronDownIcon, CreditCardIcon, FlaskConicalIcon, PackageIcon, PlusIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -21,6 +21,8 @@ import { nomeDoItem, usePedidos } from "@/lib/api-pedidos"
 import { dataCurta, ehDataValida, hojeISO, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, ehContaFlash, movimentosDe, periodoNecessario, type Simulacao } from "@/lib/projecao"
+import { areaDeRolagem } from "@/lib/rolagem"
+import { diaParaRolar, rolarComMola } from "@/lib/rolagemMola"
 import type { Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { RegistrarRepasse, type PedidoRepasse } from "./RegistrarRepasse"
@@ -48,7 +50,7 @@ export function PessoalEmpresa({
   const produtos = useProdutosBrick()
   const pedidos = usePedidos()
   const fimDoMes = somarDias(somarMeses(mes, 1), -1)
-  const fim = fimDoMes < hoje ? hoje : fimDoMes
+  const fimPedido = fimDoMes < hoje ? hoje : fimDoMes
   const todas = useMemo(() => contas.data ?? [], [contas.data])
   const candidatas = todas.filter((c) => !ehContaFlash(c))
   // Banco de cada uso: o primeiro da conta com aquele uso padrão (dá para trocar)
@@ -60,19 +62,28 @@ export function PessoalEmpresa({
   const [dataVenda, setDataVenda] = useState<string | null>(null)
   const [vendasAbertas, setVendasAbertas] = useState(false)
 
-  const { desde, ate } = periodoNecessario(todas, hoje, fim)
+  const { desde, ate } = periodoNecessario(todas, hoje, fimPedido)
   const lancamentos = useLancamentos(desde, ate, null, { semModo: true })
   const faturas = useFaturasAPagar(desde, ate, { semModo: true })
+
+  // Trocou de mês: enquanto os dados dele não chegam, a tela continua com o período anterior inteiro
+  // (dados e data final juntos, para a conta nunca misturar os dois). Trocar pelo esqueleto encolhia
+  // a página e jogava a rolagem para o topo.
+  const chegou = lancamentos.data && faturas.data ? { mes, fim: fimPedido, lancamentos: lancamentos.data, faturas: faturas.data } : null
+  const [ultimo, setUltimo] = useState(chegou)
+  if (chegou && (ultimo?.mes !== mes || ultimo.fim !== chegou.fim || ultimo.lancamentos !== chegou.lancamentos || ultimo.faturas !== chegou.faturas)) setUltimo(chegou)
+  const dados = chegou ?? ultimo
+  const fim = dados?.fim ?? fimPedido
 
   const itens = useMemo((): ItemVenda[] => itensParaVender(produtos.data ?? [], pedidos.data ?? []), [produtos.data, pedidos.data])
 
   // Simulação sem vendas (para achar o prazo) e com as vendas marcadas
   const base = useMemo(() => {
-    if (!lancamentos.data || !faturas.data || !banco.pessoal || !banco.empresa || banco.pessoal.id === banco.empresa.id) return null
-    const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], todas))
+    if (!dados || !banco.pessoal || !banco.empresa || banco.pessoal.id === banco.empresa.id) return null
+    const movs = movimentosDe(dados.lancamentos, dados.faturas, contaPagadora(cartoes.data ?? [], todas))
     return { movs }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lancamentos.data, faturas.data, cartoes.data, todas, banco.pessoal?.id, banco.empresa?.id])
+  }, [dados?.lancamentos, dados?.faturas, cartoes.data, todas, banco.pessoal?.id, banco.empresa?.id])
 
   const semVenda = useMemo(() => (base ? simular(base.movs, banco as Record<Uso, Conta>, hoje, fim, comRepasse, []) : null), [base, banco.pessoal?.id, banco.empresa?.id, hoje, fim, comRepasse]) // eslint-disable-line react-hooks/exhaustive-deps
   const primeiroAlertaEmpresa = semVenda?.find((d) => d.alertas.some((a) => a.uso === "empresa"))?.data
@@ -106,8 +117,34 @@ export function PessoalEmpresa({
     )
   }
 
-  const carregando = contas.isLoading || lancamentos.isLoading || faturas.isLoading
+  const carregando = contas.isLoading || (!dados && (lancamentos.isLoading || faturas.isLoading))
   const visiveis = (dias ?? []).filter((d, i) => i === 0 || d.partes.pessoal.length || d.partes.empresa.length || d.entradas.length)
+
+  // Escolheu outro mês: assim que ele aparece, rola até o começo dele, com um pedaço do último dia do
+  // mês anterior à vista; voltando ao mês atual, rola até hoje
+  const barra = useRef<HTMLDivElement>(null)
+  const lista = useRef<HTMLOListElement>(null)
+  const mesRolado = useRef(mes)
+  const mesNaTela = dias ? dados?.mes : undefined
+  const diasNaTela = visiveis.map((d) => d.data)
+  useEffect(() => {
+    if (mesNaTela !== mes || mesRolado.current === mes) return
+    mesRolado.current = mes
+    const dia = diaParaRolar(diasNaTela, mes, hoje)
+    if (!dia) return
+    return rolarComMola(() => {
+      const area = areaDeRolagem()
+      const el = lista.current?.querySelector<HTMLElement>(`[data-dia="${dia}"]`)
+      if (!area || !el || !barra.current) return null
+      // O cabeçalho e a faixa dos bancos ficam presos no topo
+      const preso = (parseFloat(getComputedStyle(barra.current).top) || 0) + barra.current.offsetHeight + 8
+      const anterior = mes.slice(0, 7) > hoje.slice(0, 7) ? (el.previousElementSibling as HTMLElement | null) : null
+      const espiada = anterior ? Math.min(anterior.offsetHeight + 12, (area.clientHeight - preso) * 0.3) : 0
+      const y = area.scrollTop + el.getBoundingClientRect().top - area.getBoundingClientRect().top - preso - espiada
+      return Math.max(0, Math.min(y, area.scrollHeight - area.clientHeight))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mesNaTela, mes])
   const menor = (u: Uso) => (dias ?? []).reduce((m, d) => Math.min(m, d.saldo[u]), Number.POSITIVE_INFINITY)
   const primeiroNeg = (u: Uso) => (dias ?? []).find((d) => d.saldo[u] < -0.005)
 
@@ -313,7 +350,7 @@ export function PessoalEmpresa({
           </Card>
 
           {/* Dia a dia, lado a lado */}
-          <div className="sticky top-[var(--altura-cabecalho,0px)] z-10 -mx-4 grid grid-cols-2 gap-2 border-b bg-background px-4 py-2 md:-mx-8 md:px-8">
+          <div ref={barra} className="sticky top-[var(--altura-cabecalho,0px)] z-10 -mx-4 grid grid-cols-2 gap-2 border-b bg-background px-4 py-2 md:-mx-8 md:px-8">
             {(["pessoal", "empresa"] as Uso[]).map((u) => (
               <div key={u} className="flex min-w-0 items-center gap-1.5">
                 <BancoLogo banco={banco[u]!.banco} de={banco[u]!.id} tamanho="sm" className="size-6 shrink-0 rounded-full" />
@@ -324,9 +361,9 @@ export function PessoalEmpresa({
               </div>
             ))}
           </div>
-          <ol className="grid gap-3">
+          <ol ref={lista} className="grid gap-3">
             {visiveis.map((d, i) => (
-              <li key={d.data} className="grid gap-1.5">
+              <li key={d.data} data-dia={d.data} className="grid gap-1.5">
                 <p className="flex items-center gap-2 px-1 text-xs font-medium">
                   <span className="capitalize">{diaDaSemana(d.data)}</span>
                   <span className="text-muted-foreground tabular-nums">{dataCurta(d.data)}</span>

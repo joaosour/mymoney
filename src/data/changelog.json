@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Hora opcional em todos os formulários que gravam transação",
+    "titulo": "Pessoal × Empresa: trocar de mês rola até o mês escolhido, sem pular para o topo",
     "itens": [
-      "Confirmar previsto (Lançamentos, Pendências e notificações) abre uma janela com data e hora. Cancelar não confirma nada. Vazio grava a hora de agora só se a data for hoje.",
-      "Campo de hora também em pagar fatura, recebi/paguei junto, devolução, volta de empréstimo, pagar pelo Flash, crédito/conversão/conta no Flash, estorno, transação do pedido, depósito da carteira, correção de uso pessoal, de onde veio o dinheiro da fatura e acertar diferença.",
-      "Confirmar pela notificação usa o mesmo caminho das outras telas (os dois lados da transferência, fatura e empréstimo).",
-      "Importar extrato: o previsto conciliado recebe a hora do arquivo, quando houver."
+      "Enquanto o mês novo carrega, a tela continua com o período anterior (antes virava o esqueleto, a página encolhia e a rolagem ia para o topo).",
+      "Mês seguinte: rola com efeito de mola até o primeiro dia dele, com o último dia do mês anterior à vista. Mês atual: volta para hoje. Tocar na tela interrompe a rolagem."
     ]
   },
   {
-    "hash": "71bfc5d",
+    "hash": "d09c8c8",
+    "data": "2026-12-18",
+    "titulo": "Pessoal × Empresa: trocar de mês rola até o mês escolhido, sem pular para o topo",
+    "itens": [
+      "Enquanto o mês novo carrega, a tela continua com o período anterior (antes virava o esqueleto, a página encolhia e a rolagem ia para o topo).",
+      "Mês seguinte: rola com efeito de mola até o primeiro dia dele, com o último dia do mês anterior à vista. Mês atual: volta para hoje. Tocar na tela interrompe a rolagem."
+    ]
+  },
+  {
+    "hash": "1a4ba5b",
     "data": "2026-12-18",
     "titulo": "Hora opcional em todos os formulários que gravam transação",
     "itens": [
