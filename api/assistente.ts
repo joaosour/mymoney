@@ -1,19 +1,37 @@
-// Assistente: ponte entre o app e a IA (Groq, plano gratuito). Existe para a chave da IA não ficar no
+// Assistente: ponte entre o app e a IA (planos gratuitos). Existe para a chave da IA não ficar no
 // navegador. Só atende o dono logado: quem confere o login é o banco, com o token de quem chamou.
 //   - corpo em áudio (Content-Type audio/*)        → { texto }     (transcrição)
 //   - corpo JSON { mensagens, ferramentas, ultima } → { mensagem }  (resposta ou consultas pedidas)
 // Não lê dados do banco e não guarda nada: as consultas são feitas no aparelho (src/lib/assistente).
 //
-// Variável na Vercel (Settings → Environment Variables): GROQ_API_KEY
+// Variáveis na Vercel (Settings → Environment Variables), um serviço basta; com os dois, um cobre o outro:
+//   Cloudflare Workers AI: CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN
+//   Groq: GROQ_API_KEY
+// Os dois são gratuitos e não usam o conteúdo para treinar IA (o plano grátis do Gemini usa: por isso ficou de fora).
 
+type Tentativa = { servico: string; pedir: () => Promise<Response> }
+const variavel = (nome: string) => process.env[nome]?.trim() || null
+const naCloudflare = () => {
+  const conta = variavel("CLOUDFLARE_ACCOUNT_ID")
+  const token = variavel("CLOUDFLARE_API_TOKEN")
+  return conta && token ? { base: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(conta)}/ai`, token } : null
+}
 const GROQ = "https://api.groq.com/openai/v1"
-/** No plano gratuito cada modelo tem a sua cota: quando a de um acaba, tenta o seguinte */
-const MODELOS = [
+
+/** Cota única por dia para todos. O nível de raciocínio é opcional: se ela recusar, vai sem ele */
+const MODELOS_CLOUDFLARE = [
+  { id: "@cf/openai/gpt-oss-120b", extra: { reasoning_effort: "low" } },
+  { id: "@cf/openai/gpt-oss-120b", extra: {} },
+  { id: "@cf/openai/gpt-oss-20b", extra: {} },
+]
+/** Na Groq cada modelo tem a sua cota: quando a de um acaba, tenta o seguinte */
+const MODELOS_GROQ = [
   { id: "openai/gpt-oss-120b", extra: { reasoning_effort: "low", include_reasoning: false } },
   { id: "qwen/qwen3.8-27b", extra: { reasoning_effort: "none" } },
   { id: "openai/gpt-oss-20b", extra: { reasoning_effort: "low", include_reasoning: false } },
 ]
-const MODELOS_AUDIO = ["whisper-large-v3-turbo", "whisper-large-v3"]
+const AUDIO_GROQ = ["whisper-large-v3-turbo", "whisper-large-v3"]
+const CONTEXTO_AUDIO = "Pergunta sobre finanças: fatura, Nubank, Mercado Pago, Pix, iPhone, Brick, lucro, saldo, contas previstas."
 /** A Vercel aceita até 4,5 MB por chamada; 2 minutos de áudio ficam bem abaixo */
 const MAX_AUDIO = 4_000_000
 const MAX_TEXTO = 120_000
@@ -42,51 +60,70 @@ async function conferirLogin(req: Request): Promise<"dono" | "recusado" | "fora 
   }
 }
 
-/** Tenta cada modelo até um responder */
-async function comReserva(tentativas: (() => Promise<Response>)[]): Promise<{ ok: Response } | { erro: Response }> {
+/** Tenta um por um até algum responder */
+async function comReserva(tentativas: Tentativa[]): Promise<{ ok: Response } | { erro: Response }> {
   let semCota = false
-  for (const tentar of tentativas) {
+  const chaveRuim = new Set<string>()
+  for (const { servico, pedir } of tentativas) {
+    if (chaveRuim.has(servico)) continue
     let r: Response
     try {
-      r = await tentar()
+      r = await pedir()
     } catch {
       continue
     }
     if (r.ok) return { ok: r }
     if (r.status === 429 || r.status === 413) semCota = true
+    if (r.status === 401 || r.status === 403) chaveRuim.add(servico)
     const detalhe = (await r.text().catch(() => "")).slice(0, 300)
     // Só o motivo, nunca a pergunta
-    console.error("Groq", r.status, detalhe.match(/"code":\s*"([^"]+)"/)?.[1] ?? "")
-    if (r.status === 401) return { erro: json({ erro: "A chave da IA (GROQ_API_KEY) não é válida. Confira na Vercel." }, 500) }
+    console.error(servico, r.status, detalhe.match(/"code":\s*"?([\w.-]+)/)?.[1] ?? "")
   }
   return {
     erro: semCota
       ? json({ erro: "O limite gratuito da IA foi atingido. Espere um minuto e tente de novo; se continuar, o limite do dia acabou e volta amanhã." }, 429)
-      : json({ erro: "A IA não respondeu agora. Tente de novo em instantes." }, 502),
+      : chaveRuim.size
+        ? json({ erro: `A chave da IA (${[...chaveRuim].join(" e ")}) não foi aceita. Confira na Vercel.` }, 500)
+        : json({ erro: "A IA não respondeu agora. Tente de novo em instantes." }, 502),
   }
 }
 
-async function transcrever(req: Request, tipo: string, chave: string) {
+const enviar = (url: string, token: string, corpo: unknown) => () =>
+  fetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(20_000) })
+
+async function transcrever(req: Request, tipo: string) {
   const audio = await req.arrayBuffer()
   if (!audio.byteLength) return json({ erro: "O áudio chegou vazio. Grave de novo." }, 400)
   if (audio.byteLength > MAX_AUDIO) return json({ erro: "Áudio longo demais. Grave até 2 minutos." }, 413)
-  const r = await comReserva(
-    MODELOS_AUDIO.map((modelo) => () => {
-      const f = new FormData()
-      f.append("file", new Blob([audio], { type: tipo }), `audio.${EXTENSOES.find(([re]) => re.test(tipo))?.[1] ?? "webm"}`)
-      f.append("model", modelo)
-      f.append("language", "pt")
-      f.append("temperature", "0")
-      f.append("prompt", "Pergunta sobre finanças: fatura, Nubank, Mercado Pago, Pix, iPhone, Brick, lucro, saldo, contas previstas.")
-      return fetch(`${GROQ}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${chave}` }, body: f, signal: AbortSignal.timeout(20_000) })
-    }),
-  )
+  const cf = naCloudflare()
+  const groq = variavel("GROQ_API_KEY")
+  const tentativas: Tentativa[] = []
+  if (cf)
+    tentativas.push({
+      servico: "Cloudflare",
+      pedir: enviar(`${cf.base}/run/@cf/openai/whisper-large-v3-turbo`, cf.token, { audio: Buffer.from(audio).toString("base64"), language: "pt", initial_prompt: CONTEXTO_AUDIO, vad_filter: true }),
+    })
+  if (groq)
+    for (const modelo of AUDIO_GROQ)
+      tentativas.push({
+        servico: "Groq",
+        pedir: () => {
+          const f = new FormData()
+          f.append("file", new Blob([audio], { type: tipo }), `audio.${EXTENSOES.find(([re]) => re.test(tipo))?.[1] ?? "webm"}`)
+          f.append("model", modelo)
+          f.append("language", "pt")
+          f.append("temperature", "0")
+          f.append("prompt", CONTEXTO_AUDIO)
+          return fetch(`${GROQ}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${groq}` }, body: f, signal: AbortSignal.timeout(20_000) })
+        },
+      })
+  const r = await comReserva(tentativas)
   if ("erro" in r) return r.erro
-  const d = (await r.ok.json()) as { text?: string }
-  return json({ texto: d.text ?? "" })
+  const d = (await r.ok.json()) as { text?: string; result?: { text?: string } }
+  return json({ texto: d.result?.text ?? d.text ?? "" })
 }
 
-async function conversar(req: Request, chave: string) {
+async function conversar(req: Request) {
   const corpo = await req.text()
   if (corpo.length > MAX_TEXTO) return json({ erro: "Conversa longa demais. Toque em Limpar e pergunte de novo." }, 413)
   let d: { mensagens?: unknown; ferramentas?: unknown; ultima?: boolean }
@@ -97,17 +134,13 @@ async function conversar(req: Request, chave: string) {
   }
   if (!Array.isArray(d?.mensagens) || !d.mensagens.length) return json({ erro: "Pedido inválido" }, 400)
   const comFerramentas = Array.isArray(d.ferramentas) && d.ferramentas.length > 0
-  const r = await comReserva(
-    MODELOS.map(
-      (m) => () =>
-        fetch(`${GROQ}/chat/completions`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: m.id, messages: d.mensagens, ...(comFerramentas ? { tools: d.ferramentas, tool_choice: d.ultima ? "none" : "auto" } : {}), temperature: 0.2, max_completion_tokens: 1200, ...m.extra }),
-          signal: AbortSignal.timeout(20_000),
-        }),
-    ),
-  )
+  const pedido = { messages: d.mensagens, ...(comFerramentas ? { tools: d.ferramentas, tool_choice: d.ultima ? "none" : "auto" } : {}), temperature: 0.2 }
+  const cf = naCloudflare()
+  const groq = variavel("GROQ_API_KEY")
+  const r = await comReserva([
+    ...(cf ? MODELOS_CLOUDFLARE.map((m) => ({ servico: "Cloudflare", pedir: enviar(`${cf.base}/v1/chat/completions`, cf.token, { model: m.id, ...pedido, max_tokens: 2000, ...m.extra }) })) : []),
+    ...(groq ? MODELOS_GROQ.map((m) => ({ servico: "Groq", pedir: enviar(`${GROQ}/chat/completions`, groq, { model: m.id, ...pedido, max_completion_tokens: 1200, ...m.extra }) })) : []),
+  ])
   if ("erro" in r) return r.erro
   const resposta = (await r.ok.json()) as { choices?: { message?: { content?: string | null; tool_calls?: unknown[] } }[] }
   const m = resposta.choices?.[0]?.message
@@ -118,8 +151,7 @@ export async function POST(req: Request) {
   const login = await conferirLogin(req)
   if (login === "recusado") return json({ erro: "Entre no app para continuar" }, 401)
   if (login === "fora do ar") return json({ erro: "Não foi possível conferir o login agora. Tente de novo." }, 503)
-  const chave = process.env.GROQ_API_KEY?.trim()
-  if (!chave) return json({ erro: "Falta ligar a IA: coloque a chave GROQ_API_KEY na Vercel e publique de novo." }, 503)
+  if (!naCloudflare() && !variavel("GROQ_API_KEY")) return json({ erro: "Falta ligar a IA: coloque CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN na Vercel e publique de novo." }, 503)
   const tipo = req.headers.get("content-type") ?? ""
-  return tipo.startsWith("audio/") ? transcrever(req, tipo, chave) : conversar(req, chave)
+  return tipo.startsWith("audio/") ? transcrever(req, tipo) : conversar(req)
 }

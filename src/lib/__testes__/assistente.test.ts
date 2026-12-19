@@ -84,8 +84,11 @@ describe("função da IA no servidor", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", (u: string, i: RequestInit) => servidor(String(u), i))
     vi.stubEnv("GROQ_API_KEY", "segredo")
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "")
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "")
     servidor.mockReset()
   })
+  const auth = (i: RequestInit) => new Headers(i.headers).get("Authorization")
   const modelos = () => servidor.mock.calls.filter(([u]) => u.includes("chat")).map(([, i]) => JSON.parse(String(i.body)).model)
 
   it("sem login, ou com login recusado pelo banco, não chega na IA", async () => {
@@ -100,7 +103,7 @@ describe("função da IA no servidor", () => {
     servidor.mockResolvedValue(json([]))
     const r = await pedir(pergunta)
     expect(r.status).toBe(503)
-    expect((await r.json()).erro).toMatch(/GROQ_API_KEY/)
+    expect((await r.json()).erro).toMatch(/CLOUDFLARE_API_TOKEN/)
   })
   it("acabou a cota de um modelo: usa o seguinte; de todos: avisa", async () => {
     servidor.mockImplementation(async (u, i) => (u.includes("banco") ? json([]) : String(i.body).includes("120b") ? json({}, 429) : json({ choices: [{ message: { content: "olá" } }] })))
@@ -116,5 +119,33 @@ describe("função da IA no servidor", () => {
     const form = servidor.mock.calls.at(-1)![1].body as FormData
     expect((form.get("file") as File).name).toBe("audio.m4a")
     expect(form.get("language")).toBe("pt")
+  })
+
+  describe("Cloudflare", () => {
+    beforeEach(() => {
+      vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "conta")
+      vi.stubEnv("CLOUDFLARE_API_TOKEN", " ficha ")
+    })
+    it("responde por ela primeiro; chave recusada não é tentada de novo e cai na Groq", async () => {
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ choices: [{ message: { content: "olá" } }] })))
+      expect((await pedir(pergunta)).status).toBe(200)
+      expect(modelos()).toEqual(["@cf/openai/gpt-oss-120b"])
+      expect(auth(servidor.mock.calls.at(-1)![1])).toBe("Bearer ficha")
+      servidor.mockClear()
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : u.includes("cloudflare") ? json({}, 403) : json({ choices: [{ message: { content: "oi" } }] })))
+      expect(await (await pedir(pergunta)).json()).toEqual({ mensagem: { content: "oi" } })
+      expect(modelos()).toEqual(["@cf/openai/gpt-oss-120b", "openai/gpt-oss-120b"])
+    })
+    it("só ela, com a chave errada: diz qual conferir", async () => {
+      vi.stubEnv("GROQ_API_KEY", "")
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({}, 401)))
+      const r = await pedir(pergunta)
+      expect([r.status, (await r.json()).erro]).toEqual([500, expect.stringMatching(/Cloudflare/)])
+    })
+    it("áudio vai em base64 e volta o texto", async () => {
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ result: { text: "quanto gastei?" }, success: true })))
+      expect(await (await pedir(new Blob(["som"]), "audio/mp4")).json()).toEqual({ texto: "quanto gastei?" })
+      expect(JSON.parse(String(servidor.mock.calls.at(-1)![1].body))).toMatchObject({ audio: Buffer.from("som").toString("base64"), language: "pt" })
+    })
   })
 })
