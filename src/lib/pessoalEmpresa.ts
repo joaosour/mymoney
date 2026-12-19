@@ -60,11 +60,21 @@ export function partesDe(m: Movimento, usoDoBanco: Uso): Parte[] {
 }
 
 
-/** Dia a dia dos dois bancos, com repasses da parte do outro uso, vendas e alertas */
+/**
+ * O que ainda falta repassar, tirando o já registrado no mesmo sentido. O registrado nunca vira uma
+ * "devolução": quando a fatura é paga ela sai da lista e sobra só o repasse, que já cumpriu o papel.
+ */
+export function descontarRegistrado(devido: number, registrado: number) {
+  if (devido > 0 && registrado > 0) return r2(Math.max(0, devido - registrado))
+  if (devido < 0 && registrado < 0) return r2(Math.min(0, devido - registrado))
+  return devido
+}
+
 /** Simulações da Projeção → entradas da conta do Pessoal × Empresa */
 export const entradasDe = (simulacoes: Simulacao[]): Entrada[] =>
   simulacoes.map((s) => ({ chave: s.id, nome: s.nome, valor: s.valor, data: s.data, contaId: s.contaId, aparelho: s.origem !== "avulsa" }))
 
+/** Dia a dia dos dois bancos, com repasses da parte do outro uso, vendas e alertas */
 export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: string, fim: string, comRepasse: boolean, entradas: Entrada[]): DiaSim[] {
   const usoDoBanco = (contaId: string | null): Uso | null => (contaId === banco.pessoal.id ? "pessoal" : contaId === banco.empresa.id ? "empresa" : null)
   // Saldo antes de hoje de cada banco (o mesmo cálculo da Projeção)
@@ -101,7 +111,8 @@ export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: stri
       if (u) registrado += u === "empresa" ? m.valor : -m.valor
     }
     // Repasse líquido entre os dois bancos
-    const liquido = comRepasse ? r2(deve.empresa.valor - deve.pessoal.valor - registrado) : 0 // > 0: empresa manda para o pessoal
+    const devido = r2(deve.empresa.valor - deve.pessoal.valor) // > 0: empresa manda para o pessoal
+    const liquido = comRepasse ? descontarRegistrado(devido, r2(registrado)) : 0
     const repasses: Repasse[] = []
     if (Math.abs(liquido) > 0.005) {
       const de: Uso = liquido > 0 ? "empresa" : "pessoal"

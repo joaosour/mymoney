@@ -93,4 +93,17 @@ describe("Pessoal × Empresa", () => {
     expect(dias.flatMap((d) => d.repasses)).toEqual([])
     expect(dias.at(-1)!.saldo).toEqual({ pessoal: 700, empresa: 1800 })
   })
+
+  it("fatura paga com o repasse: o banco pessoal não fica devendo o repasse de volta", () => {
+    const pago = (contaId: string, valor: number, natureza: string, etiquetas: string[] = []) =>
+      ({ ...lanc(contaId, "2026-12-18", valor, natureza), etiquetas, status: "pago" }) as unknown as Transacao
+    const movs = movimentosDe(
+      [pago("mp", 1200, "transferencia_saida", ["repasse"]), pago("nu", 1200, "transferencia_entrada", ["repasse"]), pago("nu", 1500, "pagamento_fatura")],
+      [],
+    )
+    const [d] = simular(movs, bancos, "2026-12-18", "2026-12-18", true, [])
+    expect(d.repasses).toEqual([])
+    expect(d.alertas).toEqual([])
+    expect(d.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+  })
 })

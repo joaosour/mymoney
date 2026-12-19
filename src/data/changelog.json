@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Pagar fatura reconhece o repasse já feito; repasse pode ser lançado na hora",
+    "titulo": "Pessoal × Empresa: fatura paga com repasse não vira mais \"não dá conta\"",
     "itens": [
-      "Pagar fatura: transferências pagas da outra entidade para a conta que paga (45 dias) são procuradas; o repasse registrado e não usado cobre a parte dela sozinho, sem nova transferência nem empréstimo. As outras aparecem em \"Já transferi antes\".",
-      "A fonte guarda repasse_id em fontes_pagamento (jsonb, sem SQL): não conta em duas faturas e desfazer o pagamento não apaga o repasse.",
-      "Registrar repasse: \"Lançar agora\" (pago, data e hora, aviso de saldo) ou \"Deixar previsto\".",
-      "Etiqueta repasse:AAAA-MM-DD guarda o dia do gasto: feito antes, não é sugerido de novo.",
-      "Testes de repasses e da projeção."
+      "Com a fatura paga, ela saía da conta e sobrava só o repasse registrado, que era lido como uma",
+      "dívida do banco pessoal com o da empresa. O registrado agora só desconta o que falta repassar no",
+      "mesmo sentido, nunca inverte. Vale para a Projeção e o Início. Com teste."
     ]
   },
   {
-    "hash": "241b32c",
+    "hash": "c8d6193",
+    "data": "2026-12-18",
+    "titulo": "Pessoal × Empresa: fatura paga com repasse não vira mais \"não dá conta\"",
+    "itens": [
+      "Com a fatura paga, ela saía da conta e sobrava só o repasse registrado, que era lido como uma",
+      "dívida do banco pessoal com o da empresa. O registrado agora só desconta o que falta repassar no",
+      "mesmo sentido, nunca inverte. Vale para a Projeção e o Início. Com teste."
+    ]
+  },
+  {
+    "hash": "1f21e1d",
     "data": "2026-12-18",
     "titulo": "Pagar fatura reconhece o repasse já feito; repasse pode ser lançado na hora",
     "itens": [
