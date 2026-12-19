@@ -2,6 +2,7 @@
 // Atenção à conta: os custos extras JÁ estão no custo total do aparelho (o lucro da venda já vem sem
 // eles, no mês da venda); os prejuízos são descontados à parte, no mês em que aconteceram. Aqui só se
 // discrimina: nada é descontado de novo.
+// O frete e os juros do pedido não entram: são parte do preço de compra do aparelho, não um gasto extra.
 import type { ProdutoBrick } from "@/lib/api-brick"
 import { NOMES_TIPO_CUSTO, semDetalhe, teveManutencao, type CustoAdicional } from "@/lib/api-custos-adicionais"
 import { NOMES_PREJUIZO, type Prejuizo } from "@/lib/api-prejuizos"
@@ -26,7 +27,10 @@ export type Perda = {
 }
 type Aparelho = Pick<ProdutoBrick, "id" | "custo_adicional" | "desc_adicional">
 
-/** Cada custo extra do aparelho; o que não tem lançamento entra como "Sem detalhe" (a soma sempre fecha com o custo adicional) */
+/** O valor sem lançamento é o frete e os juros rateados do pedido (quem grava a descrição é o próprio pedido) */
+export const ehCustoDoPedido = (desc: string | null | undefined) => /^\s*frete e juros do pedido/i.test(desc ?? "")
+
+/** Cada custo extra do aparelho; o que não tem lançamento entra como "Sem detalhe" (a soma fecha com o custo adicional, fora o frete e os juros do pedido) */
 export function custosDoAparelho(p: Aparelho, lista: CustoAdicional[] = []): Perda[] {
   const base = { produtoId: p.id, pedidoId: null }
   const itens: Perda[] = lista.map((c) => ({
@@ -39,7 +43,7 @@ export function custosDoAparelho(p: Aparelho, lista: CustoAdicional[] = []): Per
     valor: c.valor,
   }))
   const resto = semDetalhe(p, lista)
-  if (Math.abs(resto) > 0.004)
+  if (Math.abs(resto) > 0.004 && !ehCustoDoPedido(p.desc_adicional))
     itens.push({
       ...base,
       chave: `s${p.id}`,

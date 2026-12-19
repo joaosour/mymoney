@@ -92,7 +92,7 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo, perdas, produtos,
             <DialogTitle>{aberto === "custos" ? `Custos extras · ${formatarMoeda(custosExtras)}` : `Prejuízos · ${formatarMoeda(prejuizo)}`}</DialogTitle>
             <DialogDescription>
               {aberto === "custos"
-                ? "Manutenção, peças, frete e outros custos dos aparelhos vendidos no período. O lucro das vendas já está sem eles."
+                ? "O que foi gasto a mais nos aparelhos vendidos no período. O lucro das vendas já está sem eles. Frete e juros do pedido não aparecem aqui: fazem parte do custo de compra."
                 : "Defeitos não cobertos pelo fornecedor, ressarcimentos a clientes e outras perdas do período. Registre pelo pedido ou pelo aparelho."}
             </DialogDescription>
           </DialogHeader>

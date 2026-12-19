@@ -2,17 +2,31 @@
   {
     "hash": "",
     "data": "2026-12-19",
-    "titulo": "Assistente: chat com IA dentro do app, por texto ou áudio",
+    "titulo": "Brick: frete e juros do pedido saem da lista de custos extras",
     "itens": [
-      "Mais → Assistente virou um chat: pergunte do seu jeito sobre gastos, entradas, saldos, contas a vencer, faturas, contas fixas, parcelas e Brick",
-      "Pergunta por áudio (até 2 minutos): mostra o que foi entendido e responde por texto",
-      "Entende perguntas em sequência; a IA escolhe a consulta e quem soma é o app, com as mesmas regras das telas",
-      "Só consulta, não altera nada; a conversa fica só no aparelho e é apagada ao sair da conta ou em Limpar",
-      "A chave da IA fica no servidor (GROQ_API_KEY na Vercel), que só atende quem está logado"
+      "Custos extras mostram só o que foi gasto a mais (manutenção, peças, acessórios); frete e juros do pedido já fazem parte do custo de compra",
+      "Vale no Lucro real, no card Lucro, na Análise, no detalhe do aparelho e nas respostas do Assistente; o lucro não muda",
+      "No detalhe da venda, o custo diz quando a diferença é de frete e juros do pedido"
     ]
   },
   {
-    "hash": "d2694c8",
+    "hash": "db41704",
+    "data": "2026-12-19",
+    "titulo": "Brick: frete e juros do pedido saem da lista de custos extras",
+    "itens": [
+      "Custos extras mostram só o que foi gasto a mais (manutenção, peças, acessórios); frete e juros do pedido já fazem parte do custo de compra",
+      "Vale no Lucro real, no card Lucro, na Análise, no detalhe do aparelho e nas respostas do Assistente; o lucro não muda",
+      "No detalhe da venda, o custo diz quando a diferença é de frete e juros do pedido"
+    ]
+  },
+  {
+    "hash": "c42d081",
+    "data": "2026-12-19",
+    "titulo": "Tira uma regra repetida do botão Colar",
+    "itens": []
+  },
+  {
+    "hash": "1d1ebbd",
     "data": "2026-12-19",
     "titulo": "Assistente: chat com IA dentro do app, por texto ou áudio",
     "itens": [

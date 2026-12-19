@@ -31,6 +31,15 @@ describe("custos extras e prejuízos do Brick", () => {
     expect(custosDoAparelho({ id: 9, custo_adicional: null, desc_adicional: null })).toEqual([])
   })
 
+  it("frete e juros do pedido são custo de compra: fora da lista, sem mudar o lucro", () => {
+    const p = venda(4, "2026-12-06T12:00:00", 1550, 116.6, 1900, "Frete e juros do pedido #1")
+    expect(custosDoAparelho(p)).toEqual([])
+    expect(p.lucro).toBe(233.4)
+    // Um conserto depois aparece sozinho, sem trazer os juros junto
+    const comConserto = { ...p, custo_adicional: 166.6, desc_adicional: "Frete e juros do pedido #1 · Tela" }
+    expect(custosDoAparelho(comConserto, [custo(9, 4, "manutencao", 50)])).toMatchObject([{ grupo: "manutencao", valor: 50 }])
+  })
+
   it("a conta do mês fecha, antes e depois de registrar um prejuízo, sem descontar nada duas vezes", () => {
     const dezembro = { modo: "um" as const, meses: ["2026-12-01"] }
     const conferir = (prejuizos: Prejuizo[]) => {

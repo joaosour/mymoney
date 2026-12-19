@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { totaisDaVenda, useEstoqueAdicionais, type ProdutoCompleto } from "@/lib/api-brick"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { ehCustoDoPedido } from "@/lib/perdasBrick"
 import { cn } from "@/lib/utils"
 
 const num = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -81,7 +82,7 @@ export function ResultadoVenda({ p }: { p: ProdutoCompleto }) {
           <>
             {" "}
             · custo do aparelho = {formatarMoeda(p.custo ?? 0)} + {formatarMoeda(p.custo_adicional)}
-            {" de custos extras"}
+            {!ehCustoDoPedido(p.desc_adicional) ? " de custos extras" : p.desc_adicional?.includes(" · ") ? " de frete e juros do pedido e custos extras" : " de frete e juros do pedido"}
           </>
         ) : null}
       </p>
