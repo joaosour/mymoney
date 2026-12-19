@@ -1,5 +1,6 @@
 // Chat com a IA: pergunta livre, por texto ou áudio. Ela escolhe o que consultar; as contas são
-// feitas pelo app (src/lib/assistente/consultas.ts) e nada é alterado.
+// feitas pelo app (src/lib/assistente/consultas.ts) e nada é alterado. "Gastei 45 no mercado" não
+// vai para a IA: o app entende sozinho (src/lib/frase.ts) e oferece para conferir e salvar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowUpIcon, BotMessageSquareIcon, EraserIcon, LoaderCircleIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
@@ -11,21 +12,29 @@ import { NOMES_CONSULTA, transcrever, type Fala } from "@/lib/assistente/convers
 import { useBase } from "@/lib/assistente/useBase"
 import { MAX_SEGUNDOS, mensagemDoMicrofone, temMicrofone, useGravador } from "@/lib/assistente/useGravador"
 import { Button } from "@/components/ui/button"
+import { hojeISO } from "@/lib/datas"
+import { contaLancamento } from "@/lib/frase"
 import { areaDeRolagem } from "@/lib/rolagem"
+import { useFrase } from "@/lib/useFrase"
 import { cn } from "@/lib/utils"
 import { DESCRICOES } from "@/navigation"
+import { LancamentoContado } from "@/pages/assistente/LancamentoContado"
 import { RespostaFormatada } from "@/pages/assistente/RespostaFormatada"
 
 const IDEIAS = ["Quanto gastei este mês e com o quê?", "O que vence nos próximos 7 dias?", "Quais parcelas estão perto de acabar?", "Como está o lucro do Brick comparado com o mês passado?"]
 
+const SEM_ULTIMAS = {}
 const relogio = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
 export function AssistentePage() {
   const { falas, etapa } = useSyncExternalStore(ouvirConversa, lerConversa)
   const dados = useBase()
+  const { ler } = useFrase(true, SEM_ULTIMAS)
   const dadosRef = useRef(dados)
+  const lerRef = useRef(ler)
   useEffect(() => {
     dadosRef.current = dados
+    lerRef.current = ler
   })
   const [texto, setTexto] = useState("")
   const controle = useRef<AbortController | null>(null)
@@ -58,13 +67,26 @@ export function AssistentePage() {
     mudarFalas((l) => [...l, { id: crypto.randomUUID(), de: "ia", texto: resposta }])
   }, [])
 
+  /** Põe na conversa o que ele disse. Conta um lançamento ("gastei 45 no mercado"): mostra para conferir, sem IA */
+  const falar = useCallback((texto: string, audio?: boolean) => {
+    const lancar = contaLancamento(texto, lerRef.current(texto)) ? { hoje: hojeISO() } : undefined
+    mudarFalas((l) => [...l, { id: crypto.randomUUID(), de: "eu", texto, audio, lancar }])
+    return !lancar
+  }, [])
+
   const enviar = (pergunta: string) => {
     const p = pergunta.trim()
     if (!p || ocupado) return
     setTexto("")
     const anteriores = falas
-    mudarFalas((l) => [...l, { id: crypto.randomUUID(), de: "eu", texto: p }])
-    void executar((s) => responder(p, anteriores, s))
+    if (falar(p)) void executar((s) => responder(p, anteriores, s))
+  }
+
+  const eraPergunta = (f: Fala) => {
+    if (ocupado) return
+    const anteriores = falas.slice(0, falas.indexOf(f))
+    mudarFalas((l) => l.map((x) => (x.id === f.id ? { ...x, lancar: undefined } : x)))
+    void executar((s) => responder(f.texto, anteriores, s))
   }
 
   const tentarDeNovo = () => {
@@ -88,7 +110,7 @@ export function AssistentePage() {
       }
       if (!p) return void toast.error("Não entendi o áudio. Grave de novo, mais perto do microfone.")
       const anteriores = lerConversa().falas
-      mudarFalas((l) => [...l, { id: crypto.randomUUID(), de: "eu", texto: p, audio: true }])
+      if (!falar(p, true)) return
       mudarEtapa("Pensando")
       await responder(p, anteriores, sinal)
     })
@@ -151,7 +173,9 @@ export function AssistentePage() {
             <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <BotMessageSquareIcon className="size-6" />
             </span>
-            <p className="max-w-sm text-sm text-muted-foreground">Gastos, saldos, contas a vencer, faturas, parcelas e Brick. Por exemplo:</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Pergunte sobre gastos, saldos, contas a vencer, faturas, parcelas e Brick, ou conte um gasto: “mercado 45 ontem”. Por exemplo:
+            </p>
             <div className="flex w-full max-w-md flex-col gap-2">
               {IDEIAS.map((i) => (
                 <button key={i} type="button" onClick={() => enviar(i)} className="rounded-xl border bg-card px-3.5 py-3 text-left text-sm transition-colors active:bg-muted md:hover:bg-muted">
@@ -163,7 +187,7 @@ export function AssistentePage() {
         )}
 
         {falas.map((f) => (
-          <div key={f.id} className={cn("flex", f.de === "eu" ? "justify-end" : "justify-start")}>
+          <div key={f.id} className={cn("flex flex-col gap-1.5", f.de === "eu" ? "items-end" : "items-start")}>
             <div
               className={cn(
                 "max-w-[88%] min-w-0 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed [overflow-wrap:anywhere]",
@@ -185,6 +209,7 @@ export function AssistentePage() {
                 </Button>
               )}
             </div>
+            {f.lancar && <LancamentoContado fala={f} lancar={f.lancar} onPergunta={f === ultima && !ocupado ? () => eraPergunta(f) : undefined} />}
           </div>
         ))}
 
@@ -223,8 +248,8 @@ export function AssistentePage() {
               rows={1}
               value={texto}
               maxLength={1000}
-              aria-label="Sua pergunta"
-              placeholder="Pergunte sobre o seu dinheiro"
+              aria-label="Sua pergunta ou lançamento"
+              placeholder="Pergunte ou conte um gasto"
               enterKeyHint="send"
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => {

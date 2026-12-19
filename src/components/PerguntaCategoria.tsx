@@ -1,5 +1,5 @@
 // Sugestões de categoria para a descrição digitada (com o porquê), no lançamento rápido.
-import { useMemo } from "react"
+import { useMemo, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { HistoryIcon, SparklesIcon } from "lucide-react"
 
@@ -56,6 +56,7 @@ export function SugestoesCategoria({
   soDespesa,
   soTipo,
   tipo,
+  semSugestao,
   className,
 }: {
   descricao: string
@@ -67,6 +68,8 @@ export function SugestoesCategoria({
   soTipo?: "despesa" | "receita"
   /** Tipo já escolhido: pesa um pouco a favor */
   tipo?: "despesa" | "receita"
+  /** O que mostrar quando não há sugestão (sem isso, pede para escolher na lista abaixo) */
+  semSugestao?: ReactNode
   className?: string
 }) {
   const historico = useHistoricoCategorias()
@@ -85,6 +88,7 @@ export function SugestoesCategoria({
   }
 
   if (historico.isLoading || categorias.isLoading) return <p className={cn("text-xs text-muted-foreground", className)}>Procurando nos seus registros…</p>
+  if (!lista.length && semSugestao) return semSugestao
   if (!lista.length)
     return <p className={cn("text-xs text-muted-foreground", className)}>Sem sugestão para “{descricao.trim()}”: escolha abaixo ou veja depois.</p>
   return (

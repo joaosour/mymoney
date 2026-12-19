@@ -78,6 +78,8 @@ const SEM_CATEGORIA = "__nenhuma__";
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Salvou (antes de fechar) */
+  aoSalvar?: () => void;
   /** Conta pré-selecionada */
   conta: Conta;
   /** Com mais de uma, o formulário deixa escolher a conta */
@@ -247,6 +249,7 @@ function fimDaRecorrencia(
 
 function LancamentoForm({
   onOpenChange,
+  aoSalvar,
   onPedirParaFechar,
   onNaoSalvos,
   conta,
@@ -445,6 +448,7 @@ function LancamentoForm({
       apagarRascunho(CHAVE_RASCUNHO);
       if (formValido) lembrarUltimas("conta", { conta_id: contaId, cartao_id: null, entidade });
       toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo");
+      aoSalvar?.();
       onOpenChange(false);
       // Uma receita da empresa (ex.: Pix de cliente): pode ser venda do Brick → registrar já ligada
       const unico = paraSalvar.length === 1 && n === 1 ? paraSalvar[0] : null;

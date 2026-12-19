@@ -1,7 +1,7 @@
 // Adição rápida: um campo por vez, Enter avança, revisão e salvar em segundo plano.
 // Serve para lançamento na conta e para compra no cartão; os passos são configuráveis
 // (Configurações → Preferências) e o resto fica em "Mais campos", recolhido.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { toast } from "sonner"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -26,23 +26,25 @@ import {
 import { useNavigate } from "react-router"
 
 import { BancoLogo } from "@/components/BancoLogo"
+import { RECORRENCIA_INICIAL } from "@/components/CampoRecorrencia"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { AvisoDaFrase, EntendiFrase, FaltaDizer, ForaDaqui, ListaDaFrase, type ItemMostrado } from "@/components/FraseRapida"
 import { MoneyInput } from "@/components/MoneyInput"
 import { SugestoesDescricao } from "@/components/SugestoesDescricao"
-import { SugestoesCategoria, useLancamentosFeitos } from "@/components/PerguntaCategoria"
+import { SugestoesCategoria } from "@/components/PerguntaCategoria"
 import { conferirDescricao } from "@/lib/sugestaoCategoria"
-import { contaSalva } from "@/components/SeletorConta"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { useCartoes, useCriarCompra } from "@/lib/api"
+import { chegouAoBanco, jaEstavaSalvo, useCriarCompra } from "@/lib/api"
 import { ADICAO_RAPIDA_PADRAO, CONFIRMAR_PREVISTO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type ModoValor, type PassoCartao, type PassoConta } from "@/lib/api-extrato"
 import { normalizar } from "@/lib/api-movimentos"
 import { chaveNome } from "@/lib/categorias"
-import { useCategoriasTodas } from "@/lib/api-config"
-import { useContas } from "@/lib/api-lancamentos"
 import { competenciaDaData, dataCurta, ehDataValida, hojeISO, nomeCompetencia, somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { lerFila, mudarFila, ouvirFila, type FormRapido as Form, type ModoRapido, type NaFila } from "@/lib/filaRapida"
+import type { LeituraDaFrase } from "@/lib/frase"
+import type { CamposDaFrase } from "@/lib/fraseNoFormulario"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Cartao, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -54,47 +56,66 @@ import { centralizarMarcado } from "@/lib/trilho"
 import { CompraDialog, dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { linkConfig } from "@/lib/linkConfig"
 import { gravarPreferencia } from "@/lib/preferencias"
-import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, preencher, ultimasSalvas, type CampoAutomatico } from "@/lib/preenchimentoRapido"
+import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, ultimasSalvas, type CampoAutomatico } from "@/lib/preenchimentoRapido"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
-import { guardarRascunhoRapida, pegarRascunhoRapida } from "@/lib/rascunhoRapida"
+import { abrirRapida, guardarRascunhoRapida, ouvirReabrirRapida, pegarPedidoDeFrase, pegarRascunhoRapida, type PedidoDeFrase, type RascunhoRapida } from "@/lib/rascunhoRapida"
 import { useRetomavel } from "@/lib/sessaoApp"
+import { useFrase } from "@/lib/useFrase"
 
 const LancamentoDialog = lazy(() => import("@/pages/lancamentos/LancamentoDialog").then((m) => ({ default: m.LancamentoDialog })))
 
-export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao | "confirmarData"
-
-type Form = {
-  descricao: string
-  tipo: "despesa" | "receita"
-  valor: number | null
-  data: string
-  /** "HH:MM"; vazio = hora do registro (se a data for hoje) */
-  hora: string
-  categoria_id: string | null
-  conta_id: string | null
-  cartao_id: string | null
-  entidade: Entidade | null
-  observacao: string
-  parcelas: number
-  /** Campos que você escolheu; os outros se preenchem sozinhos. Sem a lista (rascunho antigo): tudo escolhido */
-  escolhidos?: CampoAutomatico[]
-}
 
 /** Etapa → campo que se preenche sozinho */
 const AUTOMATICO: Partial<Record<Passo, CampoAutomatico>> = { tipo: "tipo", categoria: "categoria_id", conta: "conta_id", cartao: "cartao_id", entidade: "entidade" }
 const TODOS_ESCOLHIDOS = [...CAMPOS_AUTOMATICOS]
 const escolher = (f: Form, ...campos: CampoAutomatico[]) => [...new Set([...(f.escolhidos ?? TODOS_ESCOLHIDOS), ...campos])]
 
-type NaFila = {
+/** Um dos lançamentos de uma frase ("mercado 45 ontem"), com os campos como estão agora */
+type ItemDaVez = {
   id: string
   modo: ModoRapido
   dados: Form
-  estado: "salvando" | "erro" | "rascunho"
-  erro?: string
-  /** Confirmando um previsto (em vez de criar um novo) */
-  previsto?: Transacao
+  previsto: Transacao | null
+  /** Como estava antes de virar a confirmação de um previsto */
+  antes?: Form
+  /** Disse quando, mas não o dia ("vou pagar 120 de luz"): pergunta, até você confirmar ou mudar a data */
+  semDia: boolean
+  /** A data é só desta frase: depois de salvar, o formulário volta para hoje */
+  dataDita: boolean
 }
+/** O que está nos campos é o item da `posicao`; os outros esperam em `itens` */
+type FraseAberta = { texto: string; aviso: LeituraDaFrase["aviso"]; itens: ItemDaVez[]; posicao: number; modoAntes: ModoRapido }
+/** `lido`: já virou lançamento nos campos. `total`: de quantos era a frase, quando volta só um que não salvou */
+type Pedido = PedidoDeFrase & { lido?: boolean; total?: number }
+
+const faltaEm = (x: ItemDaVez): ItemMostrado["faltam"] => [
+  ...(x.dados.descricao.trim() ? [] : (["descricao"] as const)),
+  ...(x.dados.valor ? [] : (["valor"] as const)),
+  ...(x.semDia ? (["data"] as const) : []),
+]
+
+/** O que a frase disse vale mais que o que já estava no formulário */
+function juntar(base: Form, c: CamposDaFrase): Form {
+  return {
+    ...base,
+    descricao: c.descricao,
+    valor: c.valor,
+    data: c.data,
+    hora: c.hora || base.hora,
+    parcelas: c.parcelas > 1 ? c.parcelas : base.parcelas,
+    tipo: c.escolhidos.includes("tipo") ? c.tipo : base.tipo,
+    conta_id: c.conta_id ?? base.conta_id,
+    cartao_id: c.cartao_id ?? base.cartao_id,
+    entidade: c.entidade ?? base.entidade,
+    escolhidos: [...new Set([...(base.escolhidos ?? []), ...c.escolhidos])],
+  }
+}
+
+const podeSalvar = (modo: ModoRapido, f: Form) => f.descricao.trim() !== "" && !!f.valor && f.valor > 0 && ehDataValida(f.data) && (modo === "conta" ? !!f.conta_id : !!f.cartao_id)
+
+/** A frase não disse: pergunta ao lado do nome do campo */
+const PERGUNTA_DO_QUE_FALTA: Partial<Record<Passo, string>> = { descricao: "o que foi?", valor: "quanto foi?", data: "você não disse o dia" }
 
 const NOMES_PASSO: Record<Passo, string> = {
   descricao: "Descrição",
@@ -129,6 +150,12 @@ const ROTULO_CURTO: Record<Passo, string> = {
   confirmarData: "Data",
 }
 
+/** Lançamento contado no Assistente: a conversa passa a mostrar que foi salvo */
+const marcarNaConversa = (fala: string, total: number) =>
+  void import("@/lib/assistente/historico").then((m) => m.marcarLancada(fala, total)).catch(() => {
+    /* sem internet para baixar: a conversa só não mostra o ✓ */
+  })
+
 /** "mercado extra" → "Mercado extra" */
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
 
@@ -153,14 +180,26 @@ export function AdicaoRapida({
   const navigate = useNavigate()
   const qc = useQueryClient()
   const config = useConfiguracoes()
-  const contas = useContas()
-  const cartoes = useCartoes()
   const criarCompra = useCriarCompra()
-  const categorias = useCategoriasTodas()
+  // Relê ao abrir: as preferências podem ter chegado de outro aparelho
+  const [ultimas, setUltimas] = useState(ultimasSalvas)
+  useEffect(() => {
+    if (aberto) setUltimas(ultimasSalvas())
+  }, [aberto, config.data])
+  const { contas, cartoes, categorias, carregando, ler, daFrase, completar } = useFrase(aberto, ultimas)
 
   const [modo, setModo] = useState<ModoRapido>(modoInicial)
   // Confirmando um previsto (escolhido nas sugestões da descrição)
   const [confirmando, setConfirmando] = useState<Transacao | null>(null)
+  // Vindo de uma frase: direto na revisão, e só para no que faltou dizer
+  const [frase, setFrase] = useState<FraseAberta | null>(null)
+  const porFrase = !!frase
+  /** Texto que não é para separar (tocou no × do "Entendi") */
+  const [semFrase, setSemFrase] = useState<string | null>(null)
+  /** Frase contada em outra tela (o Assistente). Vale até salvar: o "ontem" dela conta daquele dia */
+  const [pedido, setPedido] = useState<Pedido | null>(null)
+  /** Item da fila aberto para editar. Só sai de lá ao salvar: fechar sem salvar não o perde */
+  const [editando, setEditando] = useState<NaFila | null>(null)
   const cfgConfirmar = config.data?.confirmarPrevisto ?? CONFIRMAR_PREVISTO_PADRAO
   const modoData = config.data?.dataAoConfirmar ?? "perguntar"
   const passos: Passo[] = useMemo(() => {
@@ -173,8 +212,9 @@ export function AdicaoRapida({
     }
     const cfg = config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO
     const l = (modo === "conta" ? cfg.conta : cfg.cartao) as Passo[]
-    return l.length ? l : ["descricao", "valor"]
-  }, [config.data, modo, confirmando, cfgConfirmar.passos, modoData])
+    const etapas: Passo[] = l.length ? l : ["descricao", "valor"]
+    return porFrase ? [...etapas.filter((p) => p !== "revisao"), "revisao"] : etapas
+  }, [config.data, modo, confirmando, cfgConfirmar.passos, modoData, porFrase])
 
   // Previstos (para sugerir enquanto digita): da conta, de alguns dias atrás até alguns dias à frente
   const previstos = useQuery({
@@ -195,12 +235,6 @@ export function AdicaoRapida({
     },
   })
 
-  const contaPadrao = useMemo(() => {
-    const salva = contaSalva()
-    const lista = contas.data ?? []
-    return (lista.find((c) => c.id === salva) ?? lista.find((c) => c.entidade_padrao === "pessoal") ?? lista[0])?.id ?? null
-  }, [contas.data])
-
   const vazio = (): Form => ({
     descricao: "",
     tipo: "despesa",
@@ -217,44 +251,39 @@ export function AdicaoRapida({
   })
   // O que foi digitado/escolhido; o resto é preenchido logo abaixo, a cada mudança
   const [digitado, setForm] = useState<Form>(vazio)
-  const feitos = useLancamentosFeitos(aberto)
-  // Relê ao abrir: as preferências podem ter chegado de outro aparelho
-  const [ultimas, setUltimas] = useState(ultimasSalvas)
-  useEffect(() => {
-    if (aberto) setUltimas(ultimasSalvas())
-  }, [aberto, config.data])
-  const auto = useMemo(
-    () =>
-      preencher({
-        form: digitado,
-        escolhidos: digitado.escolhidos ?? TODOS_ESCOLHIDOS,
-        modo,
-        historico: feitos.data ?? [],
-        categorias: categorias.data ?? [],
-        contas: contas.data ?? [],
-        cartoes: cartoes.data ?? [],
-        contaInicial: contaPadrao,
-        ultimas,
-        hoje: hojeISO(),
-      }),
-    [digitado, modo, feitos.data, categorias.data, contas.data, cartoes.data, contaPadrao, ultimas],
-  )
+  const auto = useMemo(() => completar(modo, digitado), [completar, modo, digitado])
   const form = useMemo<Form>(() => {
-    // A categoria padrão (formulário aberto com o app) só entra quando a descrição não indica outra
-    const reserva = auto.valores.tipo === "despesa" && !(digitado.escolhidos ?? TODOS_ESCOLHIDOS).includes("categoria_id") ? (categoriaPadrao ?? null) : null
+    // A categoria padrão (formulário aberto com o app) só entra quando a descrição não indica outra.
+    // Pela frase não se passa pela etapa da categoria: melhor sem nenhuma do que com a padrão errada
+    const reserva = !porFrase && auto.valores.tipo === "despesa" && !(digitado.escolhidos ?? TODOS_ESCOLHIDOS).includes("categoria_id") ? (categoriaPadrao ?? null) : null
     return { ...digitado, ...auto.valores, categoria_id: auto.valores.categoria_id ?? reserva }
-  }, [digitado, auto, categoriaPadrao])
+  }, [digitado, auto, categoriaPadrao, porFrase])
+  const preenchido = useCallback((x: Pick<ItemDaVez, "modo" | "dados">): Form => ({ ...x.dados, ...completar(x.modo, x.dados).valores }), [completar])
+  /** Todos os da frase, com o que está nos campos agora */
+  const itensDaFrase = useMemo<ItemDaVez[]>(
+    () =>
+      frase
+        ? frase.itens.map((x, k) => (k === frase.posicao ? { ...x, modo, dados: digitado, previsto: confirmando, semDia: x.semDia && digitado.data === x.dados.data } : x))
+        : [],
+    [frase, modo, digitado, confirmando],
+  )
+  // Depois de um flushSync, é por aqui que se lê o que acabou de mudar
+  const itensAgora = useRef(itensDaFrase)
+  useLayoutEffect(() => {
+    itensAgora.current = itensDaFrase
+  })
+  const guardado = (): RascunhoRapida => ({ modo, form, i, confirmando, frase: frase && { ...frase, itens: itensDaFrase }, pedido, editando })
   const [i, setI] = useState(0)
   // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
   useRetomavel(
     aberto,
     () => ({ tipo: "rapida" }),
-    () => ({ modo, form, i, confirmando }),
+    guardado,
   )
   // Campo aberto pela fileira de progresso que não é uma das etapas (ex.: Origem quando ela está
   // desligada nas configurações): aparece no lugar da etapa e, ao concluir, volta para ela
   const [avulso, setAvulso] = useState<Passo | null>(null)
-  const [fila, setFila] = useState<NaFila[]>([])
+  const fila = useSyncExternalStore(ouvirFila, lerFila)
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
   // "Mais opções": o mesmo lançamento no formulário completo (situação, etiquetas, repetir, empréstimo...)
   const [completo, setCompleto] = useState(false)
@@ -268,12 +297,76 @@ export function AdicaoRapida({
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) =>
     setForm((f) => ({ ...f, [k]: v, escolhidos: (CAMPOS_AUTOMATICOS as readonly string[]).includes(k) ? escolher(f, k as CampoAutomatico) : f.escolhidos }))
-  const etapa = passos[Math.min(i, passos.length - 1)]
+  const etapa: Passo = porFrase ? "revisao" : passos[Math.min(i, passos.length - 1)]
   /** O campo que está na tela: o avulso (aberto pela fileira de progresso) ou a etapa atual */
   const passo: Passo = avulso ?? etapa
   const conta = contas.data?.find((c) => c.id === form.conta_id)
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? "pessoal"
+
+  // ---------- Lançamento por frase ----------
+  const lendo = aberto && passo === "descricao" && !porFrase && !confirmando && !digitado.valor && digitado.descricao !== semFrase
+  const hojeDaFrase = pedido?.hoje
+  const leitura = useMemo(() => (lendo ? ler(digitado.descricao, hojeDaFrase) : null), [lendo, ler, digitado.descricao, hojeDaFrase])
+  /** O Enter e o botão de baixo já usam a frase (a leitura fraca espera um toque nela) */
+  const pronta = leitura?.forte && !leitura.foraDaqui ? leitura : null
+  const montar = useCallback(
+    (l: LeituraDaFrase, base: Form): ItemDaVez[] =>
+      l.itens.map((x, k) => {
+        const r = daFrase(x, modo, base.data)
+        return { id: String(k), modo: r.modo, dados: juntar(base, r.campos), previsto: null, semDia: x.falta.includes("data"), dataDita: !!x.data }
+      }),
+    [modo, daFrase],
+  )
+  const mostrar = useCallback((x: ItemDaVez): ItemMostrado => ({ ...preenchido(x), id: x.id, modo: x.modo, faltam: faltaEm(x), previsto: !!x.previsto }), [preenchido])
+  const previa = useMemo(() => (leitura && !leitura.foraDaqui ? montar(leitura, digitado).map(mostrar) : []), [leitura, montar, mostrar, digitado])
+  const faltam = frase ? faltaEm(itensDaFrase[frase.posicao]) : []
+
+  /** Coloca um dos itens nos campos; se faltou dizer algo dele, já abre o que falta */
+  function colocarItem(itens: ItemDaVez[], posicao: number, f: Omit<FraseAberta, "itens" | "posicao">) {
+    const x = itens[posicao]
+    setFrase({ ...f, itens, posicao })
+    setModo(x.modo)
+    setForm(x.dados)
+    setConfirmando(x.previsto)
+    setAvulso(faltaEm(x)[0] ?? null)
+  }
+  const semCategoria = (itens: ItemDaVez[]) => itens.findIndex((x) => !x.previsto && !preenchido(x).categoria_id)
+  /** `deFora`: contada em outra tela, talvez em outro dia */
+  function abrirFrase(l: LeituraDaFrase, base: Form, deFora: boolean) {
+    const itens = montar(l, base).map((x) => ({ ...x, id: crypto.randomUUID(), dataDita: x.dataDita || deFora }))
+    const incompleto = itens.findIndex((x) => faltaEm(x).length)
+    colocarItem(itens, incompleto >= 0 ? incompleto : Math.max(0, semCategoria(itens)), { texto: base.descricao, aviso: l.aviso, modoAntes: modo })
+  }
+  const abriuRevisao = useRef(0)
+  function usarFrase(l: LeituraDaFrase) {
+    flushSync(() => abrirFrase(l, digitado, !!pedido))
+    abriuRevisao.current = Date.now()
+    focarPasso()
+  }
+  function irParaItem(k: number) {
+    if (!frase) return
+    flushSync(() => colocarItem(itensAgora.current, k, frase))
+    focarPasso()
+  }
+  function tirarItem(k: number) {
+    if (!frase) return
+    const resto = itensAgora.current.filter((_, n) => n !== k)
+    flushSync(() => colocarItem(resto, Math.min(k < frase.posicao ? frase.posicao - 1 : frase.posicao, resto.length - 1), frase))
+    focarPasso()
+  }
+  /** Volta para o texto, para corrigir a frase */
+  function voltarAoTexto(f: FraseAberta) {
+    flushSync(() => {
+      setModo(f.modoAntes)
+      setConfirmando(null)
+      setForm({ ...vazio(), descricao: f.texto, data: pedido?.hoje ?? f.itens[0].dados.data })
+      setFrase(null)
+      setAvulso(null)
+      setI(Math.max(0, passos.indexOf("descricao")))
+    })
+    focarPasso()
+  }
 
   // Foco no campo do passo atual. Nos passos de botão o foco fica num campo invisível
   // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
@@ -285,16 +378,44 @@ export function AdicaoRapida({
     else if (tecladoSempre) focarComTeclado(segura.current)
     else (document.activeElement as HTMLElement | null)?.blur()
   }
-  // Voltando de Configurações: restaura o rascunho guardado
+  // Voltando de Configurações: restaura o rascunho guardado. Frase contada em outra tela: entra
+  // assim que os bancos e o histórico chegarem (logo abaixo)
   useEffect(() => {
     if (!aberto) return
-    const r = pegarRascunhoRapida()
-    if (!r) return
-    setModo(r.modo)
-    setConfirmando(r.confirmando as Transacao | null)
-    setForm(r.form as Form)
-    setI(r.i)
+    const restaurar = () => {
+      const p = pegarPedidoDeFrase()
+      if (p) return setPedido(p)
+      const r = pegarRascunhoRapida()
+      if (!r) return
+      setModo(r.modo)
+      setConfirmando(r.confirmando as Transacao | null)
+      setForm(r.form as Form)
+      setFrase((r.frase as FraseAberta | null | undefined) ?? null)
+      setPedido(r.pedido ?? null)
+      setEditando((r.editando as NaFila | null | undefined) ?? null)
+      setAvulso(null)
+      setI(r.i)
+    }
+    restaurar()
+    return ouvirReabrirRapida(restaurar)
   }, [aberto])
+  // Sem internet, não espera para sempre
+  const [cansou, setCansou] = useState(false)
+  const esperando = !!pedido && !pedido.lido
+  useEffect(() => {
+    if (!esperando) return
+    const t = setTimeout(() => setCansou(true), 3000)
+    return () => clearTimeout(t)
+  }, [esperando])
+  useEffect(() => {
+    if (!pedido || pedido.lido || (carregando && !cansou)) return
+    const l = ler(pedido.texto, pedido.hoje)
+    const base: Form = { ...vazio(), descricao: pedido.texto, data: pedido.hoje }
+    setPedido({ ...pedido, lido: true })
+    if (l && !l.foraDaqui) abrirFrase(l, base, true)
+    else setForm(base)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido, carregando, cansou])
   useEffect(() => {
     if (!aberto) return
     const t = setTimeout(focarPasso, 60)
@@ -322,13 +443,27 @@ export function AdicaoRapida({
     flushSync(() => setForm((f) => ({ ...f, categoria_id: c.id, tipo: modo === "conta" ? c.tipo : f.tipo, escolhidos: escolher(f, "categoria_id", ...(modo === "conta" ? (["tipo"] as const) : [])) })))
     // A sugestão já é a escolha: segue para o próximo passo (mesmo sendo uma categoria sem sub).
     // As "mais usadas" e a lista é que abrem as subcategorias para escolher.
-    if (avulso) irParaAvulso(null)
-    else if (i < passos.length - 1) irPara(i + 1)
+    if (avulso) fecharAvulso()
+    else if (porFrase) {
+      // Vários na mesma frase: já pergunta a do próximo que está sem
+      const k = semCategoria(itensAgora.current)
+      if (k >= 0) irParaItem(k)
+    } else if (i < passos.length - 1) irPara(i + 1)
   }
   /** Abre (ou fecha, com null) um campo que não é etapa, sem sair da etapa em que estava */
   function irParaAvulso(p: Passo | null) {
     flushSync(() => setAvulso(p))
     focarPasso()
+  }
+  /** Terminou um campo aberto à parte: volta para a etapa ou, pela frase, vai ao que ainda falta nela */
+  function fecharAvulso() {
+    if (!frase) return irParaAvulso(null)
+    const { posicao } = frase
+    if (avulso === "data") flushSync(() => setFrase((f) => f && { ...f, itens: f.itens.map((x, k) => (k === posicao ? { ...x, semDia: false } : x)) }))
+    const [proximo] = faltaEm(itensAgora.current[posicao])
+    const outro = itensAgora.current.findIndex((x) => faltaEm(x).length)
+    if (proximo || outro < 0) irParaAvulso(proximo ?? null)
+    else irParaItem(outro)
   }
 
   function valido(p: Passo) {
@@ -340,35 +475,42 @@ export function AdicaoRapida({
     if (p === "parcelas") return form.parcelas >= 1 && form.parcelas <= 72
     return true
   }
-  const prontoParaSalvar =
-    form.descricao.trim() !== "" && !!form.valor && form.valor > 0 && ehDataValida(form.data) && (modo === "conta" ? !!form.conta_id : !!form.cartao_id)
+  const prontoParaSalvar = porFrase ? itensDaFrase.every((x) => !faltaEm(x).length && podeSalvar(x.modo, preenchido(x))) : podeSalvar(modo, form)
 
   function avancar() {
     if (!valido(passo)) return
+    // "Mercado 45 ontem" e Enter: usa a frase inteira
+    if (pronta) return usarFrase(pronta)
+    // Dois Enters seguidos sem querer não salvam sem você ver a revisão
+    if (passo === "revisao" && Date.now() - abriuRevisao.current < 600) return
     // Viu o que veio preenchido e seguiu: fica valendo, não muda mais sozinho
     const campoVisto = AUTOMATICO[passo]
     if (campoVisto) set(campoVisto, form[campoVisto])
-    if (avulso) return irParaAvulso(null)
-    if (i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
+    if (avulso) return fecharAvulso()
+    if (!porFrase && i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
     else if (prontoParaSalvar) salvar()
   }
-  const voltar = () => (avulso ? irParaAvulso(null) : irPara(Math.max(0, i - 1)))
+  const voltar = () => (avulso ? irParaAvulso(null) : frase ? voltarAoTexto(frase) : irPara(Math.max(0, i - 1)))
   /** Escolheu uma opção (Despesa/Receita, conta, cartão...): já avança */
   function escolherEAvancar<K extends keyof Form>(k: K, v: Form[K]) {
     flushSync(() => set(k, v))
-    if (avulso) irParaAvulso(null)
-    else if (i < passos.length - 1) irPara(i + 1)
+    if (avulso) fecharAvulso()
+    else if (!porFrase && i < passos.length - 1) irPara(i + 1)
   }
   const aoEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault()
-      avancar()
+      if (!e.repeat) avancar()
     }
   }
 
   // ---------- Salvar em segundo plano ----------
-  async function gravar(m: ModoRapido, d: Form, previsto?: Transacao) {
+  async function gravar({ id, modo: m, dados: d, previsto, antigos }: NaFila) {
     if (!supabase) throw new Error("Supabase não configurado")
+    if (antigos && (await chegouAoBanco(antigos))) {
+      void qc.invalidateQueries() // ele ainda não aparecia nas listas
+      throw new Error(`já estava salvo com os dados de antes. Corrija em ${m === "conta" ? "Lançamentos" : "Faturas"}`)
+    }
     if (previsto) {
       // Confirma o previsto: vira pago com o valor/data/hora conferidos
       const r = await supabase
@@ -386,6 +528,7 @@ export function AdicaoRapida({
     if (m === "conta") {
       const c = contas.data?.find((x) => x.id === d.conta_id)
       const r = await supabase.from("transacoes").insert(comHora({
+        id,
         natureza: d.tipo,
         descricao: capitalizar(d.descricao.trim()),
         valor: d.valor,
@@ -397,7 +540,7 @@ export function AdicaoRapida({
         observacao: d.observacao.trim() || null,
         etiquetas: [],
       }, horaDoForm(d.hora, d.data)))
-      if (r.error) throw new Error(r.error.message)
+      if (r.error && !jaEstavaSalvo(r.error)) throw new Error(r.error.message)
       await qc.invalidateQueries({ queryKey: ["lancamentos"] })
       if (d.data <= hojeISO() && d.conta_id)
         avisarLancado({ tipo: "conta", contaId: d.conta_id, delta: d.tipo === "receita" ? d.valor! : -d.valor!, descricao: capitalizar(d.descricao.trim()) })
@@ -405,6 +548,7 @@ export function AdicaoRapida({
       const c = cartoes.data?.find((x) => x.id === d.cartao_id) as Cartao
       const n = Math.max(1, d.parcelas)
       await criarCompra.mutateAsync({
+        id,
         cartao: c,
         descricao: capitalizar(d.descricao.trim()),
         valor: n > 1 ? dividirEmParcelas(d.valor!, n)[0] : d.valor!,
@@ -422,69 +566,124 @@ export function AdicaoRapida({
     }
   }
 
-  function enviar(item: NaFila) {
-    setFila((l) => [...l.filter((x) => x.id !== item.id), { ...item, estado: "salvando", erro: undefined }])
-    gravar(item.modo, item.dados, item.previsto)
-      .then(() => {
-        setFila((l) => l.filter((x) => x.id !== item.id))
-        setOk((n) => n + 1)
-        setSalvos((l) => [
-          ...l,
-          {
-            id: item.id,
-            texto: item.dados.descricao.trim().split(/\s+/)[0] ?? "",
-            valor: item.dados.valor ?? 0,
-            receita: item.modo === "conta" && item.dados.tipo === "receita",
-          },
-        ])
+  /** Salva um item da fila; devolve o motivo se não deu certo */
+  async function enviar(item: NaFila): Promise<string | null> {
+    mudarFila((l) => [...l.filter((x) => x.id !== item.id), { ...item, estado: "salvando", erro: undefined }])
+    try {
+      await gravar(item)
+    } catch (e) {
+      const erro = /failed to fetch|load failed|networkerror/i.test((e as Error).message) ? "sem conexão" : (e as Error).message
+      mudarFila((l) => l.map((x) => (x.id === item.id ? { ...x, estado: "erro", erro } : x)))
+      return erro
+    }
+    mudarFila((l) => l.filter((x) => x.id !== item.id))
+    if (item.fala) marcarNaConversa(item.fala.id, item.fala.total)
+    setOk((n) => n + 1)
+    setSalvos((l) => [
+      ...l,
+      {
+        id: item.id,
+        texto: item.dados.descricao.trim().split(/\s+/)[0] ?? "",
+        valor: item.dados.valor ?? 0,
+        receita: item.modo === "conta" && item.dados.tipo === "receita",
+      },
+    ])
+    return null
+  }
+
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => void (montado.current = false)
+  }, [])
+  const semEditado = (l: NaFila[]) => l.filter((x) => x.id !== editando?.id)
+  /** Um depois do outro: duas compras no mesmo cartão não disputam a mesma fatura. Com o formulário fechado, avisa no fim */
+  async function enviarTodos(itens: NaFila[], fechando = false) {
+    mudarFila((l) => [...semEditado(l), ...itens])
+    const falhas: NaFila[] = []
+    for (const x of itens) {
+      const erro = await enviar(x)
+      if (erro) falhas.push({ ...x, erro })
+    }
+    const nomes = (l: NaFila[]) => l.map((x) => `${x.dados.descricao.trim()} · ${formatarMoeda(x.dados.valor)}`).join("; ")
+    if (falhas.length && (fechando || !montado.current))
+      toast.error(falhas.length > 1 ? `${falhas.length} lançamentos não foram salvos` : "Não foi possível salvar", {
+        description: `${nomes(falhas)}: ${falhas[0].erro}. Fica guardado para tentar de novo.`,
+        duration: 20_000,
+        action: { label: "Abrir", onClick: abrirRapida },
       })
-      .catch((e: Error) => setFila((l) => l.map((x) => (x.id === item.id ? { ...x, estado: "erro", erro: e.message } : x))))
+    else if (!falhas.length && fechando)
+      toast.success(itens.length > 1 ? `${itens.length} lançamentos salvos` : itens[0].previsto ? "Previsto confirmado" : "Lançamento salvo", { description: nomes(itens) })
+  }
+
+  /** O que está no formulário, pronto para salvar: um só ou todos os da frase */
+  function paraSalvar(): NaFila[] {
+    const itens = frase ? itensDaFrase.map((x) => ({ ...x, dados: preenchido(x) })) : [{ id: crypto.randomUUID(), modo, dados: form, previsto: confirmando }]
+    const antigos = [...(editando?.antigos ?? []), ...(editando?.estado === "erro" ? [editando.id] : [])]
+    return itens.map((x) => ({
+      id: x.id,
+      modo: x.modo,
+      dados: { ...x.dados, escolhidos: TODOS_ESCOLHIDOS },
+      estado: "salvando",
+      previsto: x.previsto ?? undefined,
+      antigos: antigos.length ? antigos : undefined,
+      fala: pedido ? { id: pedido.fala, total: pedido.total ?? itens.length } : undefined,
+    }))
   }
 
   /** Banco e pessoal/empresa usados agora: o próximo lançamento já começa com eles */
-  function lembrarOpcoes() {
-    if (confirmando) return
-    const novas = comUltimas(ultimas, modo, form)
+  function lembrarOpcoes(itens: NaFila[]) {
+    const novos = itens.filter((x) => !x.previsto)
+    if (!novos.length) return
+    const novas = novos.reduce((u, x) => comUltimas(u, x.modo, x.dados), ultimas)
     setUltimas(novas)
     gravarPreferencia(CHAVE_ULTIMAS, JSON.stringify(novas))
   }
 
   function salvar() {
     if (!prontoParaSalvar) return
-    lembrarOpcoes()
-    enviar({ id: crypto.randomUUID(), modo, dados: { ...form, escolhidos: TODOS_ESCOLHIDOS }, estado: "salvando", previsto: confirmando ?? undefined })
-    // Já volta para a descrição do próximo (mesma data; o resto se preenche sozinho), com o teclado aberto
+    const itens = paraSalvar()
+    lembrarOpcoes(itens)
+    void enviarTodos(itens)
+    // Já volta para a descrição do próximo (mesma data; o resto se preenche sozinho), com o teclado aberto.
+    // O dia e o cartão ditos numa frase valem só para ela
+    const manterData = !confirmando && !frase?.itens.some((x) => x.dataDita)
     flushSync(() => {
-      setForm((f) => (confirmando ? vazio() : { ...vazio(), data: f.data }))
+      setForm((f) => (manterData ? { ...vazio(), data: f.data } : vazio()))
       setConfirmando(null)
+      if (frase) setModo(frase.modoAntes)
+      setFrase(null)
+      setPedido(null)
+      setEditando(null)
     })
     irPara(0)
   }
 
-  /** Salva só este e fecha a adição rápida (o salvamento termina em segundo plano) */
+  /** Salva e fecha a adição rápida (o salvamento termina em segundo plano) */
   function salvarEFechar() {
     if (!prontoParaSalvar) return
-    lembrarOpcoes()
-    const dados = form
-    const previsto = confirmando ?? undefined
-    gravar(modo, dados, previsto)
-      .then(() => toast.success(previsto ? "Previsto confirmado" : "Lançamento salvo", { description: `${dados.descricao.trim()} · ${formatarMoeda(dados.valor)}` }))
-      .catch((e: Error) => toast.error("Não foi possível salvar", { description: e.message }))
+    const itens = paraSalvar()
+    lembrarOpcoes(itens)
+    void enviarTodos(itens, true)
     ;(document.activeElement as HTMLElement | null)?.blur()
     onFechar()
   }
 
   /** Escolheu um previsto nas sugestões: preenche tudo e vai para as etapas de conferir */
   function escolherPrevisto(t: Transacao) {
+    // Vindo de uma frase, o valor, o dia e a hora que você disse são os do pagamento
+    const dito = frase?.itens[frase.posicao]
     flushSync(() => {
+      if (dito) setFrase((f) => f && { ...f, itens: f.itens.map((x, k) => (k === f.posicao ? { ...x, antes: digitado, semDia: false } : x)) })
       setConfirmando(t)
       setForm({
         ...vazio(),
         descricao: nomeDe(t),
         tipo: ehEntrada(t.natureza) ? "receita" : "despesa",
-        valor: t.valor,
+        valor: (dito && digitado.valor) || t.valor,
+        hora: dito ? digitado.hora : "",
         // Já vem escolhida a opção destacada nas configurações (padrão: usar hoje)
-        data: modoData === "hoje" || (modoData === "perguntar" && (config.data?.destaqueDataConfirmar ?? "hoje") === "hoje") ? hojeISO() : t.data,
+        data: dito?.dataDita ? digitado.data : modoData === "hoje" || (modoData === "perguntar" && (config.data?.destaqueDataConfirmar ?? "hoje") === "hoje") ? hojeISO() : t.data,
         conta_id: t.conta_id,
         categoria_id: t.categoria_id,
         entidade: t.entidade,
@@ -492,9 +691,21 @@ export function AdicaoRapida({
         escolhidos: TODOS_ESCOLHIDOS,
       })
     })
-    irPara(0)
+    if (dito) irParaAvulso(null)
+    else irPara(0)
   }
-  const q = chaveNome(form.descricao)
+  /** Não era aquele previsto: volta a ser um lançamento novo */
+  function lancarNovo() {
+    const antes = frase?.itens[frase.posicao].antes
+    flushSync(() => {
+      setConfirmando(null)
+      setForm(antes ?? vazio())
+    })
+    if (antes) irParaAvulso(null)
+    else irPara(0)
+  }
+  // Com a frase ainda por conferir, o previsto parecido aparece depois, na revisão
+  const q = pronta ? "" : chaveNome(form.descricao)
   const parecidos =
     !confirmando && modo === "conta" && cfgConfirmar.sugerir && q.length >= 2
       ? (previstos.data ?? [])
@@ -505,19 +716,46 @@ export function AdicaoRapida({
 
   /** Abre um item da fila no formulário (o que estava sendo digitado vai para a fila como rascunho). */
   function editarDaFila(item: NaFila) {
-    const temAlgo = form.descricao.trim() !== "" || !!form.valor
-    setFila((l) => [
-      ...l.filter((x) => x.id !== item.id),
-      ...(temAlgo ? [{ id: crypto.randomUUID(), modo, dados: form, estado: "rascunho" as const }] : []),
-    ])
-    setModo(item.modo)
-    setForm(item.dados)
-    setI(0)
-    setAvulso(null)
+    const temAlgo = porFrase || form.descricao.trim() !== "" || !!form.valor
+    if (temAlgo) mudarFila((l) => [...semEditado(l), ...paraSalvar().map((x) => ({ ...x, estado: "rascunho" as const }))])
+    const { conta: daConta, cartao: doCartao } = config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO
+    const etapas: readonly string[] = item.modo === "conta" ? daConta : doCartao
+    flushSync(() => {
+      setFrase(null)
+      setPedido(item.fala ? { texto: item.dados.descricao, hoje: item.dados.data, fala: item.fala.id, total: item.fala.total, lido: true } : null)
+      setEditando(item)
+      setModo(item.modo)
+      setForm(item.dados)
+      setConfirmando(item.previsto ?? null)
+      // Já completo: abre na revisão, e os campos de cima levam ao que for mudar
+      setI(!item.previsto && podeSalvar(item.modo, item.dados) ? Math.max(0, etapas.indexOf("revisao")) : 0)
+      setAvulso(null)
+    })
+    focarPasso()
   }
 
-  const erros = fila.filter((x) => x.estado !== "salvando")
+  const varios = itensDaFrase.length > 1
+  const salvarQuantos = varios ? `Salvar ${itensDaFrase.length}` : "Salvar"
+  const botaoSalvar = cn("h-12 px-2", varios ? "text-[13px] tracking-tight" : "text-sm")
+  const erros = semEditado(fila).filter((x) => x.estado !== "salvando")
   const salvando = fila.filter((x) => x.estado === "salvando").length
+
+  // Pela frase não se passa pela etapa da categoria: se o histórico não disse, escolhe aqui com um toque
+  const categoriaQueFalta = porFrase && !confirmando && !form.categoria_id && form.descricao.trim() !== "" && (
+    <div className="grid gap-1.5 rounded-xl border border-dashed p-2.5">
+      <SugestoesCategoria
+        descricao={form.descricao}
+        valor={null}
+        soDespesa={modo === "cartao"}
+        tipo={modo === "conta" ? form.tipo : "despesa"}
+        onEscolher={escolherCategoria}
+        semSugestao={<p className="text-xs text-muted-foreground">“{form.descricao.trim()}” está sem categoria.</p>}
+      />
+      <button type="button" onClick={() => irParaAvulso("categoria")} className="justify-self-start text-xs text-sky-300 underline decoration-dotted underline-offset-2">
+        Escolher na lista
+      </button>
+    </div>
+  )
 
   // ---------- Campos ----------
   function campo(p: Passo): ReactNode {
@@ -529,7 +767,7 @@ export function AdicaoRapida({
             value={form.descricao}
             onChange={(e) => set("descricao", capitalizar(e.target.value))}
             onKeyDown={aoEnter}
-            placeholder={modo === "conta" ? "Ex.: Mercado, Salário..." : "Ex.: Farmácia, Uber..."}
+            placeholder={modo === "conta" ? "Ex.: Mercado 45 ontem" : "Ex.: Tênis 360 em 3x"}
             autoCapitalize="sentences"
             autoComplete="off"
             enterKeyHint="next"
@@ -703,12 +941,20 @@ export function AdicaoRapida({
           />
         )
       case "revisao":
+        if (frase && itensDaFrase.length > 1)
+          return (
+            <div className="grid gap-2">
+              <ListaDaFrase itens={itensDaFrase.map(mostrar)} posicao={frase.posicao} onAbrir={irParaItem} onTirar={tirarItem} />
+              {categoriaQueFalta}
+            </div>
+          )
         return (
           <div className="grid gap-2">
             <div className="rounded-2xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">
                 {confirmando ? "Confirmando previsto · " : ""}
                 {modo === "conta" ? (form.tipo === "receita" ? "Receita" : "Despesa") : "Compra no cartão"}
+                {modo === "conta" && !confirmando && form.data > hojeISO() && " · fica como previsto"}
               </p>
               <p className="truncate text-lg font-medium">{form.descricao || "—"}</p>
               <p className={cn("text-3xl font-semibold tabular-nums", modo === "conta" && form.tipo === "receita" ? "text-emerald-400" : "text-rose-400")}>
@@ -721,6 +967,9 @@ export function AdicaoRapida({
                 {modo === "cartao" && form.parcelas > 1 && ` · ${form.parcelas}x`}
               </p>
             </div>
+            {faltam.length > 0 && <FaltaDizer faltam={faltam} onDizer={() => irParaAvulso(faltam[0])} />}
+            {categoriaQueFalta}
+            {frase?.aviso && !confirmando && <AvisoDaFrase aviso={frase.aviso} onAbrir={() => (frase.aviso === "venda" ? (onFechar(), navigate("/brick")) : setCompleto(true))} />}
             {confirmando ? (
               <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar</p>
             ) : (
@@ -793,14 +1042,21 @@ export function AdicaoRapida({
       ...(form.categoria_id ? { categoriaId: form.categoria_id } : {}),
     }
     const aoMudar = (o: boolean) => !o && onFechar()
+    const aoSalvar = () => {
+      if (pedido) marcarNaConversa(pedido.fala, pedido.total ?? 1)
+      mudarFila(semEditado)
+    }
+    // "Todo mês", "emprestei": o que a frase disse já vem ligado
+    const repetir = frase?.aviso === "repetir" && form.parcelas < 2
     if (modo === "cartao" && cartao)
       return (
         <CompraDialog
           open
           onOpenChange={aoMudar}
+          aoSalvar={aoSalvar}
           cartao={cartao}
           competenciaVista={competenciaDaData(hojeISO(), cartao.dia_fechamento)}
-          inicial={{ ...comum, cartaoId: cartao.id, ...(form.parcelas > 1 ? { parcelada: true, modoValor: "total" as const, parcelaTotal: form.parcelas } : {}) }}
+          inicial={{ ...comum, cartaoId: cartao.id, ...(repetir ? { recorrencia: { ...RECORRENCIA_INICIAL, ativo: true } } : {}), ...(form.parcelas > 1 ? { parcelada: true, modoValor: "total" as const, parcelaTotal: form.parcelas } : {}) }}
         />
       )
     if (modo === "conta" && conta)
@@ -809,9 +1065,17 @@ export function AdicaoRapida({
           <LancamentoDialog
             open
             onOpenChange={aoMudar}
+            aoSalvar={aoSalvar}
             conta={conta}
             contas={contas.data}
-            inicial={{ ...comum, natureza: form.tipo, contaId: conta.id, observacao: form.observacao }}
+            inicial={{
+              ...comum,
+              natureza: form.tipo,
+              contaId: conta.id,
+              observacao: form.observacao,
+              ...(repetir ? { recorrente: true } : {}),
+              ...(frase?.aviso === "emprestimo" ? { emprestado: true, emprestimoCom: form.descricao } : {}),
+            }}
           />
         </Suspense>
       )
@@ -855,7 +1119,7 @@ export function AdicaoRapida({
                 type="button"
                 onClick={() => {
                   setModo(m)
-                  setI(0)
+                  if (!porFrase) setI(0)
                   setAvulso(null)
                 }}
                 className={cn(
@@ -875,7 +1139,7 @@ export function AdicaoRapida({
             aria-label="Configurar adição rápida"
             onClick={() => {
               // Guarda o que já foi preenchido: o formulário reabre igual ao sair de Configurações
-              guardarRascunhoRapida({ modo, form, i, confirmando })
+              guardarRascunhoRapida(guardado())
               onFechar()
               navigate(linkConfig(confirmando ? "confirmar-previstos" : "adicao-rapida"))
             }}
@@ -907,20 +1171,21 @@ export function AdicaoRapida({
             .filter((p) => p !== "revisao")
             .map((p) => {
               const k = passos.indexOf(p)
-              const atual = !avulso && k === i
+              const atual = porFrase ? avulso === p : !avulso && k === i
+              const visto = porFrase || k < i
               const valor = resumo(p)
               return (
                 <button
                   key={p}
                   type="button"
                   aria-pressed={atual}
-                  onClick={() => irPara(k)}
+                  onClick={() => (porFrase ? irParaAvulso(atual ? null : p) : irPara(k))}
                   className={cn(
                     "flex h-7 max-w-40 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs whitespace-nowrap",
-                    atual ? "border-primary bg-primary font-medium text-primary-foreground" : k < i && valor ? "border-foreground/25 bg-foreground/10" : "text-muted-foreground",
+                    atual ? "border-primary bg-primary font-medium text-primary-foreground" : visto && valor ? "border-foreground/25 bg-foreground/10" : "text-muted-foreground",
                   )}
                 >
-                  {k < i && valor && !atual && <CheckIcon className="size-3 shrink-0 text-emerald-400" strokeWidth={3} />}
+                  {visto && valor && !atual && <CheckIcon className="size-3 shrink-0 text-emerald-400" strokeWidth={3} />}
                   {valor ? <span className="truncate">{valor}</span> : ROTULO_CURTO[p]}
                 </button>
               )
@@ -940,7 +1205,7 @@ export function AdicaoRapida({
               {resumo(p) && <span className="truncate text-foreground/90 [[aria-pressed=true]_&]:text-primary-foreground">{resumo(p)}</span>}
             </button>
           ))}
-          {!confirmando && (
+          {!confirmando && itensDaFrase.length < 2 && (
             <button type="button" data-sem-teclado onClick={() => setCompleto(true)} className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-sky-500/50 px-2.5 text-xs whitespace-nowrap text-sky-200">
               <SlidersHorizontalIcon className="size-3" /> Mais opções
             </button>
@@ -955,13 +1220,7 @@ export function AdicaoRapida({
             </span>
             <button
               type="button"
-              onClick={() => {
-                flushSync(() => {
-                  setConfirmando(null)
-                  setForm(vazio())
-                })
-                irPara(0)
-              }}
+              onClick={lancarNovo}
               className="shrink-0 rounded-md border px-2 py-0.5 text-[11px]"
             >
               Lançar novo
@@ -973,10 +1232,19 @@ export function AdicaoRapida({
         <div className="relative grid min-h-28 content-end gap-2">
           <p className="text-sm font-medium text-muted-foreground">
             {NOMES_PASSO[passo]}
-            <span className="ml-1 text-xs opacity-60">{avulso ? "fora das etapas" : `${i + 1}/${passos.length}`}</span>
+            <span className="ml-1 text-xs opacity-60">
+              {porFrase ? (itensDaFrase.length > 1 ? (avulso ? `de ${form.descricao.trim() || `${frase.posicao + 1} de ${itensDaFrase.length}`}` : `${itensDaFrase.length} lançamentos`) : "") : avulso ? "fora das etapas" : `${i + 1}/${passos.length}`}
+            </span>
+            {avulso && avulso in PERGUNTA_DO_QUE_FALTA && faltam.some((x) => x === avulso) && <span className="ml-1.5 text-xs text-amber-200">{PERGUNTA_DO_QUE_FALTA[avulso]}</span>}
           </p>
           {campo(passo)}
-          {passo === "descricao" && parecidos.length > 0 && (
+          {leitura &&
+            (leitura.foraDaqui ? (
+              <ForaDaqui qual={leitura.foraDaqui} />
+            ) : (
+              <EntendiFrase itens={previa} certo={!!pronta} onUsar={() => usarFrase(leitura)} onIgnorar={() => setSemFrase(digitado.descricao)} />
+            ))}
+          {(passo === "descricao" ? !porFrase : porFrase && passo === "revisao") && parecidos.length > 0 && (
             // Previsto parecido (ex.: "sal" → Salário do dia 5): tocar confirma ele em vez de criar outro
             <ul className="grid gap-1">
               {parecidos.map((t) => (
@@ -1001,20 +1269,21 @@ export function AdicaoRapida({
               ))}
             </ul>
           )}
-          {passo === "descricao" && <ConferirDescricao texto={form.descricao} temValor={!!form.valor} onSeparar={(d, v) => setForm((f) => ({ ...f, descricao: d, valor: v }))} />}
-          {passo === "descricao" && (
+          {passo === "descricao" && !leitura && <ConferirDescricao texto={form.descricao} temValor={!!form.valor} onSeparar={(d, v) => setForm((f) => ({ ...f, descricao: d, valor: v }))} />}
+          {passo === "descricao" && !pronta && (
             <SugestoesDescricao
               texto={form.descricao}
               origem={modo}
               onEscolher={(s) => {
                 // O resto (categoria, conta, tipo, origem) vem do último lançamento igual
                 flushSync(() => set("descricao", s.texto))
-                if (i < passos.length - 1) irPara(i + 1)
+                if (avulso) fecharAvulso()
+                else if (!porFrase && i < passos.length - 1) irPara(i + 1)
               }}
             />
           )}
           {/* De onde veio o que já está preenchido */}
-          {passo === "descricao" && !confirmando && auto.modelo && doModelo.length > 0 && form.descricao.trim() && (
+          {passo === "descricao" && !leitura && !confirmando && auto.modelo && doModelo.length > 0 && form.descricao.trim() && (
             <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <SparklesIcon className="size-3 shrink-0 text-amber-300" />
               <span className="truncate">
@@ -1025,7 +1294,7 @@ export function AdicaoRapida({
               </span>
             </p>
           )}
-          {passo === "descricao" && !confirmando && auto.noOutroModo && (
+          {(passo === "descricao" ? !leitura : porFrase && passo === "revisao") && !confirmando && auto.noOutroModo && (
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -1081,19 +1350,19 @@ export function AdicaoRapida({
                   <span className="block truncate">
                     {x.dados.descricao || "(sem descrição)"} · {formatarMoeda(x.dados.valor)}
                   </span>
-                  <span className={cn("block truncate text-[11px]", x.estado === "erro" ? "text-rose-300" : "text-muted-foreground")}>
+                  <span className={cn("line-clamp-2 text-[11px]", x.estado === "erro" ? "text-rose-300" : "text-muted-foreground")}>
                     {x.estado === "erro" ? `Não salvou: ${x.erro}` : "Rascunho guardado"}
                   </span>
                 </span>
                 {x.estado === "erro" && (
-                  <Button size="icon-sm" variant="outline" aria-label="Tentar de novo" onClick={() => enviar(x)}>
+                  <Button size="icon-sm" variant="outline" aria-label="Tentar de novo" onClick={() => void enviar(x)}>
                     <RotateCcwIcon />
                   </Button>
                 )}
                 <Button size="icon-sm" variant="outline" aria-label="Continuar editando" onClick={() => editarDaFila(x)}>
                   <PencilIcon />
                 </Button>
-                <Button size="icon-sm" variant="ghost" aria-label="Descartar" onClick={() => setFila((l) => l.filter((y) => y.id !== x.id))}>
+                <Button size="icon-sm" variant="ghost" aria-label="Descartar" onClick={() => mudarFila((l) => l.filter((y) => y.id !== x.id))}>
                   <Trash2Icon />
                 </Button>
               </div>
@@ -1103,7 +1372,7 @@ export function AdicaoRapida({
 
         {/* Botões ao alcance do polegar */}
         <div className="grid grid-cols-[auto_1fr] gap-2">
-          <Button type="button" variant="outline" size="lg" className="h-12" aria-label="Voltar" disabled={i === 0 && !avulso} onClick={voltar}>
+          <Button type="button" variant="outline" size="lg" className="h-12" aria-label="Voltar" disabled={i === 0 && !avulso && !porFrase} onClick={voltar}>
             <ChevronLeftIcon />
           </Button>
           {avulso ? (
@@ -1116,20 +1385,20 @@ export function AdicaoRapida({
             <div className="grid grid-cols-2 gap-2">
               {(config.data?.botoesSalvar ?? "fechar-direita") === "fechar-direita" ? (
                 <>
-                  <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
-                    Salvar e próximo <ChevronRightIcon />
+                  <Button type="button" variant="outline" size="lg" className={botaoSalvar} disabled={!prontoParaSalvar} onClick={salvar}>
+                    {salvarQuantos} e próximo {!varios && <ChevronRightIcon />}
                   </Button>
-                  <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
-                    <CheckIcon /> Salvar e fechar
+                  <Button type="button" size="lg" className={botaoSalvar} disabled={!prontoParaSalvar} onClick={salvarEFechar}>
+                    {!varios && <CheckIcon />} {salvarQuantos} e fechar
                   </Button>
                 </>
               ) : (
                 <>
-                  <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvarEFechar}>
-                    <CheckIcon /> Salvar e fechar
+                  <Button type="button" variant="outline" size="lg" className={botaoSalvar} disabled={!prontoParaSalvar} onClick={salvarEFechar}>
+                    {!varios && <CheckIcon />} {salvarQuantos} e fechar
                   </Button>
-                  <Button type="button" size="lg" className="h-12 px-2 text-sm" disabled={!prontoParaSalvar} onClick={salvar}>
-                    Salvar e próximo <ChevronRightIcon />
+                  <Button type="button" size="lg" className={botaoSalvar} disabled={!prontoParaSalvar} onClick={salvar}>
+                    {salvarQuantos} e próximo {!varios && <ChevronRightIcon />}
                   </Button>
                 </>
               )}
@@ -1141,7 +1410,7 @@ export function AdicaoRapida({
             </Button>
           ) : (
             <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
-              Próximo <ChevronRightIcon />
+              {pronta ? "Conferir" : "Próximo"} <ChevronRightIcon />
             </Button>
           )}
         </div>

@@ -2,6 +2,28 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Lançamento por frase: conte o gasto e confira",
+    "itens": [
+      "Vários de uma vez, parcelas, recebimentos, dia, hora e banco; o que faltar ele pergunta, e o previsto parecido pode ser confirmado com o valor dito",
+      "Assistente: gasto contado por texto ou áudio vira um cartão para conferir e salvar; pergunta continua indo para a IA",
+      "O que não salvou fica guardado mesmo fechando o app; tentar de novo ou editar não duplica",
+      "Editar um item da lista abre direto na revisão"
+    ]
+  },
+  {
+    "hash": "1667666",
+    "data": "2026-12-19",
+    "titulo": "Lançamento por frase: conte o gasto e confira",
+    "itens": [
+      "Vários de uma vez, parcelas, recebimentos, dia, hora e banco; o que faltar ele pergunta, e o previsto parecido pode ser confirmado com o valor dito",
+      "Assistente: gasto contado por texto ou áudio vira um cartão para conferir e salvar; pergunta continua indo para a IA",
+      "O que não salvou fica guardado mesmo fechando o app; tentar de novo ou editar não duplica",
+      "Editar um item da lista abre direto na revisão"
+    ]
+  },
+  {
+    "hash": "c586cf5",
+    "data": "2026-12-19",
     "titulo": "Formulários: fluxo do seu jeito e revisão antes de salvar",
     "itens": [
       "O \"Próximo\" passa por descrição, valor, hora e categoria, e termina na revisão (etiqueta saiu do caminho)",

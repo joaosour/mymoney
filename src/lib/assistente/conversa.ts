@@ -3,7 +3,15 @@
 import { FERRAMENTAS, consultar, instrucoes, type Base } from "@/lib/assistente/consultas"
 import { SemLogin, buscarComLogin } from "@/lib/login"
 
-export type Fala = { id: string; de: "eu" | "ia"; texto: string; audio?: boolean; erro?: boolean }
+export type Fala = {
+  id: string
+  de: "eu" | "ia"
+  texto: string
+  audio?: boolean
+  erro?: boolean
+  /** Conta um lançamento ("gastei 45 no mercado"), em vez de perguntar. `hoje`: o dia em que foi dito. `salvos` de `total`: já lançados */
+  lancar?: { hoje: string; salvos?: number; total?: number }
+}
 
 type Chamada = { id: string; type: "function"; function: { name: string; arguments: string } }
 type Mensagem = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: Chamada[]; tool_call_id?: string }
@@ -63,7 +71,7 @@ export async function perguntar(p: { base: Base; nome?: string; anteriores: Fala
   const mensagens: Mensagem[] = [
     { role: "system", content: instrucoes({ ...p.base, nome: p.nome }, p.base.hoje) },
     ...p.anteriores
-      .filter((f) => !f.erro)
+      .filter((f) => !f.erro && !f.lancar)
       .slice(-MEMORIA)
       .map((f): Mensagem => ({ role: f.de === "eu" ? "user" : "assistant", content: f.texto.slice(0, 1500) })),
     { role: "user", content: p.pergunta },

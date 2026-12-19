@@ -38,6 +38,10 @@ export function mudarFalas(f: (falas: Fala[]) => Fala[]) {
   avisar()
 }
 
+/** Um dos `total` lançamentos contados nesta fala foi salvo */
+export const marcarLancada = (id: string, total: number) =>
+  mudarFalas((l) => l.map((f) => (f.id === id && f.lancar ? { ...f, lancar: { ...f.lancar, total, salvos: Math.min(total, (f.lancar.salvos ?? 0) + 1) } } : f)))
+
 /** O que ele está fazendo agora ("Vendo as faturas"); null = parado */
 export function mudarEtapa(etapa: string | null) {
   estado = { ...estado, etapa }

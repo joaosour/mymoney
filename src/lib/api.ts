@@ -22,6 +22,15 @@ function checar<T>({ data, error }: { data: T; error: { message: string } | null
   return data
 }
 
+/** O banco recusou por já ter este registro: a primeira tentativa chegou, só a resposta se perdeu */
+export const jaEstavaSalvo = (e: { code?: string; message: string } | null) => e?.code === "23505" && /(transacoes|parcelamentos)_pkey/.test(e.message)
+
+/** Alguma destas tentativas de salvar chegou ao banco, mesmo sem a resposta ter voltado? */
+export async function chegouAoBanco(ids: string[]) {
+  const l = `(${ids.join(",")})`
+  return (checar(await db().from("transacoes").select("id").or(`id.in.${l},parcelamento_id.in.${l}`).limit(1)) ?? []).length > 0
+}
+
 const numero = (v: unknown) => (v == null ? 0 : Number(v))
 
 // ---------- Consultas ----------
@@ -161,6 +170,8 @@ function useInvalidarFaturas() {
 }
 
 export type NovaCompra = {
+  /** Id do lançamento (ou do parcelamento) no banco: com ele, tentar de novo não duplica o que já chegou lá */
+  id?: string
   cartao: Cartao
   descricao: string
   /** Nome personalizado (opcional) */
@@ -252,25 +263,30 @@ export function useCriarCompra() {
             { ids: [id], papel: "origem" },
           )
           await marcarForaDosGastos([id], true)
-        } else checar(await db().from("transacoes").insert(linha))
+        } else {
+          const r = await db().from("transacoes").insert({ ...linha, ...(c.id && { id: c.id }) })
+          if (!jaEstavaSalvo(r.error)) checar(r)
+        }
         avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
       }
 
       const { atual, total, lancarSeguintes, competenciaParcelaAtual } = c.parcelamento
-      const parcelamento = checar(
-        await db()
-          .from("parcelamentos")
-          .insert({
-            descricao: c.descricao,
-            cartao_id: c.cartao.id,
-            data_compra: c.data,
-            valor_total: Math.round((c.parcelamento.valores ? c.parcelamento.valores.reduce((a, v) => a + v, 0) : c.valor * total) * 100) / 100,
-            qtd_parcelas: total,
-          })
-          .select("id")
-          .single(),
-      )
+      const novo = await db()
+        .from("parcelamentos")
+        .insert({
+          ...(c.id && { id: c.id }),
+          descricao: c.descricao,
+          cartao_id: c.cartao.id,
+          data_compra: c.data,
+          valor_total: Math.round((c.parcelamento.valores ? c.parcelamento.valores.reduce((a, v) => a + v, 0) : c.valor * total) * 100) / 100,
+          qtd_parcelas: total,
+        })
+        .select("id")
+        .single()
+      const repetida = jaEstavaSalvo(novo.error)
+      if (repetida && checar(await db().from("transacoes").select("id").eq("parcelamento_id", c.id!).limit(1))?.length) return total
+      const parcelamento = repetida ? { id: c.id! } : checar(novo)
 
       // A parcela atual entra na fatura indicada (ou na da data); cada parcela seguinte, um mês depois.
       const fech = c.cartao.dia_fechamento

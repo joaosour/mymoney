@@ -65,6 +65,8 @@ const SEM_CATEGORIA = "__nenhuma__"
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Salvou (antes de fechar) */
+  aoSalvar?: () => void
   cartao: Cartao
   /** Fatura que o usuário está vendo (usada para parcelas de compras antigas). */
   competenciaVista: string
@@ -209,6 +211,7 @@ type Rascunho = {
 
 function CompraForm({
   onOpenChange,
+  aoSalvar,
   onPedirParaFechar,
   onNaoSalvos,
   cartao: cartaoDaTela,
@@ -455,6 +458,7 @@ function CompraForm({
         compras > 1 ? `${compras} compras salvas` : paraSalvar[0].dados.credito ? "Crédito lançado" : "Compra lançada",
         { description: lancamentos > compras ? `${lancamentos} lançamentos nas faturas` : undefined },
       )
+      aoSalvar?.()
       onOpenChange(false)
     } catch (e) {
       toast.error(compras ? `${compras} salva(s); as demais falharam` : "Não foi possível salvar", {

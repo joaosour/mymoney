@@ -17,6 +17,7 @@ const COM_DADOS = [
   "mymoney:ultimo-local",
   "mymoney:ultima-tela",
   "mymoney:assistente",
+  "mymoney:rapida-fila",
 ]
 export const temDados = (chave: string) => COM_DADOS.some((c) => (c.endsWith(":") ? chave.startsWith(c) : chave === c))
 

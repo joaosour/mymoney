@@ -70,7 +70,7 @@ export const DESCRICOES = {
   brick: "iPhones da empresa: painel por período, estoque, vendas, pedidos de fornecedor e uso pessoal do dinheiro da empresa.",
   recorrencias: "Assinaturas, contas fixas e receitas mensais: veja, ajuste ou cancele.",
   configuracoes: "Contas, cartões, categorias, bancos, modo do app e preferências.",
-  assistente: "Pergunte do seu jeito, por texto ou áudio. Ele consulta seus dados e responde; não altera nada.",
+  assistente: "Pergunte do seu jeito, por texto ou áudio, ou conte um gasto (“mercado 45 ontem”). Nada é salvo sem você conferir.",
   funcionalidades: "Tudo o que o app já faz, organizado por área.",
   novidades: "O que mudou em cada atualização, da mais recente para a mais antiga.",
   atividade: "O que você adicionou, alterou ou excluiu por último, com opção de desfazer.",
