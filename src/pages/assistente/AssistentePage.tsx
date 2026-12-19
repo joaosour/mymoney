@@ -92,7 +92,7 @@ export function AssistentePage() {
       mudarEtapa("Pensando")
       await responder(p, anteriores, sinal)
     })
-  })
+   }, () => toast.error("O microfone não gravou nada. Tente de novo."))
 
   // Sempre no fim da conversa: ao abrir e a cada fala
   const abriu = useRef(false)

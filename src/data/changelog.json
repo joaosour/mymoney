@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-19",
-    "titulo": "Assistente: funciona também com a IA da Cloudflare",
+    "titulo": "Assistente: a gravação de áudio encerra na hora no iPhone",
     "itens": [
-      "Dá para ligar o chat pela Cloudflare (CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN na Vercel), gratuita e sem guardar nem treinar com os dados; a Groq continua como opção",
-      "Com as duas ligadas, uma cobre a outra quando o limite do dia acaba ou a chave falha"
+      "Enviar e Descartar saem da gravação no toque, mesmo quando o aparelho não confirma que parou; o microfone é solto sempre",
+      "O áudio é guardado aos pedaços, então nada se perde se uma ligação interromper"
     ]
   },
   {
-    "hash": "766aafc",
+    "hash": "691c7b2",
+    "data": "2026-12-19",
+    "titulo": "Assistente: a gravação de áudio encerra na hora no iPhone",
+    "itens": [
+      "Enviar e Descartar saem da gravação no toque, mesmo quando o aparelho não confirma que parou; o microfone é solto sempre",
+      "O áudio é guardado aos pedaços, então nada se perde se uma ligação interromper"
+    ]
+  },
+  {
+    "hash": "3ca7521",
     "data": "2026-12-19",
     "titulo": "Assistente: funciona também com a IA da Cloudflare",
     "itens": [
