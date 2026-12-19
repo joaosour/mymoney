@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PistaDoUltimo, ValorDoUltimo } from "@/components/PistaDoUltimo";
+import { CAMPOS_AUTOMATICOS, lembrarUltimas, type CampoAutomatico } from "@/lib/preenchimentoRapido";
+import { usePreenchimento } from "@/lib/usePreenchimento";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -73,6 +76,8 @@ type Props = {
   conta: Conta;
   /** Com mais de uma, o formulário deixa escolher a conta */
   contas?: Conta[];
+  /** A conta veio de um filtro da tela (ex.: extrato do Nubank): o histórico não troca */
+  contaFixa?: boolean;
   /** Categoria já marcada ao abrir (ex.: Alimentação na abertura rápida) */
   categoriaInicial?: string | null;
   /** Abre já preenchido (ex.: vindo de "Acertar a diferença"); com ele, o rascunho guardado não é usado */
@@ -110,6 +115,8 @@ export type EstadoForm = {
   modoRec: ModoRecorrencia;
   mesFinal: string;
   rascunhos: Rascunho[];
+  /** Campos que você escolheu; os outros se preenchem pelo histórico */
+  escolhidos?: CampoAutomatico[];
 };
 
 export function LancamentoDialog(props: Props) {
@@ -237,6 +244,7 @@ function LancamentoForm({
   onNaoSalvos,
   conta,
   contas,
+  contaFixa,
   categoriaInicial,
   inicial,
   aoFecharSemSalvar,
@@ -263,17 +271,39 @@ function LancamentoForm({
     if (salvo && !inicial) avisarRascunhoRecuperado(onRecomecar);
   }, [salvo, inicial, onRecomecar]);
 
-  const [natureza, setNatureza] = useState<"receita" | "despesa">(ini("natureza", "despesa"));
+  // Tipo, conta, categoria e dono se preenchem pelo último lançamento igual, como na adição rápida,
+  // até você escolher. Rascunho ou formulário já preenchido: o que veio nele conta como escolhido.
+  const [escolhidos, setEscolhidos] = useState<CampoAutomatico[]>(() => [
+    ...(salvo?.escolhidos ?? [
+      ...(salvo?.natureza ? (["tipo"] as const) : []),
+      ...(salvo?.categoriaId || categoriaInicial ? (["categoria_id"] as const) : []),
+      ...(salvo?.entidade ? (["entidade"] as const) : []),
+      ...(salvo?.contaId ? (["conta_id"] as const) : []),
+    ]),
+    ...(contaFixa ? (["conta_id"] as const) : []),
+  ]);
+  const escolheu = (...c: CampoAutomatico[]) => setEscolhidos((e) => [...new Set([...e, ...c])]);
+  const [naturezaEscolhida, setNatureza] = useState<"receita" | "despesa">(ini("natureza", "despesa"));
   const [descricao, setDescricao] = useState(ini("descricao", ""));
   const [valor, setValor] = useState<number | null>(ini("valor", null));
   const [data, setData] = useState(ini("data", hojeISO()));
   const [hora, setHora] = useState(ini("hora", ""));
   const [status, setStatus] = useState<"pendente" | "pago" | null>(ini("status", null));
-  const [categoriaId, setCategoriaId] = useState(ini("categoriaId", categoriaInicial ?? SEM_CATEGORIA));
-  const [entidade, setEntidade] = useState<Entidade>(ini("entidade", conta.entidade_padrao ?? "pessoal"));
+  const [categoriaEscolhida, setCategoriaId] = useState(ini("categoriaId", categoriaInicial ?? SEM_CATEGORIA));
+  const [entidadeEscolhida, setEntidade] = useState<Entidade>(ini("entidade", conta.entidade_padrao ?? "pessoal"));
   const [observacao, setObservacao] = useState(ini("observacao", ""));
   const [etiquetas, setEtiquetas] = useState<string[]>(ini("etiquetas", []));
-  const [contaId, setContaId] = useState(ini("contaId", conta.id));
+  const [contaEscolhida, setContaId] = useState(ini("contaId", conta.id));
+  const auto = usePreenchimento(
+    "conta",
+    { descricao, tipo: naturezaEscolhida, categoria_id: categoriaEscolhida === SEM_CATEGORIA ? null : categoriaEscolhida, conta_id: contaEscolhida, cartao_id: null, entidade: entidadeEscolhida },
+    escolhidos,
+    conta.id,
+  );
+  const natureza = auto.valores.tipo;
+  const categoriaId = auto.valores.categoria_id ?? SEM_CATEGORIA;
+  const contaId = auto.valores.conta_id ?? conta.id;
+  const entidade: Entidade = auto.valores.entidade ?? "pessoal";
   const [recorrente, setRecorrente] = useState(ini("recorrente", false));
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
   const [emprestado, setEmprestado] = useState(ini("emprestado", false));
@@ -313,7 +343,7 @@ function LancamentoForm({
   useEffect(() => {
     estadoAtualRef.current = () => ({
       natureza, descricao, valor, data, hora, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
-      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos,
+      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos, escolhidos,
     });
     prontoRef.current = () => (formValido ? rascunhoAtual() : null);
   });
@@ -346,6 +376,10 @@ function LancamentoForm({
     setValor(null);
     setHora("");
     setObservacao("");
+    setStatus(null);
+    // O próximo volta a se preencher sozinho
+    setEscolhidos(contaFixa ? ["conta_id"] : []);
+    setContaId(conta.id);
     setRecorrente(false);
     setEmprestado(false);
     setEmprestimoCom("");
@@ -358,11 +392,13 @@ function LancamentoForm({
   function adicionarALista() {
     if (!formValido) return;
     setRascunhos((r) => [...r, rascunhoAtual()]);
+    lembrarUltimas("conta", { conta_id: contaId, cartao_id: null, entidade });
     limparParaProximo();
   }
 
   function editarRascunho(r: Rascunho) {
     setRascunhos((lista) => lista.filter((x) => x.chave !== r.chave));
+    setEscolhidos([...CAMPOS_AUTOMATICOS]);
     setNatureza(r.natureza);
     setDescricao(r.descricao);
     setValor(r.valor);
@@ -397,6 +433,7 @@ function LancamentoForm({
         contas: contas ?? [],
       });
       apagarRascunho(CHAVE_RASCUNHO);
+      if (formValido) lembrarUltimas("conta", { conta_id: contaId, cartao_id: null, entidade });
       toast.success(n > 1 ? `${n} lançamentos salvos` : "Lançamento salvo");
       onOpenChange(false);
       // Uma receita da empresa (ex.: Pix de cliente): pode ser venda do Brick → registrar já ligada
@@ -440,6 +477,61 @@ function LancamentoForm({
           adicionarALista();
         }}
       >
+        <SecaoForm titulo="Lançamento">
+          <div className="grid gap-2">
+            <Label htmlFor="lanc-descricao">Descrição</Label>
+            <Input
+              id="lanc-descricao"
+              ref={descricaoRef}
+              autoComplete="off"
+              // Só sobe o teclado se a descrição está vazia (lançamento novo); numa edição, não
+              autoFocus={!descricao}
+              placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+            />
+            <SugestoesDescricao
+              texto={descricao}
+              origem="conta"
+              onEscolher={(s) => {
+                // O resto vem do último lançamento igual; já segue para o valor
+                setDescricao(s.texto);
+                document.getElementById("lanc-valor")?.focus();
+              }}
+            />
+            <PistaDoUltimo auto={auto} descricao={descricao} modo="conta" />
+          </div>
+
+          <div className="grid grid-cols-2 items-start gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-valor">Valor</Label>
+              <MoneyInput
+                id="lanc-valor"
+                value={valor}
+                onValueChange={setValor}
+                placeholder="0,00"
+              />
+              {!valor && <ValorDoUltimo auto={auto} onUsar={setValor} />}
+            </div>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="lanc-data">Data</Label>
+              <Input
+                id="lanc-data"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                className="min-w-0"
+              />
+            </div>
+          </div>
+          {temColunaHora() && (
+            <div className="grid gap-2">
+              <Label htmlFor="lanc-hora">Hora</Label>
+              <CampoHoraNovo id="lanc-hora" value={hora} onChange={setHora} data={data} />
+            </div>
+          )}
+        </SecaoForm>
+
         <SecaoForm titulo="Conta e tipo">
           {contas && contas.length > 1 && (
             <ToggleGroup
@@ -448,11 +540,9 @@ function LancamentoForm({
               value={contaId}
               onValueChange={(v) => {
                 if (!v) return;
+                // O dono acompanha a conta (último uso dela ou o padrão), a não ser que você escolha
                 setContaId(v);
-                // Cada conta tem o seu uso padrão (ex.: Mercado Pago = empresa)
-                setEntidade(
-                  contas.find((c) => c.id === v)?.entidade_padrao ?? "pessoal",
-                );
+                escolheu("conta_id");
               }}
               className="w-full flex-wrap"
             >
@@ -478,6 +568,7 @@ function LancamentoForm({
               if (!v) return;
               setNatureza(v as "receita" | "despesa");
               setCategoriaId(SEM_CATEGORIA);
+              setEscolhidos((e) => [...new Set([...e.filter((c) => c !== "categoria_id"), "tipo" as const])]);
             }}
             className="w-full"
           >
@@ -494,60 +585,6 @@ function LancamentoForm({
               <ArrowUpIcon /> Receita
             </ToggleGroupItem>
           </ToggleGroup>
-        </SecaoForm>
-
-        <SecaoForm titulo="Lançamento">
-          <div className="grid gap-2">
-            <Label htmlFor="lanc-descricao">Descrição</Label>
-            <Input
-              id="lanc-descricao"
-              ref={descricaoRef}
-              autoComplete="off"
-              // Só sobe o teclado se a descrição está vazia (lançamento novo); numa edição, não
-              autoFocus={!descricao}
-              placeholder={receita ? "Ex.: Salário" : "Ex.: Aluguel"}
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-            />
-            <SugestoesDescricao
-              texto={descricao}
-              origem="conta"
-              onEscolher={(s) => {
-                setDescricao(s.texto);
-                if (categoriaId === SEM_CATEGORIA && s.categoria_id)
-                  setCategoriaId(s.categoria_id);
-                descricaoRef.current?.focus();
-              }}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label htmlFor="lanc-valor">Valor</Label>
-              <MoneyInput
-                id="lanc-valor"
-                value={valor}
-                onValueChange={setValor}
-                placeholder="0,00"
-              />
-            </div>
-            <div className="grid min-w-0 gap-2">
-              <Label htmlFor="lanc-data">Data</Label>
-              <Input
-                id="lanc-data"
-                type="date"
-                value={data}
-                onChange={(e) => setData(e.target.value)}
-                className="min-w-0"
-              />
-            </div>
-          </div>
-          {temColunaHora() && (
-            <div className="grid gap-2">
-              <Label htmlFor="lanc-hora">Hora</Label>
-              <CampoHoraNovo id="lanc-hora" value={hora} onChange={setHora} data={data} />
-            </div>
-          )}
         </SecaoForm>
 
         <SecaoForm titulo="Situação e dono">
@@ -575,7 +612,11 @@ function LancamentoForm({
                 type="single"
                 variant="outline"
                 value={entidade}
-                onValueChange={(v) => v && setEntidade(v as Entidade)}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setEntidade(v as Entidade);
+                  escolheu("entidade");
+                }}
                 className="w-full"
               >
                 <ToggleGroupItem value="pessoal" className="flex-1">
@@ -596,7 +637,10 @@ function LancamentoForm({
               <CampoCategoria
                 tipo={natureza}
                 valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
-                onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
+                onChange={(v) => {
+                  setCategoriaId(v ?? SEM_CATEGORIA);
+                  escolheu("categoria_id");
+                }}
               />
             </div>
             <div className="grid gap-2">

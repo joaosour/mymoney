@@ -2,6 +2,7 @@
 // cartão, pessoal/empresa e categoria do último lançamento parecido; sem histórico, valem as
 // últimas opções usadas no formulário. O tipo, sem nada que diga o contrário, é sempre despesa.
 import { chaveNome } from "@/lib/categorias"
+import { gravarPreferencia } from "@/lib/preferencias"
 import { sugerirCategorias, type CategoriaBase } from "@/lib/sugestaoCategoria"
 import type { Entidade } from "@/lib/tipos"
 
@@ -152,4 +153,19 @@ export function comUltimas(u: UltimasOpcoes, modo: Modo, usado: { conta_id: stri
     [modo === "conta" ? "conta_id" : "cartao_id"]: onde,
     entidades: usado.entidade ? { ...u.entidades, [onde]: usado.entidade } : u.entidades,
   }
+}
+
+/** Onde ficava só o último cartão, antes das últimas opções completas */
+const ULTIMO_CARTAO = "mymoney:rapido-cartao"
+export function ultimasSalvas(): UltimasOpcoes {
+  try {
+    return lerUltimas(localStorage.getItem(CHAVE_ULTIMAS), localStorage.getItem(ULTIMO_CARTAO))
+  } catch {
+    return {}
+  }
+}
+
+/** Salvou por outro formulário: o próximo lançamento também começa com essas opções */
+export function lembrarUltimas(modo: Modo, usado: Parameters<typeof comUltimas>[2]) {
+  gravarPreferencia(CHAVE_ULTIMAS, JSON.stringify(comUltimas(ultimasSalvas(), modo, usado)))
 }

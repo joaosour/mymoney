@@ -404,6 +404,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             setCompleto(null)
           }}
           conta={item.conta}
+          contaFixa
           contas={contas.data ?? [item.conta]}
           inicial={{
             ...(completo.form as Partial<EstadoForm> | undefined),

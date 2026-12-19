@@ -1,7 +1,7 @@
 // Adição rápida: um campo por vez, Enter avança, revisão e salvar em segundo plano.
 // Serve para lançamento na conta e para compra no cartão; os passos são configuráveis
 // (Configurações → Preferências) e o resto fica em "Mais campos", recolhido.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { toast } from "sonner"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -17,6 +17,7 @@ import {
   PencilIcon,
   RotateCcwIcon,
   Settings2Icon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
   WalletIcon,
@@ -50,13 +51,15 @@ import { comHora, horaAgora } from "@/lib/hora"
 import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { centralizarMarcado } from "@/lib/trilho"
-import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
+import { CompraDialog, dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { linkConfig } from "@/lib/linkConfig"
 import { gravarPreferencia } from "@/lib/preferencias"
-import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, lerUltimas, preencher, type CampoAutomatico } from "@/lib/preenchimentoRapido"
+import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, preencher, ultimasSalvas, type CampoAutomatico } from "@/lib/preenchimentoRapido"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
 import { guardarRascunhoRapida, pegarRascunhoRapida } from "@/lib/rascunhoRapida"
 import { useRetomavel } from "@/lib/sessaoApp"
+
+const LancamentoDialog = lazy(() => import("@/pages/lancamentos/LancamentoDialog").then((m) => ({ default: m.LancamentoDialog })))
 
 export type ModoRapido = "conta" | "cartao"
 type Passo = PassoConta | PassoCartao | "confirmarData"
@@ -128,16 +131,6 @@ const ROTULO_CURTO: Record<Passo, string> = {
 
 /** "mercado extra" → "Mercado extra" */
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
-
-/** Onde ficava só o último cartão, antes das últimas opções completas */
-const ULTIMO_CARTAO = "mymoney:rapido-cartao"
-function ultimasSalvas() {
-  try {
-    return lerUltimas(localStorage.getItem(CHAVE_ULTIMAS), localStorage.getItem(ULTIMO_CARTAO))
-  } catch {
-    return {}
-  }
-}
 
 /** "Nenhum" nos atalhos de hora: fica sem hora (o campo vazio, sozinho, vira "agora" se for hoje) */
 const SEM_HORA = "sem"
@@ -263,6 +256,8 @@ export function AdicaoRapida({
   const [avulso, setAvulso] = useState<Passo | null>(null)
   const [fila, setFila] = useState<NaFila[]>([])
   const [ok, setOk] = useState(0) // conta os sucessos (dispara a animação ✓)
+  // "Mais opções": o mesmo lançamento no formulário completo (situação, etiquetas, repetir, empréstimo...)
+  const [completo, setCompleto] = useState(false)
   // O que foi salvo nesta sessão do formulário (lista em cadeia)
   const [salvos, setSalvos] = useState<{ id: string; texto: string; valor: number; receita: boolean }[]>([])
   // Valor: em reais ("5" = R$ 5,00) ou em centavos (maquininha); o padrão vem das configurações
@@ -726,7 +721,13 @@ export function AdicaoRapida({
                 {modo === "cartao" && form.parcelas > 1 && ` · ${form.parcelas}x`}
               </p>
             </div>
-            <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar</p>
+            {confirmando ? (
+              <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar</p>
+            ) : (
+              <button type="button" data-sem-teclado onClick={() => setCompleto(true)} className="flex min-h-8 items-center justify-center gap-1.5 text-xs text-sky-200">
+                <SlidersHorizontalIcon className="size-3.5" /> {modo === "conta" ? "Mais opções: situação, etiquetas, repetir, empréstimo" : "Mais opções: apelido, etiquetas, parcelas, repetir"}
+              </button>
+            )}
           </div>
         )
     }
@@ -780,6 +781,41 @@ export function AdicaoRapida({
         m.categoria_id === form.categoria_id && resumo("categoria"),
       ].filter((x): x is string => !!x)
     : []
+
+  if (aberto && completo) {
+    const comum = {
+      descricao: form.descricao,
+      valor: form.valor,
+      data: form.data,
+      hora: form.hora,
+      entidade,
+      escolhidos: digitado.escolhidos ?? TODOS_ESCOLHIDOS,
+      ...(form.categoria_id ? { categoriaId: form.categoria_id } : {}),
+    }
+    const aoMudar = (o: boolean) => !o && onFechar()
+    if (modo === "cartao" && cartao)
+      return (
+        <CompraDialog
+          open
+          onOpenChange={aoMudar}
+          cartao={cartao}
+          competenciaVista={competenciaDaData(hojeISO(), cartao.dia_fechamento)}
+          inicial={{ ...comum, cartaoId: cartao.id, ...(form.parcelas > 1 ? { parcelada: true, modoValor: "total" as const, parcelaTotal: form.parcelas } : {}) }}
+        />
+      )
+    if (modo === "conta" && conta)
+      return (
+        <Suspense fallback={null}>
+          <LancamentoDialog
+            open
+            onOpenChange={aoMudar}
+            conta={conta}
+            contas={contas.data}
+            inicial={{ ...comum, natureza: form.tipo, contaId: conta.id, observacao: form.observacao }}
+          />
+        </Suspense>
+      )
+  }
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
@@ -904,6 +940,11 @@ export function AdicaoRapida({
               {resumo(p) && <span className="truncate text-foreground/90 [[aria-pressed=true]_&]:text-primary-foreground">{resumo(p)}</span>}
             </button>
           ))}
+          {!confirmando && (
+            <button type="button" data-sem-teclado onClick={() => setCompleto(true)} className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-dashed border-sky-500/50 px-2.5 text-xs whitespace-nowrap text-sky-200">
+              <SlidersHorizontalIcon className="size-3" /> Mais opções
+            </button>
+          )}
         </div>
 
         {confirmando && (

@@ -47,7 +47,7 @@ import {
 import { formatarMoeda } from "@/lib/format"
 import type { Cartao, Transacao } from "@/lib/tipos"
 import { ehEmpresa, useModo } from "@/lib/modo"
-import { areaDeRolagem } from "@/lib/rolagem"
+import { areaDeRolagem, prepararTeclado } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "./CartaoForm"
@@ -532,7 +532,11 @@ function FaturasDoCartao({
               </Button>
             )}
             {(itens.data?.length ?? 0) > 0 && <MenuSelecao selecao={selecao} className="size-8" />}
-            <Button size="sm" onClick={() => setCompraAberta(true)}>
+            <Button size="sm" onClick={() => {
+                // O teclado já abre na descrição (o iPhone só deixa dentro do toque)
+                prepararTeclado()
+                setCompraAberta(true)
+              }}>
               <PlusIcon /> Compra
             </Button>
           </div>

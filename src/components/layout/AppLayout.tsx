@@ -5,6 +5,7 @@ import { EllipsisIcon, LogOutIcon, WalletIcon } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { BotaoConfigArea } from "@/components/BotaoConfigArea"
+import { BarraCampos } from "@/components/BarraCampos"
 import { BotoesColar } from "@/components/BotoesColar"
 import { AberturaRapida } from "@/components/AberturaRapida"
 import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
@@ -261,6 +262,7 @@ export function AppLayout() {
       )}
       <ProtecaoErro discreto reiniciarCom={location.pathname}><PainelLembrete /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><BotoesColar /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><BarraCampos /></ProtecaoErro>
 
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         {/* A grade rola até a borda de baixo (o espaço da barrinha do iPhone fica dentro dela, sem faixa vazia) */}

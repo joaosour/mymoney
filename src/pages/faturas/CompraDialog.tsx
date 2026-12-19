@@ -9,6 +9,9 @@ import { CampoEtiquetas } from "@/components/campos"
 import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { temColunaHora } from "@/lib/hora"
+import { PistaDoUltimo, ValorDoUltimo } from "@/components/PistaDoUltimo"
+import { CAMPOS_AUTOMATICOS, lembrarUltimas, type CampoAutomatico } from "@/lib/preenchimentoRapido"
+import { usePreenchimento } from "@/lib/usePreenchimento"
 import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { CampoCategoria } from "@/components/campos"
 import {
@@ -92,6 +95,8 @@ export type EstadoCompra = {
   ajustes: Record<number, number | null>
   recorrencia: EstadoRecorrencia
   rascunhos: Rascunho[]
+  /** Campos que você escolheu; os outros se preenchem pelo histórico */
+  escolhidos?: CampoAutomatico[]
 }
 
 export function CompraDialog(props: Props) {
@@ -237,8 +242,21 @@ function CompraForm({
   const [hora, setHora] = useState(ini("hora", ""))
   const [outraData, setOutraData] = useState(ini("outraData", false))
   const [processamento, setProcessamento] = useState(ini("processamento", hojeISO()))
-  const [categoriaId, setCategoriaId] = useState(ini("categoriaId", SEM_CATEGORIA))
-  const [entidade, setEntidade] = useState<Entidade>(ini("entidade", "pessoal"))
+  const [categoriaEscolhida, setCategoriaId] = useState(ini("categoriaId", SEM_CATEGORIA))
+  const [entidadeEscolhida, setEntidade] = useState<Entidade>(ini("entidade", "pessoal"))
+  // Categoria e dono se preenchem pela última compra igual, até você escolher (o cartão é o da tela)
+  const [escolhidos, setEscolhidos] = useState<CampoAutomatico[]>(() => [
+    ...(salvo?.escolhidos ?? [...(salvo?.categoriaId ? (["categoria_id"] as const) : []), ...(salvo?.entidade ? (["entidade"] as const) : [])]),
+    "cartao_id",
+  ])
+  const escolheu = (c: CampoAutomatico) => setEscolhidos((e) => [...new Set([...e, c])])
+  const auto = usePreenchimento(
+    "cartao",
+    { descricao, tipo: "despesa", categoria_id: categoriaEscolhida === SEM_CATEGORIA ? null : categoriaEscolhida, conta_id: null, cartao_id: cartaoId, entidade: entidadeEscolhida },
+    escolhidos,
+  )
+  const categoriaId = auto.valores.categoria_id ?? SEM_CATEGORIA
+  const entidade: Entidade = auto.valores.entidade ?? "pessoal"
   const [etiquetas, setEtiquetas] = useState<string[]>(ini("etiquetas", []))
   const [parcelada, setParcelada] = useState(ini("parcelada", false))
   const [modoValor, setModoValor] = useState<"parcela" | "total">(ini("modoValor", "parcela"))
@@ -253,7 +271,7 @@ function CompraForm({
   useEffect(() => {
     estadoAtualRef.current = () => ({
       cartaoId, descricao, apelido, valor, credito, data, hora, outraData, processamento, categoriaId, entidade, etiquetas,
-      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos,
+      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos, escolhidos,
     })
     prontoRef.current = () => (formValido ? compraAtual() : null)
   })
@@ -364,12 +382,14 @@ function CompraForm({
     setAjustes({})
     setRecorrencia(RECORRENCIA_INICIAL)
     setEtiquetas([])
+    setEscolhidos(["cartao_id"])
     descricaoRef.current?.focus()
   }
 
   function adicionarALista() {
     if (!formValido) return
     setRascunhos((r) => [...r, compraAtual()])
+    lembrarUltimas("cartao", { conta_id: null, cartao_id: cartaoId, entidade })
     limparParaProximo()
   }
 
@@ -384,6 +404,7 @@ function CompraForm({
     setHora(d.hora ?? (d.hora === null && d.data === hojeISO() ? SEM_HORA : ""))
     setOutraData(!!d.data_processamento)
     if (d.data_processamento) setProcessamento(d.data_processamento)
+    setEscolhidos([...CAMPOS_AUTOMATICOS])
     setCategoriaId(d.categoria_id ?? SEM_CATEGORIA)
     setEntidade(d.entidade)
     setEtiquetas(d.etiquetas ?? [])
@@ -419,6 +440,7 @@ function CompraForm({
         setRascunhos((l) => l.filter((x) => x.chave !== r.chave))
       }
       apagarRascunho(chaveRascunho)
+      if (formValido) lembrarUltimas("cartao", { conta_id: null, cartao_id: cartaoId, entidade })
       toast.success(
         compras > 1 ? `${compras} compras salvas` : paraSalvar[0].dados.credito ? "Crédito lançado" : "Compra lançada",
         { description: lancamentos > compras ? `${lancamentos} lançamentos nas faturas` : undefined },
@@ -484,24 +506,14 @@ function CompraForm({
             texto={descricao}
             origem="cartao"
             onEscolher={(s) => {
+              // O resto vem da última compra igual; já segue para o valor
               setDescricao(s.texto)
-              if (categoriaId === SEM_CATEGORIA && s.categoria_id) setCategoriaId(s.categoria_id)
-              descricaoRef.current?.focus()
+              document.getElementById("valor")?.focus()
             }}
           />
+          <PistaDoUltimo auto={auto} descricao={descricao} modo="cartao" />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="apelido">Nome personalizado</Label>
-          <Input
-            id="apelido"
-            autoComplete="off"
-            placeholder="Opcional: como quer ver na lista"
-            value={apelido}
-            onChange={(e) => setApelido(e.target.value)}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 items-start gap-3">
           <div className="grid gap-2">
             <Label htmlFor="valor">
               {credito ? "Valor do crédito" : ehParcelada ? (modoValor === "total" ? "Valor total" : "Valor da parcela") : "Valor"}
@@ -516,6 +528,7 @@ function CompraForm({
               placeholder="0,00"
               className={cn(credito && "text-emerald-400")}
             />
+            {!valor && !credito && !ehParcelada && <ValorDoUltimo auto={auto} onUsar={setValor} />}
           </div>
           <div className="grid gap-2">
             <Label htmlFor="data">Data da compra</Label>
@@ -535,6 +548,17 @@ function CompraForm({
             <CampoHoraNovo id="hora" value={hora} onChange={setHora} data={data} />
           </div>
         )}
+
+        <div className="grid gap-2">
+          <Label htmlFor="apelido">Nome personalizado</Label>
+          <Input
+            id="apelido"
+            autoComplete="off"
+            placeholder="Opcional: como quer ver na lista"
+            value={apelido}
+            onChange={(e) => setApelido(e.target.value)}
+          />
+        </div>
 
         <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
           <Label htmlFor="credito" className="flex items-center gap-2 font-normal">
@@ -574,12 +598,19 @@ function CompraForm({
             <CampoCategoria
               tipo={"despesa"}
               valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
-              onChange={(v) => setCategoriaId(v ?? SEM_CATEGORIA)}
+              onChange={(v) => {
+                setCategoriaId(v ?? SEM_CATEGORIA)
+                escolheu("categoria_id")
+              }}
             />
           </div>
           <div className="grid gap-2">
             <Label>De quem</Label>
-            <ToggleGroup type="single" variant="outline" value={entidade} onValueChange={(v) => v && setEntidade(v as Entidade)} className="w-full">
+            <ToggleGroup type="single" variant="outline" value={entidade} onValueChange={(v) => {
+                if (!v) return
+                setEntidade(v as Entidade)
+                escolheu("entidade")
+              }} className="w-full">
               <ToggleGroupItem value="pessoal" className="flex-1">
                 Pessoal
               </ToggleGroupItem>

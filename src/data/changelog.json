@@ -2,6 +2,17 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Formulários: ir de campo em campo sem fechar o teclado",
+    "itens": [
+      "Barra acima do teclado com \"Próximo: Valor\" (Hora, Observação...), também no teclado de números",
+      "Novo lançamento e compra no cartão se preenchem pelo último igual, como na adição rápida",
+      "Descrição e valor vêm primeiro, e o teclado já abre junto com o formulário",
+      "Adição rápida: \"Mais opções\" abre o formulário completo com o que já foi digitado"
+    ]
+  },
+  {
+    "hash": "2c04708",
+    "data": "2026-12-19",
     "titulo": "Atualização do app: mais firme e com botão para atualizar na hora",
     "itens": [
       "Se a internet falhar no meio do download da versão nova, o app tenta de novo em vez de desistir",

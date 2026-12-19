@@ -49,6 +49,7 @@ import { formatarMoeda } from "@/lib/format"
 import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
 import { contasNoModo, useModo } from "@/lib/modo"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { prepararTeclado } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
@@ -441,7 +442,11 @@ function Extrato({ contas }: { contas: Conta[] }) {
         titulo="Extrato" descricao={DESCRICOES.extrato}
         acoes={
           <div className="flex items-center gap-2">
-            <Button onClick={() => setNova(true)}>
+            <Button onClick={() => {
+                // O teclado já abre na descrição (o iPhone só deixa dentro do toque)
+                prepararTeclado()
+                setNova(true)
+              }}>
               <PlusIcon /> Nova
             </Button>
             <MenuSelecao
@@ -629,6 +634,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
         open={nova}
         onOpenChange={setNova}
         conta={contas.find((c) => c.id === contaId) ?? contas[0]}
+        contaFixa={!!contaId}
         contas={contas}
       />
 

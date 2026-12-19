@@ -84,14 +84,35 @@ function visivel(el: HTMLElement) {
   return r.width > 0 && r.height > 0
 }
 
-/** Próximo campo de digitação depois de `el` (no mesmo formulário/modal), ou null */
-function proximoCampo(el: HTMLElement): HTMLElement | null {
+export const ehDigitavel = (el: HTMLElement) => el.matches(SELETOR_DIGITAVEL)
+
+/**
+ * No celular, um campo de data já preenchido é pulado: focar nele fecha o teclado e abre a roleta.
+ * (Continua a um toque de distância; vazio, entra na sequência.)
+ */
+const pularData = (c: HTMLElement) => c instanceof HTMLInputElement && /^(date|month|time|week|datetime-local)$/.test(c.type) && c.value !== "" && ehToque()
+
+/** Campo de digitação depois (1) ou antes (-1) de `el`, no mesmo formulário/modal, ou null */
+export function campoVizinho(el: HTMLElement, passo: 1 | -1): HTMLElement | null {
   const escopo = el.closest<HTMLElement>("[data-slot=dialog-content], [role=dialog], form") ?? document.body
   const campos = Array.from(escopo.querySelectorAll<HTMLElement>(SELETOR_DIGITAVEL)).filter(
-    (c) => !(c as HTMLInputElement).disabled && !(c as HTMLInputElement).readOnly && visivel(c),
+    (c) => !(c as HTMLInputElement).disabled && !(c as HTMLInputElement).readOnly && visivel(c) && (c === el || !pularData(c)),
   )
   const i = campos.indexOf(el)
-  return i >= 0 ? (campos[i + 1] ?? null) : null
+  return i >= 0 ? (campos[i + passo] ?? null) : null
+}
+const proximoCampo = (el: HTMLElement) => campoVizinho(el, 1)
+
+/** Foca o campo com o cursor no fim do texto (dentro do toque, o teclado continua aberto) */
+export function irParaCampo(campo: HTMLElement) {
+  campo.focus({ preventScroll: false })
+  if (campo instanceof HTMLInputElement && /^(text|search|tel|url|email|password|)$/.test(campo.type)) {
+    try {
+      campo.setSelectionRange(campo.value.length, campo.value.length)
+    } catch {
+      /* alguns tipos não aceitam seleção */
+    }
+  }
 }
 
 /**
@@ -109,15 +130,7 @@ export function enterVaiParaOProximo() {
     const prox = proximoCampo(el)
     if (!prox) return
     e.preventDefault()
-    prox.focus({ preventScroll: false })
-    if (prox instanceof HTMLInputElement && /^(text|search|tel|url|email|password|)$/.test(prox.type)) {
-      try {
-        const fim = prox.value.length
-        prox.setSelectionRange(fim, fim)
-      } catch {
-        /* alguns tipos não aceitam seleção */
-      }
-    }
+    irParaCampo(prox)
   }
   const aoFocar = (e: FocusEvent) => {
     const el = e.target as HTMLElement | null

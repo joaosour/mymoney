@@ -4,7 +4,7 @@ import { combinaTransacao } from "@/components/Pecas"
 import { chaveNome } from "@/lib/categorias"
 import { Input } from "@/components/ui/input"
 import { useNavigate } from "react-router"
-import { areaDeRolagem } from "@/lib/rolagem"
+import { areaDeRolagem, prepararTeclado } from "@/lib/rolagem"
 import { usePressionar } from "@/lib/pressionar"
 import { LembreteDoRegistroDialog } from "@/components/Lembretes"
 import {
@@ -282,7 +282,11 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
         acoes={
           <>
             <MenuSelecao selecao={selecao} />
-            <Button onClick={() => setDialogAberto(true)}>
+            <Button onClick={() => {
+                // O teclado já abre na descrição (o iPhone só deixa dentro do toque)
+                prepararTeclado()
+                setDialogAberto(true)
+              }}>
               <PlusIcon /> Novo
             </Button>
           </>
@@ -410,7 +414,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
         todosIds={visiveisParaSelecao.map((t) => t.id)}
       />
 
-      <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contas={contas} />
+      <LancamentoDialog open={dialogAberto} onOpenChange={setDialogAberto} conta={conta} contaFixa={!!contaId} contas={contas} />
 
       {deslize.dialogos}
       <AdiarDialog item={adiando} onFechar={() => setAdiando(null)} />
