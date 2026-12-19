@@ -26,8 +26,8 @@ const NOTA: Record<GrupoPerda, string> = {
   prejuizo: "descontado à parte",
 }
 
-/** Valor que saiu do lucro (uma diferença a favor aparece com +) */
-export const menos = (v: number) => `${v < 0 ? "+" : "−"} ${formatarMoeda(Math.abs(v))}`
+/** Valor que saiu do lucro (uma diferença a favor aparece com +); o sinal nunca se separa do valor */
+export const menos = (v: number) => `${v < 0 ? "+" : "−"}\u00a0${formatarMoeda(Math.abs(v))}`
 
 export function ListaPerdas({ perdas, produtos, comAparelho = true }: { perdas: Perda[]; produtos: ProdutoCompleto[]; comAparelho?: boolean }) {
   const [custosDe, setCustosDe] = useState<number | null>(null)

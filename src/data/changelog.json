@@ -2,14 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Segurança: banco de dados fechado para quem não está logado",
+    "titulo": "Brick: linhas do Lucro real alinhadas no card da meta",
     "itens": [
-      "Sem login, nenhuma tabela pode ser lida nem gravada; as notificações usam um segredo próprio.",
-      "Só permissões: nenhum registro foi alterado. Medido antes e depois: menos de 0,2 ms por consulta."
+      "Lucro das vendas, custos extras, prejuízos e uso pessoal no mesmo molde: ícone, texto e valor em colunas, mesma letra. O sinal de menos não se separa mais do valor (nem nas listas de custos)."
     ]
   },
   {
-    "hash": "75e85c2",
+    "hash": "26f6c90",
+    "data": "2026-12-18",
+    "titulo": "Brick: linhas do Lucro real alinhadas no card da meta",
+    "itens": [
+      "Lucro das vendas, custos extras, prejuízos e uso pessoal no mesmo molde: ícone, texto e valor em colunas, mesma letra. O sinal de menos não se separa mais do valor (nem nas listas de custos)."
+    ]
+  },
+  {
+    "hash": "b7f02e3",
     "data": "2026-12-18",
     "titulo": "Segurança: banco de dados fechado para quem não está logado",
     "itens": [

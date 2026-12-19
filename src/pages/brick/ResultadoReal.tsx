@@ -1,6 +1,6 @@
 // Resultado real do período: lucro, prejuízos, uso pessoal do dinheiro da empresa e o lucro real (sem as saidinhas).
 import { useMemo, useState, type ElementType } from "react"
-import { AlertOctagonIcon, UserIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { AlertOctagonIcon, TrendingUpIcon, UserIcon, WalletCardsIcon, WrenchIcon, type LucideIcon } from "lucide-react"
 
 import { PainelTransacoes } from "@/components/transacoes"
 import { Card } from "@/components/ui/card"
@@ -12,7 +12,19 @@ import { somarPerdas, type Perda } from "@/lib/perdasBrick"
 import { cn } from "@/lib/utils"
 
 import { noPeriodo, type Periodo } from "./FiltroPeriodo"
-import { ListaPerdas } from "./PerdasBrick"
+import { ListaPerdas, menos } from "./PerdasBrick"
+
+/** Todas as linhas da conta no mesmo molde: ícone, texto (quebra se precisar) e valor à direita, sempre inteiro */
+function LinhaConta({ icone: Icone, rotulo, valor, classe, onClick }: { icone: LucideIcon; rotulo: string; valor: string; classe?: string; onClick?: () => void }) {
+  const Linha: ElementType = onClick ? "button" : "div"
+  return (
+    <Linha {...(onClick ? { type: "button", onClick } : {})} className={cn("-mx-1 grid min-w-0 grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-md px-1 py-1 text-left leading-4", onClick && "hover:bg-muted/40")}>
+      <Icone className="mt-px size-3.5 text-muted-foreground" />
+      <span className="text-muted-foreground">{rotulo}</span>
+      <span className={cn("text-right whitespace-nowrap tabular-nums", classe)}>{valor}</span>
+    </Linha>
+  )
+}
 
 /** `embutido`: sem o cartão em volta, para entrar dentro de outro (a meta de lucro) */
 export function ResultadoReal({ periodo, lucroBruto, prejuizo, perdas, produtos, embutido = false }: { periodo: Periodo; lucroBruto: number; prejuizo: number; perdas: Perda[]; produtos: ProdutoCompleto[]; embutido?: boolean }) {
@@ -40,34 +52,16 @@ export function ResultadoReal({ periodo, lucroBruto, prejuizo, perdas, produtos,
         </p>
         <p className={cn("font-semibold tracking-tight tabular-nums", embutido ? "text-lg" : "text-2xl", lucroReal < 0 ? "text-red-400" : "text-green-400")}>{formatarMoeda(lucroReal)}</p>
         <p className="text-[11px] text-muted-foreground">Lucro das vendas − prejuízos − uso pessoal do dinheiro da empresa que ainda não voltou.</p>
-        <dl className="grid gap-1 text-xs">
-          <div className="flex justify-between gap-2">
-            <dt className="text-muted-foreground">Lucro das vendas</dt>
-            <dd className="tabular-nums">{formatarMoeda(lucroBruto)}</dd>
-          </div>
+        <div className="grid min-w-0 text-xs">
+          <LinhaConta icone={TrendingUpIcon} rotulo="Lucro das vendas" valor={formatarMoeda(lucroBruto)} />
           {listaCustos.length > 0 && (
-            <button type="button" onClick={() => setAberto("custos")} className="flex items-center justify-between gap-2 rounded-md pl-3 text-left text-[11px] hover:bg-muted/40">
-              <dt className="flex items-center gap-1 text-muted-foreground">
-                <WrenchIcon className="size-3" /> já sem os custos extras ({listaCustos.length})
-              </dt>
-              <dd className="text-orange-300 tabular-nums">{formatarMoeda(custosExtras)}</dd>
-            </button>
+            <LinhaConta icone={WrenchIcon} rotulo={`Custos extras (${listaCustos.length}), já descontados`} valor={formatarMoeda(custosExtras)} classe="text-orange-300" onClick={() => setAberto("custos")} />
           )}
-          <button type="button" onClick={() => setAberto("prejuizo")} className="flex items-center justify-between gap-2 rounded-md text-left hover:bg-muted/40">
-            <dt className="flex items-center gap-1 text-muted-foreground">
-              <AlertOctagonIcon className="size-3.5" /> Prejuízos ({listaPrejuizos.length})
-            </dt>
-            <dd className={cn("tabular-nums", prejuizo > 0 && "text-red-300")}>− {formatarMoeda(prejuizo)}</dd>
-          </button>
-          <button type="button" onClick={() => setAberto("pessoal")} className="flex items-center justify-between gap-2 rounded-md text-left hover:bg-muted/40">
-            <dt className="flex items-center gap-1 text-muted-foreground">
-              <UserIcon className="size-3.5" /> Uso pessoal da empresa (a repor + ignorado + permitido)
-            </dt>
-            <dd className={cn("tabular-nums", saidinhas > 0 && "text-amber-300")}>− {formatarMoeda(saidinhas)}</dd>
-          </button>
-        </dl>
+          <LinhaConta icone={AlertOctagonIcon} rotulo={`Prejuízos (${listaPrejuizos.length})`} valor={menos(prejuizo)} classe={prejuizo > 0 ? "text-red-300" : undefined} onClick={() => setAberto("prejuizo")} />
+          <LinhaConta icone={UserIcon} rotulo="Uso pessoal da empresa" valor={menos(saidinhas)} classe={saidinhas > 0 ? "text-amber-300" : undefined} onClick={() => setAberto("pessoal")} />
+        </div>
         <p className="text-[11px] text-muted-foreground">
-          Já corrigido (voltou para a empresa): {formatarMoeda(uso.corrigido)}, fora da conta. Toque numa linha para ver a lista.
+          Uso pessoal: a repor, ignorado e permitido. Já corrigido (voltou para a empresa): {formatarMoeda(uso.corrigido)}, fora da conta. Toque numa linha para ver a lista.
         </p>
       </Caixa>
 
