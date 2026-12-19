@@ -11,8 +11,8 @@ import { FILTROS_EXTRATO, ordemFiltros } from "@/lib/api-extrato"
 import { DeslizarConfig } from "./ConfigDeslizar"
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { RAIOS } from "@/components/mapa/LocalTransacao"
-import { useState } from "react"
-import { useNavigate } from "react-router"
+import { useEffect, useState } from "react"
+import { useLocation, useNavigate } from "react-router"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -93,6 +93,7 @@ import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "../faturas/CartaoForm"
 import { SecaoBackup } from "./SecaoBackup"
+import { GRUPO_DO_ITEM, idDoItem, itemDoEndereco, mostrarItem, type ItemConfig } from "@/lib/linkConfig"
 import { AcessoConta } from "./AcessoConta"
 
 type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil" | "backup"
@@ -109,7 +110,9 @@ const SECOES: { id: Secao; rotulo: string; icon: typeof WalletIcon }[] = [
 
 export function ConfiguracoesPage() {
   const navigate = useNavigate()
-  // Atalhos de outras telas: /configuracoes?secao=preferencias
+  // Atalhos de outras telas: ?secao=contas, ou direto numa opção das Preferências (lib/linkConfig)
+  const { search, key } = useLocation()
+  const item = itemDoEndereco(search)
   const [secao, setSecao] = useState<Secao>(() => {
     const s = new URLSearchParams(window.location.search).get("secao")
     return s && SECOES.some((x) => x.id === s) ? (s as Secao) : "preferencias"
@@ -135,7 +138,7 @@ export function ConfiguracoesPage() {
           </Button>
         </div>
       )}
-      {secao === "preferencias" && <SecaoPreferencias />}
+      {secao === "preferencias" && <SecaoPreferencias key={item ? key : "sempre"} item={item} />}
       {secao === "contas" && <SecaoContas />}
       {secao === "cartoes" && <SecaoCartoes />}
       {secao === "categorias" && <SecaoCategorias />}
@@ -982,11 +985,14 @@ function PerfilForm({
   )
 }
 
-function SecaoPreferencias() {
+function SecaoPreferencias({ item }: { item: ItemConfig | null }) {
+  // Veio de um botão de configurações: abre o grupo da opção e vai até ela (só na chegada)
+  useState(() => item && gruposAbertos.add(GRUPO_DO_ITEM[item]))
+  useEffect(() => (item ? mostrarItem(item) : undefined), [item])
   return (
     <div className="grid gap-3">
       <GrupoConfig id="lancar" titulo="Lançar e confirmar" descricao="Adição rápida, previstos, datas, botões de salvar e de colar">
-        <Card className="gap-3">
+        <Card id={idDoItem("adicao-rapida")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Adição rápida</CardTitle>
             <p className="text-xs text-muted-foreground">Formulário de um campo por vez para lançar rápido, na conta ou no cartão.</p>
@@ -995,7 +1001,7 @@ function SecaoPreferencias() {
             <ConfigAdicaoRapida />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("confirmar-previstos")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Confirmar previstos pela adição rápida</CardTitle>
             <p className="text-xs text-muted-foreground">Enquanto digita a descrição, o app mostra os previstos parecidos para confirmar.</p>
@@ -1032,7 +1038,7 @@ function SecaoPreferencias() {
             <ColarConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("importar")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Importar arquivo</CardTitle>
             <p className="text-xs text-muted-foreground">Extrato em OFX, CSV ou PDF (Extrato → Importar): o que fazer com o que já está lançado no app.</p>
@@ -1061,7 +1067,7 @@ function SecaoPreferencias() {
             <ConfigVelocidadeLetreiro />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("recentes")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Movimentações recentes (Início)</CardTitle>
             <p className="text-xs text-muted-foreground">O que aparece na lista de movimentações recentes ao abrir o Início.</p>
@@ -1073,7 +1079,7 @@ function SecaoPreferencias() {
         <ConfigNotificacoes />
       </GrupoConfig>
       <GrupoConfig id="extrato" titulo="Extrato e classificação" descricao="Filtros, deslizar, aplicar categoria e classificação">
-        <Card className="gap-3">
+        <Card id={idDoItem("filtros-extrato")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Filtros do Extrato</CardTitle>
             <p className="text-xs text-muted-foreground">A ordem em que os filtros aparecem no topo do Extrato.</p>
@@ -1082,7 +1088,7 @@ function SecaoPreferencias() {
             <OrdemFiltrosConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("deslizar")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Deslizar registros</CardTitle>
             <p className="text-xs text-muted-foreground">Extrato, Lançamentos e Faturas: até 4 ações de cada lado, na ordem que quiser. Deslize curto mostra os botões; deslize longo faz a 1ª.</p>
@@ -1100,7 +1106,7 @@ function SecaoPreferencias() {
             <FecharTecladoConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("classificacao")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Modo de classificação</CardTitle>
             <p className="text-xs text-muted-foreground">Campos e fila da tela “Classificar despesas”.</p>
@@ -1145,7 +1151,7 @@ function SecaoPreferencias() {
             <RaioBuscaConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("botoes-formularios")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Botões Cancelar / Salvar dos formulários</CardTitle>
             <p className="text-xs text-muted-foreground">Flutuante: a barra fica sempre visível, logo acima do teclado. No fim: os botões ficam depois do último campo (role até eles).</p>
@@ -1156,8 +1162,12 @@ function SecaoPreferencias() {
         </Card>
         <ConfigTelaInicial />
         <ConfigCorModo />
-        <ConfigProjecao />
-        <ConfigRecorrencias />
+        <div id={idDoItem("projecao")} className="grid min-w-0 gap-3 rounded-xl">
+          <ConfigProjecao />
+        </div>
+        <div id={idDoItem("recorrencias")} className="grid min-w-0 gap-3 rounded-xl">
+          <ConfigRecorrencias />
+        </div>
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Atalho de configurações</CardTitle>
@@ -1167,7 +1177,7 @@ function SecaoPreferencias() {
             <AtalhoConfigConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("navegacao")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Ordem e nomes dos botões</CardTitle>
             <p className="text-xs text-muted-foreground">Escolha o que fica na barra de baixo (até 6, além do “Mais”), a ordem no “Mais”, o nome de cada tela e como a legenda aparece quando falta espaço.</p>
@@ -1176,7 +1186,7 @@ function SecaoPreferencias() {
             <OrdemNavegacaoConfig />
           </CardContent>
         </Card>
-        <Card className="gap-3">
+        <Card id={idDoItem("brick")} className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Brick: agrupamento das listas</CardTitle>
             <p className="text-xs text-muted-foreground">Como as Vendas abrem. Na tela há um botão para trocar na hora.</p>

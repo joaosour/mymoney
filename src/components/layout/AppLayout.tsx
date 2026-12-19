@@ -115,6 +115,8 @@ export function AppLayout() {
   useEffect(() => {
     rolarParaTopo()
   }, [location.pathname])
+  // Qualquer link fecha o "Mais", mesmo para a tela em que já está
+  useEffect(() => setMaisAberto(false), [location.key])
   // Ao abrir o app: tela escolhida em Configurações (ou a última usada). Só na primeira vez.
   const navegar = useNavigate()
   useEffect(() => {

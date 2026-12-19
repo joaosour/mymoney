@@ -771,3 +771,17 @@ html[data-abrindo] [data-slot="dialog-content"][data-state="open"] {
     opacity: 0.5;
   }
 }
+
+/* Configurações aberta por um botão: a opção pedida pisca uma vez para você achar */
+.config-destaque {
+  animation: config-destaque 2s ease-out;
+}
+@keyframes config-destaque {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--color-sky-400);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}

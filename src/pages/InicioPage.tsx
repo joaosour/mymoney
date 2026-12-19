@@ -68,6 +68,7 @@ import {
   somarMeses,
 } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { linkConfig } from "@/lib/linkConfig"
 import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Movimento } from "@/lib/projecao"
 import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
@@ -1257,7 +1258,12 @@ function ChaveAbrirRapida() {
         <SheetContent side="bottom" className="max-h-[85svh] gap-2 rounded-t-2xl pb-0">
           <SheetHeader>
             <SheetTitle>Abrir o lançamento rápido</SheetTitle>
-            <SheetDescription>Vale na próxima vez que abrir o app. Também fica em Configurações → Preferências.</SheetDescription>
+            <SheetDescription>
+              Vale na próxima vez que abrir o app.{" "}
+              <Link to={linkConfig("adicao-rapida")} onClick={() => setAjustes(false)} className="text-sky-300 underline decoration-dotted underline-offset-2">
+                Ver na tela de Configurações
+              </Link>
+            </SheetDescription>
           </SheetHeader>
           <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
             {ajustes && (

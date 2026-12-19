@@ -51,6 +51,7 @@ import { CampoHora, horaValida } from "@/components/CampoHora"
 import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { centralizarMarcado } from "@/lib/trilho"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
+import { linkConfig } from "@/lib/linkConfig"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, lerUltimas, preencher, type CampoAutomatico } from "@/lib/preenchimentoRapido"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
@@ -840,7 +841,7 @@ export function AdicaoRapida({
               // Guarda o que já foi preenchido: o formulário reabre igual ao sair de Configurações
               guardarRascunhoRapida({ modo, form, i, confirmando })
               onFechar()
-              navigate("/configuracoes?secao=preferencias")
+              navigate(linkConfig(confirmando ? "confirmar-previstos" : "adicao-rapida"))
             }}
           >
             <Settings2Icon />

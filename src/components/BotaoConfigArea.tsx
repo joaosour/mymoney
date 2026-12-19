@@ -2,9 +2,11 @@
 // Some se o atalho estiver desligado em Configurações.
 import { lazy, Suspense, useState } from "react"
 import { Settings2Icon } from "lucide-react"
+import { Link } from "react-router"
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useAtalhoConfig, type AreaConfig } from "@/lib/configArea"
+import { ITEM_DA_AREA, linkConfig } from "@/lib/linkConfig"
 import { cn } from "@/lib/utils"
 
 const ConfigDaArea = lazy(() => import("@/pages/configuracoes/ConfigAreas").then((m) => ({ default: m.ConfigDaArea })))
@@ -41,7 +43,12 @@ export function BotaoConfigArea({ area, className, sempre }: { area: AreaConfig;
         <SheetContent side="bottom" className="max-h-[85svh] gap-2 rounded-t-2xl pb-0">
           <SheetHeader>
             <SheetTitle>{TITULOS[area]}</SheetTitle>
-            <SheetDescription>Vale na hora. Todas as opções ficam em Configurações → Preferências.</SheetDescription>
+            <SheetDescription>
+              Vale na hora.{" "}
+              <Link to={linkConfig(ITEM_DA_AREA[area])} onClick={() => setAberto(false)} className="text-sky-300 underline decoration-dotted underline-offset-2">
+                Ver na tela de Configurações
+              </Link>
+            </SheetDescription>
           </SheetHeader>
           <div className="grid min-h-0 auto-rows-max gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
             {aberto && (

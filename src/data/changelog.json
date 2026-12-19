@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Configurações: os botões abrem direto na opção certa",
+    "itens": [
+      "O botão do lançamento rápido leva às opções da adição rápida (ou às de confirmar previstos, se for o caso)",
+      "O grupo já vem aberto, a tela rola até a opção e ela ganha um destaque rápido",
+      "Nas engrenagens das telas, \"Ver na tela de Configurações\" leva à opção daquela área"
+    ]
+  },
+  {
+    "hash": "2cda498",
+    "data": "2026-12-19",
     "titulo": "Adição rápida: abre sozinha só quando você está fora de casa",
     "itens": [
       "Cadastre locais (casa, trabalho) com um raio: neles o app abre direto na tela; fora deles, já com o formulário",
