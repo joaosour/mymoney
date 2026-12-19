@@ -40,7 +40,8 @@ const mes = { de: "2026-12-01", ate: "2026-12-31" }
 
 describe("consultas do Assistente", () => {
   it("gastos: estorno abate, troca fica fora, previsto vem separado e o cartão vale pelo processamento", () => {
-    expect(c("lancamentos", mes)).toMatchObject({ quantidade: 7, total: "R$ 1.340,00", ja_aconteceu: "R$ 470,00", previsto: "R$ 870,00" })
+    expect(c("lancamentos", mes)).toMatchObject({ quantidade: 7, soma_com_o_previsto: "R$ 1.340,00", ja_aconteceu: "R$ 470,00", previsto: "R$ 870,00", parte_da_empresa_no_que_ja_aconteceu: "R$ 300,00" })
+    expect(c("lancamentos", mes).total).toBeUndefined()
     expect(c("lancamentos", { ...mes, uso: "empresa" }).total).toBe("R$ 300,00")
   })
   it("busca pela categoria mãe, com ou sem acento, e agrupa", () => {
@@ -55,11 +56,13 @@ describe("consultas do Assistente", () => {
   })
   it("saldo de hoje só conta o que aconteceu; o projetado inclui previstos e fatura", () => {
     // 1000 − 100 − 999 − 300; depois − 70 − 800 + 3000 − 500
-    expect(c("saldos").total).toBe("-R$ 399,00")
+    // Sem data, já traz o projetado do fim do mês
+    expect(c("saldos")).toEqual(c("saldos", { data: "2026-12-31" }))
+    expect(c("saldos", { data: "2026-12-18" })).not.toHaveProperty("total_projetado_2026-12-31")
     expect(c("saldos", { data: "2026-12-31" })).toMatchObject({ total: "-R$ 399,00", "total_projetado_2026-12-31": "R$ 1.231,00" })
   })
   it("Brick: lucro do mês já sem o prejuízo e quanto falta para a meta", () => {
-    expect(c("brick_resultado").total).toMatchObject({ aparelhos_vendidos: 1, lucro: "R$ 850,00", falta_para_a_meta: "R$ 1.150,00" })
+    expect(c("brick_resultado").total).toMatchObject({ aparelhos_vendidos: 1, lucro: "R$ 850,00", falta_para_a_meta: "R$ 1.150,00", falta_em_porcentagem_da_meta: "57,5%", lucro_em_porcentagem_da_meta: "42,5%" })
     expect(c("brick_aparelhos")).toMatchObject({ quantidade: 1, soma_lucro: "R$ 500,00", aparelhos: [{ dias_em_estoque: 47 }] })
   })
   it("pedido errado da IA volta como texto, sem derrubar a conversa", () => {

@@ -20,7 +20,8 @@ const GROQ = "https://api.groq.com/openai/v1"
 
 /** Cota única por dia para todos. O nível de raciocínio é opcional: se ela recusar, vai sem ele */
 const MODELOS_CLOUDFLARE = [
-  { id: "@cf/openai/gpt-oss-120b", extra: { reasoning_effort: "low" } },
+  // No "low" ela embaralhava valores que tinham vindo certos da consulta
+  { id: "@cf/openai/gpt-oss-120b", extra: { reasoning_effort: "medium" } },
   { id: "@cf/openai/gpt-oss-120b", extra: {} },
   { id: "@cf/openai/gpt-oss-20b", extra: {} },
 ]
