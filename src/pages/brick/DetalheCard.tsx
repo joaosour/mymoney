@@ -4,12 +4,14 @@ import type { ReactNode } from "react"
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { STATUS_BRICK, totaisDaVenda, useEstoqueAdicionais, type ProdutoCompleto, type StatusBrick, type VendaAvulsa } from "@/lib/api-brick"
-import { NOMES_PREJUIZO, type Prejuizo } from "@/lib/api-prejuizos"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { somarPerdas, type Perda } from "@/lib/perdasBrick"
 import { cn } from "@/lib/utils"
 
-export type QualCard = "faturamento" | "lucro" | "vendidos" | "investido" | "estoque"
+import { ListaPerdas, menos } from "./PerdasBrick"
+
+export type QualCard = "faturamento" | "lucro" | "perdas" | "vendidos" | "investido" | "estoque"
 
 const data10 = (d: string | null | undefined) => (d ? dataCurta(d.slice(0, 10)) : "—")
 
@@ -48,7 +50,8 @@ export function DetalheCard({
   periodo,
   vendidos,
   avulsas,
-  prejuizos,
+  perdas,
+  produtos,
   comprados,
   estoque,
   onFechar,
@@ -59,7 +62,10 @@ export function DetalheCard({
   periodo: string
   vendidos: ProdutoCompleto[]
   avulsas: VendaAvulsa[]
-  prejuizos: Prejuizo[]
+  /** Custos extras dos vendidos e prejuízos do período */
+  perdas: Perda[]
+  /** Todos os aparelhos (um prejuízo pode ser de uma venda de outro mês) */
+  produtos: ProdutoCompleto[]
   comprados: ProdutoCompleto[]
   estoque: ProdutoCompleto[]
   onFechar: () => void
@@ -77,6 +83,7 @@ export function DetalheCard({
   const titulos: Record<QualCard, string> = {
     faturamento: "Faturamento",
     lucro: "Lucro",
+    perdas: "Custos extras e prejuízos",
     vendidos: "Vendidos",
     investido: "Investido",
     estoque: "Estoque agora",
@@ -87,9 +94,32 @@ export function DetalheCard({
     const lucro = qual === "lucro"
     const totalVendas = t.reduce((a, x) => a + (lucro ? x.lucroTotal : x.valorTotal), 0)
     const totalAv = somaAv((v) => (lucro ? v.lucro_unitario : v.preco_venda_unitario) * v.quantidade)
-    const totalPrej = prejuizos.reduce((a, p) => a + p.valor, 0)
+    const soma = somarPerdas(perdas)
+    const totalPrej = soma.prejuizo
+    const extraDe = (id: number) => perdas.filter((x) => x.grupo !== "prejuizo" && x.produtoId === id).reduce((a, x) => a + x.valor, 0)
+    // A conta do lucro, do valor sem nenhum custo extra até o resultado
+    const conta: { rotulo: string; valor: string; classe?: string }[] = [
+      { rotulo: "Sem custos extras nem prejuízos", valor: formatarMoeda(totalVendas + totalAv + soma.custos) },
+      ...(soma.manutencao ? [{ rotulo: "Manutenção e peças", valor: menos(soma.manutencao), classe: "text-orange-300" }] : []),
+      ...(soma.outros ? [{ rotulo: "Outros custos extras", valor: menos(soma.outros), classe: "text-amber-200" }] : []),
+      ...(soma.prejuizo ? [{ rotulo: "Prejuízos", valor: menos(soma.prejuizo), classe: "text-rose-300" }] : []),
+    ]
     corpo = (
       <>
+        {lucro && perdas.length > 0 && (
+          <dl className="grid gap-1 rounded-xl bg-black/20 px-3 py-2.5 text-xs ring-1 ring-white/5">
+            {conta.map((l) => (
+              <div key={l.rotulo} className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">{l.rotulo}</dt>
+                <dd className={cn("tabular-nums", l.classe)}>{l.valor}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between gap-2 border-t border-white/10 pt-1 text-sm font-semibold">
+              <dt>Lucro</dt>
+              <dd className="text-emerald-400 tabular-nums">{formatarMoeda(totalVendas + totalAv - totalPrej)}</dd>
+            </div>
+          </dl>
+        )}
         <p className="text-xs font-medium text-muted-foreground">
           Aparelhos vendidos ({vendas.length}){qual === "vendidos" ? ` · ${t.reduce((a, x) => a + x.qtdAdic, 0)} adicional(is) junto` : ""}
         </p>
@@ -102,7 +132,12 @@ export function DetalheCard({
               <Linha
                 key={p.id}
                 esquerda={p.produto ?? "Aparelho"}
-                sub={`${data10(p.data_venda)}${p.comprador ? ` · ${p.comprador}` : ""}${qtdAdic ? ` · +${qtdAdic} adicional(is)` : ""}`}
+                sub={
+                  <>
+                    {`${data10(p.data_venda)}${p.comprador ? ` · ${p.comprador}` : ""}${qtdAdic ? ` · +${qtdAdic} adicional(is)` : ""}`}
+                    {lucro && extraDe(p.id) !== 0 && <span className="block text-orange-300">custos extras {menos(extraDe(p.id))}</span>}
+                  </>
+                }
                 direita={formatarMoeda(lucro ? lucroTotal : valorTotal)}
                 subDireita={lucro ? `venda ${formatarMoeda(valorTotal)}` : `lucro ${formatarMoeda(lucroTotal)}`}
                 classe={lucro ? (lucroTotal >= 0 ? "text-emerald-400" : "text-rose-400") : undefined}
@@ -127,27 +162,20 @@ export function DetalheCard({
             </ul>
           </>
         )}
-        {lucro && prejuizos.length > 0 && (
-          <>
-            <p className="text-xs font-medium text-muted-foreground">Prejuízos ({prejuizos.length})</p>
-            <ul className="grid gap-1">
-              {prejuizos.map((p) => (
-                <Linha
-                  key={p.id}
-                  esquerda={NOMES_PREJUIZO[p.tipo]?.rotulo ?? "Prejuízo"}
-                  sub={`${data10(p.data)}${p.pedido_id ? ` · pedido #${p.pedido_id}` : ""}${p.motivo ? ` · ${p.motivo}` : ""}`}
-                  direita={`− ${formatarMoeda(p.valor)}`}
-                  classe="text-red-300"
-                />
-              ))}
-            </ul>
-          </>
-        )}
+        {lucro && <ListaPerdas perdas={perdas} produtos={produtos} />}
         <Total
           rotulo={lucro ? "Lucro (vendas + avulsos − prejuízos)" : qual === "vendidos" ? `${vendas.length} aparelho(s) · valor total` : "Faturamento total"}
           valor={formatarMoeda(totalVendas + totalAv - (lucro ? totalPrej : 0))}
           classe={lucro ? "text-emerald-400" : undefined}
         />
+      </>
+    )
+  } else if (qual === "perdas") {
+    corpo = (
+      <>
+        <p className="text-[11px] text-primary/80">{perdas.length ? "Toque num item para abrir o registro dele." : "Nenhum custo extra ou prejuízo no período."}</p>
+        <ListaPerdas perdas={perdas} produtos={produtos} />
+        <Total rotulo="Total que saiu do lucro" valor={menos(somarPerdas(perdas).total)} classe="text-rose-300" />
       </>
     )
   } else if (qual === "investido") {
@@ -219,7 +247,7 @@ export function DetalheCard({
       <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{qual ? titulos[qual] : ""}</DialogTitle>
-          <DialogDescription>{qual === "estoque" ? "Disponíveis, reservados e em consignação." : periodo}</DialogDescription>
+          <DialogDescription>{qual === "estoque" ? "Disponíveis, reservados e em consignação." : qual === "perdas" ? `${periodo}: custos dos aparelhos vendidos e prejuízos do período. O lucro já está sem eles.` : periodo}</DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-2">{corpo}</div>
       </DialogContent>

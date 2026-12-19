@@ -19,6 +19,7 @@ import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { LinhasDetalhe, ResultadoVenda, diasEntre, linhasDaVenda, linhasDoAparelho } from "./DetalhesVenda"
+import { PerdasDoAparelho } from "./PerdasBrick"
 import { PrejuizoDialog } from "./PrejuizoDialog"
 import { DevolucaoClienteDialog } from "./DevolucaoCliente"
 import { VendaAvulsaDialog } from "./EstoqueAvulso"
@@ -364,6 +365,7 @@ function CartaoVenda({ p, onEditar, onTrocar, onTransacao, temTransacao, via }: 
       {aberto && (
         <CardContent className="grid min-w-0 gap-3 border-t px-3 py-3 text-xs">
           <ResultadoVenda p={p} />
+          <PerdasDoAparelho p={p} />
           <LinhasDetalhe linhas={linhasDaVenda(p)} />
           {linhasDoAparelho(p).some((l) => l[1]) && (
             <div className="grid gap-1.5 border-t pt-3">

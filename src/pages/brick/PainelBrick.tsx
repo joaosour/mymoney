@@ -13,9 +13,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { emEstoque, excluirMeta, salvarMeta, totaisDaVenda, useInvalidarBrick, useMetas, useVendasAvulsas, type ProdutoCompleto, type VendaAvulsa } from "@/lib/api-brick"
+import { useCustosAdicionais } from "@/lib/api-custos-adicionais"
 import { usePrejuizos, type Prejuizo } from "@/lib/api-prejuizos"
 import { hojeISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { perdasDe, somarPerdas } from "@/lib/perdasBrick"
 import { cn } from "@/lib/utils"
 import { LayoutBlocos, bloco, type SpecLayout } from "@/pages/inicio/Layout"
 
@@ -23,6 +25,7 @@ import { FiltroPeriodo, descricaoDoPeriodo, noPeriodo, periodoAtual, type Period
 import { ResultadoReal } from "./ResultadoReal"
 import { CartoesCapital } from "./CapitalBrick"
 import { DetalheCard, type QualCard } from "./DetalheCard"
+import { menos } from "./PerdasBrick"
 import { SaldoCompras } from "./SaldoCompras"
 
 const nomeMesCurto = (mes: string) =>
@@ -91,7 +94,7 @@ function mesesDoGrafico(periodo: Periodo, produtos: ProdutoCompleto[]) {
   return meses
 }
 
-function Indicador({ titulo, valor, linhas, icon: Icon, classe, onClick }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string; onClick?: () => void }) {
+function Indicador({ titulo, valor, linhas, icon: Icon, classe, destaque, onClick }: { titulo: string; valor: string; linhas: string[]; icon: LucideIcon; classe?: string; /** Faixa com toque próprio (ex.: custos e prejuízos) */ destaque?: ReactNode; onClick?: () => void }) {
   return (
     <Card
       role={onClick ? "button" : undefined}
@@ -109,6 +112,7 @@ function Indicador({ titulo, valor, linhas, icon: Icon, classe, onClick }: { tit
           {l}
         </p>
       ))}
+      {destaque}
       {onClick && <p className="text-[10px] text-primary/80">Toque para ver os registros</p>}
     </Card>
   )
@@ -156,6 +160,9 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
   const prejuizos = usePrejuizos()
   const extras = useMemo<Extras>(() => ({ avulsas: avulsas.data ?? [], prejuizos: prejuizos.data ?? [] }), [avulsas.data, prejuizos.data])
   const m = useMemo(() => numerosDoPeriodo(produtos, periodo, extras), [produtos, periodo, extras])
+  const custos = useCustosAdicionais()
+  const perdas = useMemo(() => perdasDe(m.listaVendidos, custos.data, m.listaPrejuizos), [m, custos.data])
+  const somaPerdas = somarPerdas(perdas)
   const estoque = useMemo(() => {
     const e = produtos.filter((p) => emEstoque(p.status))
     const custo = e.reduce((a, p) => a + (p.custo_total ?? 0), 0)
@@ -231,7 +238,7 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
           <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
         )}
         {/* Lucro real no mesmo cartão: é a mesma leitura (lucro do período), já com as perdas */}
-        <ResultadoReal embutido periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} />
+        <ResultadoReal embutido periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} perdas={perdas} produtos={produtos} />
       </Card>
     ),
     faturamento: (
@@ -250,6 +257,33 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
           icon={TrendingUpIcon}
           classe={m.lucro > 0 ? "text-emerald-400" : undefined}
           linhas={[`Aparelhos ${formatarMoeda(m.lucroAparelhos)}`, `Adicionais ${formatarMoeda(m.lucroAdicionais)}`]}
+          destaque={
+            perdas.length > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDetalhe("perdas")
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                className="my-0.5 grid gap-0.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-left text-[11px] leading-snug transition-colors hover:bg-rose-500/20"
+              >
+                {somaPerdas.custos !== 0 && (
+                  <span className="flex flex-wrap justify-between gap-x-2 text-orange-200">
+                    <span>Custos extras</span>
+                    <span className="font-semibold tabular-nums">{menos(somaPerdas.custos)}</span>
+                  </span>
+                )}
+                {somaPerdas.prejuizo > 0 && (
+                  <span className="flex flex-wrap justify-between gap-x-2 text-rose-300">
+                    <span>Prejuízos</span>
+                    <span className="font-semibold tabular-nums">{menos(somaPerdas.prejuizo)}</span>
+                  </span>
+                )}
+                <span className="text-[10px] text-muted-foreground">Já descontados · ver</span>
+              </button>
+            )
+          }
           onClick={() => setDetalhe("lucro")}
         />
     ),
@@ -347,7 +381,8 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
         periodo={descricaoDoPeriodo(periodo)}
         vendidos={m.listaVendidos}
         avulsas={m.listaAvulsas}
-        prejuizos={m.listaPrejuizos}
+        perdas={perdas}
+        produtos={produtos}
         comprados={m.listaComprados}
         estoque={produtos.filter((p) => emEstoque(p.status))}
         onFechar={() => setDetalhe(null)}

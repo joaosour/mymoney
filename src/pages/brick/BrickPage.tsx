@@ -36,6 +36,7 @@ import { HistoricoBrick } from "./HistoricoBrick"
 import { InteressadosBrick } from "./InteressadosBrick"
 import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
+import { PerdasDoAparelho } from "./PerdasBrick"
 import { PedidoDialog } from "./PedidoForm"
 import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
@@ -536,12 +537,7 @@ function CartaoProduto({
               </span>
             </div>
           </div>
-          {p.custo_adicional ? (
-            <button type="button" onClick={() => setCustos(true)} className="text-left text-muted-foreground underline-offset-2 hover:underline">
-              Custo adicional {formatarMoeda(p.custo_adicional)}
-              {p.desc_adicional ? ` (${p.desc_adicional})` : ""} · ver histórico
-            </button>
-          ) : null}
+          <PerdasDoAparelho p={p} />
           {noPedido && (
             <button type="button" onClick={() => onVerPedido(noPedido.pedido.id)} className="grid gap-0.5 rounded-md border border-sky-500/30 bg-sky-500/5 px-2 py-1.5 text-left text-sky-100">
               <span className="flex items-center gap-1.5 font-medium">

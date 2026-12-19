@@ -12,12 +12,16 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { totaisDaVenda, useMetas, useVendasAvulsas, type ProdutoCompleto } from "@/lib/api-brick"
-import { NOMES_PREJUIZO, usePrejuizos } from "@/lib/api-prejuizos"
+import { useCustosAdicionais } from "@/lib/api-custos-adicionais"
+import { usePrejuizos } from "@/lib/api-prejuizos"
 import { acumuladoDoMes, compararMeses, diasDoMes, eventos, mesesDaOperacao, totalPorMes, vendasDetalhadas, type Metrica, type VendaAnalise } from "@/lib/analiseBrick"
 import { ehSaida, useTransacoesEmpresa } from "@/lib/brick-investimentos"
 import { dataCurta, hojeISO, nomeCompetencia, nomeMes, partesISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
+import { perdasDe, somarPerdas } from "@/lib/perdasBrick"
 import { cn } from "@/lib/utils"
+
+import { ListaPerdas, menos } from "./PerdasBrick"
 
 const METRICAS: [Metrica, string][] = [
   ["lucro", "Lucro"],
@@ -103,6 +107,7 @@ export function AnaliseBrick({
 
   const avulsas = useVendasAvulsas()
   const prejuizos = usePrejuizos()
+  const custos = useCustosAdicionais()
   const metas = useMetas()
   const transacoes = useTransacoesEmpresa()
 
@@ -296,7 +301,7 @@ export function AnaliseBrick({
         <p className="text-sm font-medium">Lucro real por mês</p>
         <p className="text-[11px] text-muted-foreground">Lucro das vendas − prejuízos − uso pessoal do dinheiro da empresa que não voltou. Toque num mês para ver o que entrou na conta.</p>
         <Tabela
-          colunas={["Mês", "Vendas", "Lucro", "Prejuízo", "Uso pessoal", "Lucro real", "Meta"]}
+          colunas={["Mês", "Vendas", "Lucro", "Custos extras*", "Prejuízo", "Uso pessoal", "Lucro real", "Meta"]}
           onLinha={(i) => setAberto(lucroReal[i].mes)}
           linhas={lucroReal.map((l) => [
             <span key="m" className="flex items-center gap-1 font-medium">
@@ -304,6 +309,7 @@ export function AnaliseBrick({
             </span>,
             l.qtd,
             formatarMoeda(l.bruto),
+            extrasDoMes(l.mes) ? <span className="text-orange-300">{formatarMoeda(extrasDoMes(l.mes))}</span> : "—",
             l.prej ? <span className="text-rose-300">−{formatarMoeda(l.prej)}</span> : "—",
             l.saidinhas ? <span className="text-amber-300">−{formatarMoeda(l.saidinhas)}</span> : "—",
             <strong key="r" className={l.real < 0 ? "text-rose-300" : "text-emerald-300"}>
@@ -312,6 +318,7 @@ export function AnaliseBrick({
             l.meta ? <span className={l.bruto - l.prej >= l.meta ? "text-emerald-300" : "text-muted-foreground"}>{Math.round(((l.bruto - l.prej) / l.meta) * 100)}%</span> : "—",
           ])}
         />
+        <p className="text-[10px] text-muted-foreground">* manutenção, peças e outros custos dos aparelhos vendidos: o lucro já está sem eles.</p>
       </Card>
 
       <HistoricoVendas
@@ -327,13 +334,27 @@ export function AnaliseBrick({
     </div>
   )
 
+  /** Custos extras dos vendidos e prejuízos do mês, item por item */
+  function perdasDoMes(m: string) {
+    const k = m.slice(0, 7)
+    return perdasDe(
+      produtos.filter((p) => p.status === "vendido" && p.data_venda?.slice(0, 7) === k),
+      custos.data,
+      (prejuizos.data ?? []).filter((p) => p.data.slice(0, 7) === k),
+    )
+  }
+  function extrasDoMes(m: string) {
+    return somarPerdas(perdasDoMes(m)).custos
+  }
+
   /** O que entrou no lucro real do mês: vendas, avulsas, prejuízos e o uso pessoal (registros abrem para editar) */
   function conteudoDoMes(m: string): ConteudoPainel {
     const l = lucroReal.find((x) => x.mes === m)!
     const k = m.slice(0, 7)
     const doMes = vendas.filter((v) => v.venda.slice(0, 7) === k)
     const avulsasMes = (avulsas.data ?? []).filter((a) => a.data.slice(0, 7) === k)
-    const prejMes = (prejuizos.data ?? []).filter((p) => p.data.slice(0, 7) === k)
+    const perdas = perdasDoMes(m)
+    const soma = somarPerdas(perdas)
     const uso = (transacoes.data ?? []).filter((t) => t.uso_pessoal && ehSaida(t) && t.data.slice(0, 7) === k)
     const somaUso = (s: string) => uso.filter((t) => t.uso_pessoal === s).reduce((a, t) => a + t.valor, 0)
     const lucroAvulsas = avulsasMes.reduce((a, x) => a + x.lucro_unitario * x.quantidade, 0)
@@ -348,6 +369,13 @@ export function AnaliseBrick({
       ),
       // Só as linhas com valor (as zeradas só poluem)
       linhas: ([
+        ...(soma.custos
+          ? [
+              { rotulo: "Vendas sem os custos extras", valor: l.bruto + soma.custos },
+              { rotulo: "Manutenção e peças", valor: -soma.manutencao, classe: "text-orange-300" },
+              { rotulo: "Outros custos extras", valor: -soma.outros, classe: "text-amber-200" },
+            ]
+          : []),
         { rotulo: "Lucro das vendas", valor: l.bruto },
         { rotulo: "Prejuízos", valor: -l.prej, classe: "text-rose-300" },
         { rotulo: "Uso pessoal · a repor", valor: -somaUso("pendente"), classe: "text-amber-300" },
@@ -391,17 +419,15 @@ export function AnaliseBrick({
                 <span className="text-emerald-300 tabular-nums">+{formatarMoeda(lucroAvulsas)}</span>
               </li>
             )}
-            {prejMes.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 rounded-lg bg-rose-500/[0.06] px-2.5 py-2 text-xs">
-                <span className="w-10 shrink-0 text-muted-foreground tabular-nums">{dataCurta(p.data)}</span>
-                <span className="min-w-0 flex-1 truncate">
-                  {NOMES_PREJUIZO[p.tipo].rotulo}
-                  {p.motivo ? ` · ${p.motivo}` : ""}
-                </span>
-                <span className="text-rose-300 tabular-nums">−{formatarMoeda(p.valor)}</span>
-              </li>
-            ))}
           </ul>
+          {perdas.length > 0 && (
+            <div className="mt-3 grid gap-2">
+              <p className="flex justify-between gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Custos extras e prejuízos <span className="text-rose-300 tabular-nums">{menos(soma.total)}</span>
+              </p>
+              <ListaPerdas perdas={perdas} produtos={produtos} />
+            </div>
+          )}
           <p className="mt-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Uso pessoal do dinheiro da empresa</p>
         </div>
       ),

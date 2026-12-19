@@ -81,7 +81,7 @@ export function ResultadoVenda({ p }: { p: ProdutoCompleto }) {
           <>
             {" "}
             · custo do aparelho = {formatarMoeda(p.custo ?? 0)} + {formatarMoeda(p.custo_adicional)}
-            {p.desc_adicional ? ` (${p.desc_adicional})` : " de custo adicional"}
+            {" de custos extras"}
           </>
         ) : null}
       </p>
