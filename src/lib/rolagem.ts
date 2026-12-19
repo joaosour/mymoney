@@ -92,8 +92,62 @@ export const ehDigitavel = (el: HTMLElement) => el.matches(SELETOR_DIGITAVEL)
  */
 const pularData = (c: HTMLElement) => c instanceof HTMLInputElement && /^(date|month|time|week|datetime-local)$/.test(c.type) && c.value !== "" && ehToque()
 
+/** Formulário com fluxo próprio (data-fluxo="descricao,valor,..."; cada campo com data-passo) */
+export const formComFluxo = (el: HTMLElement) => el.closest<HTMLElement>("[data-fluxo]")
+/** Botão que leva à revisão (ou salva) no formulário com fluxo, se já dá para usar */
+export function botaoDeConcluir(el: HTMLElement) {
+  const b = formComFluxo(el)?.querySelector<HTMLButtonElement>("[data-concluir]")
+  return b && !b.disabled ? b : null
+}
+
+/** Grupo de opções (conta, tipo...) que é a etapa atual do fluxo: não tem teclado */
+let grupo: HTMLElement | null = null
+let grupoDesde = 0
+export const grupoAtual = () => (grupo?.isConnected ? grupo : null)
+export const EVENTO_ETAPA = "mymoney:etapa-form"
+function trocarGrupo(g: HTMLElement | null) {
+  grupo?.classList.remove("etapa-atual")
+  grupo = g
+  grupoDesde = performance.now()
+  retorno = null
+  g?.classList.add("etapa-atual")
+  document.dispatchEvent(new Event(EVENTO_ETAPA))
+}
+
+/** Veio da revisão para trocar uma coisa só: ao escolher, volta para ela */
+let retorno: (() => void) | null = null
+export function irEVoltar(campo: HTMLElement, voltar: () => void) {
+  irParaCampo(campo)
+  retorno = voltar
+}
+
+/** Segue para a etapa seguinte; na última, abre a revisão */
+export function avancarDe(el: HTMLElement) {
+  if (retorno) {
+    const voltar = retorno
+    trocarGrupo(null)
+    return voltar()
+  }
+  const prox = campoVizinho(el, 1)
+  if (prox) return irParaCampo(prox)
+  trocarGrupo(null)
+  botaoDeConcluir(el)?.click()
+}
+
 /** Campo de digitação depois (1) ou antes (-1) de `el`, no mesmo formulário/modal, ou null */
 export function campoVizinho(el: HTMLElement, passo: 1 | -1): HTMLElement | null {
+  const form = formComFluxo(el)
+  if (form) {
+    const passos = (form.dataset.fluxo ?? "")
+      .split(",")
+      .map((p) => (p ? form.querySelector<HTMLElement>(`[data-passo="${p}"]`) : null))
+      .filter((c): c is HTMLElement => !!c && !(c as HTMLInputElement).disabled && visivel(c))
+    const i = passos.indexOf(el)
+    if (i >= 0) return passos[i + passo] ?? null
+    // Campo fora do fluxo: volta para ele no ponto em que está na tela
+    const depois = (c: HTMLElement) => !!(el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)
+    return (passo === 1 ? passos.find(depois) : passos.findLast((c) => !depois(c))) ?? null
+  }
   const escopo = el.closest<HTMLElement>("[data-slot=dialog-content], [role=dialog], form") ?? document.body
   const campos = Array.from(escopo.querySelectorAll<HTMLElement>(SELETOR_DIGITAVEL)).filter(
     (c) => !(c as HTMLInputElement).disabled && !(c as HTMLInputElement).readOnly && visivel(c) && (c === el || !pularData(c)),
@@ -105,6 +159,20 @@ const proximoCampo = (el: HTMLElement) => campoVizinho(el, 1)
 
 /** Foca o campo com o cursor no fim do texto (dentro do toque, o teclado continua aberto) */
 export function irParaCampo(campo: HTMLElement) {
+  if (!ehDigitavel(campo)) {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    if (campo instanceof HTMLButtonElement) {
+      // Abre uma escolha (categoria): ao terminar, ela chama avancarDe
+      trocarGrupo(null)
+      campo.dataset.emFluxo = "1"
+      campo.click()
+      return
+    }
+    trocarGrupo(campo)
+    campo.scrollIntoView({ block: "center", behavior: "smooth" })
+    return
+  }
+  trocarGrupo(null)
   campo.focus({ preventScroll: false })
   if (campo instanceof HTMLInputElement && /^(text|search|tel|url|email|password|)$/.test(campo.type)) {
     try {
@@ -128,9 +196,11 @@ export function enterVaiParaOProximo() {
     // Lista de sugestões aberta (combobox): o Enter é dela
     if (el.getAttribute("aria-expanded") === "true") return
     const prox = proximoCampo(el)
-    if (!prox) return
+    // Fim do fluxo: Enter abre a revisão (em vez de mandar para a lista)
+    if (!prox && !formComFluxo(el)) return
     e.preventDefault()
-    irParaCampo(prox)
+    if (prox) irParaCampo(prox)
+    else avancarDe(el)
   }
   const aoFocar = (e: FocusEvent) => {
     const el = e.target as HTMLElement | null
@@ -139,9 +209,20 @@ export function enterVaiParaOProximo() {
     el.dataset.enterAuto = "1"
     el.setAttribute("enterkeyhint", proximoCampo(el) ? "next" : "done")
   }
+  // Etapa de opções: tocar numa já segue (no mesmo toque, para o teclado poder abrir)
+  const aoClicar = (e: MouseEvent) => {
+    const g = grupoAtual()
+    const alvo = e.target as HTMLElement | null
+    // O toque que abriu a etapa não conta como escolha nem como sair dela
+    if (!g || !alvo || e.timeStamp <= grupoDesde || alvo.closest("[data-barra-campos]")) return
+    if (g.contains(alvo) && alvo.closest("button")) avancarDe(g)
+    else if (!g.contains(alvo)) trocarGrupo(null)
+  }
+  document.addEventListener("click", aoClicar)
   document.addEventListener("keydown", aoTeclar)
   document.addEventListener("focusin", aoFocar)
   return () => {
+    document.removeEventListener("click", aoClicar)
     document.removeEventListener("keydown", aoTeclar)
     document.removeEventListener("focusin", aoFocar)
   }
@@ -412,7 +493,10 @@ export function manterCampoVisivel() {
     })
     const r = el.getBoundingClientRect()
     let delta = 0
-    if (r.bottom > baixo) delta = r.bottom - baixo
+    // Sugestões e atalhos embaixo do campo (data-campo): sobe até eles aparecerem, se couberem
+    const ajuda = el.closest("[data-campo]")?.getBoundingClientRect().bottom ?? 0
+    const fim = ajuda > r.bottom && ajuda - r.top <= baixo - topo ? ajuda : r.bottom
+    if (fim > baixo) delta = fim - baixo
     // Campo mais alto que o espaço livre (ex.: observação longa): mostra o começo dele
     if (r.top - delta < topo) delta = r.top - topo
     if (Math.abs(delta) < 2) return
@@ -434,7 +518,11 @@ export function manterCampoVisivel() {
     if (!quadro) quadro = requestAnimationFrame(() => ((quadro = 0), ajustar()))
   }
   const aoDigitar = (e: Event) => {
-    if (e.target === document.activeElement && (e.target as HTMLElement).tagName === "TEXTAREA") aoMudarTela()
+    const el = e.target as HTMLElement
+    if (el !== document.activeElement) return
+    if (el.tagName === "TEXTAREA") aoMudarTela()
+    // As sugestões mudam de altura enquanto digita
+    else if (el.closest("[data-campo]")) setTimeout(aoMudarTela, 60)
   }
   document.addEventListener("focusin", agendar)
   document.addEventListener("input", aoDigitar)

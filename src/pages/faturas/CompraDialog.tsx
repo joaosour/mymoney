@@ -9,6 +9,12 @@ import { CampoEtiquetas } from "@/components/campos"
 import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { temColunaHora } from "@/lib/hora"
+import { flushSync } from "react-dom"
+import { BotaoFluxo } from "@/components/ConfigFluxo"
+import { RevisaoLancamento, type LinhaRevisao } from "@/components/RevisaoLancamento"
+import { useCategoriasTodas } from "@/lib/api-config"
+import { FLUXO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
+import { editarDaRevisao } from "@/lib/editarDaRevisao"
 import { PistaDoUltimo, ValorDoUltimo } from "@/components/PistaDoUltimo"
 import { CAMPOS_AUTOMATICOS, lembrarUltimas, type CampoAutomatico } from "@/lib/preenchimentoRapido"
 import { usePreenchimento } from "@/lib/usePreenchimento"
@@ -100,6 +106,7 @@ export type EstadoCompra = {
 }
 
 export function CompraDialog(props: Props) {
+  const fluxo = useConfiguracoes().data?.fluxoFormulario ?? FLUXO_PADRAO
   const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false })
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null)
   const chaveRascunho = `compra-cartao:${props.cartao.id}`
@@ -134,7 +141,7 @@ export function CompraDialog(props: Props) {
   return (
     <>
       <Dialog open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}>
-        <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-md">
+        <DialogContent data-fluxo={fluxo.cartao.join(",")} className="overflow-x-hidden overflow-y-auto sm:max-w-md">
           {props.open && (
             <CompraForm key={geracao} {...props} estadoAtualRef={estadoAtualRef} prontoRef={prontoRef} onRecomecar={recomecar} onPedirParaFechar={pedirParaFechar} onNaoSalvos={(n) => (naoSalvos.current = n)} />
           )}
@@ -232,6 +239,9 @@ function CompraForm({
   const [cartaoId, setCartaoId] = useState(ini("cartaoId", cartaoDaTela.id))
   const cartao = cartoes.data?.find((c) => c.id === cartaoId) ?? cartaoDaTela
   const criar = useCriarCompra()
+  const comRevisao = (useConfiguracoes().data?.fluxoFormulario ?? FLUXO_PADRAO).revisao
+  const [revisando, setRevisando] = useState(false)
+  const nomesCategorias = useCategoriasTodas().data
   const descricaoRef = useRef<HTMLInputElement>(null)
 
   const [descricao, setDescricao] = useState(ini("descricao", ""))
@@ -455,16 +465,54 @@ function CompraForm({
     }
   }
 
+  if (revisando) {
+    const cat = nomesCategorias?.find((c) => c.id === categoriaId)
+    const pai = cat?.categoria_pai_id ? nomesCategorias?.find((c) => c.id === cat.categoria_pai_id) : null
+    const compra = formValido ? compraAtual() : null
+    const linhas: LinhaRevisao[] = [
+      { passo: "cartao", rotulo: "Cartão", valor: cartao.nome },
+      { passo: "data", rotulo: "Fatura", valor: nomeCompetencia(competenciaDestino) },
+      { passo: "categoria", rotulo: "Categoria", valor: cat ? (pai ? `${pai.nome} › ${cat.nome}` : cat.nome) : "Sem categoria", falta: !cat },
+      ...(ehParcelada ? [{ passo: "parcelas", rotulo: "Parcelas", valor: `${parcelaAtual} de ${parcelaTotal} · total ${formatarMoeda(somaParcelas)}` }] : []),
+      { passo: "data", rotulo: "Data", valor: data === hojeISO() ? `Hoje (${dataCurta(data)})` : `${dataCurta(data)}/${data.slice(0, 4)}` },
+      ...(temColunaHora() ? [{ passo: "hora", rotulo: "Hora", valor: horaDoForm(hora, data) ?? "Sem hora" }] : []),
+      { passo: "entidade", rotulo: "De quem", valor: entidade === "empresa" ? "Empresa" : "Pessoal" },
+      ...(apelido.trim() ? [{ passo: "apelido", rotulo: "Nome personalizado", valor: apelido.trim() }] : []),
+      ...(etiquetas.length ? [{ passo: "etiquetas", rotulo: "Etiquetas", valor: etiquetas.join(", ") }] : []),
+      ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
+    ]
+    return (
+      <RevisaoLancamento
+        atual={compra ? { tipo: credito ? "Crédito na fatura" : ehParcelada ? "Compra parcelada (valor da parcela)" : "Compra no cartão", nome: descricao.trim(), valor: compra.dados.valor, entrada: credito } : null}
+        linhas={linhas}
+        lista={rascunhos.map((r) => ({ chave: r.chave, nome: r.resumo.nome, detalhe: `${r.resumo.detalhe} · ${r.cartao.nome}`, valor: r.resumo.valor, entrada: r.resumo.credito }))}
+        salvando={salvando}
+        onVoltar={() => setRevisando(false)}
+        onEditar={(passo) => editarDaRevisao(passo, setRevisando)}
+        onOutro={() => {
+          flushSync(() => {
+            adicionarALista()
+            setRevisando(false)
+          })
+          descricaoRef.current?.focus()
+        }}
+        onSalvar={() => void salvarTudo()}
+      />
+    )
+  }
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Nova compra</DialogTitle>
+        <DialogTitle className="flex items-center gap-1">
+          Nova compra <BotaoFluxo modo="cartao" />
+        </DialogTitle>
         <DialogDescription>Adicione várias à lista e salve todas no final</DialogDescription>
       </DialogHeader>
 
       {(cartoes.data?.length ?? 0) > 1 && (
         <div className="trilho -mx-6 px-6">
-          <div className="flex w-max gap-1.5" role="radiogroup" aria-label="Cartão">
+          <div className="flex w-max gap-1.5" role="radiogroup" aria-label="Cartão" data-passo="cartao" data-nome="Cartão">
             {cartoes.data!.map((c) => (
               <button
                 key={c.id}
@@ -492,10 +540,11 @@ function CompraForm({
           adicionarALista()
         }}
       >
-        <div className="grid gap-2">
+        <div data-campo className="grid gap-2">
           <Label htmlFor="descricao">Descrição</Label>
           <Input
             id="descricao"
+            data-passo="descricao"
             ref={descricaoRef}
             autoComplete="off"
             placeholder="Ex.: Mercado Extra"
@@ -514,12 +563,13 @@ function CompraForm({
           <PistaDoUltimo auto={auto} descricao={descricao} modo="cartao" />
         </div>
         <div className="grid grid-cols-2 items-start gap-3">
-          <div className="grid gap-2">
+          <div data-campo className="grid gap-2">
             <Label htmlFor="valor">
               {credito ? "Valor do crédito" : ehParcelada ? (modoValor === "total" ? "Valor total" : "Valor da parcela") : "Valor"}
             </Label>
             <MoneyInput
               id="valor"
+              data-passo="valor"
               value={valor}
               onValueChange={(v) => {
                 setValor(v)
@@ -534,6 +584,7 @@ function CompraForm({
             <Label htmlFor="data">Data da compra</Label>
             <Input
               id="data"
+              data-passo="data"
               type="date"
               value={data}
               aria-invalid={!dataOk}
@@ -545,7 +596,7 @@ function CompraForm({
         {temColunaHora() && (
           <div className="grid gap-2">
             <Label htmlFor="hora">Hora</Label>
-            <CampoHoraNovo id="hora" value={hora} onChange={setHora} data={data} />
+            <CampoHoraNovo id="hora" data-passo="hora" value={hora} onChange={setHora} data={data} />
           </div>
         )}
 
@@ -553,6 +604,7 @@ function CompraForm({
           <Label htmlFor="apelido">Nome personalizado</Label>
           <Input
             id="apelido"
+            data-passo="apelido"
             autoComplete="off"
             placeholder="Opcional: como quer ver na lista"
             value={apelido}
@@ -597,6 +649,7 @@ function CompraForm({
             <Label>Categoria</Label>
             <CampoCategoria
               tipo={"despesa"}
+              descricao={descricao}
               valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
               onChange={(v) => {
                 setCategoriaId(v ?? SEM_CATEGORIA)
@@ -606,7 +659,7 @@ function CompraForm({
           </div>
           <div className="grid gap-2">
             <Label>De quem</Label>
-            <ToggleGroup type="single" variant="outline" value={entidade} onValueChange={(v) => {
+            <ToggleGroup type="single" variant="outline" data-passo="entidade" data-nome="De quem" value={entidade} onValueChange={(v) => {
                 if (!v) return
                 setEntidade(v as Entidade)
                 escolheu("entidade")
@@ -627,11 +680,13 @@ function CompraForm({
         </div>
 
         {!ehParcelada && (
-          <CampoRecorrencia data={dataOk ? data : hojeISO()} valor={recorrencia} onChange={setRecorrencia} textoFuturos="Cada mês cai na fatura correspondente." />
+          <div data-passo="repetir">
+            <CampoRecorrencia data={dataOk ? data : hojeISO()} valor={recorrencia} onChange={setRecorrencia} textoFuturos="Cada mês cai na fatura correspondente." />
+          </div>
         )}
 
         {!credito && (
-          <div className="grid gap-3 rounded-lg border p-3">
+          <div data-passo="parcelas" className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="parcelada" className="font-normal">
                 Compra parcelada
@@ -805,10 +860,11 @@ function CompraForm({
           </Button>
           <Button
             type="button"
-            onClick={() => void salvarTudo()}
+            data-concluir={comRevisao ? "Revisar" : "Salvar"}
+            onClick={() => (comRevisao ? setRevisando(true) : void salvarTudo())}
             disabled={paraSalvar.length === 0 || salvando || (!formVazio && !formValido)}
           >
-            {salvando ? "Salvando..." : paraSalvar.length > 1 ? `Salvar todas (${paraSalvar.length})` : "Salvar"}
+            {salvando ? "Salvando..." : comRevisao ? (paraSalvar.length > 1 ? `Revisar (${paraSalvar.length})` : "Revisar") : paraSalvar.length > 1 ? `Salvar todas (${paraSalvar.length})` : "Salvar"}
           </Button>
         </DialogFooter>
       </form>

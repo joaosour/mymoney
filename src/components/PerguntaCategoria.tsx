@@ -54,6 +54,7 @@ export function SugestoesCategoria({
   valor,
   onEscolher,
   soDespesa,
+  soTipo,
   tipo,
   className,
 }: {
@@ -62,6 +63,8 @@ export function SugestoesCategoria({
   onEscolher: (c: CategoriaEscolhida) => void
   /** No cartão só entra despesa */
   soDespesa?: boolean
+  /** Só categorias deste tipo (o do registro) */
+  soTipo?: "despesa" | "receita"
   /** Tipo já escolhido: pesa um pouco a favor */
   tipo?: "despesa" | "receita"
   className?: string
@@ -70,8 +73,8 @@ export function SugestoesCategoria({
   const categorias = useCategoriasTodas()
   const lista = useMemo(
     () =>
-      sugerirCategorias(descricao, historico.data ?? [], (categorias.data ?? []).filter((c) => !soDespesa || c.tipo === "despesa"), { limite: 3, tipo }),
-    [descricao, historico.data, categorias.data, soDespesa, tipo],
+      sugerirCategorias(descricao, historico.data ?? [], (categorias.data ?? []).filter((c) => (!soDespesa || c.tipo === "despesa") && (!soTipo || c.tipo === soTipo)), { limite: 3, tipo }),
+    [descricao, historico.data, categorias.data, soDespesa, soTipo, tipo],
   )
   const cats = categorias.data ?? []
   const rotulo = (id: string) => {

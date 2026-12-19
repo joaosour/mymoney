@@ -125,7 +125,7 @@ export function CampoHora({
   )
   if (!atalhos) return <>{campo}</>
   return (
-    <div className="grid min-w-0 gap-1.5">
+    <div data-campo className="grid min-w-0 gap-1.5">
       {campo}
       <div className="flex flex-wrap gap-1">
         {ATALHOS.map(([rotulo, min]) => (

@@ -26,6 +26,9 @@ const NOMES: Record<string, string> = {
   entidade: "Pessoal ou empresa",
   observacao: "Observação",
   parcelas: "Parcelas",
+  situacao: "Situação (previsto ou confirmado)",
+  etiquetas: "Etiquetas",
+  apelido: "Nome personalizado",
   revisao: "Revisão antes de salvar",
 }
 const TODOS_CONTA: PassoConta[] = ["descricao", "tipo", "valor", "data", "hora", "categoria", "conta", "entidade", "observacao", "revisao"]
@@ -122,12 +125,17 @@ function ligar(escolhidos: string[], p: string) {
   return escolhidos.includes("revisao") ? [...l, "revisao"] : l
 }
 
-function Passos({
+export function Passos({
+  ajuda = "Os ligados aparecem um por vez (Enter avança). Os desligados ficam em “Mais campos”, recolhidos.",
+  noFim = false,
   titulo,
   todos,
   escolhidos,
   onChange,
 }: {
+  ajuda?: string
+  /** Campo ligado entra sempre no fim (senão a categoria vai para depois da descrição) */
+  noFim?: boolean
   titulo: string
   todos: string[]
   escolhidos: string[]
@@ -146,7 +154,7 @@ function Passos({
   return (
     <div className="grid gap-1.5">
       <p className="text-sm">{titulo}</p>
-      <p className="text-xs text-muted-foreground">Os ligados aparecem um por vez (Enter avança). Os desligados ficam em “Mais campos”, recolhidos.</p>
+      <p className="text-xs text-muted-foreground">{ajuda}</p>
       <ul className="divide-y rounded-lg border">
         {lista.map((p) => {
           const ligado = escolhidos.includes(p)
@@ -168,7 +176,7 @@ function Passos({
               <Switch
                 checked={ligado}
                 disabled={p === "descricao" || p === "valor"}
-                onCheckedChange={(v) => onChange(v ? ligar(escolhidos, p) : escolhidos.filter((x) => x !== p))}
+                onCheckedChange={(v) => onChange(v ? (noFim ? [...escolhidos, p] : ligar(escolhidos, p)) : escolhidos.filter((x) => x !== p))}
               />
             </li>
           )

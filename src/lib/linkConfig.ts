@@ -6,6 +6,7 @@ export const GRUPO_DO_ITEM = {
   "adicao-rapida": "lancar",
   "confirmar-previstos": "lancar",
   importar: "lancar",
+  "fluxo-formulario": "lancar",
   recentes: "avisos",
   "filtros-extrato": "extrato",
   deslizar: "extrato",

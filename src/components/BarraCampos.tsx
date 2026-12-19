@@ -6,14 +6,15 @@ import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
-import { campoVizinho, ehDigitavel, irParaCampo, tecladoAberto } from "@/lib/rolagem"
+import { botaoDeConcluir, campoVizinho, ehDigitavel, EVENTO_ETAPA, formComFluxo, grupoAtual, irParaCampo, tecladoAberto } from "@/lib/rolagem"
 import { cn } from "@/lib/utils"
 
-type Estado = { el: HTMLElement; host: HTMLElement; solta: boolean; anterior: HTMLElement | null; proximo: HTMLElement | null }
+type Estado = { el: HTMLElement; host: HTMLElement; solta: boolean; anterior: HTMLElement | null; proximo: HTMLElement | null; fluxo: boolean; concluir: HTMLButtonElement | null }
 
 /** Nome do campo para o botão: o rótulo dele, ou o que houver */
 function nomeDoCampo(el: HTMLElement) {
   const rotulo =
+    el.dataset.nome ||
     (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) ||
     el.getAttribute("aria-label") ||
     el.closest("label")?.textContent ||
@@ -25,22 +26,25 @@ function nomeDoCampo(el: HTMLElement) {
 }
 
 function medir(): Estado | null {
-  const el = document.activeElement as HTMLElement | null
-  if (!el || !ehDigitavel(el) || !tecladoAberto()) return null
+  const foco = document.activeElement as HTMLElement | null
+  // Digitando, ou na etapa de opções de um formulário com fluxo (sem teclado)
+  const el = foco && ehDigitavel(foco) && tecladoAberto() ? foco : grupoAtual()
+  if (!el) return null
   const folha = el.closest<HTMLElement>("[data-slot=dialog-content]")
   // A adição rápida tem os próprios botões
   if (!folha || folha.hasAttribute("data-folha-baixa")) return null
   const anterior = campoVizinho(el, -1)
   const proximo = campoVizinho(el, 1)
-  if (!anterior && !proximo) return null
+  const fluxo = !!formComFluxo(el)
+  if (!anterior && !proximo && !fluxo) return null
   const rodape = [...folha.querySelectorAll<HTMLElement>('[data-slot="dialog-footer"], footer[data-acoes]')].find(
     (r) => r.closest("[data-slot=dialog-content]") === folha && r.getBoundingClientRect().height > 0 && (folha.hasAttribute("data-tela-cheia") || getComputedStyle(r).position === "sticky" || r.parentElement === folha),
   )
   const serve = rodape && !document.documentElement.classList.contains("acoes-no-fim")
-  return { el, host: serve ? rodape : folha, solta: !serve, anterior, proximo }
+  return { el, host: serve ? rodape : folha, solta: !serve, anterior, proximo, fluxo, concluir: botaoDeConcluir(el) }
 }
 const igual = (a: Estado | null, b: Estado | null) =>
-  a === b || (!!a && !!b && a.el === b.el && a.host === b.host && a.solta === b.solta && a.anterior === b.anterior && a.proximo === b.proximo)
+  a === b || (!!a && !!b && a.el === b.el && a.host === b.host && a.solta === b.solta && a.anterior === b.anterior && a.proximo === b.proximo && a.concluir === b.concluir && a.fluxo === b.fluxo)
 
 export function BarraCampos() {
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -59,22 +63,28 @@ export function BarraCampos() {
     document.addEventListener("focusout", agendar)
     // Opções que abrem/fecham campos (parcelas, empréstimo...)
     document.addEventListener("click", agendar)
+    document.addEventListener("input", agendar)
+    document.addEventListener(EVENTO_ETAPA, agendar)
     vv?.addEventListener("resize", agendar)
     return () => {
       cancelAnimationFrame(quadro)
       document.removeEventListener("focusin", agendar)
       document.removeEventListener("focusout", agendar)
       document.removeEventListener("click", agendar)
+      document.removeEventListener("input", agendar)
+      document.removeEventListener(EVENTO_ETAPA, agendar)
       vv?.removeEventListener("resize", agendar)
     }
   }, [])
 
   if (!estado?.host.isConnected) return null
-  const { el, host, solta, anterior, proximo } = estado
+  const { el, host, solta, anterior, proximo, fluxo, concluir } = estado
   const nome = proximo && nomeDoCampo(proximo)
   return createPortal(
     <div
       data-barra-campos=""
+      // Com fluxo, a barra já tem como revisar: Cancelar/Revisar somem e sobra espaço para o campo
+      data-com-fluxo={fluxo || undefined}
       // Tocar aqui não tira o foco: o teclado continua aberto de um campo para o outro
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
@@ -88,13 +98,25 @@ export function BarraCampos() {
       </button>
       <button
         type="button"
-        onClick={() => (proximo ? irParaCampo(proximo) : el.blur())}
+        onClick={() => (proximo ? irParaCampo(proximo) : concluir ? (el.blur(), concluir.click()) : el.blur())}
         className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-sm font-medium text-sky-100 active:bg-sky-500/30 [&_svg]:size-4 [&_svg]:shrink-0"
       >
-        <span className="truncate">{proximo ? (nome ? `Próximo: ${nome}` : "Próximo campo") : "Concluir"}</span>
+        <span className="truncate">{proximo ? (nome ? `Próximo: ${nome}` : "Próximo campo") : (concluir?.dataset.concluir ?? "Fechar teclado")}</span>
         {proximo && <ChevronRightIcon />}
       </button>
-      {proximo && (
+      {proximo && concluir && (
+        <button
+          type="button"
+          onClick={() => {
+            el.blur()
+            concluir.click()
+          }}
+          className="h-10 shrink-0 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground active:opacity-80"
+        >
+          {concluir.dataset.concluir}
+        </button>
+      )}
+      {proximo && !concluir && (
         <button type="button" aria-label="Fechar o teclado" onClick={() => el.blur()} className="flex h-10 w-11 shrink-0 items-center justify-center rounded-lg border text-muted-foreground active:bg-muted [&_svg]:size-5">
           <ChevronDownIcon />
         </button>

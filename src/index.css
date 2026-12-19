@@ -785,3 +785,13 @@ html[data-abrindo] [data-slot="dialog-content"][data-state="open"] {
     box-shadow: 0 0 0 2px transparent;
   }
 }
+
+/* Formulário com fluxo: enquanto a barra "Próximo" está na tela, ela substitui Cancelar/Revisar */
+[data-slot="dialog-footer"]:has(> [data-barra-campos][data-com-fluxo]) > :not([data-barra-campos]) {
+  display: none;
+}
+/* Etapa de opções (conta, tipo...) em que o fluxo parou */
+.etapa-atual {
+  border-radius: 0.6rem;
+  box-shadow: 0 0 0 4px var(--popover), 0 0 0 6px var(--color-sky-400);
+}

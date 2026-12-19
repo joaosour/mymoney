@@ -94,6 +94,7 @@ import { cn } from "@/lib/utils"
 import { CartaoDialog } from "../faturas/CartaoForm"
 import { SecaoBackup } from "./SecaoBackup"
 import { GRUPO_DO_ITEM, idDoItem, itemDoEndereco, mostrarItem, type ItemConfig } from "@/lib/linkConfig"
+import { ConfigFluxo } from "@/components/ConfigFluxo"
 import { ConfigVersao } from "@/components/ConfigVersao"
 import { AcessoConta } from "./AcessoConta"
 
@@ -1000,6 +1001,15 @@ function SecaoPreferencias({ item }: { item: ItemConfig | null }) {
           </CardHeader>
           <CardContent>
             <ConfigAdicaoRapida />
+          </CardContent>
+        </Card>
+        <Card id={idDoItem("fluxo-formulario")} className="gap-3">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Fluxo dos formulários completos</CardTitle>
+            <p className="text-xs text-muted-foreground">Novo lançamento (Extrato e Lançamentos) e compra no cartão: por quais campos passar e a revisão no fim.</p>
+          </CardHeader>
+          <CardContent>
+            <ConfigFluxo />
           </CardContent>
         </Card>
         <Card id={idDoItem("confirmar-previstos")} className="gap-3">

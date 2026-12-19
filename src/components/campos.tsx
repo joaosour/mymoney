@@ -1,6 +1,6 @@
 // Campos de formulário reaproveitados nas telas de detalhe.
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, TagIcon } from "lucide-react"
 
 import { BANCOS, BancoLogo, useBancos } from "@/components/BancoLogo"
@@ -14,6 +14,8 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { Button } from "@/components/ui/button"
+import { SugestoesCategoria } from "@/components/PerguntaCategoria"
+import { avancarDe } from "@/lib/rolagem"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { useCategorias } from "@/lib/api"
@@ -28,19 +30,39 @@ export function CampoCategoria({
   tipo,
   valor,
   onChange,
+  descricao,
 }: {
   tipo: "receita" | "despesa"
   valor: string | null
   onChange: (id: string | null) => void
+  /** Descrição digitada: mostra as categorias sugeridas para ela */
+  descricao?: string
 }) {
   const categorias = useCategorias(tipo)
   const [aberto, setAberto] = useState(false)
+  // Aberta pelo "Próximo" de um formulário com fluxo: escolheu, segue para a etapa seguinte
+  const gatilho = useRef<HTMLButtonElement>(null)
+  const [emFluxo, setEmFluxo] = useState(false)
+  function terminar() {
+    setAberto(false)
+    if (!emFluxo) return
+    setEmFluxo(false)
+    // Depois de a janela terminar de fechar (ela devolve o foco ao botão)
+    setTimeout(() => gatilho.current && avancarDe(gatilho.current), 260)
+  }
   const atual = categorias.data?.find((c) => c.id === valor)
   return (
     <>
       <button
+        ref={gatilho}
         type="button"
-        onClick={() => setAberto(true)}
+        data-passo="categoria"
+        data-nome="Categoria"
+        onClick={(e) => {
+          setEmFluxo(e.currentTarget.dataset.emFluxo === "1")
+          delete e.currentTarget.dataset.emFluxo
+          setAberto(true)
+        }}
         className="flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs transition-colors hover:bg-muted/30 disabled:cursor-default disabled:opacity-90 dark:bg-input/30"
       >
         <span className={cn("truncate", !atual && "text-muted-foreground", atual?.nivel && "text-violet-200")}>
@@ -54,7 +76,19 @@ export function CampoCategoria({
             <DialogTitle>Categoria</DialogTitle>
             <DialogDescription>Busque, abra as subcategorias na setinha ou crie uma nova.</DialogDescription>
           </DialogHeader>
-          <ChipsCategoria tipo={tipo} valor={valor} onChange={onChange} />
+          {descricao?.trim() && (
+            <SugestoesCategoria
+              descricao={descricao}
+              valor={valor}
+              soTipo={tipo}
+              tipo={tipo}
+              onEscolher={(c) => {
+                onChange(c.id)
+                terminar()
+              }}
+            />
+          )}
+          <ChipsCategoria tipo={tipo} valor={valor} onChange={onChange} onConcluir={terminar} />
           <DialogFooter className="flex-row">
             <Button
               type="button"
@@ -62,13 +96,13 @@ export function CampoCategoria({
               className="mr-auto"
               onClick={() => {
                 onChange(null)
-                setAberto(false)
+                terminar()
               }}
             >
               Sem categoria
             </Button>
-            <Button type="button" onClick={() => setAberto(false)}>
-              Pronto
+            <Button type="button" onClick={terminar}>
+              {emFluxo ? "Continuar" : "Pronto"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -213,6 +247,7 @@ export function CampoEtiquetas({
             setNova("")
           }
         }}
+        data-passo="etiquetas"
         placeholder="+ etiqueta"
         aria-label="Nova etiqueta"
         className="h-7 w-24 rounded-full border border-dashed bg-transparent px-2.5 text-xs outline-none placeholder:text-muted-foreground focus:border-foreground/40 disabled:opacity-60"

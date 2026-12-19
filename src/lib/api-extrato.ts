@@ -86,6 +86,20 @@ export type ConfigConfirmarPrevisto = {
 }
 export const CONFIRMAR_PREVISTO_PADRAO: ConfigConfirmarPrevisto = { sugerir: true, dias: 15, passos: ["valor", "hora", "data"] }
 
+/** Campos dos formulários completos por onde o "Próximo" passa (na ordem) */
+export type PassoForm = "descricao" | "valor" | "data" | "hora" | "conta" | "cartao" | "tipo" | "categoria" | "entidade" | "situacao" | "observacao" | "etiquetas" | "apelido"
+export type ConfigFluxo = {
+  conta: PassoForm[]
+  cartao: PassoForm[]
+  /** Tela de revisão antes de salvar */
+  revisao: boolean
+}
+export const FLUXO_PADRAO: ConfigFluxo = {
+  conta: ["descricao", "valor", "hora", "categoria"],
+  cartao: ["descricao", "valor", "hora", "categoria"],
+  revisao: true,
+}
+
 /** Filtros do Extrato (a ordem é personalizável) */
 export type FiltroExtrato = "todos" | "entradas" | "saidas" | "transferencias" | "faturas" | "iphone" | "semClassificacao" | "semHora" | "trocas" | "categoria"
 export const FILTROS_EXTRATO: { id: FiltroExtrato; nome: string }[] = [
@@ -179,6 +193,7 @@ export type Configuracoes = {
   dataAoConfirmar: "perguntar" | "hoje" | "manter"
   /** Adição rápida: sugerir previstos parecidos e o que pedir ao confirmar um deles */
   confirmarPrevisto: ConfigConfirmarPrevisto
+  fluxoFormulario: ConfigFluxo
   /** Ao escolher ou criar categoria pela busca: fecha o teclado e rola até o fim (botões) */
   fecharTecladoCategoria: boolean
   /** Brick: como agrupar as Vendas por padrão */
@@ -289,7 +304,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, layoutBrick: null, deslizarPaginas: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, layoutBrick: null, deslizarPaginas: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, fluxoFormulario: FLUXO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       aplicarPosicaoAcoes() // posição/visibilidade da barra dos formulários pode ter vindo de outro aparelho
@@ -332,6 +347,7 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         notificacoesAuto: mapa.get("notificacoes_auto") ?? null,
         telaInicial: typeof mapa.get("tela_inicial") === "string" ? (mapa.get("tela_inicial") as string) : "/",
         dataAoConfirmar: (mapa.get("data_ao_confirmar") as Configuracoes["dataAoConfirmar"] | undefined) ?? "perguntar",
+        fluxoFormulario: { ...FLUXO_PADRAO, ...((mapa.get("fluxo_formulario") as Partial<ConfigFluxo> | undefined) ?? {}) },
         confirmarPrevisto: { ...CONFIRMAR_PREVISTO_PADRAO, ...((mapa.get("confirmar_previsto") as Partial<ConfigConfirmarPrevisto> | undefined) ?? {}) },
         tempoAplicar: mapa.has("tempo_aplicar") ? Number(mapa.get("tempo_aplicar")) || 0 : 2.5,
         ordemFiltrosExtrato: ordemFiltros(mapa.get("ordem_filtros_extrato")),

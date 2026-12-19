@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { BotaoFluxo } from "@/components/ConfigFluxo";
+import { RevisaoLancamento, type LinhaRevisao } from "@/components/RevisaoLancamento";
+import { useCategoriasTodas } from "@/lib/api-config";
+import { FLUXO_PADRAO, useConfiguracoes } from "@/lib/api-extrato";
+import { editarDaRevisao } from "@/lib/editarDaRevisao";
 import { PistaDoUltimo, ValorDoUltimo } from "@/components/PistaDoUltimo";
 import { CAMPOS_AUTOMATICOS, lembrarUltimas, type CampoAutomatico } from "@/lib/preenchimentoRapido";
 import { usePreenchimento } from "@/lib/usePreenchimento";
@@ -120,6 +126,7 @@ export type EstadoForm = {
 };
 
 export function LancamentoDialog(props: Props) {
+  const fluxo = useConfiguracoes().data?.fluxoFormulario ?? FLUXO_PADRAO;
   // O que ainda não foi salvo, informado pelo formulário
   const naoSalvos = useRef<NaoSalvos>({ lista: 0, formulario: false });
   const [confirmando, setConfirmando] = useState<NaoSalvos | null>(null);
@@ -160,7 +167,7 @@ export function LancamentoDialog(props: Props) {
         open={props.open}
         onOpenChange={(o) => (o ? props.onOpenChange(true) : pedirParaFechar())}
       >
-        <DialogContent className="overflow-x-hidden overflow-y-auto sm:max-w-lg">
+        <DialogContent data-fluxo={fluxo.conta.join(",")} className="overflow-x-hidden overflow-y-auto sm:max-w-lg">
           {props.open && (
             <LancamentoForm
               key={geracao}
@@ -259,6 +266,9 @@ function LancamentoForm({
   onRecomecar: () => void;
 }) {
   const criar = useCriarLancamentos();
+  const comRevisao = (useConfiguracoes().data?.fluxoFormulario ?? FLUXO_PADRAO).revisao;
+  const [revisando, setRevisando] = useState(false);
+  const nomesCategorias = useCategoriasTodas().data;
   const descricaoRef = useRef<HTMLInputElement>(null);
   // Rascunho guardado ao sair ("Salvar rascunho"): o formulário volta como estava
   const [salvo] = useState(() =>
@@ -460,10 +470,57 @@ function LancamentoForm({
     }
   }
 
+  if (revisando) {
+    const cat = nomesCategorias?.find((c) => c.id === categoriaId);
+    const pai = cat?.categoria_pai_id ? nomesCategorias?.find((c) => c.id === cat.categoria_pai_id) : null;
+    const horaTexto = horaDoForm(hora, data);
+    const linhas: LinhaRevisao[] = [
+      { passo: "conta", rotulo: "Conta", valor: (contas ?? [conta]).find((c) => c.id === contaId)?.nome ?? conta.nome },
+      { passo: "categoria", rotulo: "Categoria", valor: cat ? (pai ? `${pai.nome} › ${cat.nome}` : cat.nome) : "Sem categoria", falta: !cat },
+      { passo: "data", rotulo: "Data", valor: data === hojeISO() ? `Hoje (${dataCurta(data)})` : `${dataCurta(data)}/${data.slice(0, 4)}` },
+      ...(temColunaHora() ? [{ passo: "hora", rotulo: "Hora", valor: horaTexto ?? "Sem hora" }] : []),
+      { passo: "entidade", rotulo: "De quem", valor: entidade === "empresa" ? "Empresa" : "Pessoal" },
+      { passo: "situacao", rotulo: "Situação", valor: statusEfetivo === "pendente" ? "Previsto" : "Confirmado" },
+      ...(observacao.trim() ? [{ passo: "observacao", rotulo: "Observação", valor: observacao.trim() }] : []),
+      ...(etiquetas.length ? [{ passo: "etiquetas", rotulo: "Etiquetas", valor: etiquetas.join(", ") }] : []),
+      ...(emprestado ? [{ passo: "emprestimo", rotulo: "Empréstimo / troca", valor: emprestimoCom.trim() }] : []),
+      ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `${ocorrencias.length}x, até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
+    ];
+    return (
+      <RevisaoLancamento
+        atual={formValido ? { tipo: receita ? "Receita" : "Despesa", nome: descricao.trim(), valor: valor!, entrada: receita } : null}
+        linhas={linhas}
+        lista={rascunhos.map((r) => {
+          const qtd = datasDaRecorrencia(r.data, r.recorrenteAte).length;
+          return {
+            chave: r.chave,
+            nome: r.descricao,
+            detalhe: [dataCurta(r.data), (contas ?? []).find((c) => c.id === r.conta_id)?.nome, nomesCategorias?.find((c) => c.id === r.categoria_id)?.nome ?? "sem categoria", r.status === "pendente" && "previsto", qtd > 1 && `${qtd}x`].filter(Boolean).join(" · "),
+            valor: r.valor,
+            entrada: r.natureza === "receita",
+          };
+        })}
+        salvando={salvando}
+        onVoltar={() => setRevisando(false)}
+        onEditar={(passo) => editarDaRevisao(passo, setRevisando)}
+        onOutro={() => {
+          flushSync(() => {
+            adicionarALista();
+            setRevisando(false);
+          });
+          descricaoRef.current?.focus();
+        }}
+        onSalvar={() => void salvar()}
+      />
+    );
+  }
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Novos lançamentos</DialogTitle>
+        <DialogTitle className="flex items-center gap-1">
+          Novos lançamentos <BotaoFluxo modo="conta" />
+        </DialogTitle>
         <DialogDescription>
           Preencha, toque em “Adicionar à lista” e repita. No fim, salve todos
           de uma vez.
@@ -478,10 +535,11 @@ function LancamentoForm({
         }}
       >
         <SecaoForm titulo="Lançamento">
-          <div className="grid gap-2">
+          <div data-campo className="grid gap-2">
             <Label htmlFor="lanc-descricao">Descrição</Label>
             <Input
               id="lanc-descricao"
+              data-passo="descricao"
               ref={descricaoRef}
               autoComplete="off"
               // Só sobe o teclado se a descrição está vazia (lançamento novo); numa edição, não
@@ -503,10 +561,11 @@ function LancamentoForm({
           </div>
 
           <div className="grid grid-cols-2 items-start gap-3">
-            <div className="grid gap-2">
+            <div data-campo className="grid gap-2">
               <Label htmlFor="lanc-valor">Valor</Label>
               <MoneyInput
                 id="lanc-valor"
+                data-passo="valor"
                 value={valor}
                 onValueChange={setValor}
                 placeholder="0,00"
@@ -517,6 +576,7 @@ function LancamentoForm({
               <Label htmlFor="lanc-data">Data</Label>
               <Input
                 id="lanc-data"
+                data-passo="data"
                 type="date"
                 value={data}
                 onChange={(e) => setData(e.target.value)}
@@ -527,7 +587,7 @@ function LancamentoForm({
           {temColunaHora() && (
             <div className="grid gap-2">
               <Label htmlFor="lanc-hora">Hora</Label>
-              <CampoHoraNovo id="lanc-hora" value={hora} onChange={setHora} data={data} />
+              <CampoHoraNovo id="lanc-hora" data-passo="hora" value={hora} onChange={setHora} data={data} />
             </div>
           )}
         </SecaoForm>
@@ -537,6 +597,8 @@ function LancamentoForm({
             <ToggleGroup
               type="single"
               variant="outline"
+              data-passo="conta"
+              data-nome="Conta"
               value={contaId}
               onValueChange={(v) => {
                 if (!v) return;
@@ -563,6 +625,8 @@ function LancamentoForm({
           <ToggleGroup
             type="single"
             variant="outline"
+            data-passo="tipo"
+            data-nome="Despesa ou receita"
             value={natureza}
             onValueChange={(v) => {
               if (!v) return;
@@ -594,6 +658,8 @@ function LancamentoForm({
               <ToggleGroup
                 type="single"
                 variant="outline"
+                data-passo="situacao"
+                data-nome="Situação"
                 value={statusEfetivo}
                 onValueChange={(v) => v && setStatus(v as "pendente" | "pago")}
                 className="w-full"
@@ -611,6 +677,8 @@ function LancamentoForm({
               <ToggleGroup
                 type="single"
                 variant="outline"
+                data-passo="entidade"
+                data-nome="De quem"
                 value={entidade}
                 onValueChange={(v) => {
                   if (!v) return;
@@ -636,6 +704,7 @@ function LancamentoForm({
               <Label>Categoria</Label>
               <CampoCategoria
                 tipo={natureza}
+                descricao={descricao}
                 valor={categoriaId === SEM_CATEGORIA ? null : categoriaId}
                 onChange={(v) => {
                   setCategoriaId(v ?? SEM_CATEGORIA);
@@ -647,6 +716,7 @@ function LancamentoForm({
               <Label htmlFor="lanc-obs">Observação</Label>
               <Input
                 id="lanc-obs"
+                data-passo="observacao"
                 autoComplete="off"
                 placeholder="Opcional"
                 value={observacao}
@@ -663,7 +733,7 @@ function LancamentoForm({
 
         <SecaoForm titulo="Opções">
           {temEmprestimos() && (
-            <div className="grid gap-3 rounded-lg border p-3">
+            <div data-passo="emprestimo" className="grid gap-3 rounded-lg border p-3">
               <div className="flex items-center justify-between gap-3">
                 <Label
                   htmlFor="lanc-emp"
@@ -771,7 +841,7 @@ function LancamentoForm({
             </div>
           )}
 
-          <div className="grid gap-3 rounded-lg border p-3">
+          <div data-passo="repetir" className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-3">
               <Label
                 htmlFor="lanc-rec"
@@ -916,13 +986,18 @@ function LancamentoForm({
           </Button>
           <Button
             type="button"
-            onClick={() => void salvar()}
+            data-concluir={comRevisao ? "Revisar" : "Salvar"}
+            onClick={() => (comRevisao ? setRevisando(true) : void salvar())}
             disabled={
               paraSalvar.length === 0 || salvando || (!formVazio && !formValido)
             }
           >
             {salvando
               ? "Salvando..."
+              : comRevisao
+                ? paraSalvar.length > 1
+                  ? `Revisar (${paraSalvar.length})`
+                  : "Revisar"
               : paraSalvar.length > 1
                 ? `Salvar todos (${paraSalvar.length})`
                 : "Salvar"}
