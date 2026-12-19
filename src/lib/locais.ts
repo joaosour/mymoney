@@ -7,7 +7,7 @@ export type LocalConhecido = PontoGeo & { id: string; nome: string; raio: number
 /** Posição do aparelho, com a margem de erro em metros */
 export type Posicao = PontoGeo & { precisao: number }
 
-export const RAIOS_LOCAL = [100, 200, 300, 500, 1000, 2000]
+export const RAIOS_LOCAL = [50, 100, 200, 300, 500, 1000, 2000]
 export const RAIO_PADRAO = 200
 
 /** Distância em km entre dois pontos */

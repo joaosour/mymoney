@@ -1240,18 +1240,20 @@ function ChaveAbrirRapida() {
   const porLocal = cfg?.quando === "local"
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center rounded-lg border text-[11px] leading-tight text-muted-foreground">
-        {/* Texto e ícone abrem os ajustes (manual ou automático por local) */}
-        <button type="button" onClick={() => setAjustes(true)} aria-label="Ajustar quando a adição rápida abre com o app" className="flex h-full items-center gap-1 rounded-lg px-1.5 text-right active:bg-muted/60">
-          <MapPinIcon className={cn("size-3.5 shrink-0", porLocal && "text-sky-300")} />
-          <span>
-            Abrir
-            <br />
-            {porLocal ? <span className="text-sky-300">automático</span> : "com o app"}
-          </span>
+      {/* Mesma altura dos botões ao lado; o texto e o alfinete abrem os ajustes */}
+      <div className={cn("flex h-7 shrink-0 items-center rounded-lg border", porLocal && "border-sky-500/40 bg-sky-500/10")}>
+        <button
+          type="button"
+          onClick={() => setAjustes(true)}
+          aria-label="Ajustar quando a adição rápida abre com o app"
+          title={porLocal ? "O lançamento rápido abre sozinho fora dos seus locais" : "Abrir o lançamento rápido junto com o app"}
+          className={cn("flex h-full items-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap active:bg-muted/60", porLocal ? "text-sky-200" : "text-muted-foreground")}
+        >
+          <MapPinIcon className="size-3.5 shrink-0" />
+          {porLocal ? "Automático" : "Abrir"}
         </button>
         {!porLocal && (
-          <Switch size="sm" className="mr-1.5" checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
+          <Switch size="sm" className="mr-2" checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
         )}
       </div>
       <Sheet open={ajustes} onOpenChange={setAjustes}>

@@ -244,7 +244,7 @@ function LocalDialog({ inicial, primeiro, onFechar, onSalvar }: { inicial: Local
           {erroGps !== null && erroGps > raio / 2 && <p className="text-xs text-amber-300">Localização aproximada (erro de até {textoDistancia(erroGps)}): confira o ponto no mapa.</p>}
           <div className="grid gap-1.5">
             <p className="text-sm font-medium">Raio</p>
-            <div className="grid grid-cols-6 gap-1 rounded-xl border p-1">
+            <div className="grid grid-cols-7 gap-0.5 rounded-xl border p-1">
               {RAIOS_LOCAL.map((r) => (
                 <button key={r} type="button" aria-pressed={raio === r} onClick={() => setRaio(r)} className={cn("rounded-lg py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground", raio === r && "bg-primary text-primary-foreground")}>
                   {r < 1000 ? `${r} m` : `${r / 1000} km`}

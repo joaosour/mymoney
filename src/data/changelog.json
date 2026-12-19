@@ -2,6 +2,15 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Início: botão de abrir automático alinhado; raio de 50 metros",
+    "itens": [
+      "O botão tem a mesma altura dos outros e o texto numa linha só; no automático, fica azul",
+      "Novo raio de 50 m para os locais da adição rápida"
+    ]
+  },
+  {
+    "hash": "f4f2a7c",
+    "data": "2026-12-19",
     "titulo": "Configurações: os botões abrem direto na opção certa",
     "itens": [
       "O botão do lançamento rápido leva às opções da adição rápida (ou às de confirmar previstos, se for o caso)",
