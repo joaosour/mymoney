@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 import { BadgeCheckIcon, HandCoinsIcon, PencilIcon, PlusIcon, SlidersHorizontalIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { CampoHoraNovo, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { AvisoAntesDoSaldoInicial } from "@/components/AvisoAntesDoSaldoInicial"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,7 @@ import { diferenca as difDe, useConferencia, type ItemConferencia } from "@/lib/
 import { competenciaDaData, dataCurta, dataDentroDaFatura, hojeISO, somarDias } from "@/lib/datas"
 import { recarregarTudo } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
-import { compararRecentes, temEmprestimos } from "@/lib/hora"
+import { compararRecentes, temColunaHora, temEmprestimos } from "@/lib/hora"
 import { cn } from "@/lib/utils"
 import { CompraDialog, type CompraPronta, type EstadoCompra } from "@/pages/faturas/CompraDialog"
 import { LancamentoDialog, type EstadoForm } from "@/pages/lancamentos/LancamentoDialog"
@@ -27,6 +28,8 @@ type Linha = {
   valor: number | null
   positivo: boolean
   data: string
+  /** "HH:MM"; vazio = agora, se a data for hoje */
+  hora: string
   /** Empréstimo / troca: vai para o Acerto de contas, com quem */
   outra: boolean
   pessoa: string
@@ -43,6 +46,7 @@ const novaLinha = (campos: Partial<Linha>): Linha => ({
   valor: null,
   positivo: true,
   data: hojeISO(),
+  hora: "",
   outra: false,
   pessoa: "",
   ...campos,
@@ -77,7 +81,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   const falta = r2(diferenca - somado)
   const fecha = Math.abs(falta) < 0.005
   const piorou = Math.abs(falta) > Math.abs(diferenca) + 0.005
-  const validas = linhas.filter((l) => l.descricao.trim() && l.valor && l.valor > 0 && (!l.outra || l.pessoa.trim()))
+  const validas = linhas.filter((l) => l.descricao.trim() && l.valor && l.valor > 0 && horaAceita(l.hora) && (!l.outra || l.pessoa.trim()))
   const rotulos = ehConta ? (["Entrada", "Saída"] as const) : (["Compra", "Estorno"] as const)
   const podeOutra = temEmprestimos()
   // Data que faz a compra cair nesta fatura, qualquer que seja a data dela
@@ -114,6 +118,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             descricao: l.descricao.trim(),
             valor: l.valor!,
             data: l.data,
+            hora: horaDoForm(l.hora, l.data),
             status: l.data > hoje ? ("pendente" as const) : ("pago" as const),
             categoria_id: null,
             entidade: item.conta.entidade_padrao ?? "pessoal",
@@ -134,6 +139,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             credito: !l.positivo,
             valor: l.valor!,
             data: l.data,
+            hora: horaDoForm(l.hora, l.data),
             data_processamento: naFatura,
             categoria_id: null,
             entidade: "pessoal",
@@ -314,6 +320,9 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
                     </Button>
                   )}
                 </div>
+                {temColunaHora() && (
+                  <CampoHoraNovo value={l.hora} onChange={(v) => mudar(l.id, { hora: v })} data={l.data} atalhos={false} className="h-9 text-sm" aria-label="Hora (opcional)" />
+                )}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {podeOutra && (
                     // O mesmo "Empréstimo / troca" do formulário completo (aqui só com o nome)
@@ -402,6 +411,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             descricao: completo.descricao,
             valor: completo.valor,
             data: completo.data,
+            hora: completo.hora,
             emprestado: completo.outra,
             emprestimoCom: completo.outra ? completo.pessoa.trim() : "",
           }}
@@ -410,6 +420,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
               descricao: estado.descricao,
               valor: estado.valor,
               data: estado.data,
+              hora: estado.hora,
               positivo: estado.natureza === "receita",
               outra: estado.emprestado,
               pessoa: estado.emprestimoCom,
@@ -436,6 +447,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
               // Parcelada: nesta fatura entra só a parcela atual
               valor: pronto ? pronto.dados.valor : estado.valor,
               data: estado.data,
+              hora: estado.hora,
               positivo: !estado.credito,
               form: estado,
               compra: pronto ?? undefined,
@@ -447,6 +459,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             valor: completo.valor,
             credito: !completo.positivo,
             data: completo.data,
+            hora: completo.hora,
             // Data fora desta fatura: mantém a compra nela
             ...(naFatura && competenciaDaData(completo.data, item.cartao.dia_fechamento) !== item.fatura.competencia ? { outraData: true, processamento: naFatura } : {}),
           }}

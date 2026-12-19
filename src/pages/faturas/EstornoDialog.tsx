@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import {
@@ -40,13 +41,14 @@ function EstornoForm({ origem, cartao, onClose }: { origem: Transacao; cartao: C
   const estornar = useRegistrarEstorno()
   const [valor, setValor] = useState<number | null>(origem.valor)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
 
-  const valido = !!valor && valor > 0 && valor <= origem.valor && !!data
+  const valido = !!valor && valor > 0 && valor <= origem.valor && !!data && horaAceita(hora)
 
   async function salvar() {
     if (!valido) return
     try {
-      await estornar.mutateAsync({ origem, valor: valor!, data })
+      await estornar.mutateAsync({ origem, valor: valor!, data, hora: horaDoForm(hora, data) })
       toast.success("Estorno registrado")
       onClose()
     } catch (e) {
@@ -79,6 +81,7 @@ function EstornoForm({ origem, cartao, onClose }: { origem: Transacao; cartao: C
             <Input id="data-estorno" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="hora-estorno" value={hora} onChange={setHora} data={data} />
         {valor != null && valor > origem.valor && (
           <p className="text-sm text-destructive">O estorno não pode ser maior que a compra.</p>
         )}

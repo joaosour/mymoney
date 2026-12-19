@@ -1,4 +1,5 @@
 // Peças do Acerto de contas usadas em mais de uma tela (fatura, registro, página do acerto).
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { NomeTransacao, combinaTransacao } from "@/components/Pecas"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -584,6 +585,7 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
   const invalidar = useInvalidarAcerto()
   const [valor, setValor] = useState<number | null>(falta || emp.valor)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [de, setDe] = useState(emp.devedor_conta_id ?? FORA)
   const [para, setPara] = useState(emp.credor_conta_id ?? FORA)
   const qc = useQueryClient()
@@ -614,13 +616,13 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
   })
   // Quem devolve precisa ter o dinheiro
   const semSaldo = !!contaDe && saldo.data !== undefined && !!valor && valor > saldo.data + 0.005
-  const valido = !!valor && valor > 0 && ehDataValida(data) && (de !== FORA || para !== FORA) && de !== para && !semSaldo
+  const valido = !!valor && valor > 0 && ehDataValida(data) && horaAceita(hora) && (de !== FORA || para !== FORA) && de !== para && !semSaldo
 
   async function salvar() {
     setSalvando(true)
     try {
       const formaTexto = [forma, detalhe.trim()].filter(Boolean).join(" · ") || null
-      const r = await registrarDevolucao(emp, { valor: valor!, data, deContaId: de === FORA ? null : de, paraContaId: para === FORA ? null : para, forma: formaTexto })
+      const r = await registrarDevolucao(emp, { valor: valor!, data, hora: horaDoForm(hora, data), deContaId: de === FORA ? null : de, paraContaId: para === FORA ? null : para, forma: formaTexto })
       await invalidar()
       const nome = (id: string) => contas.data?.find((c) => c.id === id)?.nome ?? "fora do app"
       const quitou = valor! >= falta - 0.005
@@ -674,6 +676,7 @@ function FormDevolucao({ emp, falta, onFechar }: { emp: Emprestimo; falta: numbe
             <Input id="dev-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="dev-hora" value={hora} onChange={setHora} data={data} />
         <div className="grid gap-1.5">
           <Label>Como foi pago</Label>
           <div className="grid grid-cols-[repeat(4,minmax(0,1fr))] gap-1.5">

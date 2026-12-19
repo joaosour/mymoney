@@ -414,6 +414,7 @@ export async function moverDinheiro({
   valor,
   data,
   descricao,
+  hora: horaDada,
   entidade = "pessoal",
   emprestimo,
 }: {
@@ -422,11 +423,13 @@ export async function moverDinheiro({
   valor: number
   data: string
   descricao: string
+  /** "HH:MM" ou null (sem hora); sem o campo: agora, se a data for hoje */
+  hora?: string | null
   entidade?: Entidade
   emprestimo?: { id: string; papel: "origem" | "devolucao" }
 }): Promise<{ ids: string[]; deltas: Delta[] }> {
   const status = data > hojeISO() ? "pendente" : "pago"
-  const hora = data === hojeISO() ? horaAgora() : null
+  const hora = horaDada !== undefined ? horaDada : data === hojeISO() ? horaAgora() : null
   const vinculo = deContaId && paraContaId ? crypto.randomUUID() : null
   const extra = emprestimo ? { emprestimo_id: emprestimo.id, emprestimo_papel: emprestimo.papel } : {}
   const linhas: Record<string, unknown>[] = []
@@ -448,13 +451,14 @@ export async function moverDinheiro({
 /** Registra uma devolução (cria os registros ligados ao empréstimo e atualiza a quitação) */
 export async function registrarDevolucao(
   emp: Emprestimo,
-  { valor, data, deContaId, paraContaId, forma }: { valor: number; data: string; deContaId: string | null; paraContaId: string | null; forma?: string | null },
+  { valor, data, hora, deContaId, paraContaId, forma }: { valor: number; data: string; hora?: string | null; deContaId: string | null; paraContaId: string | null; forma?: string | null },
 ) {
   const r = await moverDinheiro({
     deContaId,
     paraContaId,
     valor,
     data,
+    hora,
     descricao: forma ? `Devolução (${forma}): ${emp.descricao}` : `Devolução: ${emp.descricao}`,
     emprestimo: { id: emp.id, papel: "devolucao" },
   })
@@ -505,6 +509,7 @@ export async function pagarFaturaComFontes({
   contaId,
   valor,
   data,
+  hora,
   fontes,
   contas,
   cobertura,
@@ -514,6 +519,8 @@ export async function pagarFaturaComFontes({
   contaId: string
   valor: number
   data: string
+  /** Hora do pagamento (e das transferências criadas para ele); sem o campo: agora, se a data for hoje */
+  hora?: string | null
   fontes: FonteNova[]
   contas: Conta[]
   cobertura?: CoberturaFatura | null
@@ -528,7 +535,7 @@ export async function pagarFaturaComFontes({
       if (!f.valor || f.valor <= 0 || f.deContaId === contaId) continue
       // Carteira sem o dinheiro todo: de onde veio o dinheiro que estava na mão
       if (f.entradaCarteira && f.entradaCarteira.valor > 0) {
-        const r = await moverDinheiro({ deContaId: null, paraContaId: f.deContaId, valor: f.entradaCarteira.valor, data, descricao: f.entradaCarteira.descricao || "Dinheiro na carteira" })
+        const r = await moverDinheiro({ deContaId: null, paraContaId: f.deContaId, valor: f.entradaCarteira.valor, data, hora, descricao: f.entradaCarteira.descricao || "Dinheiro na carteira" })
         reg.transacoes.push(...r.ids)
         reg.deltas.push(...r.deltas)
         reg.resumo.push(`Entrada de ${fmt(f.entradaCarteira.valor)} na carteira`)
@@ -556,6 +563,7 @@ export async function pagarFaturaComFontes({
           paraContaId: contaId,
           valor: f.valor,
           data,
+          hora,
           descricao: `Para pagar ${descricao}`,
           emprestimo: emprestimoId ? { id: emprestimoId, papel: "origem" } : undefined,
         })
@@ -585,7 +593,7 @@ export async function pagarFaturaComFontes({
         .insert(
           comHora(
             { id: pagamentoId, natureza: "pagamento_fatura", descricao, valor, data, status: "pago", conta_id: contaId, fatura_paga_id: faturaId, entidade: "pessoal" },
-            data === hojeISO() ? horaAgora() : null,
+            hora !== undefined ? hora : data === hojeISO() ? horaAgora() : null,
           ),
         ),
     )

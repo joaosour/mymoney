@@ -3,6 +3,7 @@
 // Um pedido pode ter vários aparelhos, várias transações (compra, frete, adicional) e reembolsos.
 import { useQuery } from "@tanstack/react-query"
 
+import { comHora } from "@/lib/hora"
 import { atualizarProduto, criarProduto, custoGravavel, emEstoque, type ProdutoBrick } from "@/lib/api-brick"
 import { hojeISO } from "@/lib/datas"
 import { supabase } from "@/lib/supabase"
@@ -492,7 +493,7 @@ export async function desligarPagamento(id: number) {
 /** Cria um lançamento na conta (frete, reembolso...) já ligado ao pedido */
 export async function criarTransacaoNoPedido(
   pedido: Pedido,
-  dados: { tipo: TipoPagamento; valor: number; data: string; contaId: string; descricao: string },
+  dados: { tipo: TipoPagamento; valor: number; data: string; hora?: string | null; contaId: string; descricao: string },
 ) {
   const entrada = TIPOS_NO_PEDIDO.find((t) => t.tipo === dados.tipo)?.entrada ?? false
   const linha = {
@@ -506,7 +507,7 @@ export async function criarTransacaoNoPedido(
     etiquetas: ["iPhone"],
     observacao: `Pedido #${pedido.id}${pedido.fornecedor_nome ? ` · ${pedido.fornecedor_nome}` : ""}`,
   }
-  const criada = checar(await db().from("transacoes").insert(linha).select("*").single()) as unknown as Transacao
+  const criada = checar(await db().from("transacoes").insert(comHora(linha, dados.hora)).select("*").single()) as unknown as Transacao
   await ligarTransacao({ pedidoId: pedido.id }, dados.tipo, { ...criada, valor: Number(criada.valor) }, dados.valor)
   return criada
 }

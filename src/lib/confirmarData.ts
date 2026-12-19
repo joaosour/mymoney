@@ -13,6 +13,13 @@ function modoAtual(): ModoDataConfirmar {
   return lerCache<{ dataAoConfirmar?: ModoDataConfirmar }>("configuracoes")?.dataAoConfirmar ?? "perguntar"
 }
 
+/** Data que já vem preenchida na janela de confirmar (ConfirmarPrevisto), conforme Configurações */
+export function dataInicialAoConfirmar(dataAtual: string): string {
+  const modo = modoAtual()
+  const destaque = lerCache<{ destaqueDataConfirmar?: "hoje" | "manter" }>("configuracoes")?.destaqueDataConfirmar ?? "hoje"
+  return modo === "hoje" || (modo === "perguntar" && destaque === "hoje") ? hojeISO() : dataAtual
+}
+
 /**
  * Data a usar ao confirmar: a de hoje ou a original. Se a data já é hoje, não pergunta.
  * `qtd` > 1 ajusta o texto para vários registros.

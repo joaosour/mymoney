@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Link2Icon, UnlinkIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { perguntar } from "@/components/Pergunta"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -18,6 +19,7 @@ import { ehEntrada, nomeDe, type Transacao } from "@/lib/tipos"
 export function JuntarRecebimentoDialog({ itens, onFechar, onFeito }: { itens: Transacao[]; onFechar: () => void; onFeito: () => void }) {
   const recarregar = useRecarregarLancamentos()
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [salvando, setSalvando] = useState(false)
   const motivo = motivoParaNaoJuntar(itens)
   const entrada = itens.length > 0 && ehEntrada(itens[0].natureza)
@@ -28,7 +30,7 @@ export function JuntarRecebimentoDialog({ itens, onFechar, onFeito }: { itens: T
     setSalvando(true)
     try {
       const marco = await marcoSeguro()
-      await juntarRecebimento(itens, data)
+      await juntarRecebimento(itens, data, horaDoForm(hora, data))
       await recarregar()
       avisarComDesfazer(`${itens.length} lançamentos unidos em ${formatarMoeda(total)}`, marco)
       onFeito()
@@ -71,12 +73,13 @@ export function JuntarRecebimentoDialog({ itens, onFechar, onFeito }: { itens: T
             Ao importar o extrato, o movimento de {formatarMoeda(total)} é reconhecido como já lançado.
           </p>
         </div>
+        <LinhaHora id="rj-hora" value={hora} onChange={setHora} data={data} />
         {motivo && <p className="text-xs text-rose-400">{motivo}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button disabled={!!motivo || !ehDataValida(data) || salvando} onClick={() => void confirmar()}>
+          <Button disabled={!!motivo || !ehDataValida(data) || !horaAceita(hora) || salvando} onClick={() => void confirmar()}>
             <Link2Icon /> Unir
           </Button>
         </DialogFooter>

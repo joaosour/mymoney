@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { CheckIcon, CreditCardIcon, LandmarkIcon, LinkIcon, PlusIcon, TriangleAlertIcon, TruckIcon, Unlink2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { barrarSe, NomeTransacao } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
@@ -234,13 +235,14 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
   const [tipo, setTipo] = useState<TipoPagamento>("frete")
   const [valor, setValor] = useState<number | null>(null)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [contaId, setContaId] = useState<string>("")
   const [descricao, setDescricao] = useState("")
   const [salvando, setSalvando] = useState(false)
   const conta = contaId || lista[0]?.id || ""
   const padrao = `${rotuloDoTipo(tipo)} pedido #${pedido.id}${pedido.fornecedor_nome ? ` · ${pedido.fornecedor_nome}` : ""}`
   const entrada = TIPOS_NO_PEDIDO.find((t) => t.tipo === tipo)?.entrada
-  const motivos = [!valor || valor <= 0 ? "informe o valor" : null, !ehDataValida(data) ? "data inválida" : null, !conta ? "escolha a conta" : null]
+  const motivos = [!valor || valor <= 0 ? "informe o valor" : null, !ehDataValida(data) ? "data inválida" : null, !horaAceita(hora) ? "hora inválida" : null, !conta ? "escolha a conta" : null]
 
   return (
     <>
@@ -271,6 +273,7 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
             <Input id="nt-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="nt-hora" value={hora} onChange={setHora} data={data} />
         <div className="grid gap-1.5">
           <Label>Conta</Label>
           <Select value={conta} onValueChange={setContaId}>
@@ -301,7 +304,7 @@ function NovaTransacao({ pedido, onFechar, onCriada }: { pedido: Pedido; onFecha
           disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
-            void criarTransacaoNoPedido(pedido, { tipo, valor: valor!, data, contaId: conta, descricao: descricao.trim() || padrao })
+            void criarTransacaoNoPedido(pedido, { tipo, valor: valor!, data, hora: horaDoForm(hora, data), contaId: conta, descricao: descricao.trim() || padrao })
               .then(onCriada)
               .then(() => {
                 toast.success(entrada ? "Entrada criada e ligada ao pedido" : "Saída criada e ligada ao pedido")

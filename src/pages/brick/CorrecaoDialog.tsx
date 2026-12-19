@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { barrarSe } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -23,7 +24,7 @@ export function CorrecaoDialog({
   compras: Compra[] | null
   onFechar: () => void
   onFeito: () => void
-  lancar: (ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string }) => Promise<void>
+  lancar: (ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string; hora?: string | null }) => Promise<void>
 }) {
   return (
     <Dialog open={!!compras} onOpenChange={(o) => !o && onFechar()}>
@@ -32,7 +33,7 @@ export function CorrecaoDialog({
   )
 }
 
-function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFechar: () => void; onFeito: () => void; lancar: (ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string }) => Promise<void> }) {
+function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFechar: () => void; onFeito: () => void; lancar: (ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string; hora?: string | null }) => Promise<void> }) {
   const invalidar = useInvalidarTudo()
   const contas = useContas()
   const todas = contas.data ?? []
@@ -41,11 +42,12 @@ function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFec
   const [origem, setOrigem] = useState("")
   const [destino, setDestino] = useState("")
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [salvando, setSalvando] = useState(false)
   const total = Math.round(compras.reduce((a, c) => a + c.total, 0) * 100) / 100
   const de = origem || pessoais[0]?.id || todas[0]?.id || ""
   const para = destino || empresa[0]?.id || todas[0]?.id || ""
-  const motivos = [!de ? "escolha a conta de origem" : null, !para ? "escolha a conta da empresa" : null, de && de === para ? "origem e destino precisam ser contas diferentes" : null, !ehDataValida(data) ? "data inválida" : null]
+  const motivos = [!de ? "escolha a conta de origem" : null, !para ? "escolha a conta da empresa" : null, de && de === para ? "origem e destino precisam ser contas diferentes" : null, !ehDataValida(data) ? "data inválida" : null, !horaAceita(hora) ? "hora inválida" : null]
 
   const Escolha = ({ rotulo, valor, onChange, lista }: { rotulo: string; valor: string; onChange: (v: string) => void; lista: typeof todas }) => (
     <div className="grid gap-1.5">
@@ -78,6 +80,7 @@ function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFec
           <Label htmlFor="co-data">Data</Label>
           <Input id="co-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
         </div>
+        <LinhaHora id="co-hora" value={hora} onChange={setHora} data={data} />
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
@@ -87,7 +90,7 @@ function Form({ compras, onFechar, onFeito, lancar }: { compras: Compra[]; onFec
           disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
-            void lancar(compras.flatMap((c) => c.parcelas.map((x) => x.id)), total, { contaOrigemId: de, contaEmpresaId: para, data })
+            void lancar(compras.flatMap((c) => c.parcelas.map((x) => x.id)), total, { contaOrigemId: de, contaEmpresaId: para, data, hora: horaDoForm(hora, data) })
               .then(() => invalidar())
               .then(() => {
                 toast.success("Correção lançada", { description: `${formatarMoeda(total)} da sua conta para a empresa` })

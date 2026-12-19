@@ -504,7 +504,7 @@ export function useImportarExtrato() {
           checar(
             await db()
               .from("transacoes")
-              .update({ status: "pago", data: m.data, valor: Math.abs(m.valor), id_externo: m.idExterno, importacao_id: importacao.id })
+              .update(comHora({ status: "pago", data: m.data, valor: Math.abs(m.valor), id_externo: m.idExterno, importacao_id: importacao.id }, m.hora))
               .eq("id", m.previstoId!),
           )
         }
@@ -514,7 +514,7 @@ export function useImportarExtrato() {
         for (const m of juntos) {
           const recebimento_id = crypto.randomUUID()
           const ids = m.previstosJuntos!.map((p) => p.id)
-          checar(await db().from("transacoes").update({ status: "pago", data: m.data, recebimento_id, importacao_id: importacao.id }).in("id", ids))
+          checar(await db().from("transacoes").update(comHora({ status: "pago", data: m.data, recebimento_id, importacao_id: importacao.id }, m.hora)).in("id", ids))
           if (m.idExterno) checar(await db().from("transacoes").update({ id_externo: m.idExterno }).eq("id", ids[0]))
         }
 

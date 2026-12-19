@@ -377,9 +377,9 @@ export function useMoverParaFatura() {
 export function useRegistrarEstorno() {
   const invalidar = useInvalidarFaturas()
   return useMutation({
-    mutationFn: async ({ origem, valor, data }: { origem: Transacao; valor: number; data: string }) => {
+    mutationFn: async ({ origem, valor, data, hora }: { origem: Transacao; valor: number; data: string; hora?: string | null }) => {
       checar(
-        await db().from("transacoes").insert({
+        await db().from("transacoes").insert(comHora({
           natureza: "estorno",
           descricao: `Estorno: ${origem.descricao}`,
           valor,
@@ -389,7 +389,7 @@ export function useRegistrarEstorno() {
           entidade: origem.entidade,
           transacao_origem_id: origem.id,
           status: "pago",
-        }),
+        }, hora)),
       )
     },
     onSuccess: invalidar,

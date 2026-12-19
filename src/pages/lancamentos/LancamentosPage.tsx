@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
+import { perguntarQuandoFoi } from "@/components/ConfirmarPrevisto"
 import { combinaTransacao } from "@/components/Pecas"
 import { chaveNome } from "@/lib/categorias"
 import { Input } from "@/components/ui/input"
@@ -21,7 +22,7 @@ import {
   Trash2Icon,
   WalletIcon, BellPlusIcon, SearchIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
-import { aoVoltarParaPrevisto, dataAoConfirmar } from "@/lib/confirmarData"
+import { aoVoltarParaPrevisto } from "@/lib/confirmarData"
 
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
@@ -259,11 +260,12 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
     const novo = item.status === "pago" ? "pendente" : "pago"
     // Conta paga pelo Flash (ex.: Energia): abre o fluxo que lança as transferências e a conta
     if (novo === "pago" && (await confirmarPeloFlashSeFor(item))) return
-    // Confirmar: pergunta se a data vira hoje. Voltar: data prevista de antes e hora (Configurações)
+    // Confirmar: pergunta a data e a hora em que aconteceu. Voltar: data prevista de antes e hora (Configurações)
     const extra =
       novo === "pago"
-        ? { data: await dataAoConfirmar(item.data) }
+        ? await perguntarQuandoFoi(item)
         : await aoVoltarParaPrevisto({ id: item.id, data: item.data, hora: item.hora })
+    if (!extra) return
     void executar(
       atualizar.mutateAsync({ item, escopo: "este", campos: { status: novo, ...extra } }),
       novo === "pago" ? "Marcado como confirmado" : "Voltou para previsto",

@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
+import { comHora } from "@/lib/hora"
 import { avisarMudancaDeSituacao } from "@/lib/lancados"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, type Transacao } from "@/lib/tipos"
@@ -33,13 +34,13 @@ export function motivoParaNaoJuntar(itens: Transacao[]): string | null {
  * Une os lançamentos num movimento só: todos ficam confirmados na mesma data e com o mesmo
  * recebimento_id. Valores, nomes e categorias de cada um não mudam.
  */
-export async function juntarRecebimento(itens: Transacao[], data: string) {
+export async function juntarRecebimento(itens: Transacao[], data: string, hora?: string | null) {
   const motivo = motivoParaNaoJuntar(itens)
   if (motivo) throw new Error(motivo)
   // Se algum já fazia parte de um grupo, o grupo inteiro vem junto
   const antigos = [...new Set(itens.map((t) => t.recebimento_id).filter(Boolean))] as string[]
   const id = antigos[0] ?? crypto.randomUUID()
-  const campos = { recebimento_id: id, status: "pago", data }
+  const campos = comHora({ recebimento_id: id, status: "pago", data }, hora)
   checar((await db().from("transacoes").update(campos).in("id", itens.map((t) => t.id))).error)
   for (const antigo of antigos.slice(1)) checar((await db().from("transacoes").update(campos).eq("recebimento_id", antigo)).error)
   // Como em qualquer confirmação: oferece somar no saldo informado do banco

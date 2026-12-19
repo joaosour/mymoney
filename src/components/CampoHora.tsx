@@ -2,8 +2,9 @@
 import { useRef, type ComponentProps } from "react"
 
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { hojeISO } from "@/lib/datas"
-import { horaAgora } from "@/lib/hora"
+import { horaAgora, temColunaHora } from "@/lib/hora"
 import { cn } from "@/lib/utils"
 
 /** "1432" → "14:32"; "9" → "9"; "930" → "9:30" (ainda digitando) */
@@ -51,6 +52,19 @@ export function CampoHoraNovo({
       aria-invalid={!horaAceita(value)}
       placeholder={value === SEM_HORA || data !== hojeISO() ? "sem hora" : `agora (${horaAgora()})`}
     />
+  )
+}
+
+/** Hora (opcional) com o rótulo, para pôr embaixo da data em qualquer formulário que grava uma transação */
+export function LinhaHora({ id, value, onChange, data, className }: { id: string; value: string; onChange: (hora: string) => void; data: string; className?: string }) {
+  if (!temColunaHora()) return null
+  return (
+    <div className={cn("grid min-w-0 gap-1.5", className)}>
+      <Label htmlFor={id}>
+        Hora <span className="font-normal text-muted-foreground">(opcional)</span>
+      </Label>
+      <CampoHoraNovo id={id} value={value} onChange={onChange} data={data} />
+    </div>
   )
 }
 
@@ -171,7 +185,7 @@ export function horaDoAtalho(valor: string, ultimoAtalho: string | null, min: nu
 }
 
 /** "HH:MM" menos `min` minutos (negativo = mais); fica dentro do dia (00:00 a 23:59) */
-function horaMenosDe(hora: string, min: number) {
+export function horaMenosDe(hora: string, min: number) {
   const [h, m] = hora.split(":").map(Number)
   const total = Math.min(23 * 60 + 59, Math.max(0, h * 60 + m - min))
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`

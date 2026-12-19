@@ -12,6 +12,7 @@ import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { OfertaSaldoReal } from "@/components/OfertaSaldoReal"
 import { Perguntas } from "@/components/Pergunta"
+import { ConfirmarPrevisto } from "@/components/ConfirmarPrevisto"
 import { cn } from "@/lib/utils"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { verificarColunaHora } from "@/lib/hora"
@@ -243,6 +244,7 @@ export function AppLayout() {
       <ProtecaoErro discreto reiniciarCom={location.pathname}><AvisoPendencias /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><OfertaSaldoReal /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><Perguntas /></ProtecaoErro>
+      <ProtecaoErro discreto reiniciarCom={location.pathname}><ConfirmarPrevisto /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><DecisoesBrick /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><AlbumGlobal /></ProtecaoErro>
       <ProtecaoErro discreto reiniciarCom={location.pathname}><VendaGlobal /></ProtecaoErro>

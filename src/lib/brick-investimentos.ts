@@ -4,6 +4,7 @@
 // - Quitado: o que voltou (vendas + reembolsos) já cobre o valor investido.
 import { useQuery } from "@tanstack/react-query"
 
+import { comHora } from "@/lib/hora"
 import { emEstoque, useProdutosBrick, type ProdutoCompleto } from "@/lib/api-brick"
 import { usePagamentosBrick, usePedidos, type PagamentoBrick, type Pedido } from "@/lib/api-pedidos"
 import { SELECT_COM_FATURA, idsCategoriasIphone, normalizar } from "@/lib/api-movimentos"
@@ -244,9 +245,9 @@ export async function ocultarDosInvestimentos(ids: string[], ocultar: boolean) {
  * Devolve o que foi usado para pessoal: lança uma transferência da conta pessoal para a da empresa e
  * marca os registros como corrigidos (ligados à entrada na empresa).
  */
-export async function lancarCorrecaoUsoPessoal(ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string }) {
+export async function lancarCorrecaoUsoPessoal(ids: string[], total: number, p: { contaOrigemId: string; contaEmpresaId: string; data: string; hora?: string | null }) {
   const vinculo = crypto.randomUUID()
-  const base = { valor: total, data: p.data, status: "pago", vinculo_id: vinculo }
+  const base = comHora({ valor: total, data: p.data, status: "pago", vinculo_id: vinculo }, p.hora)
   const { data: saida, error: e1 } = await dbx()
     .from("transacoes")
     .insert({ ...base, natureza: "transferencia_saida", descricao: "Correção: uso pessoal do dinheiro da empresa", conta_id: p.contaOrigemId, entidade: "pessoal" })

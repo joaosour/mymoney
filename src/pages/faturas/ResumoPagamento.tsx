@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowRightIcon, HandCoinsIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { NovoEmprestimoDialog, ObservacaoEmprestimo, SituacaoBadge } from "@/components/acerto"
 import { BancoLogo } from "@/components/BancoLogo"
 import { MoneyInput } from "@/components/MoneyInput"
@@ -206,6 +207,7 @@ function FormFonte({ fatura, pagamento, onFechar }: { fatura: FaturaResumo; paga
   const [de, setDe] = useState(contas.data?.find((c) => c.id !== para)?.id ?? "")
   const [valor, setValor] = useState<number | null>(null)
   const [criar, setCriar] = useState(true)
+  const [hora, setHora] = useState("")
   const [emprestimo, setEmprestimo] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const data = pagamento?.data ?? fatura.data_vencimento
@@ -217,7 +219,7 @@ function FormFonte({ fatura, pagamento, onFechar }: { fatura: FaturaResumo; paga
     queryFn: () => saldoDaConta(contaDe!, data),
   })
   const semSaldo = criar && saldo.data !== undefined && !!valor && valor > saldo.data + 0.005
-  const valido = !!de && !!para && de !== para && !!valor && valor > 0 && !semSaldo
+  const valido = !!de && !!para && de !== para && !!valor && valor > 0 && !semSaldo && (!criar || horaAceita(hora))
   const descricao = `Fatura ${fatura.cartao_nome} (${nomeMes(fatura.competencia)})`
 
   async function salvar() {
@@ -242,7 +244,7 @@ function FormFonte({ fatura, pagamento, onFechar }: { fatura: FaturaResumo; paga
         linhas.push(`Empréstimo: ${contaPara?.nome} deve ${formatarMoeda(valor!)} ao ${contaDe?.nome}`)
       }
       const mov = criar
-        ? await moverDinheiro({ deContaId: de, paraContaId: para, valor: valor!, data, descricao: `Para pagar ${descricao}`, emprestimo: empId ? { id: empId, papel: "origem" } : undefined })
+        ? await moverDinheiro({ deContaId: de, paraContaId: para, valor: valor!, data, hora: horaDoForm(hora, data), descricao: `Para pagar ${descricao}`, emprestimo: empId ? { id: empId, papel: "origem" } : undefined })
         : { ids: [], deltas: [] }
       ids = mov.ids
       if (criar) linhas.unshift(`Transferência ${contaDe?.nome} → ${contaPara?.nome}: ${formatarMoeda(valor!)}`)
@@ -313,6 +315,7 @@ function FormFonte({ fatura, pagamento, onFechar }: { fatura: FaturaResumo; paga
           </span>
           <Switch checked={criar} onCheckedChange={setCriar} />
         </label>
+        {criar && <LinhaHora id="ff-hora" value={hora} onChange={setHora} data={data} />}
         {criar && contaDe && (
           <p className={cn("text-xs", semSaldo ? "text-rose-400" : "text-muted-foreground")}>
             Saldo do {contaDe.nome} em {dataCurta(data)}: {saldo.isLoading ? "…" : formatarMoeda(saldo.data ?? 0)}

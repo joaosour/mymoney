@@ -2,6 +2,7 @@
 // Cada linha da carteira entra (+) ou sai (−); o banco impede o saldo de ficar negativo.
 import { useQuery } from "@tanstack/react-query"
 
+import { comHora } from "@/lib/hora"
 import { tabelaAusente, tentar } from "@/lib/api-brick"
 import { hojeISO } from "@/lib/datas"
 import { supabase } from "@/lib/supabase"
@@ -107,11 +108,11 @@ export async function trocarMovimento(dono: Dono, tipo: "venda" | "compra", valo
 }
 
 /** Passa dinheiro da carteira para uma conta (depósito): lança a entrada na conta e tira da carteira */
-export async function depositarNaConta(p: { valor: number; data: string; contaId: string }) {
+export async function depositarNaConta(p: { valor: number; data: string; hora?: string | null; contaId: string }) {
   const criada = checar(
     await db()
       .from("transacoes")
-      .insert({
+      .insert(comHora({
         natureza: "receita",
         descricao: "Depósito de dinheiro (carteira do Brick)",
         valor: p.valor,
@@ -121,7 +122,7 @@ export async function depositarNaConta(p: { valor: number; data: string; contaId
         entidade: "empresa",
         etiquetas: ["iPhone"],
         troca: true,
-      })
+      }, p.hora))
       .select("id")
       .single(),
   ) as { id: string }

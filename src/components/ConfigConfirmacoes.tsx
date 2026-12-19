@@ -108,7 +108,7 @@ export function ConfigDataAoConfirmar() {
           ]}
           onChange={(v) => void gravar("destaque_data_confirmar", v)}
         />
-        <p className="text-xs text-muted-foreground">É a que já vem escolhida (com o efeito) e fica como botão principal.</p>
+        <p className="text-xs text-muted-foreground">É a que já vem escolhida. Em Lançamentos, Pendências e notificações a janela de confirmar abre sempre, com a data preenchida conforme estas opções e o campo de hora.</p>
       </div>
     </div>
   )

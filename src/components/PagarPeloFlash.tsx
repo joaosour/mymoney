@@ -11,6 +11,7 @@ import { useMemo, useState, useSyncExternalStore } from "react"
 import { ArrowRightIcon, CheckCircle2Icon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm, horaMenosDe } from "@/components/CampoHora"
 import { BancoLogo } from "@/components/BancoLogo"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
@@ -61,6 +62,7 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
   const [passo, setPasso] = useState<"dados" | "resumo">("dados")
   const [valor, setValor] = useState<number | null>(item.valor)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   // Saldos que você vê no app do Flash (começam com os do MyMoney; ajustáveis)
   const [hoTexto, setHo] = useState<number | null>(null)
   const [prTexto, setPr] = useState<number | null>(null)
@@ -101,14 +103,10 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
     if (valor) p.push({ titulo: `${nomeDe(item)} paga`, de: ho, para: null, valor, descricao: nomeDe(item) })
     return p
   }, [ho, pr, banco, premiacao, falta, juntar, valor, item])
-  // Hora de cada passo: a conta na hora de agora e cada passo anterior 1 minuto antes (ordem certa no extrato)
+  // Hora de cada passo: a conta na hora informada (vazio: agora) e cada passo anterior 1 minuto antes (ordem certa no extrato)
   const horasDoPlano = (n: number) => {
-    if (data !== hojeISO()) return Array<string | null>(n).fill(null)
-    const agora = new Date()
-    return Array.from({ length: n }, (_, i) => {
-      const d = new Date(agora.getTime() - (n - 1 - i) * 60_000)
-      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
-    })
+    const daConta = horaDoForm(hora, data)
+    return Array.from({ length: n }, (_, i) => (daConta ? horaMenosDe(daConta, n - 1 - i) : null))
   }
 
   const motivo = !ho
@@ -117,7 +115,9 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
       ? "Informe o valor da conta"
       : premiacao + falta > 0 && !banco
         ? "Escolha o banco"
-        : null
+        : !horaAceita(hora)
+          ? "Confira a hora"
+          : null
 
   async function lembrarEscolha(pagar: boolean) {
     const chave = chaveDaConta(item)
@@ -135,7 +135,6 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
       const marco = await marcoSeguro()
       const status = data > hojeISO() ? "pendente" : "pago"
       const horas = horasDoPlano(plano.length)
-      const hora = horas[horas.length - 1] ?? null
       const novas: Record<string, unknown>[] = []
       plano.forEach((p, i) => {
         if (!p.para) return
@@ -149,7 +148,7 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
         if (r.error) throw new Error(r.error.message)
       }
       // A conta prevista passa para o Home office, paga, com o valor de verdade
-      const u = await supabase.from("transacoes").update(comHora({ conta_id: ho.id, valor, data, status }, hora)).eq("id", item.id)
+      const u = await supabase.from("transacoes").update(comHora({ conta_id: ho.id, valor, data, status }, horas[horas.length - 1])).eq("id", item.id)
       if (u.error) throw new Error(u.error.message)
       if (lembrar) await lembrarEscolha(true)
       await recarregarTudo()
@@ -229,6 +228,7 @@ function Fluxo({ item, aoConfirmar }: { item: Transacao; aoConfirmar: boolean })
             <Input id="pf-data" type="date" value={data} onChange={(e) => setData(e.target.value)} className="min-w-0" />
           </div>
         </div>
+        <LinhaHora id="pf-hora" value={hora} onChange={setHora} data={data} />
 
         <div className="grid gap-3 rounded-xl border bg-muted/20 p-3">
           <div className="grid grid-cols-[1fr_8.5rem] items-center gap-2">

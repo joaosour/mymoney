@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowLeftRightIcon, BanknoteIcon, CheckCircle2Icon, CircleAlertIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { BancoLogo } from "@/components/BancoLogo"
 import { MoneyInput } from "@/components/MoneyInput"
 import { acharCarteira } from "@/components/TrocaRegistro"
@@ -59,6 +60,7 @@ export function PagarFaturaForm({
   const [contaId, setContaId] = useState(contaInicialId ?? contas.data?.[0]?.id ?? "")
   const [valor, setValor] = useState<number | null>(restante)
   const [data, setData] = useState(hoje < fatura.data_vencimento ? hoje : fatura.data_vencimento)
+  const [hora, setHora] = useState("")
   const [fontes, setFontes] = useState<Fonte[]>([])
   const conta = contas.data?.find((c) => c.id === contaId)
   const saldo = useSaldo(conta, data)
@@ -152,7 +154,7 @@ export function PagarFaturaForm({
 
   const [problemas, setProblemas] = useState<Record<string, string | null>>({})
   const fontesOk = fontes.every((f) => f.valor > 0 && !!f.deContaId && !problemas[f.chave])
-  const valido = !!contaId && !!valor && valor > 0 && ehDataValida(data) && saldo.isSuccess && falta <= 0.005 && fontesOk && !perguntarParte && !(usaParte && livres.isLoading)
+  const valido = !!contaId && !!valor && valor > 0 && ehDataValida(data) && horaAceita(hora) && saldo.isSuccess && falta <= 0.005 && fontesOk && !perguntarParte && !(usaParte && livres.isLoading)
 
   function adicionarFonte(tipo: "conta" | "carteira") {
     const outra =
@@ -179,7 +181,7 @@ export function PagarFaturaForm({
         if (error) throw new Error(error.message)
         lista = lista.map((f) => (f.deContaId === CARTEIRA_NOVA ? { ...f, deContaId: nova.id as string } : f))
       }
-      return pagarFaturaComFontes({ faturaId: fatura.id, descricao, contaId, valor: valor!, data, fontes: lista, contas: contas.data ?? [], cobertura })
+      return pagarFaturaComFontes({ faturaId: fatura.id, descricao, contaId, valor: valor!, data, hora: horaDoForm(hora, data), fontes: lista, contas: contas.data ?? [], cobertura })
     },
     onSuccess: invalidar,
   })
@@ -224,6 +226,7 @@ export function PagarFaturaForm({
             <Input id="pf-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="pf-hora" value={hora} onChange={setHora} data={data} />
 
         {/* Repasse já feito: o dinheiro da outra parte já está no saldo desta conta */}
         {usos.length > 0 && (

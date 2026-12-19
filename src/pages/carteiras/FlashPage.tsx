@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowDownToLineIcon, ArrowUpFromLineIcon, CalendarPlusIcon, PlusIcon, ReceiptIcon, RepeatIcon, SettingsIcon, ShoppingCartIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { BancoLogo } from "@/components/BancoLogo"
 import { CampoCategoria } from "@/components/campos"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -28,7 +29,7 @@ import { FLASH_PADRAO, useConfiguracoes, useSalvarConfiguracao, type CarteiraFla
 import { useContas } from "@/lib/api-lancamentos"
 import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { comHora, compararRecentes, horaAgora } from "@/lib/hora"
+import { comHora, compararRecentes } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -279,6 +280,7 @@ function CreditoDialog({
   const invalidar = useInvalidarCarteira()
   const [valores, setValores] = useState<Record<CarteiraFlash, number>>(cfg.creditos)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [salvando, setSalvando] = useState(false)
   const linhas = CARTEIRAS.filter((w) => contaDe[w.id] && (valores[w.id] ?? 0) > 0)
 
@@ -290,7 +292,7 @@ function CreditoDialog({
       .from("transacoes")
       .insert(
         linhas.map((w) =>
-          comHora({ natureza: "receita", descricao: `Crédito Flash ${w.nome}`, valor: valores[w.id], data, status, conta_id: contaDe[w.id]!.id, entidade: "pessoal", etiquetas: [] }, data === hojeISO() ? horaAgora().slice(0, 5) : null),
+          comHora({ natureza: "receita", descricao: `Crédito Flash ${w.nome}`, valor: valores[w.id], data, status, conta_id: contaDe[w.id]!.id, entidade: "pessoal", etiquetas: [] }, horaDoForm(hora, data)),
         ),
       )
       .select("id")
@@ -324,12 +326,13 @@ function CreditoDialog({
             <Label htmlFor="cred-data">Data</Label>
             <Input id="cred-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
+          <LinhaHora id="cred-hora" value={hora} onChange={setHora} data={data} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button disabled={!linhas.length || salvando} onClick={() => void salvar()}>
+          <Button disabled={!linhas.length || !horaAceita(hora) || salvando} onClick={() => void salvar()}>
             {salvando ? "Salvando..." : `Lançar ${formatarMoeda(linhas.reduce((s, w) => s + valores[w.id], 0))}`}
           </Button>
         </DialogFooter>
@@ -379,10 +382,11 @@ function FormConverter({ vr, saldo, bancos, onFechar }: { vr: Conta; saldo: numb
   const [recebido, setRecebido] = useState<number | null>(null)
   const [bancoId, setBancoId] = useState<string | null>(bancoPadrao(bancos))
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [ligarId, setLigarId] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const taxa = passado && recebido ? r2(passado - recebido) : 0
-  const ok = !!passado && !!recebido && recebido <= passado && !!bancoId
+  const ok = !!passado && !!recebido && recebido <= passado && !!bancoId && horaAceita(hora)
 
   // Pix que já caiu no banco (importado do extrato) para ligar em vez de lançar outro
   const recebidos = useQuery({
@@ -410,12 +414,12 @@ function FormConverter({ vr, saldo, bancos, onFechar }: { vr: Conta; saldo: numb
     setSalvando(true)
     try {
       const vinculo = crypto.randomUUID()
-      const hora = data === hojeISO() ? horaAgora().slice(0, 5) : null
+      const horaGravar = horaDoForm(hora, data)
       const status = data > hojeISO() ? "pendente" : "pago"
       const base = { valor: recebido!, data, status, entidade: "pessoal", etiquetas: [], vinculo_id: vinculo }
-      const novas: Record<string, unknown>[] = [comHora({ ...base, natureza: "transferencia_saida", descricao: "Conversão do VR em Pix", conta_id: vr.id }, hora)]
-      if (!ligarId) novas.push(comHora({ ...base, natureza: "transferencia_entrada", descricao: "Pix da conversão do VR", conta_id: bancoId }, hora))
-      if (taxa > 0.004) novas.push(comHora({ natureza: "despesa", descricao: "Taxa da conversão do VR", valor: taxa, data, status, entidade: "pessoal", etiquetas: [], conta_id: vr.id }, hora))
+      const novas: Record<string, unknown>[] = [comHora({ ...base, natureza: "transferencia_saida", descricao: "Conversão do VR em Pix", conta_id: vr.id }, horaGravar)]
+      if (!ligarId) novas.push(comHora({ ...base, natureza: "transferencia_entrada", descricao: "Pix da conversão do VR", conta_id: bancoId }, horaGravar))
+      if (taxa > 0.004) novas.push(comHora({ natureza: "despesa", descricao: "Taxa da conversão do VR", valor: taxa, data, status, entidade: "pessoal", etiquetas: [], conta_id: vr.id }, horaGravar))
       // Tudo de uma vez: inserção das linhas novas + (se ligar) a alteração do Pix que já existia
       const [ins, upd] = await Promise.all([
         supabase.from("transacoes").insert(novas).select("id"),
@@ -474,6 +478,7 @@ function FormConverter({ vr, saldo, bancos, onFechar }: { vr: Conta; saldo: numb
           <Label htmlFor="cv-data">Data</Label>
           <Input id="cv-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
         </div>
+        <LinhaHora id="cv-hora" value={hora} onChange={setHora} data={data} />
         {sugeridos.length > 0 && (
           <div className="grid gap-1.5">
             <Label>O Pix já está no extrato do banco? Ligue a ele</Label>
@@ -530,6 +535,7 @@ function FormPagarConta({ ho, saldo, bancos, categoriaPadrao, onFechar }: { ho: 
   const [descricao, setDescricao] = useState("Energia")
   const [valor, setValor] = useState<number | null>(null)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [categoriaId, setCategoriaId] = useState<string | null>(categoriaPadrao)
   const [bancoId, setBancoId] = useState<string | null>(bancoPadrao(bancos))
   const [complemento, setComplemento] = useState<number | null>(null)
@@ -570,28 +576,28 @@ function FormPagarConta({ ho, saldo, bancos, categoriaPadrao, onFechar }: { ho: 
   }, [previstos.data, descricao, valor])
   const previsto = listaPrevistos.find((t) => t.id === previstoId) ?? null
 
-  const ok = !!valor && valor > 0 && !!descricao.trim() && (comp <= 0 || !!bancoId)
+  const ok = !!valor && valor > 0 && !!descricao.trim() && horaAceita(hora) && (comp <= 0 || !!bancoId)
 
   async function salvar() {
     if (!supabase || !ok || !valor) return
     setSalvando(true)
     try {
-      const hora = data === hojeISO() ? horaAgora().slice(0, 5) : null
+      const horaGravar = horaDoForm(hora, data)
       const status = data > hojeISO() ? "pendente" : "pago"
       const novas: Record<string, unknown>[] = []
       if (comp > 0.004) {
         const vinculo = crypto.randomUUID()
         const base = { descricao: "Recarga Flash Home office", valor: comp, data, status, entidade: "pessoal", etiquetas: [], vinculo_id: vinculo }
-        novas.push(comHora({ ...base, natureza: "transferencia_saida", conta_id: bancoId }, hora))
-        novas.push(comHora({ ...base, natureza: "transferencia_entrada", conta_id: ho.id }, hora))
+        novas.push(comHora({ ...base, natureza: "transferencia_saida", conta_id: bancoId }, horaGravar))
+        novas.push(comHora({ ...base, natureza: "transferencia_entrada", conta_id: ho.id }, horaGravar))
       }
       const conta = { natureza: "despesa", descricao: descricao.trim(), valor, data, status, entidade: "pessoal", etiquetas: [], conta_id: ho.id, categoria_id: categoriaId }
-      if (!previsto) novas.push(comHora(conta, hora))
+      if (!previsto) novas.push(comHora(conta, horaGravar))
       // Em paralelo: inserção (recarga e/ou conta) + o previsto que passa a ser pago pelo Flash
       const [ins, upd] = await Promise.all([
         novas.length ? supabase.from("transacoes").insert(novas).select("id") : Promise.resolve({ data: [], error: null }),
         previsto
-          ? supabase.from("transacoes").update(comHora({ conta_id: ho.id, valor, data, status, categoria_id: categoriaId ?? previsto.categoria_id }, hora)).eq("id", previsto.id)
+          ? supabase.from("transacoes").update(comHora({ conta_id: ho.id, valor, data, status, categoria_id: categoriaId ?? previsto.categoria_id }, horaGravar)).eq("id", previsto.id)
           : Promise.resolve({ error: null }),
       ])
       if (ins.error || upd.error) throw new Error((ins.error ?? upd.error)!.message)
@@ -639,6 +645,7 @@ function FormPagarConta({ ho, saldo, bancos, categoriaPadrao, onFechar }: { ho: 
             <Input id="pc-data" type="date" value={data} onChange={(e) => setData(e.target.value)} className="min-w-0" />
           </div>
         </div>
+        <LinhaHora id="pc-hora" value={hora} onChange={setHora} data={data} />
         {valor ? (
           <div className="grid gap-2 rounded-xl border bg-muted/30 p-3">
             <p className="text-xs">

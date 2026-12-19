@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { CheckCircle2Icon, HandCoinsIcon, LinkIcon, PlusIcon, SearchIcon } from "lucide-react"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { barrarSe, NomeTransacao } from "@/components/Pecas"
 import { Button } from "@/components/ui/button"
@@ -179,7 +180,7 @@ export function VincularVolta({ item, aberto, onFechar, onEscolher }: { item: Tr
   )
 }
 
-export type DadosVolta = { contaId: string; origemId: string | null; valor: number; data: string; descricao: string; entidade: Transacao["entidade"]; entidadeOrigem?: Transacao["entidade"]; saida?: boolean }
+export type DadosVolta = { contaId: string; origemId: string | null; valor: number; data: string; hora?: string | null; descricao: string; entidade: Transacao["entidade"]; entidadeOrigem?: Transacao["entidade"]; saida?: boolean }
 
 const FORA = "fora"
 
@@ -201,6 +202,7 @@ function FormVolta({ item, onFechar, onSalvar }: { item: Transacao; onFechar: ()
   const [origem, setOrigem] = useState(FORA)
   const [valor, setValor] = useState<number | null>(item.valor)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [descricao, setDescricao] = useState(`Volta: ${nomeDe(item)}`)
   const [salvando, setSalvando] = useState(false)
   const contaId = conta || todas[0]?.id || ""
@@ -208,6 +210,7 @@ function FormVolta({ item, onFechar, onSalvar }: { item: Transacao; onFechar: ()
     !contaId ? "escolha a conta" : null,
     !valor || valor <= 0 ? "informe o valor" : null,
     !ehDataValida(data) ? "data inválida" : null,
+    !horaAceita(hora) ? "hora inválida" : null,
     origem !== FORA && origem === contaId ? "origem e destino precisam ser contas diferentes" : null,
   ]
   const entidadeDe = (id: string) => (todas.find((c) => c.id === id)?.entidade_padrao ?? "pessoal") as Transacao["entidade"]
@@ -252,6 +255,7 @@ function FormVolta({ item, onFechar, onSalvar }: { item: Transacao; onFechar: ()
             <Input id="vt-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="vt-hora" value={hora} onChange={setHora} data={data} />
         <div className="grid gap-1.5">
           <Label htmlFor="vt-desc">Descrição</Label>
           <Input id="vt-desc" value={descricao} onChange={(e) => setDescricao(e.target.value)} />
@@ -272,6 +276,7 @@ function FormVolta({ item, onFechar, onSalvar }: { item: Transacao; onFechar: ()
               origemId: de,
               valor: valor!,
               data,
+              hora: horaDoForm(hora, data),
               descricao: descricao.trim() || `Volta: ${nomeDe(item)}`,
               entidade: entidadeDe(contaId),
               entidadeOrigem: de ? entidadeDe(de) : undefined,

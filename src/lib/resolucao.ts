@@ -5,6 +5,7 @@
 // - com lançamento: liga a um registro de volta (que já existe ou é cadastrado agora).
 // Sem migração: usa as colunas que já existem — troca (fora dos gastos), uso_pessoal = "corrigido"
 // (fora do lucro real, só nos registros da empresa) e uso_pessoal_correcao_id (o registro da volta).
+import { comHora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import type { Transacao } from "@/lib/tipos"
 
@@ -69,13 +70,13 @@ export async function desfazerResolucao(t: Registro) {
  */
 export async function cadastrarVolta(
   t: Registro,
-  p: { contaId: string; origemId: string | null; valor: number; data: string; descricao: string; entidade: Transacao["entidade"]; entidadeOrigem?: Transacao["entidade"]; saida?: boolean },
+  p: { contaId: string; origemId: string | null; valor: number; data: string; hora?: string | null; descricao: string; entidade: Transacao["entidade"]; entidadeOrigem?: Transacao["entidade"]; saida?: boolean },
 ) {
   // Registro que foi entrada (alguém me emprestou): a volta é uma saída minha
   if (p.saida) {
     const s = await db()
       .from("transacoes")
-      .insert({ valor: p.valor, data: p.data, status: "pago", descricao: p.descricao, troca: true, natureza: "despesa", conta_id: p.contaId, entidade: p.entidade })
+      .insert(comHora({ valor: p.valor, data: p.data, status: "pago", descricao: p.descricao, troca: true, natureza: "despesa", conta_id: p.contaId, entidade: p.entidade }, p.hora))
       .select("id")
       .single()
     checar(s)
@@ -84,7 +85,7 @@ export async function cadastrarVolta(
     return id
   }
   const vinculo = p.origemId ? crypto.randomUUID() : null
-  const base = { valor: p.valor, data: p.data, status: "pago", descricao: p.descricao, troca: true, ...(vinculo ? { vinculo_id: vinculo } : {}) }
+  const base = comHora({ valor: p.valor, data: p.data, status: "pago", descricao: p.descricao, troca: true, ...(vinculo ? { vinculo_id: vinculo } : {}) }, p.hora)
   let saidaId: string | null = null
   if (p.origemId) {
     const s = await db()

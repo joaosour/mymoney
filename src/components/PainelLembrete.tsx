@@ -7,15 +7,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellOffIcon, BellRingIcon, CheckIcon, ExternalLinkIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { perguntarQuandoFoi } from "@/components/ConfirmarPrevisto"
 import { LembreteDialog, quandoTexto } from "@/components/Lembretes"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { valorComSinal } from "@/lib/api-extrato"
+import { useAtualizarLancamento } from "@/lib/api-lancamentos"
 import { avisarFeito } from "@/lib/avisoAcao"
-import { hojeISO, somarDias } from "@/lib/datas"
-import { atualizarQuitacaoDe } from "@/lib/emprestimos"
+import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
+import { desfazerDesde, marcoSeguro } from "@/lib/desfazer"
 import { formatarMoeda } from "@/lib/format"
-import { avisarLancado } from "@/lib/lancados"
 import { criarLembrete, pararLembretes, useInvalidarLembretes, type Lembrete } from "@/lib/notificacoes"
 import { useNotificacoesAuto } from "@/lib/notificacoesAuto"
 import { supabase } from "@/lib/supabase"
@@ -45,6 +45,7 @@ function Conteudo({ id, onFechar }: { id: string; onFechar: () => void }) {
   const invalidar = useInvalidarLembretes()
   const auto = useNotificacoesAuto()
   const [escolhendo, setEscolhendo] = useState(false)
+  const atualizar = useAtualizarLancamento()
   const dados = useQuery({
     queryKey: ["lembretes", "painel", id],
     enabled: !!supabase,
@@ -81,20 +82,18 @@ function Conteudo({ id, onFechar }: { id: string; onFechar: () => void }) {
 
   async function confirmar() {
     if (!t) return
+    const quando = await perguntarQuandoFoi(t)
+    if (!quando) return
     try {
-      const { error } = await supabase!.from("transacoes").update({ status: "pago" }).eq("id", t.id)
-      if (error) throw new Error(error.message)
-      await atualizarQuitacaoDe([t])
-      if (t.conta_id && t.data <= hojeISO()) avisarLancado({ tipo: "conta", contaId: t.conta_id, delta: valorComSinal(t.natureza, t.valor), descricao: nomeDe(t), transacaoId: t.id })
+      const marco = await marcoSeguro()
+      // O mesmo caminho das outras telas: os dois lados da transferência, fatura, empréstimo e saldo
+      await atualizar.mutateAsync({ item: t, escopo: "este", campos: { status: "pago", ...quando } })
       await qc.invalidateQueries()
       avisarFeito({
         mensagem: "Confirmado",
-        linhas: [`${nomeDe(t)} · ${formatarMoeda(t.valor)}`],
+        linhas: [`${nomeDe(t)} · ${formatarMoeda(t.valor)} em ${dataCurta(quando.data)}${quando.hora ? ` às ${quando.hora}` : ""}`],
         descricaoSaldo: nomeDe(t),
-        desfazer: async () => {
-          await supabase!.from("transacoes").update({ status: "pendente" }).eq("id", t.id)
-          await atualizarQuitacaoDe([t])
-        },
+        desfazer: marco === null ? null : () => desfazerDesde(marco),
       })
       onFechar()
     } catch (e) {

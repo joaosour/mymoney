@@ -6,6 +6,7 @@ import { BanknoteIcon, LandmarkIcon, PlusIcon, Trash2Icon, WalletIcon } from "lu
 import { Link } from "react-router"
 import { toast } from "sonner"
 
+import { LinhaHora, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
 import { barrarSe } from "@/components/Pecas"
 import { perguntar } from "@/components/Pergunta"
@@ -153,6 +154,7 @@ function DepositoCarteira({ saldo, onFechar }: { saldo: number; onFechar: () => 
   const lista = [...(contas.data ?? [])].sort((a, b) => Number(b.entidade_padrao === "empresa") - Number(a.entidade_padrao === "empresa"))
   const [valor, setValor] = useState<number | null>(saldo)
   const [data, setData] = useState(hojeISO())
+  const [hora, setHora] = useState("")
   const [contaId, setContaId] = useState("")
   const [salvando, setSalvando] = useState(false)
   const conta = contaId || lista[0]?.id || ""
@@ -160,6 +162,7 @@ function DepositoCarteira({ saldo, onFechar }: { saldo: number; onFechar: () => 
     !valor || valor <= 0 ? "informe o valor" : null,
     valor != null && valor > saldo + 0.001 ? `a carteira só tem ${formatarMoeda(saldo)}` : null,
     !ehDataValida(data) ? "data inválida" : null,
+    !horaAceita(hora) ? "hora inválida" : null,
     !conta ? "escolha a conta" : null,
   ]
   return (
@@ -179,6 +182,7 @@ function DepositoCarteira({ saldo, onFechar }: { saldo: number; onFechar: () => 
             <Input id="dc-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
           </div>
         </div>
+        <LinhaHora id="dc-hora" value={hora} onChange={setHora} data={data} />
         <div className="grid gap-1.5">
           <Label>Conta</Label>
           <Select value={conta} onValueChange={setContaId}>
@@ -204,7 +208,7 @@ function DepositoCarteira({ saldo, onFechar }: { saldo: number; onFechar: () => 
           disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
-            void depositarNaConta({ valor: valor!, data, contaId: conta })
+            void depositarNaConta({ valor: valor!, data, hora: horaDoForm(hora, data), contaId: conta })
               .then(() => invalidar())
               .then(() => {
                 toast.success("Depositado na conta", { description: formatarMoeda(valor!) })
