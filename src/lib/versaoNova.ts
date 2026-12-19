@@ -26,32 +26,26 @@ export function recarregarParaVersaoNova() {
   return true
 }
 
-const principalDe = (html: string) => html.match(/\/assets\/index-[\w-]+\.js/)?.[0] ?? null
-let avisou = false
+/** Versão que está aberta (o nome do arquivo principal; o mesmo que o service worker usa) */
+const versaoAberta = () =>
+  document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.src.match(/assets\/index-([\w-]+)\.js/)?.[1] ?? null
+let avisada: string | null = null
 
 /**
- * O app abre do que está guardado no aparelho (rápido), então pode abrir numa versão anterior.
- * Aqui ele confere a página no servidor: se saiu versão nova, troca para ela — sozinho
- * se o app acabou de abrir e ninguém está digitando; senão, com um aviso para tocar.
+ * O app abre do que está guardado no aparelho (na hora), então pode abrir numa versão anterior.
+ * O service worker baixa a nova inteira por trás e avisa aqui: ela entra na próxima abertura, ou
+ * já, se tocar em Atualizar. Nunca recarrega sozinho: isso fazia o app abrir duas vezes.
  */
-async function conferirVersao() {
-  const atual = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute("src")
-  if (!atual) return
-  try {
-    const resposta = await fetch("/index.html", { cache: "no-store" })
-    if (!resposta.ok) return
-    const nova = principalDe(await resposta.text())
-    if (!nova || atual.endsWith(nova)) return
-    // A esta altura o service worker já guardou a página nova (ele confere assim que o app abre):
-    // recarregar abre nela
-    const ocupado = !!document.querySelector('[role="dialog"]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")
-    if (performance.now() < 10_000 && !ocupado && recarregarParaVersaoNova()) return
-    if (avisou) return
-    avisou = true
-    toast("Saiu uma versão nova do app", { duration: Infinity, action: { label: "Atualizar", onClick: () => window.location.reload() } })
-  } catch {
-    /* sem rede: segue na versão que abriu */
-  }
+function aoFicarPronta(versao: string) {
+  const aberta = versaoAberta()
+  if (!aberta || aberta === versao || avisada === versao) return
+  avisada = versao
+  toast("Versão nova pronta", {
+    id: "versao-nova",
+    description: "Entra sozinha na próxima vez que abrir o app.",
+    duration: 15_000,
+    action: { label: "Atualizar", onClick: () => window.location.reload() },
+  })
 }
 
 /** Ouve as falhas de carregamento que escapam (pré-carregamento do Vite, promessas soltas) */
@@ -63,13 +57,17 @@ export function vigiarVersaoNova() {
     if (ehErroDeVersao(e.reason)) recarregarParaVersaoNova()
   })
   if (!import.meta.env.PROD) return
-  // Ao abrir e sempre que o app volta para a frente (no máximo uma conferência por minuto)
-  let ultima = 0
-  const conferir = () => {
+  if (!("serviceWorker" in navigator)) return
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    const d = e.data as { tipo?: string; versao?: string } | null
+    if (d?.tipo === "versao-pronta" && d.versao) aoFicarPronta(d.versao)
+  })
+  navigator.serviceWorker.startMessages()
+  // Ao abrir, o service worker já confere sozinho. Aqui, quando o app volta para a frente
+  let ultima = Date.now()
+  document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || Date.now() - ultima < 60_000) return
     ultima = Date.now()
-    void conferirVersao()
-  }
-  conferir()
-  document.addEventListener("visibilitychange", conferir)
+    navigator.serviceWorker.controller?.postMessage({ tipo: "conferir-versao" })
+  })
 }

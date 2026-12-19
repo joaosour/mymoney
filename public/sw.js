@@ -1,65 +1,107 @@
 // Service worker do MyMoney.
 // 1) Abrir rápido: guarda a página e os arquivos do app no aparelho. Ao abrir, entrega na hora o
-//    que está guardado e confere a versão nova por trás; o app troca para ela sozinho (ver
-//    src/lib/versaoNova.ts). Os arquivos têm o nome trocado a cada versão, então nunca ficam velhos.
+//    que está guardado e confere a versão nova por trás. A versão nova só passa a valer depois de
+//    baixada inteira: até lá o app abre na anterior, sem esperar a rede. Quando fica pronta, avisa
+//    o app (ver src/lib/versaoNova.ts) e entra na próxima abertura.
 // 2) Notificações.
 const PAGINA = "mm-pagina-v1"
 const PREFIXO_ARQUIVOS = "mm-arquivos-"
 // No servidor de desenvolvimento (porta 5173) não guarda nada: o código muda o tempo todo
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname) && self.location.port === "5173"
 
-self.addEventListener("install", () => self.skipWaiting())
+self.addEventListener("install", (e) => {
+  self.skipWaiting()
+  // Já deixa o app guardado na primeira vez (sem rede, instala mesmo assim e tenta de novo ao abrir)
+  if (!LOCAL) e.waitUntil(atualizar().catch(() => undefined))
+})
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()))
 
 /** Nome do arquivo principal dentro da página: identifica a versão */
 const versaoDe = (html) => (html.match(/assets\/index-([\w-]+)\.js/) || [])[1] || "0"
+const paginaGuardada = async () => (await caches.open(PAGINA)).match("/index.html")
+
+/** O nome do arquivo já diz a versão: os cabeçalhos do pedido (Vary) não importam para achar */
+const ACHAR = { ignoreVary: true }
+/** Servidor que devolve a página no lugar de um arquivo que não existe mais: não serve */
+const arquivoBom = (r) => r.ok && !(r.headers.get("content-type") || "").includes("text/html")
 
 let geracao = null
 /** Cada versão guarda os arquivos numa gaveta própria; a anterior fica até a próxima troca */
 async function gavetaAtual() {
   if (geracao) return geracao
-  const guardada = await (await caches.open(PAGINA)).match("/index.html")
+  const guardada = await paginaGuardada()
   geracao = PREFIXO_ARQUIVOS + versaoDe(guardada ? await guardada.text() : "")
   return geracao
 }
 
-/** Busca a página no servidor e guarda; ao mudar de versão, joga fora as gavetas antigas */
-async function atualizarPagina(velha) {
+/** Baixa para a gaveta da versão os arquivos que ainda não estão no aparelho (falha se faltar algum) */
+async function baixarVersao(versao) {
+  const resposta = await fetch("/arquivos.json", { cache: "no-store" })
+  if (!resposta.ok) throw new Error("lista de arquivos indisponível")
+  const lista = await resposta.json()
+  // Saiu outra publicação entre a página e a lista: deixa para a próxima conferência
+  if (lista.versao !== versao) throw new Error("lista de outra versão")
+  const gaveta = await caches.open(PREFIXO_ARQUIVOS + versao)
+  const fila = [...lista.arquivos]
+  const baixar = async () => {
+    for (let url = fila.shift(); url; url = fila.shift()) {
+      if (await gaveta.match(url, ACHAR)) continue
+      const arquivo = (await caches.match(url, ACHAR)) || (await fetch(url))
+      if (!arquivoBom(arquivo)) throw new Error(`não baixou ${url}`)
+      await gaveta.put(url, arquivo)
+    }
+  }
+  // Poucos por vez: não disputa a rede com os dados que o app está buscando
+  await Promise.all([baixar(), baixar(), baixar()])
+}
+
+let atualizando = null
+/** Confere a versão no servidor; se mudou, baixa tudo e só então troca. Avisa o app qual está pronta. */
+function atualizar() {
+  atualizando ??= conferirServidor().finally(() => (atualizando = null))
+  return atualizando
+}
+async function conferirServidor() {
+  const guardada = await paginaGuardada()
+  const atual = guardada ? versaoDe(await guardada.text()) : null
   const resposta = await fetch("/index.html", { cache: "no-store" })
-  if (!resposta.ok) return resposta
-  const nova = await resposta.clone().text()
-  await (await caches.open(PAGINA)).put("/index.html", resposta.clone())
-  if (velha !== nova) {
-    const anterior = PREFIXO_ARQUIVOS + versaoDe(velha || "")
-    geracao = PREFIXO_ARQUIVOS + versaoDe(nova)
+  if (!resposta.ok) return
+  const nova = versaoDe(await resposta.clone().text())
+  await baixarVersao(nova)
+  if (nova !== atual) {
+    await (await caches.open(PAGINA)).put("/index.html", resposta)
+    geracao = PREFIXO_ARQUIVOS + nova
+    const anterior = PREFIXO_ARQUIVOS + atual
     const nomes = await caches.keys()
     await Promise.all(nomes.filter((n) => n.startsWith(PREFIXO_ARQUIVOS) && n !== geracao && n !== anterior).map((n) => caches.delete(n)))
   }
-  return resposta
+  const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+  for (const j of janelas) j.postMessage({ tipo: "versao-pronta", versao: nova })
 }
 
 async function pagina(evento) {
-  const guardada = await (await caches.open(PAGINA)).match("/index.html")
-  // O texto da guardada é lido antes de entregá-la (depois de entregue, não dá mais para ler)
-  const atualizando = atualizarPagina(guardada ? await guardada.clone().text() : null)
-  if (!guardada) return atualizando
-  // Entrega a guardada agora e deixa a conferência terminar por trás
-  evento.waitUntil(atualizando.catch(() => undefined))
-  return guardada
+  const guardada = await paginaGuardada()
+  evento.waitUntil(atualizar().catch(() => undefined))
+  return guardada || fetch("/index.html", { cache: "no-store" })
 }
+
+// O app voltou para a frente sem recarregar: pede para conferir
+self.addEventListener("message", (e) => {
+  if (!LOCAL && e.data && e.data.tipo === "conferir-versao") e.waitUntil(atualizar().catch(() => undefined))
+})
 
 async function arquivo(pedido) {
   const gaveta = await caches.open(await gavetaAtual())
-  const aqui = await gaveta.match(pedido)
+  const aqui = await gaveta.match(pedido, ACHAR)
   if (aqui) return aqui
   // Arquivo que não mudou de uma versão para a outra: aproveita o da gaveta anterior
-  const outra = await caches.match(pedido)
+  const outra = await caches.match(pedido, ACHAR)
   if (outra) {
     gaveta.put(pedido, outra.clone()).catch(() => undefined)
     return outra
   }
   const resposta = await fetch(pedido)
-  if (resposta.ok) gaveta.put(pedido, resposta.clone()).catch(() => undefined)
+  if (arquivoBom(resposta)) gaveta.put(pedido, resposta.clone()).catch(() => undefined)
   return resposta
 }
 

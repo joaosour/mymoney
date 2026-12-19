@@ -8,8 +8,11 @@ import { vigiarVersaoNova } from './lib/versaoNova'
 import { centralizarTrilhos } from './lib/trilho'
 import { queryClient } from './lib/queryClient'
 import { guardarConsultas, restaurarConsultas } from './lib/cacheConsultas'
-import { avisarTempoDeAbertura } from './lib/tempoAbertura'
+import { registrarAbertura } from './lib/registrarAbertura'
 import { restaurarRota, vigiarSessao } from './lib/sessaoApp'
+
+// Diagnóstico de abertura: daqui para trás foi rede e arquivos; daqui para frente, o app
+const inicioDoCodigo = performance.now()
 
 // iPhone instalado: correção escolhida para a faixa embaixo da barra (Configurações)
 aplicarModoTelaIos()
@@ -29,12 +32,14 @@ vigiarSessao()
 // Abre já com os dados da última vez (guardados no aparelho); a versão nova chega por trás.
 // Espera no máximo 300 ms por eles: se demorar, abre do jeito normal e eles entram depois.
 const restaurando = restaurarConsultas(queryClient)
+let comDadosGuardados = false
+void restaurando.then((ok) => (comDadosGuardados = ok))
 guardarConsultas(queryClient)
 void Promise.race([restaurando, new Promise((ok) => setTimeout(ok, 300))]).then(() => {
+  registrarAbertura(queryClient, { codigo: inicioDoCodigo, comCache: () => comDadosGuardados })
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   )
-  avisarTempoDeAbertura(queryClient)
 })

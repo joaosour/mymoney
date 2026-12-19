@@ -40,6 +40,8 @@ export function precisaInstalar() {
 export function registrarServiceWorker() {
   if (!("serviceWorker" in navigator)) return
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+  // Instalado: pede para o sistema não apagar o que está guardado quando faltar espaço
+  if (matchMedia("(display-mode: standalone)").matches) void navigator.storage?.persist?.().catch(() => undefined)
 }
 
 function chaveEmBytes(base64: string) {

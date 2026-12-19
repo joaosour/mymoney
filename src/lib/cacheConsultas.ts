@@ -1,14 +1,15 @@
 // Abrir rápido: as consultas ao servidor (saldos, lançamentos, estoque...) ficam guardadas no
 // aparelho. Ao abrir, o app já mostra o que estava na tela da última vez e busca a versão nova
 // por trás; quando ela chega, a tela se atualiza sozinha.
-// Vale por versão do app (cada versão começa do zero, para um formato antigo não quebrar a tela).
+// Vale enquanto o formato dos dados for o mesmo (ver assinaturaDosDados no vite.config.ts): mudou
+// alguma consulta, começa do zero, para um formato antigo não quebrar a tela.
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from "@tanstack/react-query"
 
 const BANCO = "mymoney-consultas"
 const LOJA = "cache"
 const CHAVE = "tudo"
 const VALIDADE = 7 * 24 * 60 * 60 * 1000
-type Guardado = { versao: string; em: number; estado: DehydratedState }
+type Guardado = { formato: string; em: number; estado: DehydratedState }
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((ok, erro) => {
@@ -29,14 +30,16 @@ function pedir<T>(modo: IDBTransactionMode, acao: (loja: IDBObjectStore) => IDBR
   )
 }
 
-/** Põe de volta no cache o que foi guardado da última vez (nunca passa por cima de dado mais novo) */
-export async function restaurarConsultas(qc: QueryClient) {
+/** Põe de volta no cache o que foi guardado da última vez (nunca passa por cima de dado mais novo). Diz se havia. */
+export async function restaurarConsultas(qc: QueryClient): Promise<boolean> {
   try {
     const g = await pedir<Guardado | undefined>("readonly", (l) => l.get(CHAVE))
-    if (!g || g.versao !== __VERSAO__ || Date.now() - g.em > VALIDADE) return
+    if (!g || g.formato !== __FORMATO_DADOS__ || Date.now() - g.em > VALIDADE) return false
     hydrate(qc, g.estado)
+    return true
   } catch {
     /* sem armazenamento (aba anônima, por exemplo): abre do jeito normal */
+    return false
   }
 }
 
@@ -47,7 +50,7 @@ export function guardarConsultas(qc: QueryClient) {
     clearTimeout(espera)
     espera = undefined
     const estado = dehydrate(qc, { shouldDehydrateQuery: (q) => q.state.status === "success" })
-    const gravar = (e: DehydratedState) => pedir("readwrite", (l) => l.put({ versao: __VERSAO__, em: Date.now(), estado: e } satisfies Guardado, CHAVE))
+    const gravar = (e: DehydratedState) => pedir("readwrite", (l) => l.put({ formato: __FORMATO_DADOS__, em: Date.now(), estado: e } satisfies Guardado, CHAVE))
     gravar(estado)
       // Alguma consulta guarda algo que o aparelho não sabe copiar: fica só com as outras
       .catch(() =>
