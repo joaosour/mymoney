@@ -2,18 +2,18 @@
   {
     "hash": "",
     "data": "2026-12-19",
-    "titulo": "Assistente: médias, comparações, meta e faturas mais certas",
+    "titulo": "Adição rápida: se preenche sozinha pelo que você já lançou",
     "itens": [
-      "Buscar \"mercado\" não soma mais o que saiu do Mercado Pago",
-      "Média por mês usa só os meses completos; comparar meses já vem com a diferença",
-      "Meta do Brick é comparada com o lucro, e diz quantos aparelhos faltam vender",
-      "\"Fatura de janeiro\" entende o próximo janeiro e mostra o que tem nela",
-      "Quanto dá para gastar considera só os bancos pessoais",
-      "Retiradas da empresa e maior gasto do mês saem certos"
+      "Abre sempre em despesa, com o último banco e pessoal/empresa usados",
+      "A descrição (ou a categoria) puxa tipo, categoria, banco e origem do último lançamento igual",
+      "O que você escolher não muda mais sozinho",
+      "No valor, um toque repete o do último lançamento igual",
+      "Avisa quando o último foi no cartão (ou na conta) e troca com um toque",
+      "A revisão mostra a categoria"
     ]
   },
   {
-    "hash": "28d431b",
+    "hash": "179abac",
     "data": "2026-12-19",
     "titulo": "Assistente: médias, comparações, meta e faturas mais certas",
     "itens": [

@@ -12,10 +12,12 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CreditCardIcon,
+  HistoryIcon,
   Loader2Icon,
   PencilIcon,
   RotateCcwIcon,
   Settings2Icon,
+  SparklesIcon,
   Trash2Icon,
   WalletIcon,
   XIcon,
@@ -26,7 +28,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { MoneyInput } from "@/components/MoneyInput"
 import { SugestoesDescricao } from "@/components/SugestoesDescricao"
-import { SugestoesCategoria } from "@/components/PerguntaCategoria"
+import { SugestoesCategoria, useLancamentosFeitos } from "@/components/PerguntaCategoria"
 import { conferirDescricao } from "@/lib/sugestaoCategoria"
 import { contaSalva } from "@/components/SeletorConta"
 import { Button } from "@/components/ui/button"
@@ -50,6 +52,7 @@ import { focarComTeclado, tecladoAberto } from "@/lib/rolagem"
 import { centralizarMarcado } from "@/lib/trilho"
 import { dividirEmParcelas } from "@/pages/faturas/CompraDialog"
 import { gravarPreferencia } from "@/lib/preferencias"
+import { CAMPOS_AUTOMATICOS, CHAVE_ULTIMAS, comUltimas, lerUltimas, preencher, type CampoAutomatico } from "@/lib/preenchimentoRapido"
 import { atualizarQuitacaoDe } from "@/lib/emprestimos"
 import { guardarRascunhoRapida, pegarRascunhoRapida } from "@/lib/rascunhoRapida"
 import { useRetomavel } from "@/lib/sessaoApp"
@@ -70,7 +73,14 @@ type Form = {
   entidade: Entidade | null
   observacao: string
   parcelas: number
+  /** Campos que você escolheu; os outros se preenchem sozinhos. Sem a lista (rascunho antigo): tudo escolhido */
+  escolhidos?: CampoAutomatico[]
 }
+
+/** Etapa → campo que se preenche sozinho */
+const AUTOMATICO: Partial<Record<Passo, CampoAutomatico>> = { tipo: "tipo", categoria: "categoria_id", conta: "conta_id", cartao: "cartao_id", entidade: "entidade" }
+const TODOS_ESCOLHIDOS = [...CAMPOS_AUTOMATICOS]
+const escolher = (f: Form, ...campos: CampoAutomatico[]) => [...new Set([...(f.escolhidos ?? TODOS_ESCOLHIDOS), ...campos])]
 
 type NaFila = {
   id: string
@@ -118,7 +128,15 @@ const ROTULO_CURTO: Record<Passo, string> = {
 /** "mercado extra" → "Mercado extra" */
 const capitalizar = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1) : s)
 
+/** Onde ficava só o último cartão, antes das últimas opções completas */
 const ULTIMO_CARTAO = "mymoney:rapido-cartao"
+function ultimasSalvas() {
+  try {
+    return lerUltimas(localStorage.getItem(CHAVE_ULTIMAS), localStorage.getItem(ULTIMO_CARTAO))
+  } catch {
+    return {}
+  }
+}
 
 /** "Nenhum" nos atalhos de hora: fica sem hora (o campo vazio, sozinho, vira "agora" se for hoje) */
 const SEM_HORA = "sem"
@@ -188,16 +206,6 @@ export function AdicaoRapida({
     const lista = contas.data ?? []
     return (lista.find((c) => c.id === salva) ?? lista.find((c) => c.entidade_padrao === "pessoal") ?? lista[0])?.id ?? null
   }, [contas.data])
-  const cartaoPadrao = useMemo(() => {
-    let ultimo: string | null = null
-    try {
-      ultimo = localStorage.getItem(ULTIMO_CARTAO)
-    } catch {
-      /* sem armazenamento local */
-    }
-    const lista = cartoes.data ?? []
-    return (lista.find((c) => c.id === ultimo) ?? lista[0])?.id ?? null
-  }, [cartoes.data])
 
   const vazio = (): Form => ({
     descricao: "",
@@ -206,13 +214,38 @@ export function AdicaoRapida({
     data: hojeISO(),
     hora: "",
     categoria_id: categoriaPadrao ?? null,
-    conta_id: contaPadrao,
-    cartao_id: cartaoPadrao,
+    conta_id: null,
+    cartao_id: null,
     entidade: null,
     observacao: "",
     parcelas: 1,
+    escolhidos: categoriaPadrao ? ["categoria_id"] : [],
   })
-  const [form, setForm] = useState<Form>(vazio)
+  // O que foi digitado/escolhido; o resto é preenchido logo abaixo, a cada mudança
+  const [digitado, setForm] = useState<Form>(vazio)
+  const feitos = useLancamentosFeitos(aberto)
+  // Relê ao abrir: as preferências podem ter chegado de outro aparelho
+  const [ultimas, setUltimas] = useState(ultimasSalvas)
+  useEffect(() => {
+    if (aberto) setUltimas(ultimasSalvas())
+  }, [aberto, config.data])
+  const auto = useMemo(
+    () =>
+      preencher({
+        form: digitado,
+        escolhidos: digitado.escolhidos ?? TODOS_ESCOLHIDOS,
+        modo,
+        historico: feitos.data ?? [],
+        categorias: categorias.data ?? [],
+        contas: contas.data ?? [],
+        cartoes: cartoes.data ?? [],
+        contaInicial: contaPadrao,
+        ultimas,
+        hoje: hojeISO(),
+      }),
+    [digitado, modo, feitos.data, categorias.data, contas.data, cartoes.data, contaPadrao, ultimas],
+  )
+  const form = useMemo<Form>(() => ({ ...digitado, ...auto.valores }), [digitado, auto])
   const [i, setI] = useState(0)
   // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
   useRetomavel(
@@ -233,18 +266,14 @@ export function AdicaoRapida({
   const salvarConfig = useSalvarConfiguracao()
   const tecladoSempre = (config.data?.adicaoRapida ?? ADICAO_RAPIDA_PADRAO).teclado !== "fecha"
 
-  // Preenche conta/cartão padrão quando carregam
-  useEffect(() => {
-    setForm((f) => ({ ...f, conta_id: f.conta_id ?? contaPadrao, cartao_id: f.cartao_id ?? cartaoPadrao }))
-  }, [contaPadrao, cartaoPadrao])
-
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const set = <K extends keyof Form>(k: K, v: Form[K]) =>
+    setForm((f) => ({ ...f, [k]: v, escolhidos: (CAMPOS_AUTOMATICOS as readonly string[]).includes(k) ? escolher(f, k as CampoAutomatico) : f.escolhidos }))
   const etapa = passos[Math.min(i, passos.length - 1)]
   /** O campo que está na tela: o avulso (aberto pela fileira de progresso) ou a etapa atual */
   const passo: Passo = avulso ?? etapa
   const conta = contas.data?.find((c) => c.id === form.conta_id)
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
-  const entidade: Entidade = form.entidade ?? (modo === "conta" ? (conta?.entidade_padrao ?? "pessoal") : "pessoal")
+  const entidade: Entidade = form.entidade ?? "pessoal"
 
   // Foco no campo do passo atual. Nos passos de botão o foco fica num campo invisível
   // ("segura"), para o teclado continuar aberto do começo ao fim do cadastro.
@@ -290,7 +319,7 @@ export function AdicaoRapida({
   }
   /** Escolheu a categoria sugerida: o tipo acompanha. Subcategoria segue; categoria abre as subs para escolher */
   function escolherCategoria(c: { id: string; tipo: "despesa" | "receita" }) {
-    flushSync(() => setForm((f) => ({ ...f, categoria_id: c.id, tipo: modo === "conta" ? c.tipo : f.tipo })))
+    flushSync(() => setForm((f) => ({ ...f, categoria_id: c.id, tipo: modo === "conta" ? c.tipo : f.tipo, escolhidos: escolher(f, "categoria_id", ...(modo === "conta" ? (["tipo"] as const) : [])) })))
     // A sugestão já é a escolha: segue para o próximo passo (mesmo sendo uma categoria sem sub).
     // As "mais usadas" e a lista é que abrem as subcategorias para escolher.
     if (avulso) irParaAvulso(null)
@@ -316,6 +345,9 @@ export function AdicaoRapida({
 
   function avancar() {
     if (!valido(passo)) return
+    // Viu o que veio preenchido e seguiu: fica valendo, não muda mais sozinho
+    const campoVisto = AUTOMATICO[passo]
+    if (campoVisto) set(campoVisto, form[campoVisto])
     if (avulso) return irParaAvulso(null)
     if (i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
     else if (prontoParaSalvar) salvar()
@@ -409,21 +441,21 @@ export function AdicaoRapida({
       .catch((e: Error) => setFila((l) => l.map((x) => (x.id === item.id ? { ...x, estado: "erro", erro: e.message } : x))))
   }
 
+  /** Banco e pessoal/empresa usados agora: o próximo lançamento já começa com eles */
+  function lembrarOpcoes() {
+    if (confirmando) return
+    const novas = comUltimas(ultimas, modo, form)
+    setUltimas(novas)
+    gravarPreferencia(CHAVE_ULTIMAS, JSON.stringify(novas))
+  }
+
   function salvar() {
     if (!prontoParaSalvar) return
-    if (modo === "cartao" && form.cartao_id) {
-      try {
-        gravarPreferencia(ULTIMO_CARTAO, form.cartao_id)
-      } catch {
-        /* sem armazenamento local */
-      }
-    }
-    enviar({ id: crypto.randomUUID(), modo, dados: form, estado: "salvando", previsto: confirmando ?? undefined })
-    // Já volta para a descrição do próximo (mesma conta/cartão/data), com o teclado aberto
+    lembrarOpcoes()
+    enviar({ id: crypto.randomUUID(), modo, dados: { ...form, escolhidos: TODOS_ESCOLHIDOS }, estado: "salvando", previsto: confirmando ?? undefined })
+    // Já volta para a descrição do próximo (mesma data; o resto se preenche sozinho), com o teclado aberto
     flushSync(() => {
-      setForm((f) =>
-        confirmando ? { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id } : { ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id, data: f.data, tipo: f.tipo },
-      )
+      setForm((f) => (confirmando ? vazio() : { ...vazio(), data: f.data }))
       setConfirmando(null)
     })
     irPara(0)
@@ -432,7 +464,7 @@ export function AdicaoRapida({
   /** Salva só este e fecha a adição rápida (o salvamento termina em segundo plano) */
   function salvarEFechar() {
     if (!prontoParaSalvar) return
-    if (modo === "cartao" && form.cartao_id) gravarPreferencia(ULTIMO_CARTAO, form.cartao_id)
+    lembrarOpcoes()
     const dados = form
     const previsto = confirmando ?? undefined
     gravar(modo, dados, previsto)
@@ -457,6 +489,7 @@ export function AdicaoRapida({
         categoria_id: t.categoria_id,
         entidade: t.entidade,
         observacao: t.observacao ?? "",
+        escolhidos: TODOS_ESCOLHIDOS,
       })
     })
     irPara(0)
@@ -548,6 +581,16 @@ export function AdicaoRapida({
               <p className="text-xs text-muted-foreground">
                 {modoValor === "reais" ? "Inteiro: 5 = R$ 5,00 (vírgula para centavos) · padrão" : "Centavos: 500 = R$ 5,00 · padrão"}
               </p>
+            )}
+            {!confirmando && !form.valor && auto.modelo && auto.mesmaDescricao && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => escolherEAvancar("valor", auto.modelo!.valor)}
+                className="flex h-8 w-fit items-center gap-1.5 rounded-full border px-3 text-sm text-muted-foreground active:bg-muted"
+              >
+                <HistoryIcon className="size-3.5" /> Igual ao último: {formatarMoeda(auto.modelo.valor)}
+              </button>
             )}
           </div>
         )
@@ -673,6 +716,7 @@ export function AdicaoRapida({
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {modo === "conta" ? conta?.nome : cartao?.nome} · {dataCurta(form.data)}{horaValida(form.hora) ? ` ${horaValida(form.hora)}` : ""} · {entidade === "empresa" ? "Empresa" : "Pessoal"}
+                {resumo("categoria") && ` · ${resumo("categoria")}`}
                 {modo === "cartao" && cartao && ` · fatura de ${nomeCompetencia(competenciaDaData(form.data, cartao.dia_fechamento))}`}
                 {modo === "cartao" && form.parcelas > 1 && ` · ${form.parcelas}x`}
               </p>
@@ -720,6 +764,17 @@ export function AdicaoRapida({
         return null
     }
   }
+
+  // O que veio mesmo do último lançamento (o que você trocou não entra)
+  const m = auto.modelo
+  const doModelo = m
+    ? [
+        modo === "conta" ? m.conta_id === form.conta_id && conta?.nome : m.cartao_id === form.cartao_id && cartao?.nome,
+        m.entidade === entidade && resumo("entidade"),
+        modo === "conta" && m.receita === (form.tipo === "receita") && resumo("tipo"),
+        m.categoria_id === form.categoria_id && resumo("categoria"),
+      ].filter((x): x is string => !!x)
+    : []
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
@@ -857,7 +912,7 @@ export function AdicaoRapida({
               onClick={() => {
                 flushSync(() => {
                   setConfirmando(null)
-                  setForm((f) => ({ ...vazio(), conta_id: f.conta_id, cartao_id: f.cartao_id }))
+                  setForm(vazio())
                 })
                 irPara(0)
               }}
@@ -906,18 +961,37 @@ export function AdicaoRapida({
               texto={form.descricao}
               origem={modo}
               onEscolher={(s) => {
-                // Preenche com o que foi usado da última vez e já segue para o próximo passo
-                flushSync(() =>
-                  setForm((f) => ({
-                    ...f,
-                    descricao: s.texto,
-                    categoria_id: f.categoria_id ?? s.categoria_id,
-                    tipo: modo === "conta" && s.vezes > 0 ? (s.receita ? "receita" : "despesa") : f.tipo,
-                  })),
-                )
+                // O resto (categoria, conta, tipo, origem) vem do último lançamento igual
+                flushSync(() => set("descricao", s.texto))
                 if (i < passos.length - 1) irPara(i + 1)
               }}
             />
+          )}
+          {/* De onde veio o que já está preenchido */}
+          {passo === "descricao" && !confirmando && auto.modelo && doModelo.length > 0 && form.descricao.trim() && (
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <SparklesIcon className="size-3 shrink-0 text-amber-300" />
+              <span className="truncate">
+                {auto.mesmaDescricao ? "Como no último" : `Como em “${auto.modelo.texto}”`} ({dataCurta(auto.modelo.data)}):{" "}
+                <span className="text-foreground/90">
+                  {doModelo.join(" · ")}
+                </span>
+              </span>
+            </p>
+          )}
+          {passo === "descricao" && !confirmando && auto.noOutroModo && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setModo(modo === "conta" ? "cartao" : "conta")}
+              className="flex w-fit max-w-full items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3 py-1 text-left text-xs text-sky-200"
+            >
+              {modo === "conta" ? <CreditCardIcon className="size-3.5 shrink-0" /> : <WalletIcon className="size-3.5 shrink-0" />}
+              <span className="truncate">
+                O último foi {modo === "conta" ? "no cartão" : "na conta"}{" "}
+                {(modo === "conta" ? cartoes.data?.find((c) => c.id === auto.noOutroModo!.cartao_id) : contas.data?.find((c) => c.id === auto.noOutroModo!.conta_id))?.nome} · trocar
+              </span>
+            </button>
           )}
           {/* ✓ de sucesso */}
           {ok > 0 && (

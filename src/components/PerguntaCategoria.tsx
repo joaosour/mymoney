@@ -6,32 +6,45 @@ import { HistoryIcon, SparklesIcon } from "lucide-react"
 import { limpar } from "@/components/SugestoesDescricao"
 import { useCategoriasTodas } from "@/lib/api-config"
 import { hojeISO, somarDias } from "@/lib/datas"
+import type { LancamentoFeito } from "@/lib/preenchimentoRapido"
 import { supabase } from "@/lib/supabase"
 import { sugerirCategorias, type RegistroHistorico } from "@/lib/sugestaoCategoria"
 import { cn } from "@/lib/utils"
 
-/** O que já foi lançado com categoria no último ano (conta e cartão) */
-export function useHistoricoCategorias(ativo = true) {
+/** O que já foi lançado no último ano (conta e cartão), do mais recente para o mais antigo */
+export function useLancamentosFeitos<T = LancamentoFeito[]>(ativo = true, select?: (l: LancamentoFeito[]) => T) {
   return useQuery({
-    queryKey: ["lancamentos", "historico-categorias"],
+    queryKey: ["lancamentos", "feitos-ultimo-ano"],
     enabled: ativo && !!supabase,
     staleTime: 10 * 60 * 1000,
+    select,
     queryFn: async () => {
       const { data, error } = await supabase!
         .from("transacoes")
-        .select("descricao, apelido, categoria_id, natureza, data")
-        .not("categoria_id", "is", null)
+        .select("descricao, apelido, categoria_id, natureza, data, valor, conta_id, cartao_id, entidade, troca")
         .in("natureza", ["despesa", "receita"])
         .gte("data", somarDias(hojeISO(), -365))
         .order("data", { ascending: false })
+        .order("criado_em", { ascending: false })
         .limit(5000)
       if (error) throw new Error(error.message)
-      return ((data ?? []) as { descricao: string; apelido: string | null; categoria_id: string; natureza: string; data: string }[]).map(
-        (t): RegistroHistorico => ({ texto: limpar(t).trim(), categoria_id: t.categoria_id, receita: t.natureza === "receita", data: t.data }),
+      return ((data ?? []) as (Omit<LancamentoFeito, "texto" | "receita" | "troca"> & { descricao: string; apelido: string | null; natureza: string; troca: boolean | null })[]).map(
+        ({ descricao, apelido, natureza, ...t }): LancamentoFeito => ({
+          ...t,
+          texto: limpar({ descricao, apelido }).trim(),
+          receita: natureza === "receita",
+          valor: Number(t.valor),
+          troca: !!t.troca,
+        }),
       )
     },
   })
 }
+
+/** Só os que têm categoria (fora do componente: o resultado não é refeito a cada tela) */
+const comCategoria = (l: LancamentoFeito[]) =>
+  l.flatMap((t): RegistroHistorico[] => (t.categoria_id ? [{ texto: t.texto, categoria_id: t.categoria_id, receita: t.receita, data: t.data }] : []))
+export const useHistoricoCategorias = (ativo = true) => useLancamentosFeitos(ativo, comCategoria)
 
 export type CategoriaEscolhida = { id: string; tipo: "despesa" | "receita" }
 
