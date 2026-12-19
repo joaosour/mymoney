@@ -67,6 +67,15 @@ const combina = (busca: string | null, textos: (string | null | undefined)[]) =>
   return juntarGiga(semAcento(busca)).split(/\s+/).every((p) => alvo.includes(p))
 }
 
+/** Média dos meses que já terminaram, desde o começo do controle (o mês atual, pela metade, puxaria para baixo) */
+function mediaPorMes(b: Base, feitos: Transacao[], sinal: (t: Transacao) => number, de: string | null, ate: string | null) {
+  const primeiro = primeiroDiaDoMes(de && de > b.inicio ? de : b.inicio)
+  const meses: string[] = []
+  for (let m = primeiro; fimDoMes(m) < b.hoje && (!ate || fimDoMes(m) <= ate) && meses.length < 120; m = somarMeses(m, 1)) meses.push(m.slice(0, 7))
+  if (!meses.length) return undefined
+  return { valor: brl(soma(feitos.filter((t) => meses.includes(dataEfetiva(t).slice(0, 7))), sinal) / meses.length), meses_completos: `${meses[0]} a ${meses.at(-1)} (${meses.length})` }
+}
+
 /** Receitas, despesas e estornos de contas e cartões (compra no cartão vale pela data em que foi processada) */
 export function lancamentos(b: Base, a: Args) {
   const de = data(a, "de")
@@ -77,9 +86,10 @@ export function lancamentos(b: Base, a: Args) {
   const agrupar = opcao(a, "agrupar_por", ["categoria", "mes", "dia", "nome", "banco", "uso", "nenhum"] as const, "nenhum")
   const modo = uso(a)
   const busca = texto(a, "busca")
+  const banco = texto(a, "banco")
   const categorias = new Map(b.categorias.map((c) => [c.id, c]))
   const mae = (t: Transacao) => categorias.get(categorias.get(t.categoria_id ?? "")?.categoria_pai_id ?? "")?.nome ?? null
-  const lugar = (t: Transacao) => (t.cartao_id ? `Cartão ${b.cartoes.find((c) => c.id === t.cartao_id)?.nome ?? ""}`.trim() : (b.contas.find((c) => c.id === t.conta_id)?.nome ?? "Conta"))
+  const lugar = (t: Transacao) => (t.cartao_id ? `Cartão ${b.cartoes.find((c) => c.id === t.cartao_id)?.nome ?? ""}`.trim() : `Conta ${b.contas.find((c) => c.id === t.conta_id)?.nome ?? ""}`.trim())
   const doTipo = (t: Transacao) => {
     if (tipo === "transferencias") return ehTransferencia(t.natureza)
     // Trocas e empréstimos ficam fora das análises, como no Início
@@ -89,7 +99,7 @@ export function lancamentos(b: Base, a: Args) {
   // Parcela futura do cartão já vem como paga (a compra foi feita), mas só pesa na data dela
   const feito = (t: Transacao) => t.status === "pago" && dataEfetiva(t) <= b.hoje
   const sinal = (t: Transacao) => (t.natureza === "estorno" ? -t.valor : t.valor)
-  const lista = b.transacoes.filter((t) => {
+  const semBusca = b.transacoes.filter((t) => {
     const d = dataEfetiva(t)
     return (
       doTipo(t) &&
@@ -98,9 +108,12 @@ export function lancamentos(b: Base, a: Args) {
       (situacao === "todos" || (situacao === "pago") === feito(t)) &&
       (onde === "todos" || (onde === "cartao") === !!t.cartao_id) &&
       noModo(modo, t) &&
-      combina(busca, [t.descricao, t.apelido, t.observacao, t.categoria?.nome, mae(t), lugar(t), ...t.etiquetas])
+      combina(banco, [lugar(t)])
     )
   })
+  // O nome do banco não entra na busca: "mercado" trazia tudo o que saiu do Mercado Pago
+  const achados = semBusca.filter((t) => combina(busca, [t.descricao, t.apelido, t.observacao, t.categoria?.nome, mae(t), ...t.etiquetas]))
+  const lista = achados.length ? achados : semBusca.filter((t) => combina(busca, [lugar(t)]))
   const feitos = lista.filter(feito)
   // Com previstos no meio não existe um "total" solto: a IA destacava ele como se já tivesse sido gasto
   const misturado = feitos.length > 0 && feitos.length < lista.length
@@ -121,19 +134,36 @@ export function lancamentos(b: Base, a: Args) {
   if (agrupar !== "nenhum") {
     const chave = (t: Transacao) =>
       agrupar === "categoria" ? (mae(t) ?? t.categoria?.nome ?? (ehEmpresa(t) ? "Empresa (sem categoria)" : "Sem categoria")) : agrupar === "mes" ? dataEfetiva(t).slice(0, 7) : agrupar === "dia" ? dataEfetiva(t) : agrupar === "nome" ? nomeDe(t) : agrupar === "banco" ? lugar(t) : ehEmpresa(t) ? "Empresa" : "Pessoal"
-    const grupos = new Map<string, { total: number; previsto: number; qtd: number }>()
+    const grupos = new Map<string, { total: number; previsto: number; empresa: number; qtd: number }>()
     for (const t of lista) {
-      const g = grupos.get(chave(t)) ?? { total: 0, previsto: 0, qtd: 0 }
+      const g = grupos.get(chave(t)) ?? { total: 0, previsto: 0, empresa: 0, qtd: 0 }
       // Com previstos no meio, o grupo vale pelo que já aconteceu
       const depois = misturado && !feito(t)
-      grupos.set(chave(t), { total: g.total + (depois ? 0 : sinal(t)), previsto: g.previsto + (depois ? sinal(t) : 0), qtd: g.qtd + 1 })
+      grupos.set(chave(t), { total: g.total + (depois ? 0 : sinal(t)), previsto: g.previsto + (depois ? sinal(t) : 0), empresa: g.empresa + (!depois && ehEmpresa(t) ? sinal(t) : 0), qtd: g.qtd + 1 })
     }
     const porData = agrupar === "mes" || agrupar === "dia"
     const ordenados = [...grupos].sort((x, y) => (porData ? x[0].localeCompare(y[0]) : y[1].total - x[1].total))
     const n = limite(a, 20)
-    return { ...resumo, grupos: ordenados.slice(0, n).map(([nome, g]) => ({ nome, [misturado ? "ja_aconteceu" : "total"]: brl(g.total), previsto: g.previsto ? brl(g.previsto) : undefined, qtd: g.qtd })), grupos_fora_da_lista: Math.max(0, ordenados.length - n) || undefined }
+    const porMes = agrupar === "mes"
+    return {
+      ...resumo,
+      media_por_mes: porMes ? mediaPorMes(b, feitos, sinal, de, ate) : undefined,
+      grupos: ordenados.slice(0, n).map(([nome, g], i) => {
+        const antes = porMes && i ? ordenados[i - 1][1].total : 0
+        return {
+          nome,
+          [misturado ? "ja_aconteceu" : "total"]: brl(g.total),
+          previsto: g.previsto ? brl(g.previsto) : undefined,
+          ...(porMes && modo === "tudo" ? { pessoal: brl(g.total - g.empresa), empresa: brl(g.empresa) } : {}),
+          mes_ainda_nao_acabou: (porMes && nome === b.hoje.slice(0, 7)) || undefined,
+          diferenca_do_mes_anterior: antes > 0 ? `${brl(g.total - antes)} (${porcento((g.total - antes) / antes)})` : undefined,
+          qtd: g.qtd,
+        }
+      }), grupos_fora_da_lista: Math.max(0, ordenados.length - n) || undefined,
+    }
   }
-  const ordenada = [...lista].sort(opcao(a, "ordenar", ["valor", "data"] as const, "data") === "valor" ? (x, y) => sinal(y) - sinal(x) : (x, y) => dataEfetiva(y).localeCompare(dataEfetiva(x)))
+  // Por valor, o que já foi pago vem antes do previsto: "qual foi meu maior gasto" é sobre o que aconteceu
+  const ordenada = [...lista].sort(opcao(a, "ordenar", ["valor", "data"] as const, "data") === "valor" ? (x, y) => Number(feito(y)) - Number(feito(x)) || sinal(y) - sinal(x) : (x, y) => dataEfetiva(y).localeCompare(dataEfetiva(x)))
   const n = limite(a, 15)
   return {
     ...resumo,
@@ -189,8 +219,12 @@ export function saldos(b: Base, a: Args) {
   )
   const em = (c: Conta, d: string, somenteConfirmados: boolean) => r2(projetarContas([c], movs, d, d, { somenteConfirmados })[0]?.saldo ?? 0)
   const linhas = b.contas.map((c) => ({ c, hoje: em(c, projetado ? b.hoje : dia, true), depois: projetado ? em(c, dia, false) : null }))
+  const dos = (empresa: boolean) => linhas.filter((l) => (l.c.entidade_padrao === "empresa") === empresa)
+  const parte = (empresa: boolean) => (dos(empresa).length ? { hoje: brl(soma(dos(empresa), (l) => l.hoje)), [`projetado_${dia}`]: projetado ? brl(soma(dos(empresa), (l) => l.depois ?? 0)) : undefined } : undefined)
   return {
     data: projetado ? b.hoje : dia,
+    bancos_pessoais: parte(false),
+    bancos_da_empresa: parte(true),
     total: brl(soma(linhas, (l) => l.hoje)),
     bancos: linhas.map((l) => ({ banco: l.c.nome, uso: l.c.entidade_padrao, saldo: brl(l.hoje), [`projetado_${dia}`]: l.depois === null ? undefined : brl(l.depois) })),
     ...(projetado ? { [`total_projetado_${dia}`]: brl(soma(linhas, (l) => l.depois ?? 0)), como: "O projetado já desconta as contas e faturas previstas (inclusive atrasadas) e já soma as entradas até a data: não desconte de novo. Banco com projetado positivo tem dinheiro para tudo isso." } : {}),
@@ -220,8 +254,15 @@ export function faturas(b: Base, a: Args) {
       return estado !== "paga" && f.total_fatura > 0.005
     })
     .sort((x, y) => x.f.data_vencimento.localeCompare(y.f.data_vencimento))
+  /** Compras da fatura, da maior para a menor */
+  const compras = (f: FaturaResumo) => {
+    const l = b.transacoes.filter((t) => t.fatura_id === f.id && noModo(modo, t)).map((t) => ({ t, v: t.natureza === "estorno" ? -t.valor : t.valor })).sort((x, y) => y.v - x.v)
+    return { compras: l.slice(0, 25).map(({ t, v }) => ({ data: t.data, nome: nomeDe(t), valor: brl(v), parcela: t.parcela_total ? `${t.parcela_numero}/${t.parcela_total}` : undefined })), compras_fora_da_lista: Math.max(0, l.length - 25) || undefined }
+  }
+  const meses = [...new Set(b.faturas.map((f) => f.data_vencimento.slice(0, 7)))].sort()
   return {
     quantidade: lista.length,
+    aviso: lista.length ? undefined : `Nada encontrado. Há faturas com vencimento de ${meses[0] ?? "nenhum mês"} a ${meses.at(-1) ?? ""}; confira o ano.`,
     total: brl(soma(lista, ({ f }) => totalNoModo(f, modo))),
     faturas: lista.slice(0, limite(a, 12)).map(({ f, estado }) => ({
       cartao: f.cartao_nome,
@@ -231,6 +272,7 @@ export function faturas(b: Base, a: Args) {
       total: brl(totalNoModo(f, modo)),
       ja_pago: f.total_pago > 0.005 ? brl(f.total_pago) : undefined,
       ...pagamento(f),
+      ...(a.mostrar_compras === true ? compras(f) : {}),
       parte_pessoal: modo === "tudo" && f.composicao ? brl(f.composicao.pessoal) : undefined,
       parte_empresa: modo === "tudo" && f.composicao ? brl(f.composicao.empresa) : undefined,
     })),
@@ -288,6 +330,10 @@ export function brickResultado(b: Base, a: Args) {
       (t) => t.valor,
     )
     const meta = soma(b.metas.filter((x) => ms.some((y) => y.slice(0, 7) === x.data.slice(0, 7))), (x) => x.meta)
+    const falta = Math.max(0, meta - m.lucro)
+    // A meta é de cada mês: somada em vários, o "quanto falta" não quer dizer nada
+    const umMes = ms.length === 1
+    const medio = m.qtdAparelhos && m.lucro > 0 ? m.lucro / m.qtdAparelhos : 0
     return {
       aparelhos_vendidos: m.qtdAparelhos,
       faturamento: brl(m.faturamento),
@@ -296,15 +342,19 @@ export function brickResultado(b: Base, a: Args) {
       prejuizos_ja_descontados: brl(m.prejuizo),
       uso_pessoal_da_empresa: brl(pessoal),
       lucro_real: brl(m.lucro - pessoal),
-      meta: meta ? brl(meta) : "sem meta",
-      falta_para_a_meta: meta ? brl(Math.max(0, meta - m.lucro)) : undefined,
-      falta_em_porcentagem_da_meta: meta ? porcento(Math.max(0, meta - m.lucro) / meta) : undefined,
-      lucro_em_porcentagem_da_meta: meta ? porcento(m.lucro / meta) : undefined,
+      lucro_medio_por_aparelho: medio ? brl(medio) : undefined,
+      // A meta é de lucro: com o nome curto a IA comparava com o faturamento
+      meta_de_lucro: meta ? brl(meta) : "sem meta",
+      meta_ja_batida: meta && umMes ? (falta > 0.005 ? "não" : "sim") : undefined,
+      lucro_que_falta_para_a_meta: meta && umMes ? brl(falta) : undefined,
+      aparelhos_que_faltam_vender_para_a_meta: meta && umMes && falta > 0.005 && medio ? `cerca de ${Math.ceil(r2(falta / medio))}, pelo lucro médio atual` : undefined,
+      falta_em_porcentagem_da_meta: meta && umMes ? porcento(falta / meta) : undefined,
+      lucro_em_porcentagem_da_meta: meta && umMes ? porcento(m.lucro / meta) : undefined,
       comprados: m.qtdComprados,
       investido_em_compras: brl(m.investido),
     }
   }
-  return { periodo: `${de.slice(0, 7)} a ${ate.slice(0, 7)}`, total: conta(meses), por_mes: meses.length > 1 ? meses.map((m) => ({ mes: m.slice(0, 7), ...(({ aparelhos_vendidos, faturamento, lucro, lucro_real, meta }) => ({ aparelhos_vendidos, faturamento, lucro, lucro_real, meta }))(conta([m])) })) : undefined }
+  return { periodo: `${de.slice(0, 7)} a ${ate.slice(0, 7)}`, total: conta(meses), por_mes: meses.length > 1 ? meses.map((m) => ({ mes: m.slice(0, 7), ...(({ aparelhos_vendidos, faturamento, lucro, lucro_real, meta_de_lucro }) => ({ aparelhos_vendidos, faturamento, lucro, lucro_real, meta_de_lucro }))(conta([m])) })) : undefined }
 }
 
 const SITUACOES = ["estoque", "vendidos", "manutencao", "devolvidos", "todos"] as const
@@ -484,10 +534,11 @@ const um = (...valores: string[]) => ({ type: "string", enum: valores })
 const ferramenta = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function" as const, function: { name, description, parameters: { type: "object", properties, required } } })
 
 export const FERRAMENTAS = [
-  ferramenta("lancamentos", "Gastos (saidas) ou receitas (entradas) das contas e cartões num período: total, lista ou agrupado. Use para 'quanto gastei/recebi'.", {
+  ferramenta("lancamentos", "Gastos (saidas) ou receitas (entradas) das contas e cartões num período: total, lista ou agrupado. Use para 'quanto gastei/recebi'. Média por mês ou comparação de meses: UMA consulta com o período todo e agrupar_por=mes.", {
     ...DE_ATE,
     tipo: um("saidas", "entradas", "transferencias"),
     ...BUSCA,
+    banco: { type: "string", description: "nome do banco ou cartão" },
     ...USO,
     situacao: um("pago", "previsto", "todos"),
     onde: um("conta", "cartao", "todos"),
@@ -497,16 +548,16 @@ export const FERRAMENTAS = [
   }),
   ferramenta("contas_previstas", "O que falta pagar e receber num período (contas, faturas de cartão, entradas previstas) e o que está atrasado. Padrão: próximos 7 dias.", { ...DE_ATE, ...BUSCA, ...USO }),
   ferramenta("saldos", "Saldo de cada banco hoje e o projetado até a data (padrão: fim do mês).", { data: { type: "string", description: "AAAA-MM-DD" } }),
-  ferramenta("faturas", "Faturas dos cartões e se o banco terá dinheiro para pagar. Sem mês: as ainda não pagas.", { cartao: { type: "string" }, mes: { type: "string", description: "mês do vencimento, AAAA-MM" }, ...USO }),
+  ferramenta("faturas", "Faturas dos cartões e se o banco terá dinheiro para pagar. Sem mês: as ainda não pagas.", { cartao: { type: "string" }, mes: { type: "string", description: "mês do vencimento, AAAA-MM" }, mostrar_compras: { type: "boolean", description: "lista o que tem na fatura" }, ...USO }),
   ferramenta("fixos_e_parcelas", "Contas fixas/assinaturas (fixos) ou compras parceladas em andamento (parcelas).", { tipo: um("fixos", "parcelas"), ...BUSCA, termina_ate: { type: "string", description: "só as que terminam até AAAA-MM-DD" }, ...USO }, ["tipo"]),
-  ferramenta("brick_resultado", "Brick (venda de iPhones): vendas, faturamento, lucro, lucro real, prejuízos e meta por mês.", DE_ATE),
+  ferramenta("brick_resultado", "Brick (venda de iPhones): vendas, faturamento, lucro, lucro real, prejuízos, meta de lucro, quantos faltam vender e quanto saiu da empresa para uso pessoal (retiradas). Para a meta, omita de/ate: ela é do mês atual.", DE_ATE),
   ferramenta("brick_aparelhos", "Brick: lista e soma de aparelhos (quantidade, custo, preço, lucro). Há quanto tempo estão parados: ordenar=mais_tempo_parado.", { situacao: um(...SITUACOES), ...BUSCA, ...DE_ATE, ordenar: um("data", "lucro", "preco", "mais_tempo_parado"), ...LIMITE }),
   ferramenta("brick_pedidos_e_interessados", "Brick: pedidos a fornecedores (o que vai chegar), aparelhos devolvidos ao fornecedor que voltam em troca ou reembolso, ou pessoas interessadas em comprar. de/ate: data de chegada do pedido.", { assunto: um("pedidos", "devolvidos_ao_fornecedor", "interessados"), so_em_aberto: { type: "boolean" }, ...BUSCA, ...DE_ATE }, ["assunto"]),
   ferramenta("calcular", "Conta com números já consultados (diferença, média, %). Ex.: (1200.50-900)/900*100", { expressao: { type: "string" } }, ["expressao"]),
 ]
 
 /** Período padrão para orientar a IA */
-export function instrucoes(b: Pick<Base, "contas" | "cartoes"> & { nome?: string }, hoje = hojeISO()) {
+export function instrucoes(b: Pick<Base, "contas" | "cartoes" | "inicio"> & { nome?: string }, hoje = hojeISO()) {
   const data = new Date(`${hoje}T12:00:00`)
   const dia = data.toLocaleDateString("pt-BR", { weekday: "long" })
   const segunda = somarDias(hoje, -((data.getDay() + 6) % 7))
@@ -514,10 +565,12 @@ export function instrucoes(b: Pick<Base, "contas" | "cartoes"> & { nome?: string
   return [
     `Você é o assistente do MyMoney, o app de finanças ${b.nome ? `de ${b.nome}` : "do usuário"}. Hoje é ${dia}, ${hoje}.`,
     // O modelo recebe por fora a data em inglês de outro fuso: à noite ela já é a de amanhã
-    `Datas certas (ignore qualquer outra data de hoje): ontem ${somarDias(hoje, -1)}; amanhã ${somarDias(hoje, 1)}; esta semana ${segunda} a ${somarDias(segunda, 6)}; semana que vem ${somarDias(segunda, 7)} a ${somarDias(segunda, 13)}; este mês ${primeiroDiaDoMes(hoje)} a ${fimDoMes(hoje)}; mês passado ${mesPassado} a ${fimDoMes(mesPassado)}.`,
+    `Datas certas (ignore qualquer outra data de hoje): ontem ${somarDias(hoje, -1)}; amanhã ${somarDias(hoje, 1)}; esta semana ${segunda} a ${somarDias(segunda, 6)}; semana que vem ${somarDias(segunda, 7)} a ${somarDias(segunda, 13)}; este mês ${primeiroDiaDoMes(hoje)} a ${fimDoMes(hoje)}; mês passado ${mesPassado} a ${fimDoMes(mesPassado)}; mês que vem ${somarMeses(primeiroDiaDoMes(hoje), 1).slice(0, 7)}. Mês citado sem ano: em gastos e vendas é o último que já passou; em faturas, parcelas e contas a pagar é o próximo que vem. O controle começou em ${b.inicio}.`,
     `Bancos: ${b.contas.map((c) => c.nome).join(", ") || "nenhum"}. Cartões: ${b.cartoes.map((c) => c.nome).join(", ") || "nenhum"}. "Brick" é o negócio de compra e venda de iPhones (a empresa).`,
     "Responda em português do Brasil, direto e curto: primeiro a resposta, depois só os detalhes úteis, em tópicos com '-' quando houver lista. Não repita nos tópicos o que a primeira frase já disse. Fale com ele por 'você'. Use **negrito** no valor principal. Sem tabelas. Datas como 20/12.",
     "Todo valor vem das consultas: nunca invente nem faça conta de cabeça, nem porcentagem (use calcular). Copie os valores como vieram. Se a consulta não trouxer o dado, diga que não encontrou. 'Quanto gastei/recebi' é o que já aconteceu: o valor principal é ja_aconteceu; cite o previsto à parte. Avise o que está atrasado. Em gastos gerais e comparações entre meses, separe o pessoal da empresa, e lembre que o mês atual ainda não acabou. Porcentagem com no máximo uma casa. Diga o período que considerou quando o usuário não disser.",
+    "Quanto ele pode gastar: é o projetado dos bancos pessoais no fim do mês (o dinheiro da empresa fica à parte).",
+    "Dinheiro que a empresa passou para ele, retirada ou uso pessoal da empresa: veja uso_pessoal_da_empresa em brick_resultado e também lancamentos com tipo=transferencias.",
     "Situação geral ou resumo: use saldos e contas_previstas até o fim do mês e termine com uma frase de conclusão. Aparelho citado numa pergunta seguinte ('nele'): busque pelo modelo e capacidade.",
     "Se a pergunta for ambígua, responda pelo sentido mais provável e diga qual foi. Perguntas em sequência podem se referir às anteriores.",
     "Você só consulta: não cadastra, altera, paga nem apaga. Se pedirem isso, diga em que tela fazer. Não dê recomendação de investimento.",

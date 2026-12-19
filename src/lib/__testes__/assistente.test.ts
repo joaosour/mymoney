@@ -65,7 +65,7 @@ describe("consultas do Assistente", () => {
     expect(c("saldos", { data: "2026-12-31" })).toMatchObject({ total: "-R$ 399,00", "total_projetado_2026-12-31": "R$ 1.231,00" })
   })
   it("Brick: lucro do mês já sem o prejuízo e quanto falta para a meta", () => {
-    expect(c("brick_resultado").total).toMatchObject({ aparelhos_vendidos: 1, lucro: "R$ 850,00", falta_para_a_meta: "R$ 1.150,00", falta_em_porcentagem_da_meta: "57,5%", lucro_em_porcentagem_da_meta: "42,5%" })
+    expect(c("brick_resultado").total).toMatchObject({ aparelhos_vendidos: 1, lucro: "R$ 850,00", meta_ja_batida: "não", lucro_que_falta_para_a_meta: "R$ 1.150,00", aparelhos_que_faltam_vender_para_a_meta: "cerca de 2, pelo lucro médio atual", falta_em_porcentagem_da_meta: "57,5%", lucro_em_porcentagem_da_meta: "42,5%" })
     expect(c("brick_aparelhos")).toMatchObject({ quantidade: 1, soma_lucro_previsto: "R$ 500,00", aparelhos: [{ dias_em_estoque: 47 }] })
   })
   it("fatura diz de qual banco sai e se vai ter dinheiro", () => {
@@ -94,6 +94,27 @@ describe("consultas do Assistente", () => {
     expect(ver({ assunto: "devolvidos_ao_fornecedor" })).toMatchObject({ aparelhos_de_troca_que_vao_chegar: { quantidade: 1, itens: [{ previsao: "2026-12-21" }] }, reembolsos_em_dinheiro_que_vao_voltar: { quantidade: 1, total: "R$ 1.500,00" } })
     const quem = (busca: string) => ver({ assunto: "interessados", busca }).quantidade
     expect([quem("iPhone 14 128 GB Roxo"), quem("iPhone 14 Pro 128GB"), quem("iPhone 15 128GB"), quem("duda")]).toEqual([1, 0, 0, 1])
+  })
+  it("'mercado' não traz o que saiu do banco Mercado Pago; o banco tem filtro próprio", () => {
+    const b = { ...base, contas: [...base.contas, { id: "mp", nome: "Mercado Pago", entidade_padrao: "empresa" }], transacoes: [...base.transacoes, t("Peças", "2026-12-03", 5000, { conta_id: "mp" })] } as unknown as Base
+    const ver = (a: object) => JSON.parse(consultar(b, "lancamentos", JSON.stringify({ ...mes, ...a })))
+    expect(ver({ busca: "mercado" }).total).toBe("R$ 50,00")
+    expect(ver({ banco: "mercado pago" }).total).toBe("R$ 5.000,00")
+    // Sem nada com esse nome, vale o banco
+    expect(ver({ busca: "mercado pago" }).total).toBe("R$ 5.000,00")
+  })
+  it("por mês: média só dos meses completos e diferença pronta", () => {
+    const b = { ...base, transacoes: [t("a", "2026-10-05", 100), t("a", "2026-11-05", 300), t("a", "2026-12-05", 50), t("a", "2026-12-28", 900, { status: "pendente" })] } as unknown as Base
+    const r = JSON.parse(consultar(b, "lancamentos", JSON.stringify({ busca: "a", agrupar_por: "mes" })))
+    expect(r.media_por_mes).toEqual({ valor: "R$ 200,00", meses_completos: "2026-10 a 2026-11 (2)" })
+    expect(r.grupos[1]).toMatchObject({ ja_aconteceu: "R$ 300,00", diferenca_do_mes_anterior: "R$ 200,00 (200%)" })
+    expect(r.grupos[2]).toMatchObject({ ja_aconteceu: "R$ 50,00", previsto: "R$ 900,00", mes_ainda_nao_acabou: true })
+  })
+  it("fatura: lista as compras dela e, no ano errado, diz quais existem", () => {
+    const b = { ...base, faturas: [{ id: "f2", cartao_id: "c", cartao_nome: "Visa", data_fechamento: "2027-01-16", data_vencimento: "2027-01-23", status: "aberta", total_fatura: 70, total_pago: 0 }], transacoes: [t("Uber", "2026-12-20", 30, { fatura_id: "f2" }), t("iFood", "2026-12-21", 40, { fatura_id: "f2" }), t("Outra", "2026-12-21", 99)] } as unknown as Base
+    const ver = (a: object) => JSON.parse(consultar(b, "faturas", JSON.stringify(a)))
+    expect(ver({ mes: "2027-01", mostrar_compras: true }).faturas[0].compras).toMatchObject([{ nome: "iFood" }, { nome: "Uber" }])
+    expect(ver({ mes: "2026-01" }).aviso).toMatch(/2027-01/)
   })
   it("a IA recebe ontem, esta semana (segunda a domingo) e mês passado prontos", () => {
     const i = instrucoes(base, "2026-12-18")

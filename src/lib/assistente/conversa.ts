@@ -9,7 +9,7 @@ type Chamada = { id: string; type: "function"; function: { name: string; argumen
 type Mensagem = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: Chamada[]; tool_call_id?: string }
 
 /** Idas e vindas por pergunta: evita a IA ficar consultando sem parar */
-const MAX_RODADAS = 5
+const MAX_RODADAS = 6
 /** Falas anteriores que vão junto, para entender "e no mês passado?" */
 const MEMORIA = 8
 const ESPERA = 45_000
@@ -71,6 +71,7 @@ export async function perguntar(p: { base: Base; nome?: string; anteriores: Fala
   for (let i = 0; i < MAX_RODADAS; i++) {
     // Na última rodada ela precisa responder com o que já tem
     const ultima = i === MAX_RODADAS - 1
+    if (ultima) mensagens.push({ role: "system", content: "Não faça mais consultas. Responda agora, em texto, com o que já tem." })
     const { mensagem } = await servidor<{ mensagem: { content: string | null; tool_calls?: Chamada[] } }>(
       { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mensagens, ferramentas: FERRAMENTAS, ultima }) },
       p.sinal,
