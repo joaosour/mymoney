@@ -213,13 +213,13 @@ export function AdicaoRapida({
     valor: null,
     data: hojeISO(),
     hora: "",
-    categoria_id: categoriaPadrao ?? null,
+    categoria_id: null,
     conta_id: null,
     cartao_id: null,
     entidade: null,
     observacao: "",
     parcelas: 1,
-    escolhidos: categoriaPadrao ? ["categoria_id"] : [],
+    escolhidos: [],
   })
   // O que foi digitado/escolhido; o resto é preenchido logo abaixo, a cada mudança
   const [digitado, setForm] = useState<Form>(vazio)
@@ -245,7 +245,11 @@ export function AdicaoRapida({
       }),
     [digitado, modo, feitos.data, categorias.data, contas.data, cartoes.data, contaPadrao, ultimas],
   )
-  const form = useMemo<Form>(() => ({ ...digitado, ...auto.valores }), [digitado, auto])
+  const form = useMemo<Form>(() => {
+    // A categoria padrão (formulário aberto com o app) só entra quando a descrição não indica outra
+    const reserva = auto.valores.tipo === "despesa" && !(digitado.escolhidos ?? TODOS_ESCOLHIDOS).includes("categoria_id") ? (categoriaPadrao ?? null) : null
+    return { ...digitado, ...auto.valores, categoria_id: auto.valores.categoria_id ?? reserva }
+  }, [digitado, auto, categoriaPadrao])
   const [i, setI] = useState(0)
   // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
   useRetomavel(

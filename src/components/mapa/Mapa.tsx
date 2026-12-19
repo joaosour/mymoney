@@ -43,6 +43,7 @@ export default function Mapa({
   circulo,
   className,
   zoom = 16,
+  enquadrar = false,
 }: {
   ponto: Ponto | null
   onEscolher?: (p: Ponto) => void
@@ -50,6 +51,8 @@ export default function Mapa({
   circulo?: { centro: Ponto; km: number } | null
   className?: string
   zoom?: number
+  /** O mapa acompanha o círculo: mostra o raio inteiro, mesmo com um ponto escolhido */
+  enquadrar?: boolean
 }) {
   const div = useRef<HTMLDivElement>(null)
   const mapa = useRef<maplibregl.Map | null>(null)
@@ -101,8 +104,9 @@ export default function Mapa({
     const ll: [number, number] = [ponto.lon, ponto.lat]
     if (marca.current) marca.current.setLngLat(ll)
     else marca.current = new maplibregl.Marker({ element: alfinete() }).setLngLat(ll).addTo(m)
+    if (enquadrar) return // quem move o mapa é o círculo
     m.easeTo({ center: ll, zoom: Math.max(m.getZoom(), zoom - 1), duration: 500 })
-  }, [ponto, zoom])
+  }, [ponto, zoom, enquadrar])
 
   // Desenha (ou tira) o círculo do raio
   useEffect(() => {
@@ -118,10 +122,11 @@ export default function Mapa({
         m.addLayer({ id: "raio-borda", type: "line", source: "raio", paint: { "line-color": "#0ea5e9", "line-width": 2, "line-dasharray": [2, 2] } })
       }
     }
-    if (m.isStyleLoaded()) desenhar()
-    else m.once("load", desenhar)
-    // Sem ponto escolhido: mostra a área do raio inteira
-    if (circulo && !ponto) {
+    // Já desenhado: só atualiza. Senão espera o mapa sossegar ("load" só acontece uma vez)
+    if (m.getSource("raio") || m.isStyleLoaded()) desenhar()
+    else m.once("idle", desenhar)
+    // Sem ponto escolhido (ou acompanhando o círculo): mostra a área do raio inteira
+    if (circulo && (enquadrar || !ponto)) {
       const dLat = circulo.km / 111
       const dLon = circulo.km / (111 * Math.cos((circulo.centro.lat * Math.PI) / 180))
       m.fitBounds(
@@ -132,6 +137,7 @@ export default function Mapa({
         { padding: 16, duration: 0 },
       )
     }
+    return () => void m.off("idle", desenhar)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circulo?.centro.lat, circulo?.centro.lon, circulo?.km])
 

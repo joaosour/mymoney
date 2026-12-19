@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import type { LocalConhecido } from "@/lib/locais"
 import { dataDentroDaFatura, datasDaFatura, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import type { Existente } from "@/lib/extrato/analise"
 import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
@@ -61,6 +62,14 @@ export type ConfigAdicaoRapida = {
   valor: ModoValor
   /** Teclado nos passos de botão: "sempre" continua aberto; "fecha" fecha e reabre no próximo campo */
   teclado: "sempre" | "fecha"
+  /** Quem decide se abre com o app: "manual" = o campo `abrir`; "local" = só fora dos locais (lib/locais) */
+  quando?: "manual" | "local"
+  /** Casa, trabalho...: dentro do raio deles o formulário não abre */
+  locais?: LocalConhecido[]
+  /** No automático, abrir em conta ou cartão */
+  modoLocal?: "conta" | "cartao"
+  /** No automático, quando a localização não vem */
+  semLocal?: "abrir" | "nao"
 }
 
 export type OrigemRecentes = "conta" | "cartao" | "tudo"

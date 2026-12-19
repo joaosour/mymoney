@@ -97,7 +97,8 @@ export function registrarForm(pegar: () => FormGuardado | null) {
   }
 }
 
-function formAtual(): FormGuardado | null {
+/** O formulário aberto agora (o de cima), com o que já foi preenchido */
+export function formAtual(): FormGuardado | null {
   for (let i = abertos.length - 1; i >= 0; i--) {
     try {
       const f = abertos[i].pegar()

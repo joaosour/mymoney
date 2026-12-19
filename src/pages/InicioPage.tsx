@@ -17,6 +17,7 @@ import {
   CreditCardIcon,
   HistoryIcon,
   LayoutDashboardIcon,
+  MapPinIcon,
   ZapIcon,
   PieChartIcon,
   SmartphoneIcon,
@@ -39,6 +40,7 @@ import {
   type ConteudoPainel,
 } from "@/components/transacoes"
 import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -78,6 +80,7 @@ import { usePendencias } from "@/lib/api-pendencias"
 import { LayoutInicio, type IdBloco } from "./inicio/Layout"
 
 const AdicaoRapida = lazy(() => import("@/components/AdicaoRapida").then((m) => ({ default: m.AdicaoRapida })))
+const ConfigAbertura = lazy(() => import("@/components/ConfigAbertura").then((m) => ({ default: m.ConfigAbertura })))
 const SEM_SUB = "Sem subcategoria"
 const DonutCategorias = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.DonutCategorias })))
 const BarrasMeses = lazy(() => import("./inicio/Graficos").then((m) => ({ default: m.BarrasMeses })))
@@ -1214,6 +1217,7 @@ function ResumoCartao({
 
 /** Liga/desliga a adição rápida abrindo junto com o app (lembra se era conta ou cartão). */
 function ChaveAbrirRapida() {
+  const [ajustes, setAjustes] = useState(false)
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
   const cfg = config.data?.adicaoRapida
@@ -1232,17 +1236,38 @@ function ChaveAbrirRapida() {
       .then(() => toast.success(v ? "A adição rápida vai abrir junto com o app" : "O app abre direto no Início"))
       .catch((e: Error) => toast.error("Não foi possível salvar", { description: (e as Error).message }))
   }
+  const porLocal = cfg?.quando === "local"
   return (
-    <label
-      className="flex h-8 shrink-0 items-center gap-1 rounded-lg border px-1.5 text-[11px] leading-tight text-muted-foreground"
-      title="Abrir a adição rápida junto com o app"
-    >
-      <span className="text-right">
-        Abrir
-        <br />
-        com o app
-      </span>
-      <Switch size="sm" checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
-    </label>
+    <>
+      <div className="flex h-8 shrink-0 items-center rounded-lg border text-[11px] leading-tight text-muted-foreground">
+        {/* Texto e ícone abrem os ajustes (manual ou automático por local) */}
+        <button type="button" onClick={() => setAjustes(true)} aria-label="Ajustar quando a adição rápida abre com o app" className="flex h-full items-center gap-1 rounded-lg px-1.5 text-right active:bg-muted/60">
+          <MapPinIcon className={cn("size-3.5 shrink-0", porLocal && "text-sky-300")} />
+          <span>
+            Abrir
+            <br />
+            {porLocal ? <span className="text-sky-300">automático</span> : "com o app"}
+          </span>
+        </button>
+        {!porLocal && (
+          <Switch size="sm" className="mr-1.5" checked={ligado} disabled={!cfg || salvar.isPending} onCheckedChange={mudar} aria-label="Abrir a adição rápida junto com o app" />
+        )}
+      </div>
+      <Sheet open={ajustes} onOpenChange={setAjustes}>
+        <SheetContent side="bottom" className="max-h-[85svh] gap-2 rounded-t-2xl pb-0">
+          <SheetHeader>
+            <SheetTitle>Abrir o lançamento rápido</SheetTitle>
+            <SheetDescription>Vale na próxima vez que abrir o app. Também fica em Configurações → Preferências.</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+            {ajustes && (
+              <Suspense fallback={<p className="py-6 text-center text-sm text-muted-foreground">Carregando…</p>}>
+                <ConfigAbertura />
+              </Suspense>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 }

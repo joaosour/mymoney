@@ -2,6 +2,19 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Adição rápida: abre sozinha só quando você está fora de casa",
+    "itens": [
+      "Cadastre locais (casa, trabalho) com um raio: neles o app abre direto na tela; fora deles, já com o formulário",
+      "Escolha entre Manual (a chave) e Automático no alfinete do Início ou em Configurações → Preferências",
+      "A localização é pedida em paralelo: a abertura do app não espera por ela",
+      "Vale também ao voltar para o app depois de 5 minutos",
+      "\"Testar onde estou\" mostra o que aconteceria agora",
+      "Aberta com o app, a categoria Alimentação não impede mais o preenchimento pelo histórico"
+    ]
+  },
+  {
+    "hash": "8218074",
+    "data": "2026-12-19",
     "titulo": "Brick: lucro sem prejuízos e custos adicionais no card da meta",
     "itens": [
       "O card da meta mostra quanto o lucro teria sido sem as perdas, e quanto isso dá da meta",

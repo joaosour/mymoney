@@ -12,6 +12,7 @@ import { recarregarTudo } from "@/lib/desfazer"
 import { formatarHora, temColunaLocal } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { useConfiguracoes } from "@/lib/api-extrato"
+import { distanciaKm } from "@/lib/locais"
 import { gravarPreferencia } from "@/lib/preferencias"
 import type { Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -55,15 +56,6 @@ type FeaturePhoton = {
 function descrever(p: FeaturePhoton["properties"]) {
   const rua = [p.street, p.housenumber].filter(Boolean).join(", ")
   return [rua, p.district, p.city, p.state].filter(Boolean).join(" · ")
-}
-
-/** Distância em km entre dois pontos */
-function distanciaKm(a: Ponto, b: Ponto) {
-  const rad = (g: number) => (g * Math.PI) / 180
-  const dLat = rad(b.lat - a.lat)
-  const dLon = rad(b.lon - a.lon)
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2
-  return 6371 * 2 * Math.asin(Math.sqrt(h))
 }
 
 async function consultar(url: string): Promise<Resultado[]> {

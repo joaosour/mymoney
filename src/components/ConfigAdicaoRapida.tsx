@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { ConfigAbertura } from "@/components/ConfigAbertura"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import {
@@ -45,28 +46,7 @@ export function ConfigAdicaoRapida() {
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-2">
-        <p className="text-sm">Ao abrir o app</p>
-        <div className="grid grid-cols-3 gap-1 rounded-xl border p-1">
-          {(
-            [
-              ["nao", "Não abrir"],
-              ["conta", "Conta"],
-              ["cartao", "Cartão"],
-            ] as const
-          ).map(([v, r]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => gravar({ ...c, abrir: v }, v === "nao" ? "O app abre direto no Início" : "A adição rápida vai abrir junto com o app")}
-              className={cn("rounded-lg py-1.5 text-sm font-medium text-muted-foreground", c.abrir === v && "bg-primary text-primary-foreground")}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">Também dá para abrir pelo botão “Rápido” no Início.</p>
-      </div>
+      <ConfigAbertura />
       <div className="grid gap-2">
         <p className="text-sm">Como digitar o valor</p>
         <div className="grid grid-cols-2 gap-1 rounded-xl border p-1">
@@ -126,7 +106,7 @@ export function ConfigAdicaoRapida() {
         escolhidos={c.cartao}
         onChange={(l) => gravar({ ...c, cartao: l as PassoCartao[] })}
       />
-      <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => gravar({ ...ADICAO_RAPIDA_PADRAO, abrir: c.abrir }, "Passos padrão restaurados")}>
+      <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => gravar({ ...c, conta: ADICAO_RAPIDA_PADRAO.conta, cartao: ADICAO_RAPIDA_PADRAO.cartao }, "Passos padrão restaurados")}>
         Restaurar passos padrão
       </Button>
     </div>

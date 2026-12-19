@@ -1,12 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { guardarRascunhoRapida, ouvirReabrirRapida, type RascunhoRapida } from "@/lib/rascunhoRapida"
-import { formParaRetomar, pegarFormParaRetomar } from "@/lib/sessaoApp"
+import { formAtual, formParaRetomar, pegarFormParaRetomar } from "@/lib/sessaoApp"
 
 import { useCategorias } from "@/lib/api"
-import { useConfiguracoes } from "@/lib/api-extrato"
+import { useConfiguracoes, type ConfigAdicaoRapida } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { definirAbertura } from "@/lib/abertura"
 import { lerCache } from "@/lib/cacheLocal"
+import { abrePorLocal, deveAbrir } from "@/lib/locais"
+import { logado } from "@/lib/login"
 
 // O formulário só é baixado quando a opção está ligada — e já no início, se a última
 // configuração conhecida (guardada no aparelho) diz que ele abre com o app
@@ -17,13 +19,16 @@ const carregarFormulario = () =>
     baixado = m.AdicaoRapida
     return m
   })
-if (lerCache<{ adicaoRapida?: { abrir?: string } }>("configuracoes")?.adicaoRapida?.abrir !== "nao") void carregarFormulario()
+const cfgGuardada = lerCache<{ adicaoRapida?: ConfigAdicaoRapida }>("configuracoes")?.adicaoRapida
+/** Abre com o app sem depender de nada (no automático, quem decide é a localização) */
+const abreSempre = cfgGuardada?.quando !== "local" && cfgGuardada?.abrir !== "nao"
+if (abreSempre) void carregarFormulario()
 const AdicaoRapida = lazy(() => carregarFormulario().then((m) => ({ default: m.AdicaoRapida })))
 
 /** O formulário vai abrir junto com o app? Resolve quando ele já pode ser desenhado (main.tsx espera
  *  um instante por isto, para a tela e o formulário entrarem juntos e não um depois do outro) */
 export const formularioDaAbertura = () =>
-  pedidoUrl || retomarRapida || (!retomarOutro && lerCache<{ adicaoRapida?: { abrir?: string } }>("configuracoes")?.adicaoRapida?.abrir !== "nao")
+  pedidoUrl || retomarRapida || (!retomarOutro && abreSempre)
     ? carregarFormulario().catch(() => undefined)
     : Promise.resolve()
 
@@ -32,6 +37,14 @@ let jaAbriu = false
 
 // O app foi fechado pelo sistema com um formulário aberto (lib/sessaoApp): se era a adição rápida,
 // ela reabre como estava; se era outro, ele é quem reabre (RetomarGlobal) e esta não abre por cima
+/** Adição rápida aberta, mas sem nada digitado */
+const rapidaVazia = (f: ReturnType<typeof formAtual>) => {
+  if (f?.tipo !== "rapida") return false
+  const d = (f.dados as { form?: { descricao?: string; valor?: number | null } } | null)?.form
+  return !d?.descricao?.trim() && !d?.valor
+}
+// No automático, um formulário vazio não é retomado: ele abriu sozinho na rua e não deve voltar em casa
+if (cfgGuardada && abrePorLocal(cfgGuardada) && rapidaVazia(formParaRetomar())) pegarFormParaRetomar(["rapida"])
 const retomarRapida = formParaRetomar()?.tipo === "rapida"
 const retomarOutro = !!formParaRetomar() && !retomarRapida
 if (retomarRapida) void carregarFormulario()
@@ -52,9 +65,25 @@ const pedidoUrl = (() => {
 })()
 if (pedidoUrl) void carregarFormulario()
 
+/** Pergunta à localização e, se for abrir, já vai baixando o formulário */
+const decidirPorLocal = (c: ConfigAdicaoRapida) =>
+  deveAbrir(c).then(async (abre) => {
+    if (abre) await carregarFormulario().catch(() => undefined)
+    return abre
+  })
+// Automático: a localização é pedida já, em paralelo com o resto da abertura (nada espera por ela)
+let decisao = cfgGuardada && abrePorLocal(cfgGuardada) && logado() && !pedidoUrl && !formParaRetomar() ? decidirPorLocal(cfgGuardada) : null
+
+/** Passou disso, você já está usando o app: o formulário não aparece mais por cima */
+const ESPERA_LOCAL = 15_000
+/** Voltar ao app depois deste tempo em segundo plano conta como abrir de novo */
+const VOLTA = 5 * 60_000
+/** Com uma janela aberta ou digitando, o formulário não interrompe */
+const ocupado = () => !!document.querySelector("[role=dialog], [role=alertdialog]") || !!document.activeElement?.matches("input, textarea, select, [contenteditable=true]")
+
 /**
- * Se ligado em Configurações → Preferências, abre o formulário de novo lançamento junto
- * com o app: despesa, data de hoje e categoria Alimentação.
+ * Conforme Configurações → Preferências, abre o formulário de novo lançamento junto com o app:
+ * sempre, nunca, ou (automático) só quando você está fora dos locais cadastrados.
  */
 export function AberturaRapida() {
   const config = useConfiguracoes()
@@ -63,6 +92,9 @@ export function AberturaRapida() {
   const [aberto, setAberto] = useState(false)
   // Voltando de Configurações com um rascunho da adição rápida: reabre o formulário
   useEffect(() => ouvirReabrirRapida(() => setAberto(true)), [])
+
+  const cfg = config.data?.adicaoRapida
+  const porLocal = abrePorLocal(cfg)
 
   // Não espera as categorias (a padrão entra quando chegarem): abre assim que há config e contas
   const pronto = !!config.data && !!contas.data?.length
@@ -84,7 +116,9 @@ export function AberturaRapida() {
       setAberto(true)
     } else if (pedidoUrl && !config.isError && !(contas.data && contas.data.length === 0)) {
       // espera config e contas chegarem
-    } else if (config.data?.adicaoRapida.abrir === "nao" || (contas.data && contas.data.length === 0) || config.isError) {
+    } else if (porLocal && !config.isError && !(contas.data && contas.data.length === 0)) {
+      // automático: quem decide é a localização (efeito abaixo)
+    } else if ((cfg && (cfg.quando === "local" || cfg.abrir === "nao")) || (contas.data && contas.data.length === 0) || config.isError) {
       jaAbriu = true
       // Avisa os outros fora da renderização (eles atualizam o próprio estado)
       queueMicrotask(() => definirAbertura("livre"))
@@ -94,6 +128,46 @@ export function AberturaRapida() {
       setAberto(true)
     }
   }
+  /** Abre se a localização disser que está fora, e só se você ainda não começou a fazer outra coisa */
+  async function abrirSeFora(resposta: Promise<boolean>) {
+    const rota = window.location.pathname
+    const inicio = Date.now()
+    const abre = await resposta
+    if (abre && Date.now() - inicio < ESPERA_LOCAL && window.location.pathname === rota && !ocupado()) {
+      definirAbertura("rapida-aberta")
+      setAberto(true)
+    } else definirAbertura("livre")
+  }
+  useEffect(() => {
+    if (jaAbriu || !porLocal || !pronto || !cfg || pedidoUrl || retomarRapida) return
+    jaAbriu = true
+    void abrirSeFora(decisao ?? decidirPorLocal(cfg))
+    decisao = null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [porLocal, pronto])
+  // O celular costuma deixar o app parado em segundo plano: voltar a ele depois de um tempo também é abrir
+  useEffect(() => {
+    if (!porLocal || !pronto || !cfg) return
+    let saiu: number | null = document.hidden ? Date.now() : null
+    const aoMudar = () => {
+      if (document.hidden) {
+        saiu = Date.now()
+        return
+      }
+      const fora = saiu === null ? 0 : Date.now() - saiu
+      saiu = null
+      if (!jaAbriu || fora < VOLTA) return
+      if (!ocupado()) void abrirSeFora(decidirPorLocal(cfg))
+      // Ficou aberto e vazio na rua e você voltou para um dos locais: fecha
+      else if (rapidaVazia(formAtual()))
+        void decidirPorLocal(cfg).then((abre) => {
+          if (!abre && rapidaVazia(formAtual())) fechar()
+        })
+    }
+    document.addEventListener("visibilitychange", aoMudar)
+    return () => document.removeEventListener("visibilitychange", aoMudar)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [porLocal, pronto, cfg])
   const fechar = () => {
     setAberto(false)
     definirAbertura("livre")
@@ -110,7 +184,7 @@ export function AberturaRapida() {
   // Já baixado: desenha direto (o lazy faria o formulário entrar um tempo depois da tela)
   const [Formulario] = useState<{ C: Formulario | typeof AdicaoRapida }>(() => ({ C: baixado ?? AdicaoRapida }))
   if (!pronto || !aberto) return null
-  const modo = pedidoUrl ?? (config.data!.adicaoRapida.abrir === "cartao" ? "cartao" : "conta")
+  const modo = pedidoUrl ?? (porLocal ? (cfg!.modoLocal ?? "conta") : cfg!.abrir === "cartao" ? "cartao" : "conta")
   return (
     <Suspense fallback={null}>
       <Formulario.C aberto={aberto} onFechar={fechar} modoInicial={modo} categoriaPadrao={modo === "conta" ? alimentacao : null} />
