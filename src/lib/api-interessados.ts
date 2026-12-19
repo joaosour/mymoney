@@ -91,7 +91,7 @@ export async function salvarInteressado(i: DadosInteressado, { bateriaTexto, val
 }
 
 export async function enviarFotoInteressado(interessadoId: number, arquivo: File): Promise<FotoInteressado> {
-  const { url, headers } = storage()
+  const { url, headers } = await storage()
   const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")
   const path = `interessados/${interessadoId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
   const r = await fetch(`${url}/storage/v1/object/fotos/${path}`, {
@@ -110,7 +110,7 @@ export async function enviarFotoInteressado(interessadoId: number, arquivo: File
 }
 async function apagarDoBucket(path: string | null) {
   if (!path) return
-  const { url, headers } = storage()
+  const { url, headers } = await storage()
   // Se o arquivo já não existir no bucket, segue do mesmo jeito
   await fetch(`${url}/storage/v1/object/fotos/${path}`, { method: "DELETE", headers }).catch(() => undefined)
 }

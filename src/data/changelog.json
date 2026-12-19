@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Pessoal × Empresa: trocar de mês rola até o mês escolhido, sem pular para o topo",
+    "titulo": "Login: o app só abre com usuário e senha",
     "itens": [
-      "Enquanto o mês novo carrega, a tela continua com o período anterior (antes virava o esqueleto, a página encolhia e a rolagem ia para o topo).",
-      "Mês seguinte: rola com efeito de mola até o primeiro dia dele, com o último dia do mês anterior à vista. Mês atual: volta para hoje. Tocar na tela interrompe a rolagem."
+      "Tela de login no lugar do app inteiro; a sessão fica guardada no aparelho, não depende da versão e o token se renova sozinho. Falta de internet não desloga.",
+      "Sair (menu Mais e Configurações → Perfil) encerra a sessão na hora e apaga os dados guardados no aparelho; as preferências ficam. Trocar senha em Configurações → Perfil.",
+      "Banco: acesso do dono com login, cadastro de outros usuários bloqueado e envio das notificações com segredo próprio (migração 20261219000100). O fechamento do acesso aberto é a parte 2."
     ]
   },
   {
-    "hash": "d09c8c8",
+    "hash": "a0355ce",
+    "data": "2026-12-18",
+    "titulo": "Login: o app só abre com usuário e senha",
+    "itens": [
+      "Tela de login no lugar do app inteiro; a sessão fica guardada no aparelho, não depende da versão e o token se renova sozinho. Falta de internet não desloga.",
+      "Sair (menu Mais e Configurações → Perfil) encerra a sessão na hora e apaga os dados guardados no aparelho; as preferências ficam. Trocar senha em Configurações → Perfil.",
+      "Banco: acesso do dono com login, cadastro de outros usuários bloqueado e envio das notificações com segredo próprio (migração 20261219000100). O fechamento do acesso aberto é a parte 2."
+    ]
+  },
+  {
+    "hash": "46f8d08",
     "data": "2026-12-18",
     "titulo": "Pessoal × Empresa: trocar de mês rola até o mês escolhido, sem pular para o topo",
     "itens": [

@@ -48,6 +48,7 @@ import {
   type Variante,
 } from "@/lib/calculadoraBrick"
 import { dataCurta } from "@/lib/datas"
+import { logado } from "@/lib/login"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -83,6 +84,8 @@ const memoria: Memoria = (() => {
   }
 })()
 function guardarMemoria() {
+  // Saiu do app: não regrava o que acabou de ser apagado
+  if (!logado()) return
   try {
     localStorage.setItem(CHAVE_MEMORIA, JSON.stringify(memoria))
   } catch {

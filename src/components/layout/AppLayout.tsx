@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react"
 import { NavLink, useLocation, useOutlet, useNavigate } from "react-router"
-import { EllipsisIcon, WalletIcon } from "lucide-react"
+import { EllipsisIcon, LogOutIcon, WalletIcon } from "lucide-react"
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ProtecaoErro } from "@/components/ProtecaoErro"
@@ -12,6 +12,7 @@ import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
 import { OfertaSaldoReal } from "@/components/OfertaSaldoReal"
 import { Perguntas } from "@/components/Pergunta"
+import { pedirParaSair } from "@/pages/configuracoes/AcessoConta"
 import { ConfirmarPrevisto } from "@/components/ConfirmarPrevisto"
 import { cn } from "@/lib/utils"
 import { useConfiguracoes } from "@/lib/api-extrato"
@@ -289,6 +290,17 @@ export function AppLayout() {
                 <span className="line-clamp-2 break-words">{label}</span>
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMaisAberto(false)
+                void pedirParaSair()
+              }}
+              className="flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl border bg-muted/60 p-2 text-center text-xs leading-tight font-medium text-muted-foreground transition-colors hover:bg-accent active:scale-[0.97]"
+            >
+              <LogOutIcon className="size-6" />
+              Sair
+            </button>
           </nav>
         </SheetContent>
       </Sheet>

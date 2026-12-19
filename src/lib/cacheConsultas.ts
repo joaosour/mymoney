@@ -3,6 +3,7 @@
 // por trás; quando ela chega, a tela se atualiza sozinha.
 // Vale enquanto o formato dos dados for o mesmo (ver assinaturaDosDados no vite.config.ts): mudou
 // alguma consulta, começa do zero, para um formato antigo não quebrar a tela.
+import { logado } from "@/lib/login"
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from "@tanstack/react-query"
 
 const BANCO = "mymoney-consultas"
@@ -49,6 +50,8 @@ export function guardarConsultas(qc: QueryClient) {
   const salvar = () => {
     clearTimeout(espera)
     espera = undefined
+    // Saiu: não regrava o que acabou de ser apagado
+    if (!logado()) return
     const estado = dehydrate(qc, { shouldDehydrateQuery: (q) => q.state.status === "success" })
     const gravar = (e: DehydratedState) => pedir("readwrite", (l) => l.put({ formato: __FORMATO_DADOS__, em: Date.now(), estado: e } satisfies Guardado, CHAVE))
     gravar(estado)

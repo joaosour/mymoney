@@ -57,7 +57,7 @@ const marcaPublica = (url: string) => `${url}/storage/v1/object/public/fotos/${P
 
 /** Envia o logo (data URL já reduzido) para o bucket e devolve o endereço público dele. */
 export async function enviarLogoAoBucket(dataUrl: string): Promise<string> {
-  const { url, headers } = storage()
+  const { url, headers } = await storage()
   const blob = await (await fetch(dataUrl)).blob()
   const ext = blob.type === "image/webp" ? "webp" : "png"
   const path = `${PASTA}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
@@ -77,7 +77,7 @@ export async function enviarLogoAoBucket(dataUrl: string): Promise<string> {
 /** Apaga do bucket um logo que deixou de ser usado (só os que estão na nossa pasta de logos). */
 export async function apagarLogoDoBucket(endereco: string | null | undefined) {
   if (!endereco) return
-  const { url, headers } = storage()
+  const { url, headers } = await storage()
   if (!endereco.startsWith(marcaPublica(url))) return
   const path = `${PASTA}/${endereco.slice(marcaPublica(url).length)}`
   await fetch(`${url}/storage/v1/object/fotos/${path}`, { method: "DELETE", headers }).catch(() => undefined)

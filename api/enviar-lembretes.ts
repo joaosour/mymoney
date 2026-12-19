@@ -4,8 +4,13 @@
 //
 // Variáveis na Vercel (Settings → Environment Variables):
 //   VAPID_PRIVATE_KEY  (obrigatória — está no .env.local, gerada junto com a pública)
-//   CRON_SECRET        (opcional — se definida, o agendador precisa mandar "Authorization: Bearer <segredo>")
 //   VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY (as mesmas do app)
+//
+// A função não tem acesso próprio ao banco: ela repassa a credencial de quem chamou, e é o banco que
+// aceita ou recusa. O agendador manda o segredo das notificações (guardado no Supabase); o botão de
+// teste manda o login. Sem uma credencial válida, responde 401 e não envia nada.
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import webpush from "web-push"
 
 // Mesma chave pública de src/lib/vapid.ts (repetida aqui: a função roda sozinha na Vercel)
@@ -14,19 +19,32 @@ const VAPID_PUBLICA = "BPWmR_cfFwucwpzoYyxRsWwAVhCY3ZpBa03o8sqr7jpMcy9RVs1Wb2QB3
 type Inscricao = { id: string; endpoint: string; p256dh: string; auth: string }
 type Lembrete = { id: string; titulo: string; corpo: string | null; url: string | null; quando: string }
 
+/** Credencial de quem chamou (uma por pedido: a Vercel pode atender dois ao mesmo tempo) */
+const credencial = new AsyncLocalStorage<Record<string, string>>()
+
+/** Login = token JWT (três partes); senão é o segredo das notificações */
+export function credencialDe(authorization: string | null): Record<string, string> | null {
+  const valor = authorization?.match(/^Bearer (\S+)$/)?.[1]
+  if (!valor) return null
+  return valor.split(".").length === 3 ? { Authorization: `Bearer ${valor}` } : { "x-avisos": valor }
+}
+
+class NaoAutorizado extends Error {}
+
 function supabase(caminho: string, init: RequestInit = {}) {
   const url = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL
   const chave = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_KEY
   if (!url || !chave) throw new Error("Supabase não configurado na Vercel")
   return fetch(`${url}/rest/v1/${caminho}`, {
     ...init,
-    headers: { apikey: chave, Authorization: `Bearer ${chave}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+    headers: { apikey: chave, "Content-Type": "application/json", ...(init.headers ?? {}), ...credencial.getStore() },
   })
 }
 
 /** Lê uma lista do Supabase (ou explica o erro, ex.: migração não rodada) */
 async function lista<T>(r: Response): Promise<T[]> {
   const dados = (await r.json().catch(() => null)) as T[] | { message?: string } | null
+  if (r.status === 401) throw new NaoAutorizado("não autorizado")
   if (!r.ok || !Array.isArray(dados)) {
     const msg = (dados as { message?: string } | null)?.message ?? `Erro ${r.status}`
     throw new Error(/does not exist|schema cache/i.test(msg) ? "Rode no Supabase a migração 20261202000100_lembretes.sql" : msg)
@@ -67,10 +85,6 @@ async function processar(req: Request) {
     return json({ erro: `Chaves VAPID inválidas: ${(e as Error).message}` }, 500)
   }
   const teste = endereco.searchParams.get("teste") === "1"
-  if (!teste) {
-    const segredo = process.env.CRON_SECRET
-    if (segredo && req.headers.get("authorization") !== `Bearer ${segredo}`) return json({ erro: "não autorizado" }, 401)
-  }
   try {
     const inscricoes = await lista<Inscricao>(await supabase("push_inscricoes?select=id,endpoint,p256dh,auth"))
     if (teste) {
@@ -96,15 +110,21 @@ async function processar(req: Request) {
     }
     return json({ lembretes: enviados, automaticos, aparelhos: inscricoes.length })
   } catch (e) {
+    if (e instanceof NaoAutorizado) return json({ erro: "não autorizado" }, 401)
     return json({ erro: (e as Error).message }, 500)
   }
 }
 
+function atender(req: Request) {
+  const c = credencialDe(req.headers.get("authorization"))
+  if (!c) return json({ erro: "não autorizado" }, 401)
+  return credencial.run(c, () => processar(req))
+}
 export function GET(req: Request) {
-  return processar(req)
+  return atender(req)
 }
 export function POST(req: Request) {
-  return processar(req)
+  return atender(req)
 }
 
 // ---------------------------------------------------------------------------

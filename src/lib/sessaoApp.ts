@@ -8,6 +8,8 @@
 // lerRascunho(chave), como já fazia com o "Salvar rascunho".
 import { useEffect, useRef } from "react"
 
+import { logado } from "@/lib/login"
+
 const CHAVE = "mymoney:sessao"
 /** Depois disso, abre do jeito normal (início) */
 const VALIDADE = 3 * 24 * 60 * 60 * 1000
@@ -108,6 +110,8 @@ function formAtual(): FormGuardado | null {
 }
 
 export function guardarSessao() {
+  // Na tela de login (ou saindo) não há o que guardar, e o que havia continua como estava
+  if (!logado()) return
   try {
     const rota = window.location.pathname + window.location.search
     const s: Sessao = { em: Date.now(), rota, form: formAtual() }

@@ -1,4 +1,4 @@
-import { lazy, useEffect } from "react"
+import { lazy, useEffect, useSyncExternalStore } from "react"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { queryClient } from "@/lib/queryClient"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
@@ -8,6 +8,8 @@ import { ModoProvider } from "@/lib/modo"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { InicioPage } from "@/pages/InicioPage"
+import { EntrarPage } from "@/pages/EntrarPage"
+import { logado, ouvirLogin } from "@/lib/login"
 
 // Cada aba é baixada só quando aberta (a Projeção traz a biblioteca de gráficos).
 // Depois do primeiro carregamento, a troca de aba é instantânea.
@@ -52,7 +54,12 @@ const ADIANTAR = [
   () => import("@/pages/faturas/FaturasPage"),
 ]
 
+/** Porta de entrada: sem login, nenhuma rota do app chega a existir */
 export default function App() {
+  return useSyncExternalStore(ouvirLogin, logado) ? <AppLogado /> : <EntrarPage />
+}
+
+function AppLogado() {
   // Com o app já aberto e parado, baixa as telas mais usadas uma a uma: o primeiro toque em cada
   // aba abre na hora (e elas ficam guardadas no aparelho para a próxima abertura)
   useEffect(() => {

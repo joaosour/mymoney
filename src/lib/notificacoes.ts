@@ -3,6 +3,7 @@
 // aqui; quem envia é a função /api/enviar-lembretes (Vercel), chamada a cada minuto pelo Supabase.
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { buscarComLogin } from "@/lib/login"
 import { temLembretes } from "@/lib/hora"
 import { ehIosInstalado } from "@/lib/rolagem"
 import { supabase } from "@/lib/supabase"
@@ -81,7 +82,7 @@ export async function desativarNotificacoes() {
 
 /** Manda uma notificação de teste agora para os aparelhos inscritos */
 export async function enviarTeste() {
-  const r = await fetch("/api/enviar-lembretes?teste=1", { method: "POST" })
+  const r = await buscarComLogin("/api/enviar-lembretes?teste=1", { method: "POST" })
   const dados = (await r.json().catch(() => ({}))) as { erro?: string; aparelhos?: number; ok?: number }
   if (!r.ok) throw new Error(dados.erro ?? `Erro ${r.status}`)
   return dados

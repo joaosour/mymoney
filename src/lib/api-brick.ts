@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { tokenValido } from "@/lib/login"
 import { supabase } from "@/lib/supabase"
 
 export type StatusBrick = "disponivel" | "reservado" | "em_consignacao" | "vendido" | "devolvido" | "em_troca" | "em_manutencao"
@@ -392,15 +393,15 @@ export async function excluirProdutoCompleto(p: ProdutoCompleto) {
 // ---------------------------------------------------------------------------
 // Fotos e documentos (bucket "fotos", pasta = id do produto)
 
-export function storage() {
+export async function storage() {
   const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "")
   const chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
   if (!url || !chave) throw new Error("Supabase não configurado (.env.local)")
-  return { url, headers: { apikey: chave, Authorization: `Bearer ${chave}` } }
+  return { url, headers: { apikey: chave, Authorization: `Bearer ${await tokenValido()}` } }
 }
 
 export async function enviarArquivo(produtoId: number, arquivo: File, ordem?: number): Promise<ArquivoBrick> {
-  const { url, headers } = storage()
+  const { url, headers } = await storage()
   const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")
   const path = `${produtoId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
   const r = await fetch(`${url}/storage/v1/object/fotos/${path}`, {
@@ -439,7 +440,7 @@ export function moverNaLista<T>(lista: T[], de: number, para: number): T[] {
 export async function removerArquivo(a: ArquivoBrick) {
   checar(await db().from("iphone_fotos").delete().eq("id", a.id))
   if (a.path) {
-    const { url, headers } = storage()
+    const { url, headers } = await storage()
     // Se o arquivo já não existir no bucket, a linha some do mesmo jeito
     await fetch(`${url}/storage/v1/object/fotos/${a.path}`, { method: "DELETE", headers }).catch(() => undefined)
   }

@@ -93,6 +93,7 @@ import { cn } from "@/lib/utils"
 
 import { CartaoDialog } from "../faturas/CartaoForm"
 import { SecaoBackup } from "./SecaoBackup"
+import { AcessoConta } from "./AcessoConta"
 
 type Secao = "preferencias" | "contas" | "cartoes" | "categorias" | "bancos" | "perfil" | "backup"
 
@@ -139,7 +140,12 @@ export function ConfiguracoesPage() {
       {secao === "cartoes" && <SecaoCartoes />}
       {secao === "categorias" && <SecaoCategorias />}
       {secao === "bancos" && <SecaoBancos />}
-      {secao === "perfil" && <SecaoPerfil />}
+      {secao === "perfil" && (
+        <div className="grid gap-3">
+          <SecaoPerfil />
+          <AcessoConta />
+        </div>
+      )}
       {secao === "backup" && <SecaoBackup />}
     </>
   )

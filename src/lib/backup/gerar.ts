@@ -96,6 +96,10 @@ ${resumo.map((r) => `- ${r.tabela}: ${r.erro ? `não lida (${r.erro})` : `${r.li
    ficam desligados durante a carga). Se as tabelas antigas do Brick (produtos, pedidos, metas…)
    não estiverem nas migrações, crie-as a partir dos campos em \`dados/<tabela>.json\` antes do
    dados.sql (ele avisa e pula a tabela que não existir).
+   **Login**: o banco só responde ao dono logado. Crie um usuário em Authentication → Users (e-mail
+   \`nome@mymoney.local\`, marcado como confirmado) e, no SQL Editor, marque-o como dono:
+   \`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"dono": true}';\`
+   No app, o usuário é a parte antes do @.
 2. **App**: \`cd codigo && npm install\`. Crie \`.env.local\` com:
    - \`VITE_SUPABASE_URL\` (URL do projeto novo)
    - \`VITE_SUPABASE_PUBLISHABLE_KEY\` (chave pública do projeto novo)
