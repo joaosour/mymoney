@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { POST } from "../../../api/assistente"
-import { calcular, consultar, type Base } from "@/lib/assistente/consultas"
+import { calcular, consultar, instrucoes, type Base } from "@/lib/assistente/consultas"
 
 vi.stubEnv("VITE_SUPABASE_URL", "https://banco.test")
 vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "publica")
@@ -33,7 +33,7 @@ const base = {
   aPagar: [{ id: "f", cartao_id: "c", cartao_nome: "Nubank Visa", data_vencimento: "2026-12-23", restante: 500, total_fatura: 500, total_pago: 0 }],
   produtos: [aparelho(1, {}), aparelho(2, { status: "disponivel", data_venda: null, preco_venda: 2500, lucro: null })],
   avulsas: [], prejuizos: [{ id: 1, produto_id: 1, pedido_id: null, tipo: "outro", valor: 150, data: "2026-12-11", motivo: "x" }],
-  custos: null, metas: [{ id: 1, data: "2026-12-01", meta: 2000 }], pedidos: [], interessados: [],
+  custos: null, metas: [{ id: 1, data: "2026-12-01", meta: 2000 }], pedidos: [], pagamentos: [], interessados: [],
 } as unknown as Base
 const c = (nome: string, a: Record<string, unknown> = {}) => JSON.parse(consultar(base, nome, JSON.stringify(a)))
 const mes = { de: "2026-12-01", ate: "2026-12-31" }
@@ -47,9 +47,12 @@ describe("consultas do Assistente", () => {
   it("busca pela categoria mãe, com ou sem acento, e agrupa", () => {
     expect(c("lancamentos", { ...mes, busca: "alimentacao" }).total).toBe("R$ 130,00")
     expect(c("lancamentos", { ...mes, situacao: "pago", agrupar_por: "categoria" }).grupos).toEqual([
-      { nome: "Sem categoria", total: "R$ 340,00", qtd: 2 },
+      { nome: "Empresa (sem categoria)", total: "R$ 300,00", qtd: 1 },
       { nome: "Alimentação", total: "R$ 130,00", qtd: 3 },
+      { nome: "Sem categoria", total: "R$ 40,00", qtd: 1 },
     ])
+    // Sem filtrar, o previsto (aluguel, conta velha) não entra como se já tivesse sido gasto
+    expect(c("lancamentos", { ...mes, agrupar_por: "categoria" }).grupos).toContainEqual({ nome: "Sem categoria", ja_aconteceu: "R$ 40,00", previsto: "R$ 870,00", qtd: 3 })
   })
   it("contas previstas: junta a fatura e avisa o que está atrasado", () => {
     expect(c("contas_previstas")).toMatchObject({ a_pagar: { total: "R$ 1.300,00", quantidade: 2 }, a_receber: { total: "R$ 3.000,00" }, atrasadas_de_antes: { a_pagar: "R$ 70,00" } })
@@ -63,7 +66,39 @@ describe("consultas do Assistente", () => {
   })
   it("Brick: lucro do mês já sem o prejuízo e quanto falta para a meta", () => {
     expect(c("brick_resultado").total).toMatchObject({ aparelhos_vendidos: 1, lucro: "R$ 850,00", falta_para_a_meta: "R$ 1.150,00", falta_em_porcentagem_da_meta: "57,5%", lucro_em_porcentagem_da_meta: "42,5%" })
-    expect(c("brick_aparelhos")).toMatchObject({ quantidade: 1, soma_lucro: "R$ 500,00", aparelhos: [{ dias_em_estoque: 47 }] })
+    expect(c("brick_aparelhos")).toMatchObject({ quantidade: 1, soma_lucro_previsto: "R$ 500,00", aparelhos: [{ dias_em_estoque: 47 }] })
+  })
+  it("fatura diz de qual banco sai e se vai ter dinheiro", () => {
+    const f = { id: "f", cartao_id: "c", cartao_nome: "Nubank Visa", data_fechamento: "2026-12-16", data_vencimento: "2026-12-23", status: "fechada", total_fatura: 500, total_pago: 0 }
+    const ver = (x: object) => JSON.parse(consultar({ ...base, faturas: [f], ...x } as unknown as Base, "faturas", "{}")).faturas[0]
+    // −399 − 70 − 800 + 3000 − 500
+    expect(ver({})).toMatchObject({ sai_do_banco: "Nubank", saldo_desse_banco_depois_de_pagar: "R$ 1.231,00", tem_dinheiro_nesse_banco: "sim" })
+    expect(ver({ transacoes: base.transacoes.filter((x) => x.id !== "Salário") })).toMatchObject({ saldo_desse_banco_depois_de_pagar: "-R$ 1.769,00", tem_dinheiro_nesse_banco: "não" })
+  })
+  it("fornecedor: o que falta chegar e o que volta de devolução são contados separados", () => {
+    const item = (id: number, x = {}) => ({ id, modelo: "iPhone 14", giga: "128GB", cor: "Preto", custo_bruto: 2000, custo_final: 2000, produto_id: null, devolvido_em: null, devolucao_tipo: null, troca_prevista: null, ...x })
+    const ped = (id: number, status: string, entrega: string, itens: object[]) => ({ id, status, fornecedor_nome: "Loja", data_pedido: "2026-12-01", data_entrega_prevista: entrega, data_entrega_real: null, itens })
+    const b = {
+      ...base,
+      pedidos: [
+        ped(1, "em_transito", "2026-12-22", [item(1), item(2)]),
+        ped(2, "pendente", "2026-12-15", [item(3)]),
+        ped(3, "recebido", "2026-12-02", [item(4, { devolvido_em: "2026-12-10", devolucao_tipo: "troca", troca_prevista: "2026-12-21" }), item(5, { devolvido_em: "2026-12-10", devolucao_tipo: "reembolso" })]),
+      ],
+      pagamentos: [{ pedido_id: 3, tipo: "devolucao", valor: 500 }],
+      interessados: [{ nome: "Duda", modelo: "iPhone 14", giga: "128GB", cor: null, bateria: null, valor: null, data: "2026-12-16", status: "ativo" }],
+    } as unknown as Base
+    const ver = (a: object) => JSON.parse(consultar(b, "brick_pedidos_e_interessados", JSON.stringify(a)))
+    expect(ver({ assunto: "pedidos" })).toMatchObject({ pedidos_encontrados: 2, aparelhos_a_receber: 3, pedidos: [{ numero: 2, atrasado: true }, { numero: 1, aparelhos_a_receber: 2 }] })
+    expect(ver({ assunto: "pedidos", de: "2026-12-21", ate: "2026-12-27" }).aparelhos_a_receber).toBe(2)
+    expect(ver({ assunto: "devolvidos_ao_fornecedor" })).toMatchObject({ aparelhos_de_troca_que_vao_chegar: { quantidade: 1, itens: [{ previsao: "2026-12-21" }] }, reembolsos_em_dinheiro_que_vao_voltar: { quantidade: 1, total: "R$ 1.500,00" } })
+    const quem = (busca: string) => ver({ assunto: "interessados", busca }).quantidade
+    expect([quem("iPhone 14 128 GB Roxo"), quem("iPhone 14 Pro 128GB"), quem("iPhone 15 128GB"), quem("duda")]).toEqual([1, 0, 0, 1])
+  })
+  it("a IA recebe ontem, esta semana (segunda a domingo) e mês passado prontos", () => {
+    const i = instrucoes(base, "2026-12-18")
+    for (const x of ["ontem 2026-12-17", "esta semana 2026-12-14 a 2026-12-20", "mês passado 2026-11-01 a 2026-11-30"]) expect(i).toContain(x)
+    expect(instrucoes(base, "2026-12-20")).toContain("esta semana 2026-12-14 a 2026-12-20")
   })
   it("pedido errado da IA volta como texto, sem derrubar a conversa", () => {
     expect(c("apagar_tudo").erro).toMatch(/desconhecida/)

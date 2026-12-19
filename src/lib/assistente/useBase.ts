@@ -11,7 +11,7 @@ import { useFaturasPeriodo } from "@/lib/api-inicio"
 import { useInteressados } from "@/lib/api-interessados"
 import { useContas, useFaturasAPagar } from "@/lib/api-lancamentos"
 import { normalizar } from "@/lib/api-movimentos"
-import { usePedidos } from "@/lib/api-pedidos"
+import { usePagamentosBrick, usePedidos } from "@/lib/api-pedidos"
 import { usePrejuizos } from "@/lib/api-prejuizos"
 import type { Base } from "@/lib/assistente/consultas"
 import { hojeISO, primeiroDiaDoMes, somarMeses } from "@/lib/datas"
@@ -56,15 +56,16 @@ export function useBase() {
     custos: useCustosAdicionais(),
     metas: useMetas(),
     pedidos: usePedidos(),
+    pagamentos: usePagamentosBrick(),
     interessados: useInteressados(),
   }
   const lista = [config, transacoes, categorias, ...Object.values(consultas)]
-  const { contas, cartoes, faturas, aPagar, produtos, avulsas, prejuizos, custos, metas, pedidos, interessados } = consultas
+  const { contas, cartoes, faturas, aPagar, produtos, avulsas, prejuizos, custos, metas, pedidos, pagamentos, interessados } = consultas
 
   const base = useMemo((): Base | null => {
     const t = transacoes.data
     const c = categorias.data
-    if (!config.data || !t || !c || !contas.data || !cartoes.data || !faturas.data || !aPagar.data || !produtos.data || !avulsas.data || !prejuizos.data || custos.data === undefined || !metas.data || !pedidos.data || !interessados.data) return null
+    if (!config.data || !t || !c || !contas.data || !cartoes.data || !faturas.data || !aPagar.data || !produtos.data || !avulsas.data || !prejuizos.data || custos.data === undefined || !metas.data || !pedidos.data || !pagamentos.data || !interessados.data) return null
     return {
       hoje,
       inicio: config.data.dataInicio ?? "2026-10-01",
@@ -80,9 +81,10 @@ export function useBase() {
       custos: custos.data,
       metas: metas.data,
       pedidos: pedidos.data,
+      pagamentos: pagamentos.data,
       interessados: interessados.data.lista,
     }
-  }, [hoje, config.data, transacoes.data, categorias.data, contas.data, cartoes.data, faturas.data, aPagar.data, produtos.data, avulsas.data, prejuizos.data, custos.data, metas.data, pedidos.data, interessados.data])
+  }, [hoje, config.data, transacoes.data, categorias.data, contas.data, cartoes.data, faturas.data, aPagar.data, produtos.data, avulsas.data, prejuizos.data, custos.data, metas.data, pedidos.data, pagamentos.data, interessados.data])
 
   return {
     base,
