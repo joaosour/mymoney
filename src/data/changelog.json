@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-19",
-    "titulo": "Assistente: valores mais certos nas respostas",
+    "titulo": "Assistente: diz exatamente o que está errado na chave da IA",
     "itens": [
-      "\"Quanto gastei\" destaca o que já aconteceu; o previsto vem à parte",
-      "Saldo já traz o projetado até o fim do mês",
-      "Meta do Brick vem com a porcentagem pronta, sem a IA fazer conta",
-      "Contas atrasadas aparecem marcadas",
-      "A IA pensa um pouco mais antes de responder, para não embaralhar valores"
+      "Account ID errado ou trocado com o token: a mensagem diz o que corrigir na Vercel",
+      "Aspas, espaços e o nome da variável colados junto são ignorados",
+      "Outras falhas mostram o código do erro"
     ]
   },
   {
-    "hash": "2c4ce7c",
+    "hash": "982a49a",
+    "data": "2026-12-19",
+    "titulo": "Assistente: diz exatamente o que está errado na chave da IA",
+    "itens": [
+      "Account ID errado ou trocado com o token: a mensagem diz o que corrigir na Vercel",
+      "Aspas, espaços e o nome da variável colados junto são ignorados",
+      "Outras falhas mostram o código do erro"
+    ]
+  },
+  {
+    "hash": "2bc2e45",
     "data": "2026-12-19",
     "titulo": "Assistente: valores mais certos nas respostas",
     "itens": [

@@ -145,6 +145,29 @@ describe("função da IA no servidor", () => {
       const r = await pedir(pergunta)
       expect([r.status, (await r.json()).erro]).toEqual([500, expect.stringMatching(/Cloudflare/)])
     })
+    it("Account ID errado ou trocado: diz o que corrigir, sem mostrar o valor; aspas e nome colados são tolerados", async () => {
+      vi.stubEnv("GROQ_API_KEY", "")
+      const id = "0123456789abcdef".repeat(2)
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ errors: [{ code: 7003, message: "Could not route" }] }, 404)))
+      const erro = async (conta: string, token = "ficha") => {
+        vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", conta)
+        vi.stubEnv("CLOUDFLARE_API_TOKEN", token)
+        servidor.mockClear()
+        return (await (await pedir(pergunta)).json()).erro as string
+      }
+      expect(await erro("abc123")).toMatch(/ACCOUNT_ID.*tem 6 caracteres/)
+      expect(servidor.mock.calls.filter(([u]) => u.includes("cloudflare"))).toHaveLength(1)
+      expect(await erro("ficha", id)).toMatch(/trocado/)
+      const r = await erro(` "CLOUDFLARE_ACCOUNT_ID=${id}"\n`)
+      expect(r).toMatch(/não reconhece/)
+      expect(r).not.toContain(id)
+      expect(servidor.mock.calls.at(-1)![0]).toContain(`/accounts/${id}/ai`)
+    })
+    it("outra falha mostra o código", async () => {
+      vi.stubEnv("GROQ_API_KEY", "")
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ errors: [{ code: 5004 }] }, 400)))
+      expect((await (await pedir(pergunta)).json()).erro).toMatch(/Cloudflare: erro 400, código 5004/)
+    })
     it("áudio vai em base64 e volta o texto", async () => {
       servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ result: { text: "quanto gastei?" }, success: true })))
       expect(await (await pedir(new Blob(["som"]), "audio/mp4")).json()).toEqual({ texto: "quanto gastei?" })

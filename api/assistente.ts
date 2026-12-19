@@ -10,7 +10,8 @@
 // Os dois são gratuitos e não usam o conteúdo para treinar IA (o plano grátis do Gemini usa: por isso ficou de fora).
 
 type Tentativa = { servico: string; pedir: () => Promise<Response> }
-const variavel = (nome: string) => process.env[nome]?.trim() || null
+/** Tolera o que costuma vir junto ao copiar: espaços, quebras de linha, aspas e o próprio "NOME=" */
+const variavel = (nome: string) => process.env[nome]?.replace(/[\s"']/g, "").replace(new RegExp(`^${nome}=`), "") || null
 const naCloudflare = () => {
   const conta = variavel("CLOUDFLARE_ACCOUNT_ID")
   const token = variavel("CLOUDFLARE_API_TOKEN")
@@ -61,16 +62,31 @@ async function conferirLogin(req: Request): Promise<"dono" | "recusado" | "fora 
   }
 }
 
+/** A Cloudflare responde 404 (código 7003) quando o Account ID não existe. Diz o que conferir, sem mostrar o valor */
+function erroDaConta() {
+  const conta = variavel("CLOUDFLARE_ACCOUNT_ID") ?? ""
+  const dica = /^[0-9a-f]{32}$/i.test(conta)
+    ? "o formato está certo, mas a Cloudflare não reconhece essa conta. Copie de novo"
+    : /^[0-9a-f]{32}$/i.test(variavel("CLOUDFLARE_API_TOKEN") ?? "")
+      ? "ele está trocado com o CLOUDFLARE_API_TOKEN. Inverta os dois"
+      : `ele tem ${conta.length} caracteres, e o certo são 32, só com números e letras de A a F`
+  return `O CLOUDFLARE_ACCOUNT_ID na Vercel não está certo: ${dica}. Depois de corrigir, faça o Redeploy.`
+}
+
 /** Tenta um por um até algum responder */
 async function comReserva(tentativas: Tentativa[]): Promise<{ ok: Response } | { erro: Response }> {
   let semCota = false
+  let contaErrada = false
+  let motivo = ""
   const chaveRuim = new Set<string>()
   for (const { servico, pedir } of tentativas) {
     if (chaveRuim.has(servico)) continue
     let r: Response
     try {
       r = await pedir()
-    } catch {
+    } catch (e) {
+      motivo = `${servico}: ${(e as Error).name === "TimeoutError" ? "demorou demais" : "sem conexão"}`
+      console.error(motivo)
       continue
     }
     if (r.ok) return { ok: r }
@@ -78,14 +94,22 @@ async function comReserva(tentativas: Tentativa[]): Promise<{ ok: Response } | {
     if (r.status === 401 || r.status === 403) chaveRuim.add(servico)
     const detalhe = (await r.text().catch(() => "")).slice(0, 300)
     // Só o motivo, nunca a pergunta
-    console.error(servico, r.status, detalhe.match(/"code":\s*"?([\w.-]+)/)?.[1] ?? "")
+    const codigo = detalhe.match(/"code":\s*"?([\w.-]+)/)?.[1] ?? ""
+    motivo = `${servico}: erro ${r.status}${codigo ? `, código ${codigo}` : ""}`
+    console.error(motivo)
+    if (servico === "Cloudflare" && r.status === 404 && codigo === "7003") {
+      contaErrada = true
+      chaveRuim.add(servico)
+    }
   }
   return {
     erro: semCota
       ? json({ erro: "O limite gratuito da IA foi atingido. Espere um minuto e tente de novo; se continuar, o limite do dia acabou e volta amanhã." }, 429)
-      : chaveRuim.size
+      : contaErrada
+        ? json({ erro: erroDaConta() }, 500)
+        : chaveRuim.size
         ? json({ erro: `A chave da IA (${[...chaveRuim].join(" e ")}) não foi aceita. Confira na Vercel.` }, 500)
-        : json({ erro: "A IA não respondeu agora. Tente de novo em instantes." }, 502),
+        : json({ erro: `A IA não respondeu agora${motivo ? ` (${motivo})` : ""}. Tente de novo em instantes.` }, 502),
   }
 }
 
