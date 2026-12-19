@@ -2,7 +2,7 @@
 // O período é um mês (o atual por padrão), vários meses ou todos. A meta é comparada com o LUCRO
 // (aparelhos + adicionais), como no Brick original.
 import { useMemo, useState, type ReactNode } from "react"
-import { BoxIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, TrophyIcon, type LucideIcon } from "lucide-react"
+import { BoxIcon, ChevronRightIcon, CircleDollarSignIcon, PackageIcon, PencilIcon, TargetIcon, Trash2Icon, TrendingUpIcon, TrophyIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -175,6 +175,8 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
   const totalMeta = metasDoPeriodo.reduce((a, x) => a + x.meta, 0)
   const temMeta = totalMeta > 0
   const pct = temMeta ? Math.round((m.lucro / totalMeta) * 100) : 0
+  /** O lucro que teria sido sem os custos extras e os prejuízos */
+  const lucroSemPerdas = m.lucro + somaPerdas.total
   const batida = temMeta && m.lucro >= totalMeta
   const mesesGrafico = useMemo(() => mesesDoGrafico(periodo, produtos), [periodo, produtos])
   const grafico = useMemo(
@@ -236,6 +238,26 @@ export function PainelBrick({ produtos, organizando = false, onConcluirOrganizar
           </>
         ) : (
           <p className="text-xs text-muted-foreground">Sem meta {umMes ? "para este mês" : "neste período"}.</p>
+        )}
+        {/* Quanto teria sido sem as perdas: toque mostra as vendas e o que tirou do lucro */}
+        {perdas.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDetalhe("semPerdas")}
+            className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-left transition-colors hover:bg-sky-500/20 active:bg-sky-500/20"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-sky-200">Sem prejuízos e custos adicionais, seria</span>
+              <span className="block text-base font-semibold tracking-tight tabular-nums">
+                {formatarMoeda(lucroSemPerdas)}
+                {temMeta && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{Math.round((lucroSemPerdas / totalMeta) * 100)}% da meta</span>}
+              </span>
+              <span className="block text-[11px] text-muted-foreground">
+                Saíram <span className="text-rose-300 tabular-nums">{formatarMoeda(somaPerdas.total)}</span> · toque para ver as vendas e o que descontou
+              </span>
+            </span>
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          </button>
         )}
         {/* Lucro real no mesmo cartão: é a mesma leitura (lucro do período), já com as perdas */}
         <ResultadoReal embutido periodo={periodo} lucroBruto={m.lucroBruto} prejuizo={m.prejuizo} perdas={perdas} produtos={produtos} />

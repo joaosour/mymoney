@@ -2,6 +2,16 @@
   {
     "hash": "",
     "data": "2026-12-19",
+    "titulo": "Brick: lucro sem prejuízos e custos adicionais no card da meta",
+    "itens": [
+      "O card da meta mostra quanto o lucro teria sido sem as perdas, e quanto isso dá da meta",
+      "Toque abre todas as vendas do período com o lucro de antes dos custos adicionais",
+      "Embaixo, cada custo e prejuízo que diminuiu o lucro, até fechar no lucro atual"
+    ]
+  },
+  {
+    "hash": "828d636",
+    "data": "2026-12-19",
     "titulo": "Adição rápida: se preenche sozinha pelo que você já lançou",
     "itens": [
       "Abre sempre em despesa, com o último banco e pessoal/empresa usados",

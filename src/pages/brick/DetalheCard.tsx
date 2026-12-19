@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 
 import { ListaPerdas, menos } from "./PerdasBrick"
 
-export type QualCard = "faturamento" | "lucro" | "perdas" | "vendidos" | "investido" | "estoque"
+export type QualCard = "faturamento" | "lucro" | "semPerdas" | "perdas" | "vendidos" | "investido" | "estoque"
 
 const data10 = (d: string | null | undefined) => (d ? dataCurta(d.slice(0, 10)) : "—")
 
@@ -83,6 +83,7 @@ export function DetalheCard({
   const titulos: Record<QualCard, string> = {
     faturamento: "Faturamento",
     lucro: "Lucro",
+    semPerdas: "Lucro sem prejuízos e custos adicionais",
     perdas: "Custos extras e prejuízos",
     vendidos: "Vendidos",
     investido: "Investido",
@@ -90,8 +91,10 @@ export function DetalheCard({
   }
 
   let corpo: ReactNode = null
-  if (qual === "faturamento" || qual === "vendidos" || qual === "lucro") {
-    const lucro = qual === "lucro"
+  if (qual === "faturamento" || qual === "vendidos" || qual === "lucro" || qual === "semPerdas") {
+    // "Sem perdas": cada venda com o lucro de antes dos custos extras; os descontos vêm todos embaixo
+    const semPerdas = qual === "semPerdas"
+    const lucro = qual === "lucro" || semPerdas
     const totalVendas = t.reduce((a, x) => a + (lucro ? x.lucroTotal : x.valorTotal), 0)
     const totalAv = somaAv((v) => (lucro ? v.lucro_unitario : v.preco_venda_unitario) * v.quantidade)
     const soma = somarPerdas(perdas)
@@ -106,7 +109,7 @@ export function DetalheCard({
     ]
     corpo = (
       <>
-        {lucro && perdas.length > 0 && (
+        {lucro && !semPerdas && perdas.length > 0 && (
           <dl className="grid gap-1 rounded-xl bg-black/20 px-3 py-2.5 text-xs ring-1 ring-white/5">
             {conta.map((l) => (
               <div key={l.rotulo} className="flex justify-between gap-2">
@@ -135,12 +138,12 @@ export function DetalheCard({
                 sub={
                   <>
                     {`${data10(p.data_venda)}${p.comprador ? ` · ${p.comprador}` : ""}${qtdAdic ? ` · +${qtdAdic} adicional(is)` : ""}`}
-                    {lucro && extraDe(p.id) !== 0 && <span className="block text-orange-300">custos extras {menos(extraDe(p.id))}</span>}
+                    {lucro && !semPerdas && extraDe(p.id) !== 0 && <span className="block text-orange-300">custos extras {menos(extraDe(p.id))}</span>}
                   </>
                 }
-                direita={formatarMoeda(lucro ? lucroTotal : valorTotal)}
-                subDireita={lucro ? `venda ${formatarMoeda(valorTotal)}` : `lucro ${formatarMoeda(lucroTotal)}`}
-                classe={lucro ? (lucroTotal >= 0 ? "text-emerald-400" : "text-rose-400") : undefined}
+                direita={formatarMoeda(semPerdas ? lucroTotal + extraDe(p.id) : lucro ? lucroTotal : valorTotal)}
+                subDireita={semPerdas && extraDe(p.id) !== 0 ? `ficou ${formatarMoeda(lucroTotal)}` : lucro ? `venda ${formatarMoeda(valorTotal)}` : `lucro ${formatarMoeda(lucroTotal)}`}
+                classe={lucro ? (lucroTotal + (semPerdas ? extraDe(p.id) : 0) >= 0 ? "text-emerald-400" : "text-rose-400") : undefined}
                 onClick={onAbrirVenda && (() => onAbrirVenda(p))}
               />
             ))}
@@ -162,9 +165,16 @@ export function DetalheCard({
             </ul>
           </>
         )}
+        {semPerdas && (
+          <>
+            <Total rotulo="Lucro sem as perdas" valor={formatarMoeda(totalVendas + totalAv + soma.custos)} classe="text-sky-200" />
+            <p className="pt-2 text-sm font-medium">O que diminuiu o lucro</p>
+          </>
+        )}
         {lucro && <ListaPerdas perdas={perdas} produtos={produtos} />}
+        {semPerdas && <Total rotulo="Total que saiu do lucro" valor={menos(soma.total)} classe="text-rose-300" />}
         <Total
-          rotulo={lucro ? "Lucro (vendas + avulsos − prejuízos)" : qual === "vendidos" ? `${vendas.length} aparelho(s) · valor total` : "Faturamento total"}
+          rotulo={semPerdas ? "Lucro atual" : lucro ? "Lucro (vendas + avulsos − prejuízos)" : qual === "vendidos" ? `${vendas.length} aparelho(s) · valor total` : "Faturamento total"}
           valor={formatarMoeda(totalVendas + totalAv - (lucro ? totalPrej : 0))}
           classe={lucro ? "text-emerald-400" : undefined}
         />
