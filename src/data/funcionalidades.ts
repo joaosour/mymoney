@@ -189,6 +189,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Projeção → Pessoal × Empresa → Registrar repasse: “Lançar agora” (entra no extrato já concluído, com data e hora, e oferece atualizar os saldos) ou “Deixar previsto” (vai para Pendências); repasse feito antes do vencimento não é sugerido de novo",
       "Confirmar previsto (Lançamentos, Pendências e notificações): janela com a data e a hora em que aconteceu; hora opcional também em pagar fatura, recebi/paguei junto, devolução e volta de empréstimo, Flash, estorno, transação de pedido, depósito, correção de uso pessoal e acertar diferença",
       "Projeção → Pessoal × Empresa: ao trocar de mês, rola com efeito de mola até o começo dele (com o último dia do mês anterior à vista); voltando ao mês atual, rola até hoje",
+      "Banco de dados trancado: sem o login nada é lido nem gravado, mesmo indo direto ao servidor (as notificações usam um segredo próprio)",
       "Login: usuário e senha para abrir o app; fica guardado no aparelho (não pede de novo ao atualizar) e se renova sozinho. Trocar a senha em Configurações → Perfil; Sair também fica no menu Mais",
       "Brick: custos extras e prejuízos discriminados item por item, com totais (manutenção e peças, outros custos, prejuízos), no card Lucro (faixa destacada), no Lucro real, na Análise do mês e no detalhe do aparelho; tocar abre o registro (o prejuízo agora pode ser editado ou excluído)",
       "Campo de hora: depois do +1h, os atalhos −30min/−1h/−2h/−3h continuam a partir da hora do campo (antes voltavam para a hora de agora)",
