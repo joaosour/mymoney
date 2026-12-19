@@ -1179,7 +1179,7 @@ function SecaoPreferencias() {
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="text-sm font-medium">Brick: agrupamento das listas</CardTitle>
-            <p className="text-xs text-muted-foreground">Como Vendas e Investimentos abrem. Nas telas há um botão para trocar na hora.</p>
+            <p className="text-xs text-muted-foreground">Como as Vendas abrem. Na tela há um botão para trocar na hora.</p>
           </CardHeader>
           <CardContent>
             <AgrupamentoBrickConfig />

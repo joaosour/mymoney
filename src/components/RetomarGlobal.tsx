@@ -9,7 +9,7 @@ import { definirAbertura } from "@/lib/abertura"
 import { pegarFormParaRetomar } from "@/lib/sessaoApp"
 import type { ProdutoBrick, ProdutoCompleto, StatusBrick } from "@/lib/api-brick"
 import type { Transacao } from "@/lib/tipos"
-import type { CompraParaCadastro } from "@/pages/brick/InvestimentosBrick"
+import type { CompraParaCadastro } from "@/pages/brick/ProdutoForm"
 
 const LancamentoDialog = lazy(() => import("@/pages/lancamentos/LancamentoDialog").then((m) => ({ default: m.LancamentoDialog })))
 const CompraDialog = lazy(() => import("@/pages/faturas/CompraDialog").then((m) => ({ default: m.CompraDialog })))

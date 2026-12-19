@@ -40,7 +40,7 @@ export function CabecalhoGrupo({ rotulo, total, qtd, classe }: { rotulo: string;
 }
 
 /** Valor atual do agrupamento: começa no padrão das Configurações e muda localmente no botão */
-export function useAgrupamento(tela: "vendas" | "investimentos") {
+export function useAgrupamento(tela: "vendas") {
   const padrao = useConfiguracoes().data?.agrupamentoBrick?.[tela] ?? "data"
   const [escolhido, setEscolhido] = useState<string | null>(null)
   return [escolhido ?? padrao, setEscolhido] as const

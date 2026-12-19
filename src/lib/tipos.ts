@@ -100,7 +100,7 @@ export type Transacao = {
   /** Brick: saída da empresa usada para gasto pessoal (e como foi resolvida) */
   uso_pessoal?: "pendente" | "corrigido" | "ignorado" | "permitido" | null
   uso_pessoal_correcao_id?: string | null
-  /** Brick: não é investimento (some da lista de Investimentos) */
+  /** Marca antiga da aba Investimentos (removida); guardada só para não perder o dado */
   brick_ignorar?: boolean
   /** Liga a saída à volta da troca (mesmo id nos dois) */
   vinculo_id?: string | null

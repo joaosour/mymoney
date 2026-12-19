@@ -67,7 +67,7 @@ export const DESCRICOES = {
   projecao: "Saldo dia a dia daqui para frente. Por banco: o saldo real de cada banco. Pessoal × Empresa: cada banco pagando a sua parte, com repasses e alertas.",
   calendario: "Movimentos e vencimentos por dia: veja o mês inteiro, navegue dia a dia ou em lista.",
   classificar: "Revise despesas e receitas uma a uma ou várias de uma vez: nome, categoria e observação.",
-  brick: "iPhones da empresa: painel por período, investimentos (o que cada compra já devolveu), estoque, vendas e pedidos de fornecedor.",
+  brick: "iPhones da empresa: painel por período, estoque, vendas, pedidos de fornecedor e uso pessoal do dinheiro da empresa.",
   recorrencias: "Assinaturas, contas fixas e receitas mensais: veja, ajuste ou cancele.",
   configuracoes: "Contas, cartões, categorias, bancos, modo do app e preferências.",
   assistente: "Perguntas sobre seus gastos em linguagem natural (em breve).",

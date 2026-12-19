@@ -2,17 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-18",
-    "titulo": "Brick: custos extras e prejuízos discriminados no lucro e no aparelho",
+    "titulo": "Brick: aba Investimentos sai e dá lugar a Uso pessoal",
     "itens": [
-      "Card Lucro: faixa destacada com os custos extras e os prejuízos do período; tocar lista cada um, e cada item abre o seu registro. O detalhe do Lucro mostra a conta inteira.",
-      "Lucro real e Análise (tabela e mês): coluna e lista dos custos extras, com totais.",
-      "Detalhe do aparelho (estoque e vendas): cada manutenção, peça, frete e prejuízo, com o total.",
-      "Prejuízo já registrado pode ser editado ou excluído.",
-      "As contas não mudaram: os custos extras já estavam no custo do aparelho, só não apareciam."
+      "Aba Uso pessoal: a repor, corrigido, ignorado e permitido, agora com botões para marcar as saídas da empresa (antes só dava para marcar pelos cartões de investimento).",
+      "Ligar o aparelho à transação da compra continua no cadastro e no pedido, e é opcional.",
+      "Nenhum registro ou ligação foi apagado; as contas do lucro real são as mesmas."
     ]
   },
   {
-    "hash": "04d15ea",
+    "hash": "421bee0",
+    "data": "2026-12-18",
+    "titulo": "Brick: aba Investimentos sai e dá lugar a Uso pessoal",
+    "itens": [
+      "Aba Uso pessoal: a repor, corrigido, ignorado e permitido, agora com botões para marcar as saídas da empresa (antes só dava para marcar pelos cartões de investimento).",
+      "Ligar o aparelho à transação da compra continua no cadastro e no pedido, e é opcional.",
+      "Nenhum registro ou ligação foi apagado; as contas do lucro real são as mesmas."
+    ]
+  },
+  {
+    "hash": "34a24f7",
     "data": "2026-12-18",
     "titulo": "Brick: custos extras e prejuízos discriminados no lucro e no aparelho",
     "itens": [

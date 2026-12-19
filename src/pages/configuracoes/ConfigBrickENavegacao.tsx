@@ -156,17 +156,11 @@ const OPCOES_VENDAS: [string, string][] = [
   ["data", "Por data"],
   ["pagamento", "Por pagamento"],
 ]
-const OPCOES_INVEST: [string, string][] = [
-  ["nenhum", "Sem agrupar"],
-  ["data", "Por data"],
-  ["via", "Cartão / Pix"],
-  ["fornecedor", "Por fornecedor"],
-]
 
 export function AgrupamentoBrickConfig() {
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
-  const atual = config.data?.agrupamentoBrick ?? { vendas: "data", investimentos: "data" }
+  const atual = config.data?.agrupamentoBrick ?? { vendas: "data" }
   const grava = (c: Partial<typeof atual>) => salvar.mutate({ chave: "agrupamento_brick", valor: { ...atual, ...c } })
   const Grupo = ({ titulo, opcoes, valor, onChange }: { titulo: string; opcoes: [string, string][]; valor: string; onChange: (v: string) => void }) => (
     <div className="grid gap-1.5">
@@ -183,7 +177,6 @@ export function AgrupamentoBrickConfig() {
   return (
     <div className="grid gap-3">
       <Grupo titulo="Vendas" opcoes={OPCOES_VENDAS} valor={atual.vendas} onChange={(v) => grava({ vendas: v })} />
-      <Grupo titulo="Investimentos" opcoes={OPCOES_INVEST} valor={atual.investimentos} onChange={(v) => grava({ investimentos: v })} />
     </div>
   )
 }

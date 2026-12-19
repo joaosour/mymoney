@@ -93,7 +93,7 @@ function AppLogado() {
               <Route path="recorrencias" element={<RecorrenciasPage />} />
               <Route path="configuracoes" element={<ConfiguracoesPage />} />
               {/* A antiga aba Empresa virou parte do Brick (estoque único) */}
-              <Route path="empresa" element={<Navigate to="/brick?aba=investimentos" replace />} />
+              <Route path="empresa" element={<Navigate to="/brick" replace />} />
               <Route path="brick" element={<BrickPage />} />
               <Route path="classificar" element={<ClassificarPage />} />
               <Route path="calendario" element={<CalendarioPage />} />

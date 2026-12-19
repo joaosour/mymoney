@@ -26,6 +26,10 @@ type Props = {
   marcas?: Map<string, string>
   /** Marcar várias de uma vez */
   multiplo?: boolean
+  /** Só as transações da empresa (sem o botão "Todas") */
+  soEmpresa?: boolean
+  /** Texto do botão de confirmar */
+  acao?: "Ligar" | "Marcar"
   onEscolher?: (c: Compra) => void
   onEscolherVarios?: (cs: Compra[]) => void | Promise<void>
   onFechar: () => void
@@ -46,7 +50,7 @@ export function EscolherTransacao(props: Props) {
   )
 }
 
-function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEscolherVarios, onFechar }: Props) {
+function Lista({ titulo, descricao, sentido, marcas, multiplo, soEmpresa, acao = "Ligar", onEscolher, onEscolherVarios, onFechar }: Props) {
   const [escopo, setEscopo] = useState<"empresa" | "todas">("empresa")
   const [busca, setBusca] = useState("")
   const [marcadas, setMarcadas] = useState<string[]>([])
@@ -71,14 +75,16 @@ function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEsc
         <p className="text-base leading-none font-semibold">{titulo}</p>
         {descricao && <p className="mt-1.5 text-sm text-muted-foreground">{descricao}</p>}
       </div>
-      <ToggleGroup type="single" variant="outline" size="sm" value={escopo} onValueChange={(v) => v && setEscopo(v as typeof escopo)} className="w-full">
-        <ToggleGroupItem value="empresa" className="flex-1">
-          Da empresa / iPhone
-        </ToggleGroupItem>
-        <ToggleGroupItem value="todas" className="flex-1">
-          Todas as transações
-        </ToggleGroupItem>
-      </ToggleGroup>
+      {!soEmpresa && (
+        <ToggleGroup type="single" variant="outline" size="sm" value={escopo} onValueChange={(v) => v && setEscopo(v as typeof escopo)} className="w-full">
+          <ToggleGroupItem value="empresa" className="flex-1">
+            Da empresa / iPhone
+          </ToggleGroupItem>
+          <ToggleGroupItem value="todas" className="flex-1">
+            Todas as transações
+          </ToggleGroupItem>
+        </ToggleGroup>
+      )}
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, descrição original ou valor (ex.: 1650)" className="pl-9" />
@@ -89,7 +95,7 @@ function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEsc
         ) : compras.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             Nenhuma transação de {sentido === "saida" ? "saída" : "entrada"}
-            {escopo === "empresa" ? " da empresa. Use “Todas as transações”." : "."}
+            {escopo !== "empresa" ? "." : soEmpresa ? " da empresa." : " da empresa. Use “Todas as transações”."}
           </p>
         ) : (
           <ul className="grid min-w-0 grid-cols-1 gap-1.5">
@@ -119,7 +125,7 @@ function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEsc
                         {c.parcelas.length > 1 ? ` · ${c.parcelas.length}x` : ""}
                         {t.categoria ? ` · ${t.categoria.nome}` : ""}
                       </span>
-                      {marca && <span className="block truncate text-[11px] text-amber-400">Já ligada: {marca}</span>}
+                      {marca && <span className="block truncate text-[11px] text-amber-400">{acao === "Marcar" ? "Já marcada" : "Já ligada"}: {marca}</span>}
                     </span>
                     <span className={cn("shrink-0 text-sm font-medium tabular-nums", sentido === "saida" ? "text-rose-400" : "text-emerald-400")}>{formatarMoeda(c.total)}</span>
                   </button>
@@ -142,9 +148,9 @@ function Lista({ titulo, descricao, sentido, marcas, multiplo, onEscolher, onEsc
               void Promise.resolve(onEscolherVarios?.(selecionadas)).finally(() => setSalvando(false))
             }}
           >
-            Ligar {selecionadas.length || ""}
+            {acao} {selecionadas.length || ""}
           </Button>
-          {!selecionadas.length && <p className="w-full text-xs text-amber-300">Marque pelo menos uma transação para ligar.</p>}
+          {!selecionadas.length && <p className="w-full text-xs text-amber-300">Marque pelo menos uma transação{acao === "Ligar" ? " para ligar" : ""}.</p>}
         </DialogFooter>
       )}
     </>

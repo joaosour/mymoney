@@ -52,7 +52,6 @@ import { BotaoLocalizacaoAtual, linkMapa } from "./BotaoLocalizacao"
 import { PagamentoDividido, motivosDoPagamento } from "./PagamentoDividido"
 import { CustosAdicionaisDialog } from "./CustosAdicionais"
 import { registrarCustoInicial, semDetalhe, useCustosAdicionais } from "@/lib/api-custos-adicionais"
-import type { CompraParaCadastro } from "./InvestimentosBrick"
 
 type Form = {
   produto: string
@@ -93,6 +92,9 @@ const vazio = (): Form => ({
 })
 
 /** Formulário em branco, já ligado à compra quando o cadastro começou por uma transação */
+/** Cadastro já ligado a uma compra (rascunhos antigos ainda podem trazer) */
+export type CompraParaCadastro = { transacaoId: string; data: string; nome: string; custoSugerido: number }
+
 const inicialDe = (compra?: CompraParaCadastro | null): Form =>
   compra ? { ...vazio(), compra_transacao_id: compra.transacaoId, dtcompra: compra.data, custo: compra.custoSugerido || null } : vazio()
 
@@ -136,7 +138,7 @@ export function ProdutoDialog({
   editar: ProdutoCompleto | null
   /** Abrir já com um status (ex.: "devolvido" pelo botão Devolver) */
   statusInicial?: StatusBrick
-  /** Cadastrar já ligado a uma compra (aba Investimentos) */
+  /** Cadastrar já ligado a uma compra */
   compraInicial?: CompraParaCadastro | null
   /** Abrir só para consulta: os campos ficam travados até tocar na faixa do topo */
   travado?: boolean
@@ -694,7 +696,7 @@ function FormProduto({
               <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setEscolhendoCompra(true)}>
                 Ligar a uma transação (extrato ou cartão)
               </Button>
-              <p className="text-[11px] text-muted-foreground">Vários aparelhos podem ser da mesma transação. Assim a aba Investimentos mostra quanto já voltou.</p>
+              <p className="text-[11px] text-muted-foreground">Opcional. Vários aparelhos podem ser da mesma transação.</p>
               <label className="mt-1 flex items-center justify-between gap-3 rounded-lg border p-2.5 text-sm">
                 <span className="min-w-0">
                   Lançar a compra no extrato

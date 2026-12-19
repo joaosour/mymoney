@@ -1,5 +1,5 @@
-// Brick: painel (faturamento, lucro, estoque e meta), investimentos (compras da empresa e quanto já
-// voltou), estoque de aparelhos (cadastrar, editar, devolver, vender), histórico de vendas e pedidos
+// Brick: painel (faturamento, lucro, estoque e meta), uso pessoal do dinheiro da empresa,
+// estoque de aparelhos (cadastrar, editar, devolver, vender), histórico de vendas e pedidos
 // de fornecedor. Dados reais de public.produtos, public.pedidos e das transações do MyMoney.
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
@@ -34,26 +34,26 @@ import { AnaliseBrick } from "./AnaliseBrick"
 import { DevolucoesBrick } from "./DevolucoesBrick"
 import { HistoricoBrick } from "./HistoricoBrick"
 import { InteressadosBrick } from "./InteressadosBrick"
-import { InvestimentosBrick, type CompraParaCadastro } from "./InvestimentosBrick"
 import { PainelBrick } from "./PainelBrick"
 import { PerdasDoAparelho } from "./PerdasBrick"
 import { PedidoDialog } from "./PedidoForm"
 import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
+import { UsoPessoalBrick } from "./UsoPessoalBrick"
 import { VendaDialog } from "./VendaForm"
 import { CalculadoraBrick } from "./CalculadoraBrick"
 
-type Aba = "painel" | "analise" | "calculadora" | "investimentos" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
+type Aba = "painel" | "analise" | "calculadora" | "uso-pessoal" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
 const ABAS: [Aba, string][] = [
   ["painel", "Painel"],
   ["analise", "Análise"],
   ["calculadora", "Calculadora"],
-  ["investimentos", "Investimentos"],
   ["estoque", "Estoque"],
   ["produtos", "Produtos"],
   ["vendas", "Vendas"],
   ["pedidos", "Pedidos"],
   ["devolucoes", "Devoluções"],
+  ["uso-pessoal", "Uso pessoal"],
   ["interessados", "Interessados"],
 ]
 type FiltroEstoque = "estoque" | StatusBrick | "todos"
@@ -138,7 +138,7 @@ export function BrickPage() {
   }, [aba])
   const [organizando, setOrganizando] = useState(false)
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
-  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; compra?: CompraParaCadastro; travado?: boolean; situacao?: boolean } | null>(null)
+  const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; travado?: boolean; situacao?: boolean } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null; travado?: boolean } | null>(null)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
   const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
@@ -216,14 +216,8 @@ export function BrickPage() {
 
       {aba === "pedidos" ? (
         <PedidosBrick abrirId={pedidoAberto} onEditar={(id) => setPedidoDialog({ id })} />
-      ) : aba === "investimentos" ? (
-        <InvestimentosBrick
-          onCadastrar={(compra) => setProdutoDialog({ editar: null, compra })}
-          onVerPedido={(id) => {
-            setPedidoAberto(id)
-            setAba("pedidos")
-          }}
-        />
+      ) : aba === "uso-pessoal" ? (
+        <UsoPessoalBrick />
       ) : produtos.isLoading ? (
         <div className="grid gap-2">
           {[0, 1, 2, 3].map((i) => (
@@ -309,7 +303,6 @@ export function BrickPage() {
         aberto={!!produtoDialog}
         editar={produtoDialog?.editar ?? null}
         statusInicial={produtoDialog?.status}
-        compraInicial={produtoDialog?.compra}
         travado={produtoDialog?.travado}
         irParaSituacao={produtoDialog?.situacao}
         onFechar={() => setProdutoDialog(null)}

@@ -172,8 +172,8 @@ export type Configuracoes = {
   confirmarPrevisto: ConfigConfirmarPrevisto
   /** Ao escolher ou criar categoria pela busca: fecha o teclado e rola até o fim (botões) */
   fecharTecladoCategoria: boolean
-  /** Brick: como agrupar Vendas e Investimentos por padrão */
-  agrupamentoBrick: { vendas: string; investimentos: string }
+  /** Brick: como agrupar as Vendas por padrão */
+  agrupamentoBrick: { vendas: string }
   /** Ordem dos itens da barra de baixo e do "Mais" (rotas); vazio = padrão */
   navegacaoOrdem: { principal: string[]; mais: string[] }
   /** Nomes personalizados das telas (rota → nome), na navegação e no título da tela */
@@ -280,7 +280,7 @@ export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<s
 async function buscarConfiguracoes(): Promise<Configuracoes> {
       const { data, error } = await db().from("configuracoes").select("chave, valor")
       // Antes da migração a tabela não existe: usa os padrões
-      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, layoutBrick: null, deslizarPaginas: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data", investimentos: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
+      if (error) return { dataInicio: "2026-10-01", titular: null, modo: null, classificacao: CLASSIFICACAO_PADRAO, abrirLancamento: false, ocultarDescricoes: false, layoutInicio: null, layoutBrick: null, deslizarPaginas: null, regrasLogo: [], adicaoRapida: ADICAO_RAPIDA_PADRAO, bancosVisual: {}, saldosReais: { contas: {}, faturas: {} }, modoValor: "reais", origemRecentes: "conta", ajusteBarra: 0, deslizar: DESLIZAR_PADRAO, raioBusca: 10, tempoAplicar: 2.5, fecharTecladoCategoria: true, ordemFiltrosExtrato: ordemFiltros(null), tempoDesfazer: 5, tempoSomar: 12, somarBanco: "automatico", dataAoConfirmar: "perguntar", confirmarPrevisto: CONFIRMAR_PREVISTO_PADRAO, destaqueDataConfirmar: "hoje", velocidadeLetreiro: 60, voltarPrevisto: { data: "perguntar", hora: "limpar" }, botoesSalvar: "fechar-direita", notificacoesAuto: null, telaInicial: "/", agrupamentoBrick: { vendas: "data" }, navegacaoOrdem: { principal: [], mais: [] }, navegacaoNomes: {}, orcamento: ORCAMENTO_PADRAO, vendaTransacao: VENDA_TRANSACAO_PADRAO, reserva: RESERVA_PADRAO, flash: FLASH_PADRAO }
       const mapa = new Map((data ?? []).map((r) => [r.chave as string, r.valor]))
       aplicarPreferencias(mapa.get("preferencias_ui"))
       aplicarPosicaoAcoes() // posição/visibilidade da barra dos formulários pode ter vindo de outro aparelho
@@ -299,7 +299,7 @@ async function buscarConfiguracoes(): Promise<Configuracoes> {
         origemRecentes: (mapa.get("movimentos_origem") as OrigemRecentes | undefined) ?? "conta",
         ajusteBarra: Number(mapa.get("ajuste_barra") ?? 0) || 0,
         fecharTecladoCategoria: mapa.get("fechar_teclado_categoria") !== false,
-        agrupamentoBrick: { vendas: "data", investimentos: "data", ...((mapa.get("agrupamento_brick") as Partial<Configuracoes["agrupamentoBrick"]> | undefined) ?? {}) },
+        agrupamentoBrick: { vendas: "data", ...((mapa.get("agrupamento_brick") as Partial<Configuracoes["agrupamentoBrick"]> | undefined) ?? {}) },
         navegacaoOrdem: { principal: [], mais: [], ...((mapa.get("navegacao_ordem") as Partial<Configuracoes["navegacaoOrdem"]> | undefined) ?? {}) },
         vendaTransacao: { ...VENDA_TRANSACAO_PADRAO, ...((mapa.get("venda_transacao") as Partial<ConfigVendaTransacao> | undefined) ?? {}) },
         reserva: { ...RESERVA_PADRAO, ...((mapa.get("reserva") as Partial<ConfigReserva> | undefined) ?? {}) },
