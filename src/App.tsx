@@ -42,7 +42,7 @@ const AcertoPage = lazy(() => import("@/pages/acerto/AcertoPage").then((m) => ({
 const ReservaPage = lazy(() => import("@/pages/carteiras/ReservaPage").then((m) => ({ default: m.ReservaPage })))
 const OrcamentoPage = lazy(() => import("@/pages/orcamento/OrcamentoPage").then((m) => ({ default: m.OrcamentoPage })))
 const FlashPage = lazy(() => import("@/pages/carteiras/FlashPage").then((m) => ({ default: m.FlashPage })))
-const AssistentePage = lazy(() => import("@/pages/OutrasPages").then((m) => ({ default: m.AssistentePage })))
+const AssistentePage = lazy(() => import("@/pages/assistente/AssistentePage").then((m) => ({ default: m.AssistentePage })))
 
 // Os dados ficam em cache por 5 min: trocar de aba não refaz a busca.
 

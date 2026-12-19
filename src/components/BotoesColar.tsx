@@ -12,7 +12,7 @@ type Campo = HTMLInputElement | HTMLTextAreaElement
 type Botao = { el: Campo; host: HTMLElement; estilo: CSSProperties }
 
 /** Onde valem: campos dentro de formulários e modais (compra, venda, aparelho, lançamentos...) */
-const SELETOR = ":is([role=dialog], [role=alertdialog], form) :is(input, textarea)"
+const SELETOR = ":is([role=dialog], [role=alertdialog], form) :is(input, textarea):not([data-sem-colar])"
 const FIXO = 28 // tamanho do ícone fixo (px)
 const FLUTUANTE = { w: 76, h: 30 }
 

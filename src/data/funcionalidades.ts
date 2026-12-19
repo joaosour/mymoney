@@ -356,6 +356,16 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     ],
   },
   {
+    area: "Assistente",
+    rota: "/assistente",
+    itens: [
+      "Chat com IA para perguntar do seu jeito sobre gastos, entradas, saldos, contas a vencer, faturas, contas fixas, parcelas e Brick",
+      "Pergunta por áudio (até 2 minutos): ele transcreve, mostra o que entendeu e responde por texto",
+      "Entende perguntas em sequência (“e no mês passado?”); a IA escolhe a consulta e quem soma é o app, com as mesmas regras das telas",
+      "Só consulta: não cadastra, altera nem paga nada; a conversa fica só neste aparelho, com botão Limpar",
+    ],
+  },
+  {
     area: "Configurações",
     rota: "/configuracoes",
     itens: [

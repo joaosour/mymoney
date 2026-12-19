@@ -52,7 +52,7 @@ export function guardarConsultas(qc: QueryClient) {
     espera = undefined
     // Saiu: não regrava o que acabou de ser apagado
     if (!logado()) return
-    const estado = dehydrate(qc, { shouldDehydrateQuery: (q) => q.state.status === "success" })
+    const estado = dehydrate(qc, { shouldDehydrateQuery: (q) => q.state.status === "success" && !q.meta?.soNaMemoria })
     const gravar = (e: DehydratedState) => pedir("readwrite", (l) => l.put({ formato: __FORMATO_DADOS__, em: Date.now(), estado: e } satisfies Guardado, CHAVE))
     gravar(estado)
       // Alguma consulta guarda algo que o aparelho não sabe copiar: fica só com as outras

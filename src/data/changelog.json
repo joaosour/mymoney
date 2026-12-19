@@ -1,14 +1,30 @@
 [
   {
     "hash": "",
-    "data": "2026-12-18",
-    "titulo": "Brick: linhas do Lucro real alinhadas no card da meta",
+    "data": "2026-12-19",
+    "titulo": "Assistente: chat com IA dentro do app, por texto ou áudio",
     "itens": [
-      "Lucro das vendas, custos extras, prejuízos e uso pessoal no mesmo molde: ícone, texto e valor em colunas, mesma letra. O sinal de menos não se separa mais do valor (nem nas listas de custos)."
+      "Mais → Assistente virou um chat: pergunte do seu jeito sobre gastos, entradas, saldos, contas a vencer, faturas, contas fixas, parcelas e Brick",
+      "Pergunta por áudio (até 2 minutos): mostra o que foi entendido e responde por texto",
+      "Entende perguntas em sequência; a IA escolhe a consulta e quem soma é o app, com as mesmas regras das telas",
+      "Só consulta, não altera nada; a conversa fica só no aparelho e é apagada ao sair da conta ou em Limpar",
+      "A chave da IA fica no servidor (GROQ_API_KEY na Vercel), que só atende quem está logado"
     ]
   },
   {
-    "hash": "26f6c90",
+    "hash": "d2694c8",
+    "data": "2026-12-19",
+    "titulo": "Assistente: chat com IA dentro do app, por texto ou áudio",
+    "itens": [
+      "Mais → Assistente virou um chat: pergunte do seu jeito sobre gastos, entradas, saldos, contas a vencer, faturas, contas fixas, parcelas e Brick",
+      "Pergunta por áudio (até 2 minutos): mostra o que foi entendido e responde por texto",
+      "Entende perguntas em sequência; a IA escolhe a consulta e quem soma é o app, com as mesmas regras das telas",
+      "Só consulta, não altera nada; a conversa fica só no aparelho e é apagada ao sair da conta ou em Limpar",
+      "A chave da IA fica no servidor (GROQ_API_KEY na Vercel), que só atende quem está logado"
+    ]
+  },
+  {
+    "hash": "e496e2e",
     "data": "2026-12-18",
     "titulo": "Brick: linhas do Lucro real alinhadas no card da meta",
     "itens": [
