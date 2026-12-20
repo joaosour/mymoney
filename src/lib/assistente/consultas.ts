@@ -1,5 +1,6 @@
 // Consultas que o Assistente pode fazer. A IA só escolhe QUAL consulta e com quais filtros; quem soma
 // é este arquivo, com as mesmas regras das telas. Tudo aqui é leitura: não existe consulta que grave.
+import { minhaParte } from "@/lib/divisao"
 import { STATUS_BRICK, emEstoque, totaisDaVenda, type Meta, type ProdutoCompleto, type StatusBrick, type VendaAvulsa } from "@/lib/api-brick"
 import type { CustoAdicional } from "@/lib/api-custos-adicionais"
 import type { Interessado } from "@/lib/api-interessados"
@@ -98,7 +99,8 @@ export function lancamentos(b: Base, a: Args) {
   }
   // Parcela futura do cartão já vem como paga (a compra foi feita), mas só pesa na data dela
   const feito = (t: Transacao) => t.status === "pago" && dataEfetiva(t) <= b.hoje
-  const sinal = (t: Transacao) => (t.natureza === "estorno" ? -t.valor : t.valor)
+  // Despesa dividida com outras pessoas: só a minha parte
+  const sinal = (t: Transacao) => (t.natureza === "estorno" ? -t.valor : minhaParte(t))
   const semBusca = b.transacoes.filter((t) => {
     const d = dataEfetiva(t)
     return (

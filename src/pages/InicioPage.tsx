@@ -73,6 +73,7 @@ import { contaPagadora, movimentosDe, periodoNecessario, projetarContas, type Mo
 import { ehEntrada, ehTransferencia, nomeDe, type Cartao, type Conta, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { contasNoModo, ehEmpresa, useModo, type Modo } from "@/lib/modo"
 import { faturaQuitada, restanteNoModo, totalNoModo } from "@/lib/composicao"
+import { gastoDe } from "@/lib/divisao"
 import { cn } from "@/lib/utils"
 import { FaixaPendencias } from "@/components/FaixaPendencias"
 import { AvisosInicio } from "./inicio/Avisos"
@@ -145,12 +146,7 @@ export function InicioPage() {
 
 // ---------- Regras de soma ----------
 
-/** Gasto (positivo) ou estorno (negativo) — conta e cartão. Transferências e pagamento de fatura não são gasto. */
-function gastoDe(t: Transacao) {
-  if (t.natureza === "despesa") return t.valor
-  if (t.natureza === "estorno") return -t.valor
-  return 0
-}
+// gastoDe (em lib/divisao): gasto positivo, estorno negativo; despesa dividida conta só a minha parte.
 /** Entrada de dinheiro de verdade numa conta (sem transferência entre contas próprias). */
 function entradaDe(t: Transacao) {
   return t.conta_id && ehEntrada(t.natureza) && !ehTransferencia(t.natureza) ? t.valor : 0

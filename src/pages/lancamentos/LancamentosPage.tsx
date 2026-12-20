@@ -67,6 +67,7 @@ import { formatarMoeda } from "@/lib/format"
 import { contaPagadora, movimentosDe, type Movimento } from "@/lib/projecao"
 import { compararRecentes } from "@/lib/hora"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
+import { parteDosOutros } from "@/lib/divisao"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
@@ -179,7 +180,8 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
       // Trocas/empréstimos não entram nos totais (só no saldo)
       if (m.tipo === "lancamento" && m.item.troca) continue
       if (m.entrada) receitas += m.valor
-      else despesas += m.valor
+      // Despesa dividida com outras pessoas: só a minha parte
+      else despesas += m.tipo === "lancamento" && m.item.natureza === "despesa" ? Math.max(0, m.valor - parteDosOutros(m.item)) : m.valor
       if (m.previsto) previstos++
     }
     return { receitas, despesas, saldo: receitas - despesas, previstos }

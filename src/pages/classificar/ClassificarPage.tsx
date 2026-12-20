@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
-import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon } from "lucide-react"
+import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon, UsersIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -27,6 +27,7 @@ import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { DividirDialog, podeDividir, useDivisao } from "@/components/DividirRegistro"
 import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { LinhaTransacao } from "@/components/transacoes"
@@ -322,6 +323,9 @@ export function ClassificarPage() {
                 </div>
               )}
 
+              {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}
+              <DividirNaClassificacao key={`dividir-${atual.id}`} item={atual} />
+
               {mostra("observacao") && (
                 <div className="grid gap-2">
                   <Label htmlFor="cl-obs">Observação</Label>
@@ -387,5 +391,30 @@ export function ClassificarPage() {
 
       <ConfigClassificacaoDialog aberto={configAberta} onFechar={() => setConfigAberta(false)} />
     </>
+  )
+}
+
+/** Dividir com outras pessoas, sem sair da classificação (salva na hora, à parte do formulário) */
+function DividirNaClassificacao({ item }: { item: Transacao }) {
+  const { partes, minha } = useDivisao(item)
+  const [aberto, setAberto] = useState(false)
+  if (!podeDividir(item) && !partes.length) return null
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
+      <UsersIcon className="size-4 shrink-0 text-sky-300" />
+      <span className="min-w-0 flex-1 text-muted-foreground">
+        {partes.length ? (
+          <>
+            Dividida com {partes.map((p) => p.devedor).join(", ")}. Sua parte: <strong className="text-foreground tabular-nums">{formatarMoeda(minha)}</strong>
+          </>
+        ) : (
+          "Outras pessoas vão te pagar parte disto?"
+        )}
+      </span>
+      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => setAberto(true)}>
+        {partes.length ? "Editar" : "Dividir"}
+      </Button>
+      <DividirDialog item={item} aberto={aberto} onFechar={() => setAberto(false)} />
+    </div>
   )
 }

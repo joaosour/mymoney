@@ -806,6 +806,8 @@ function FormVincular({ emp, onFechar }: { emp: Emprestimo; onFechar: () => void
     try {
       const marco = await marcoSeguro()
       await vincularRegistros(emp.id, [...marcados], papel)
+      // Parte de alguém numa conta dividida: o Pix que volta não é receita minha
+      if (emp.divisao_transacao_id && papel === "devolucao") await marcarForaDosGastos([...marcados], true)
       await atualizarQuitacao(emp.id)
       await invalidar()
       avisarFeito({

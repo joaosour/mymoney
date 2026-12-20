@@ -5,6 +5,7 @@
 //   poupança/investimento. Sem nenhuma, oferece criar a conta "Reserva".
 // - Meta: valor fixo, ou N meses do gasto médio (despesas dos últimos 3 meses fechados, sem trocas).
 // - Guardar/Resgatar = transferência (banco ↔ reserva, mesmo vinculo_id). Rendimento = receita na reserva.
+import { minhaParte } from "@/lib/divisao"
 import { useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowDownToLineIcon, ArrowUpFromLineIcon, PiggyBankIcon, PlusIcon, SettingsIcon, TrendingUpIcon } from "lucide-react"
@@ -48,9 +49,12 @@ function useGastoMedio(ligado: boolean) {
     enabled: ligado && !!supabase,
     staleTime: 60 * 60_000,
     queryFn: async () => {
-      const r = await supabase!.from("transacoes").select("valor, troca").eq("natureza", "despesa").gte("data", mesesAtras(3)).lt("data", mesesAtras(0))
+      const r = await supabase!.from("transacoes").select("valor, troca, parte_outros").eq("natureza", "despesa").gte("data", mesesAtras(3)).lt("data", mesesAtras(0))
       if (r.error) throw new Error(r.error.message)
-      const total = (r.data as { valor: number; troca?: boolean }[]).filter((x) => !x.troca).reduce((s, x) => s + Number(x.valor), 0)
+      const total = (r.data as { valor: number; troca?: boolean; parte_outros?: number | null }[])
+        .filter((x) => !x.troca)
+        // Despesa dividida com outras pessoas: só a minha parte
+        .reduce((s, x) => s + minhaParte({ ...x, natureza: "despesa" }), 0)
       return total / 3
     },
   })

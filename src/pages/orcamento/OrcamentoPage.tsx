@@ -26,6 +26,7 @@ import { formatarMoeda } from "@/lib/format"
 import { noModo, useModo } from "@/lib/modo"
 import { supabase } from "@/lib/supabase"
 import { nomeDe, type Transacao } from "@/lib/tipos"
+import { minhaParte } from "@/lib/divisao"
 import { cn } from "@/lib/utils"
 
 const SEM = "__sem__"
@@ -45,7 +46,7 @@ async function buscarGastos(inicio: string, fim: string): Promise<Linha[]> {
     .order("data", { ascending: false })
     .limit(3000)
   if (r.error) throw new Error(r.error.message)
-  return (r.data as Linha[]).filter((t) => !t.troca).map((t) => ({ ...t, valor: Number(t.valor) }))
+  return (r.data as Linha[]).filter((t) => !t.troca).map((t) => ({ ...t, valor: minhaParte(t) }))
 }
 
 export function valorDoOrcamento(cfg: ConfigOrcamento, mes: string, categoriaId: string) {

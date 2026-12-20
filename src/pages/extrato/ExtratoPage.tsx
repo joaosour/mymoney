@@ -50,6 +50,7 @@ import { movimentosDe, projetarContas, periodoNecessario } from "@/lib/projecao"
 import { contasNoModo, useModo } from "@/lib/modo"
 import { ehEntrada, ehTransferencia, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { prepararTeclado } from "@/lib/rolagem"
+import { minhaParte } from "@/lib/divisao"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
@@ -369,7 +370,8 @@ function Extrato({ contas }: { contas: Conta[] }) {
 
   const totais = useMemo(() => {
     // Trocas/empréstimos ficam fora de Entradas/Saídas (o saldo continua com elas)
-    const soma = (f: (t: Transacao) => boolean) => filtrados.filter((t) => !t.troca && f(t)).reduce((a, t) => a + t.valor, 0)
+    // Despesa dividida com outras pessoas: nas Saídas entra só a minha parte
+    const soma = (f: (t: Transacao) => boolean) => filtrados.filter((t) => !t.troca && f(t)).reduce((a, t) => a + minhaParte(t), 0)
     return {
       entradas: soma((t) => t.natureza === "receita"),
       saidas: soma((t) => t.natureza === "despesa" || t.natureza === "pagamento_fatura"),

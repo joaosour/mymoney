@@ -25,6 +25,8 @@ export type Emprestimo = {
   status: SituacaoEmprestimo
   observacao: string | null
   fatura_id: string | null
+  /** Parte de outra pessoa numa despesa dividida ("Dividir com outras pessoas") */
+  divisao_transacao_id?: string | null
   criado_em: string
 }
 
@@ -258,7 +260,7 @@ export async function saldoDaConta(conta: Conta, ate: string, ignorar: string[] 
 // Empréstimos
 
 export type NovoEmprestimo = Pick<Emprestimo, "descricao" | "credor" | "devedor" | "valor" | "data"> &
-  Partial<Pick<Emprestimo, "credor_conta_id" | "devedor_conta_id" | "observacao" | "fatura_id" | "status">>
+  Partial<Pick<Emprestimo, "credor_conta_id" | "devedor_conta_id" | "observacao" | "fatura_id" | "status" | "divisao_transacao_id">>
 
 export async function criarEmprestimo(
   novo: NovoEmprestimo,
@@ -462,6 +464,8 @@ export async function registrarDevolucao(
     descricao: forma ? `Devolução (${forma}): ${emp.descricao}` : `Devolução: ${emp.descricao}`,
     emprestimo: { id: emp.id, papel: "devolucao" },
   })
+  // Parte de alguém numa conta dividida: o dinheiro que volta não é receita minha
+  if (emp.divisao_transacao_id) await marcarForaDosGastos(r.ids, true)
   await atualizarQuitacao(emp.id)
   return r
 }

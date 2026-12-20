@@ -17,6 +17,7 @@ import { LogoTransacao } from "@/lib/logos"
 import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
+import { DividirRegistro } from "@/components/DividirRegistro"
 import { LembretesDoRegistro } from "@/components/Lembretes"
 import {
   AlertDialog,
@@ -171,6 +172,7 @@ export function DetalheItemFatura({
       <TelaDetalhe
         depois={
           <>
+            <DividirRegistro item={item} />
             <EmprestimoRegistro item={item} />
             <LembretesDoRegistro item={item} url="/faturas" />
             <TrocaRegistro item={item} />

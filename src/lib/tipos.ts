@@ -109,6 +109,8 @@ export type Transacao = {
   /** Valor emprestado: empréstimo do Acerto de contas a que pertence e o papel nele */
   emprestimo_id?: string | null
   emprestimo_papel?: "origem" | "devolucao" | null
+  /** Despesa dividida com outras pessoas: quanto é delas (nas análises conta só valor - parte_outros) */
+  parte_outros?: number | string | null
   /** Local (nome e coordenadas), quando definido */
   local_nome?: string | null
   local_lat?: number | null

@@ -2,15 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Classificar: subcategoria criada aparece no próximo registro",
+    "titulo": "Dividir com outras pessoas: nos gastos conta só a minha parte",
     "itens": [
-      "A subcategoria criada (ou a categoria usada) num registro vai para o topo das \"Mais usadas\" do próximo; antes só aparecia abrindo \"Todas\" e a setinha.",
-      "Ao trocar de registro, a escolha de categoria abria com a categoria do registro anterior; agora abre com a do registro atual.",
-      "Categorias usadas por último num arquivo próprio, com teste."
+      "Despesa paga inteira, mas parte dela é de outras pessoas (ex.: restaurante): nos detalhes do registro ou na Classificar, diga quanto é de cada uma (ou divida igual em 2 a 6). Cada parte vira um empréstimo no Acerto de contas.",
+      "Gastos do Início, categorias, Orçamento, Extrato, Lançamentos, média da Reserva e Assistente contam só a minha parte; o saldo do banco continua com o valor inteiro.",
+      "\"Recebi\": liga o Pix que a pessoa mandou (já lançado) ou lança agora; esse Pix fica fora das receitas. O mesmo vale ao vincular pelo Acerto de contas.",
+      "Migração 20261220000100: transacoes.parte_outros e emprestimos.divisao_transacao_id (já aplicada)."
     ]
   },
   {
-    "hash": "4a7d8c5",
+    "hash": "82c979b",
+    "data": "2026-12-20",
+    "titulo": "Dividir com outras pessoas: nos gastos conta só a minha parte",
+    "itens": [
+      "Despesa paga inteira, mas parte dela é de outras pessoas (ex.: restaurante): nos detalhes do registro ou na Classificar, diga quanto é de cada uma (ou divida igual em 2 a 6). Cada parte vira um empréstimo no Acerto de contas.",
+      "Gastos do Início, categorias, Orçamento, Extrato, Lançamentos, média da Reserva e Assistente contam só a minha parte; o saldo do banco continua com o valor inteiro.",
+      "\"Recebi\": liga o Pix que a pessoa mandou (já lançado) ou lança agora; esse Pix fica fora das receitas. O mesmo vale ao vincular pelo Acerto de contas.",
+      "Migração 20261220000100: transacoes.parte_outros e emprestimos.divisao_transacao_id (já aplicada)."
+    ]
+  },
+  {
+    "hash": "c9f0042",
     "data": "2026-12-20",
     "titulo": "Classificar: subcategoria criada aparece no próximo registro",
     "itens": [

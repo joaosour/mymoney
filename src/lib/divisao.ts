@@ -1,0 +1,132 @@
+// "Dividir com outras pessoas": uma despesa paga inteira por mim, mas parte dela é de outras pessoas
+// (ex.: a conta do restaurante). O saldo do banco continua com o valor inteiro; nas análises (gastos,
+// categorias, orçamento, média de gastos) conta só a minha parte.
+// A parte de cada pessoa vira um empréstimo no Acerto de contas (emprestimos.divisao_transacao_id);
+// o Pix que ela manda é ligado a ele como devolução e sai das receitas (troca).
+import { supabase } from "@/lib/supabase"
+import { atualizarQuitacao, criarEmprestimo, marcarForaDosGastos, registrarDevolucao, vincularRegistros, type Emprestimo } from "@/lib/emprestimos"
+import { temColunaTroca } from "@/lib/hora"
+import { nomeDe, type Transacao } from "@/lib/tipos"
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+type ComParte = { valor: number | string; natureza: string; parte_outros?: number | string | null }
+
+/** Quanto da despesa é de outras pessoas (0 quando não foi dividida) */
+export function parteDosOutros(t: Pick<ComParte, "parte_outros">) {
+  const v = Number(t.parte_outros ?? 0)
+  return Number.isFinite(v) && v > 0 ? r2(v) : 0
+}
+
+/** O que é meu do registro: na despesa dividida, o valor menos a parte dos outros (nunca negativo) */
+export function minhaParte(t: ComParte) {
+  const valor = Number(t.valor)
+  if (t.natureza !== "despesa") return valor
+  return r2(Math.max(0, valor - parteDosOutros(t)))
+}
+
+/** Gasto nas análises: despesa (só a minha parte) positiva, estorno negativo; o resto não é gasto */
+export function gastoDe(t: ComParte) {
+  if (t.natureza === "despesa") return minhaParte(t)
+  if (t.natureza === "estorno") return -Number(t.valor)
+  return 0
+}
+
+export type ParteDivisao = {
+  /** Empréstimo que já existe (editando a divisão) */
+  emprestimoId?: string
+  nome: string
+  valor: number
+}
+
+/**
+ * Divide igualmente entre `pessoas` (contando comigo): devolve a parte de cada uma das outras.
+ * Os centavos que sobram ficam na minha parte (ex.: R$ 100 em 3 → 33,33 e 33,33; a minha, 33,34).
+ */
+export function partesIguais(total: number, pessoas: number): number[] {
+  if (!(pessoas >= 2) || !(total > 0)) return []
+  const cada = Math.floor((total / pessoas) * 100 + 1e-6) / 100
+  return Array.from({ length: pessoas - 1 }, () => cada)
+}
+
+/** Minha parte depois de tirar a das outras pessoas */
+export const sobraParaMim = (total: number, partes: Pick<ParteDivisao, "valor">[]) => r2(total - partes.reduce((a, p) => a + (p.valor || 0), 0))
+
+/** O que impede salvar a divisão (ou null se está tudo certo) */
+export function problemaDaDivisao(total: number, partes: Pick<ParteDivisao, "nome" | "valor">[]): string | null {
+  if (!partes.length) return "Adicione pelo menos uma pessoa"
+  if (partes.some((p) => !p.nome.trim())) return "Diga o nome de cada pessoa"
+  if (partes.some((p) => !(p.valor > 0))) return "Diga quanto é de cada pessoa"
+  const nomes = partes.map((p) => p.nome.trim().toLocaleLowerCase("pt-BR"))
+  if (new Set(nomes).size !== nomes.length) return "Tem uma pessoa repetida"
+  if (sobraParaMim(total, partes) < 0) return "A parte das pessoas passa do valor da compra"
+  return null
+}
+
+function db() {
+  if (!supabase) throw new Error("Supabase não configurado (.env.local)")
+  return supabase
+}
+function checar<T extends { error: { message: string } | null }>(r: T): T {
+  if (r.error) throw new Error(r.error.message)
+  return r
+}
+
+/** Partes de uma despesa (empréstimos ligados a ela), da lista do Acerto de contas */
+export function partesDe<T extends Pick<Emprestimo, "divisao_transacao_id">>(emprestimos: T[] | undefined, transacaoId: string): T[] {
+  return (emprestimos ?? []).filter((e) => e.divisao_transacao_id === transacaoId)
+}
+
+/**
+ * Grava a divisão: cria, muda e tira as partes (empréstimos) e guarda na despesa quanto é dos outros.
+ * `credor`: quem recebe de volta (a conta que pagou, ou a que paga a fatura do cartão).
+ * Tirar uma pessoa que já mandou Pix: o Pix fica, só deixa de estar ligado e volta a ser receita.
+ */
+export async function salvarDivisao(
+  t: Pick<Transacao, "id" | "descricao" | "apelido" | "data" | "valor">,
+  partes: ParteDivisao[],
+  anteriores: Pick<Emprestimo, "id">[],
+  credor: { id: string | null; nome: string },
+) {
+  const ficam = new Set(partes.map((p) => p.emprestimoId).filter(Boolean))
+  for (const e of anteriores.filter((e) => !ficam.has(e.id))) {
+    // Volta prevista (ainda não confirmada) sai junto; Pix já recebido fica, desligado
+    checar(await db().from("transacoes").delete().eq("emprestimo_id", e.id).eq("emprestimo_papel", "devolucao").eq("status", "pendente"))
+    checar(await db().from("transacoes").update({ emprestimo_id: null, emprestimo_papel: null, ...(temColunaTroca() ? { troca: false } : {}) }).eq("emprestimo_id", e.id))
+    checar(await db().from("emprestimos").delete().eq("id", e.id))
+  }
+  const nome = nomeDe(t)
+  for (const p of partes) {
+    const campos = { descricao: `${p.nome.trim()}: parte de ${nome}`, devedor: p.nome.trim(), valor: r2(p.valor) }
+    if (p.emprestimoId) {
+      checar(await db().from("emprestimos").update(campos).eq("id", p.emprestimoId))
+      await atualizarQuitacao(p.emprestimoId)
+    } else {
+      await criarEmprestimo({
+        ...campos,
+        credor: credor.nome,
+        credor_conta_id: credor.id,
+        devedor_conta_id: null,
+        data: t.data,
+        status: "pendente",
+        divisao_transacao_id: t.id,
+      })
+    }
+  }
+  const parte = r2(partes.reduce((a, p) => a + p.valor, 0))
+  checar(await db().from("transacoes").update({ parte_outros: parte }).eq("id", t.id))
+  return parte
+}
+
+/** O Pix que a pessoa mandou (já lançado): liga à parte dela e tira das receitas */
+export async function ligarRecebimento(emp: Pick<Emprestimo, "id">, ids: string[]) {
+  if (!ids.length) return
+  await vincularRegistros(emp.id, ids, "devolucao")
+  await marcarForaDosGastos(ids, true)
+  await atualizarQuitacao(emp.id)
+}
+
+/** O Pix ainda não está no app: lança a entrada na conta, ligada à parte da pessoa (fora das receitas) */
+export async function lancarRecebimento(emp: Emprestimo, { valor, data, contaId }: { valor: number; data: string; contaId: string }) {
+  return registrarDevolucao({ ...emp, divisao_transacao_id: emp.divisao_transacao_id ?? "divisao" }, { valor, data, deContaId: null, paraContaId: contaId, forma: "Pix" })
+}
