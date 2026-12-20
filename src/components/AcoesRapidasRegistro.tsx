@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { formatarHora, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
-import { gravarPreferencia } from "@/lib/preferencias"
+import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import { ehEntrada, nomeDe, type Transacao } from "@/lib/tipos"
 
 function useAtualizarUm() {
@@ -75,25 +75,6 @@ export function HoraDialog({ item, onFechar }: { item: Transacao; onFechar: () =
       </DialogContent>
     </Dialog>
   )
-}
-
-// ---------- Categorias usadas por último (aparecem em destaque no topo) ----------
-
-const CHAVE_RECENTES = "mymoney:categorias-recentes"
-
-function lerRecentes(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(CHAVE_RECENTES) ?? "[]") as string[]
-  } catch {
-    return []
-  }
-}
-
-/** Guarda a categoria como usada agora (as 6 mais recentes ficam no topo da escolha). */
-export function registrarCategoriaRecente(id: string | null) {
-  if (!id) return
-  const lista = [id, ...lerRecentes().filter((x) => x !== id)].slice(0, 6)
-  gravarPreferencia(CHAVE_RECENTES, JSON.stringify(lista))
 }
 
 /**

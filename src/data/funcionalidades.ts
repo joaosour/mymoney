@@ -353,6 +353,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     itens: [
       "Uma despesa por vez com setas para ir e voltar (salvando ao trocar)",
       "Categorias e subcategorias por toque, as mais usadas primeiro",
+      "Subcategoria criada ou usada num registro aparece no topo das Mais usadas do próximo; cada registro abre com a própria categoria",
       "Campos e fila configuráveis (padrão: nome, categoria e observação)",
       "Modo lista para marcar várias e mudar a categoria de uma vez",
     ],

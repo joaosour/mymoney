@@ -27,10 +27,13 @@ import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
+import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { LinhaTransacao } from "@/components/transacoes"
 
 type Form = {
+  /** De qual registro é este formulário */
+  id: string
   apelido: string
   categoria_id: string | null
   observacao: string
@@ -41,6 +44,7 @@ type Form = {
 }
 
 const formDe = (t: Transacao): Form => ({
+  id: t.id,
   apelido: t.apelido ?? "",
   categoria_id: t.categoria_id,
   observacao: t.observacao ?? "",
@@ -91,8 +95,11 @@ export function ClassificarPage() {
   const selecao = useSelecao()
   const itensFila = useMemo(() => (fila ?? []).map((id) => porId.get(id)).filter((t): t is Transacao => !!t), [fila, porId])
 
-  const [form, setForm] = useState<Form | null>(null)
+  const [formGuardado, setForm] = useState<Form | null>(null)
   const atualId = atual?.id
+  // Logo ao trocar de registro, o guardado ainda é o do anterior: usa o do registro atual
+  // (senão a escolha de categoria abria com a categoria do registro de antes)
+  const form = formGuardado && formGuardado.id === atualId ? formGuardado : atual ? formDe(atual) : null
   useEffect(() => {
     // Carrega o formulário só quando muda de item (não sobrescreve o que está sendo digitado)
     const t = atualId ? porId.get(atualId) : undefined
@@ -137,6 +144,8 @@ export function ClassificarPage() {
         if (escopoData === "serie") await moverProximosDaSerie(mudancaData)
         if (apelido !== (atual.apelido ?? null)) await atualizarItem.mutateAsync({ item: atual, campos: { apelido }, aplicarNoGrupo: false })
       }
+      // A categoria usada vai para o topo das "Mais usadas" do próximo registro
+      if (campos.categoria_id !== atual.categoria_id) registrarCategoriaRecente(campos.categoria_id)
       return true
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })

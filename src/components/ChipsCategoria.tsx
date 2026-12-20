@@ -7,6 +7,7 @@ import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { useCategoriasTodas } from "@/lib/api-config"
 import { arrumarNome, chaveNome, useCriarCategoria } from "@/lib/categorias"
+import { lerCategoriasRecentes, maisUsadasDe, registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import type { Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -126,19 +127,11 @@ export function ChipsCategoria({
   const filhasDe = (id: string) => lista.filter((c) => c.categoria_pai_id === id).sort(alfa)
   // Mais usadas (todas as transações): um atalho no topo
   const todas = useCategoriasTodas()
-  const maisUsadas = useMemo(() => {
-    // As escolhidas por último vêm primeiro; completa com as mais usadas de todos os tempos
-    let recentes: string[] = []
-    try {
-      recentes = JSON.parse(localStorage.getItem("mymoney:categorias-recentes") ?? "[]") as string[]
-    } catch {
-      /* sem armazenamento local */
-    }
-    const usos = new Map((todas.data ?? []).map((c) => [c.id, c.usos]))
-    const porUso = lista.filter((c) => (usos.get(c.id) ?? 0) > 0).sort((a, b) => (usos.get(b.id) ?? 0) - (usos.get(a.id) ?? 0))
-    const doRecente = recentes.map((id) => lista.find((c) => c.id === id)).filter((c): c is Categoria => !!c)
-    return [...doRecente, ...porUso.filter((c) => !doRecente.includes(c))].slice(0, 6)
-  }, [lista, todas.data])
+  // As escolhidas por último vêm primeiro; completa com as mais usadas de todos os tempos
+  const maisUsadas = useMemo(
+    () => maisUsadasDe(lista, new Map((todas.data ?? []).map((c) => [c.id, c.usos])), lerCategoriasRecentes()),
+    [lista, todas.data],
+  )
   // Criar subcategoria dentro do painel
   const [criandoEm, setCriandoEm] = useState<string | null>(null)
   const [nomeSub, setNomeSub] = useState("")
@@ -146,6 +139,8 @@ export function ChipsCategoria({
     if (!arrumarNome(nomeSub)) return
     try {
       const r = await criar.mutateAsync({ nome: nomeSub, tipo, pai })
+      // Criou para usar: já aparece nas "Mais usadas" (no próximo registro, por exemplo)
+      registrarCategoriaRecente(r.id)
       escolher(r.id, { nome: r.nome, paiNome: todasCats.find((c) => c.id === pai)?.nome ?? null, tipo })
       setCriandoEm(null)
       setNomeSub("")
@@ -176,6 +171,7 @@ export function ChipsCategoria({
   async function criarNova(pai: string | null) {
     try {
       const r = await criar.mutateAsync({ nome: busca, tipo, pai })
+      registrarCategoriaRecente(r.id)
       escolher(r.id, { nome: r.nome, paiNome: pai ? (todasCats.find((c) => c.id === pai)?.nome ?? null) : null, tipo })
       // Abre as subcategorias (e o Criar) logo abaixo: da mãe, ou da própria categoria nova
       setAberta(pai ?? r.id)
