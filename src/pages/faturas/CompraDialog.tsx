@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { apagarRascunho, avisarRascunhoRecuperado, gravarRascunho, lerRascunho } from "@/lib/rascunhoForm"
 import { useRetomavel } from "@/lib/sessaoApp"
-import { MinusCircleIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { MinusCircleIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon, UsersIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { CampoRecorrencia, fimDaRecorrencia, RECORRENCIA_INICIAL, type EstadoRecorrencia } from "@/components/CampoRecorrencia"
 import { CampoEtiquetas } from "@/components/campos"
 import { CampoHoraNovo, horaAceita, horaDoForm, SEM_HORA } from "@/components/CampoHora"
 import { MoneyInput } from "@/components/MoneyInput"
-import { temColunaHora } from "@/lib/hora"
+import { temColunaHora, temEmprestimos } from "@/lib/hora"
+import { EditorDivisao, linhasDe, novaLinha, paraPartes, type LinhaDivisao } from "@/components/DividirRegistro"
+import { problemaDaDivisao, sobraParaMim } from "@/lib/divisao"
+import { useContas } from "@/lib/api-lancamentos"
 import { flushSync } from "react-dom"
 import { BotaoFluxo } from "@/components/ConfigFluxo"
 import { RevisaoLancamento, type LinhaRevisao } from "@/components/RevisaoLancamento"
@@ -102,6 +105,9 @@ export type EstadoCompra = {
   lancarSeguintes: boolean
   ajustes: Record<number, number | null>
   recorrencia: EstadoRecorrencia
+  /** Dividir com outras pessoas (só compra à vista) */
+  dividir?: boolean
+  divisao?: LinhaDivisao[]
   rascunhos: Rascunho[]
   /** Campos que você escolheu; os outros se preenchem pelo histórico */
   escolhidos?: CampoAutomatico[]
@@ -280,11 +286,14 @@ function CompraForm({
   const [ajustes, setAjustes] = useState<Record<number, number | null>>(ini("ajustes", {}))
   const [recorrencia, setRecorrencia] = useState<EstadoRecorrencia>(ini("recorrencia", RECORRENCIA_INICIAL))
   const [rascunhos, setRascunhos] = useState<Rascunho[]>(ini("rascunhos", []))
+  const [dividir, setDividir] = useState(ini("dividir", false) ?? false)
+  const [linhasDiv, setLinhasDiv] = useState<LinhaDivisao[]>(() => ini("divisao", undefined) ?? [novaLinha()])
+  const contas = useContas()
   const [salvando, setSalvando] = useState(false)
   useEffect(() => {
     estadoAtualRef.current = () => ({
       cartaoId, descricao, apelido, valor, credito, data, hora, outraData, processamento, categoriaId, entidade, etiquetas,
-      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, rascunhos, escolhidos,
+      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, dividir, divisao: linhasDiv, rascunhos, escolhidos,
     })
     prontoRef.current = () => (formValido ? compraAtual() : null)
   })
@@ -320,6 +329,9 @@ function CompraForm({
   const recorrenteAte = ehParcelada || !dataOk ? null : fimDaRecorrencia(data, recorrencia)
   const recorrenciaValida = !recorrenteAte || datasDaRecorrencia(data, recorrenteAte).length > 1
 
+  // Dividir: compra à vista paga inteira, com parte de outras pessoas
+  const podeDividirAqui = !credito && !ehParcelada && !recorrenteAte && temEmprestimos()
+  const dividindo = dividir && podeDividirAqui
   const formValido =
     descricao.trim() !== "" &&
     !!valor &&
@@ -329,7 +341,8 @@ function CompraForm({
     processamentoOk &&
     parcelasValidas &&
     (!ehParcelada || (somaBate && parcelasPositivas)) &&
-    recorrenciaValida
+    recorrenciaValida &&
+    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv)))
   const formVazio = descricao.trim() === "" && !valor && !apelido.trim()
 
   // Avisa o diálogo do que ainda não foi salvo
@@ -362,6 +375,7 @@ function CompraForm({
           }
         : null,
       recorrenteAte,
+      divisao: dividindo ? paraPartes(linhasDiv) : undefined,
     }
     const qtdRec = recorrenteAte ? datasDaRecorrencia(data, recorrenteAte).length : 1
     return {
@@ -396,6 +410,8 @@ function CompraForm({
     setRecorrencia(RECORRENCIA_INICIAL)
     setEtiquetas([])
     setEscolhidos(["cartao_id"])
+    setDividir(false)
+    setLinhasDiv([novaLinha()])
     descricaoRef.current?.focus()
   }
 
@@ -421,6 +437,8 @@ function CompraForm({
     setCategoriaId(d.categoria_id ?? SEM_CATEGORIA)
     setEntidade(d.entidade)
     setEtiquetas(d.etiquetas ?? [])
+    setDividir(!!d.divisao?.length)
+    setLinhasDiv(linhasDe(d.divisao))
     if (d.parcelamento) {
       const p = d.parcelamento
       setParcelada(true)
@@ -484,6 +502,9 @@ function CompraForm({
       ...(apelido.trim() ? [{ passo: "apelido", rotulo: "Nome personalizado", valor: apelido.trim() }] : []),
       ...(etiquetas.length ? [{ passo: "etiquetas", rotulo: "Etiquetas", valor: etiquetas.join(", ") }] : []),
       ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
+      ...(dividindo
+        ? [{ passo: "dividir", rotulo: "Dividir", valor: `Sua parte ${formatarMoeda(sobraParaMim(valor ?? 0, paraPartes(linhasDiv)))} · ${linhasDiv.map((l) => l.nome.trim()).join(", ")}` }]
+        : []),
     ]
     return (
       <RevisaoLancamento
@@ -682,6 +703,32 @@ function CompraForm({
           <Label>Etiquetas</Label>
           <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
         </div>
+
+        {podeDividirAqui && (
+          <div data-passo="dividir" className="grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="compra-dividir" className="flex min-w-0 items-start gap-2 font-normal">
+                <UsersIcon className="mt-0.5 size-4 shrink-0 text-sky-300" />
+                <span className="min-w-0">
+                  Dividir com outras pessoas
+                  <span className="block text-[11px] text-muted-foreground">
+                    Pagou a conta toda e os outros te mandam a parte deles (ex.: restaurante). Nos gastos fica só a sua parte.
+                  </span>
+                </span>
+              </Label>
+              <Switch id="compra-dividir" checked={dividir} onCheckedChange={setDividir} />
+            </div>
+            {dividir && (
+              <EditorDivisao
+                total={valor ?? 0}
+                linhas={linhasDiv}
+                onChange={setLinhasDiv}
+                dataBase={data}
+                contaPadrao={contas.data?.find((c) => c.id === cartao.conta_pagamento_id)?.id ?? null}
+              />
+            )}
+          </div>
+        )}
 
         {!ehParcelada && (
           <div data-passo="repetir">

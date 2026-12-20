@@ -32,12 +32,23 @@ export function gastoDe(t: ComParte) {
   return 0
 }
 
+/** O que a pessoa já mandou, escolhido junto com a divisão: o Pix que já está no extrato, ou lançar agora */
+export type RecebimentoDivisao =
+  | { tipo: "ligar"; itens: { id: string; nome: string; valor: number; data: string }[] }
+  | { tipo: "lancar"; valor: number; data: string; contaId: string }
+
 export type ParteDivisao = {
   /** Empréstimo que já existe (editando a divisão) */
   emprestimoId?: string
   nome: string
   valor: number
+  /** Já pagou: ligado/lançado ao salvar */
+  recebimento?: RecebimentoDivisao | null
 }
+
+/** Quanto a pessoa já mandou, pelo que foi escolhido */
+export const valorRecebido = (r: RecebimentoDivisao | null | undefined) =>
+  !r ? 0 : r.tipo === "ligar" ? r2(r.itens.reduce((a, t) => a + t.valor, 0)) : r2(r.valor)
 
 /**
  * Divide igualmente entre `pessoas` (contando comigo): devolve a parte de cada uma das outras.
@@ -98,11 +109,13 @@ export async function salvarDivisao(
   const nome = nomeDe(t)
   for (const p of partes) {
     const campos = { descricao: `${p.nome.trim()}: parte de ${nome}`, devedor: p.nome.trim(), valor: r2(p.valor) }
+    let emp: Emprestimo
     if (p.emprestimoId) {
       checar(await db().from("emprestimos").update(campos).eq("id", p.emprestimoId))
       await atualizarQuitacao(p.emprestimoId)
+      emp = { id: p.emprestimoId, ...campos, divisao_transacao_id: t.id } as Emprestimo
     } else {
-      await criarEmprestimo({
+      emp = await criarEmprestimo({
         ...campos,
         credor: credor.nome,
         credor_conta_id: credor.id,
@@ -112,6 +125,10 @@ export async function salvarDivisao(
         divisao_transacao_id: t.id,
       })
     }
+    // A pessoa já pagou: liga o Pix do extrato, ou lança a entrada agora
+    const r = p.recebimento
+    if (r?.tipo === "ligar") await ligarRecebimento(emp, r.itens.map((x) => x.id))
+    else if (r?.tipo === "lancar") await lancarRecebimento(emp, r)
   }
   const parte = r2(partes.reduce((a, p) => a + p.valor, 0))
   checar(await db().from("transacoes").update({ parte_outros: parte }).eq("id", t.id))

@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase"
 import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
 import { apagarEmprestimosSemOrigem, atualizarQuitacaoDe, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, salvarMeta, tirarPagamento, type NivelAcerto } from "@/lib/emprestimos"
+import { salvarDivisao, type ParteDivisao } from "@/lib/divisao"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
@@ -153,7 +154,7 @@ function useInvalidar() {
   const qc = useQueryClient()
   return () =>
     Promise.all(
-      ["lancamentos", "faturas-a-pagar", "fatura", "faturas", "itens", "historico", "pagamentos"].map((k) =>
+      ["lancamentos", "emprestimos", "faturas-a-pagar", "fatura", "faturas", "itens", "historico", "pagamentos"].map((k) =>
         qc.invalidateQueries({ queryKey: [k] }),
       ),
     )
@@ -184,6 +185,8 @@ export type Rascunho = {
   emprestimoNosGastos?: boolean
   /** Tipo do acerto: A certeza, B talvez, C sem pressa, D ignorado (padrão A) */
   emprestimoNivel?: NivelAcerto
+  /** Dividida com outras pessoas: a parte de cada uma (vai para o Acerto; nos gastos fica só a minha) */
+  divisao?: ParteDivisao[]
 }
 
 /** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
@@ -236,11 +239,13 @@ export function useCriarLancamentos() {
       const hoje = hojeISO()
       // Primeira ocorrência de cada rascunho "valor emprestado" (para ligar ao empréstimo)
       const primeiraDe = new Map<number, Rascunho>()
+      const divididas = new Map<number, Rascunho>()
       let contador = 0
       const linhas = rascunhos.flatMap((r) => {
         const datas = datasDaRecorrencia(r.data, r.recorrenteAte)
         const recorrencia_id = datas.length > 1 ? crypto.randomUUID() : null
         if (r.emprestimoCom) primeiraDe.set(contador, r)
+        else if (r.divisao?.length && r.natureza === "despesa") divididas.set(contador, r)
         contador += datas.length
         return datas.map((data, i) => comHora({
           natureza: r.natureza,
@@ -261,6 +266,11 @@ export function useCriarLancamentos() {
       for (const [k, r] of primeiraDe) {
         const id = criados?.[k]?.id as string | undefined
         if (id) await criarEmprestimoDoRascunho(r, id, contas)
+      }
+      for (const [k, r] of divididas) {
+        const id = criados?.[k]?.id as string | undefined
+        const c = contas.find((x) => x.id === (r.conta_id ?? conta.id)) ?? conta
+        if (id) await salvarDivisao({ id, descricao: r.descricao, apelido: null, data: r.data, valor: r.valor }, r.divisao!, [], { id: c.id, nome: c.nome })
       }
       // Confirmados até hoje mexem no saldo de hoje: avisa a conferência com o banco
       for (const l of linhas)

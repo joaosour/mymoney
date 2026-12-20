@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 
-import { gastoDe, minhaParte, parteDosOutros, partesDe, partesIguais, problemaDaDivisao, sobraParaMim } from "@/lib/divisao"
+import { gastoDe, minhaParte, parteDosOutros, partesDe, partesIguais, problemaDaDivisao, sobraParaMim, valorRecebido } from "@/lib/divisao"
 
 type T = { id: string; natureza: string; valor: number; parte_outros?: number | string | null; troca?: boolean; conta_id: string | null }
 const restaurante: T = { id: "r", natureza: "despesa", valor: 180.6, conta_id: "nubank" }
@@ -76,5 +76,25 @@ describe("o que impede salvar", () => {
   it("acha só as partes daquela despesa", () => {
     const emps = [{ id: "a", divisao_transacao_id: "r" }, { id: "b", divisao_transacao_id: null }, { id: "c", divisao_transacao_id: "r" }]
     expect(partesDe(emps, "r").map((e) => e.id)).toEqual(["a", "c"])
+  })
+})
+
+describe("quem já pagou, escolhido junto com a divisão", () => {
+  it("soma o Pix ligado ou o valor lançado", () => {
+    expect(valorRecebido(null)).toBe(0)
+    expect(valorRecebido({ tipo: "ligar", itens: [{ id: "p1", nome: "Pix", valor: 30.1, data: "2026-12-16" }, { id: "p2", nome: "Pix", valor: 31.9, data: "2026-12-17" }] })).toBe(62)
+    expect(valorRecebido({ tipo: "lancar", valor: 55.4, data: "2026-12-17", contaId: "nubank" })).toBe(55.4)
+  })
+
+  it("lançada já dividida: antes e depois de os amigos pagarem", () => {
+    // Na hora de lançar: a despesa nasce com a parte dos outros
+    const nova = { ...restaurante, parte_outros: 117.4 }
+    expect(gastoDe(nova)).toBe(63.2)
+    // Os Pix ligados na mesma hora ficam fora das receitas; o saldo do banco não muda
+    const ligados = [{ ...pix1, troca: true }, { ...pix2, troca: true }]
+    const r = analise([nova, ...ligados])
+    expect(r.gastos).toBe(63.2)
+    expect(r.receitas).toBe(0)
+    expect(r.saldo).toBe(-63.2)
   })
 })

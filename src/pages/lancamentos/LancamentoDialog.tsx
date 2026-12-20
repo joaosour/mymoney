@@ -16,6 +16,7 @@ import {
   RepeatIcon,
   Trash2Icon,
   HandCoinsIcon,
+  UsersIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -67,6 +68,8 @@ import {
   somarMeses,
 } from "@/lib/datas";
 import { formatarMoeda } from "@/lib/format";
+import { EditorDivisao, linhasDe, novaLinha, paraPartes, type LinhaDivisao } from "@/components/DividirRegistro";
+import { problemaDaDivisao, sobraParaMim } from "@/lib/divisao";
 import type { Conta, Entidade, Transacao } from "@/lib/tipos";
 import { perguntar } from "@/components/Pergunta";
 import { abrirVendaDaTransacao } from "@/components/VendaGlobal";
@@ -120,6 +123,9 @@ export type EstadoForm = {
   emprestimoPrevisao: string;
   emprestimoNosGastos: boolean;
   emprestimoNivel: NivelAcerto;
+  /** Dividir com outras pessoas (só despesa) */
+  dividir?: boolean;
+  divisao?: LinhaDivisao[];
   modoRec: ModoRecorrencia;
   mesFinal: string;
   rascunhos: Rascunho[];
@@ -318,6 +324,8 @@ function LancamentoForm({
   const contaId = auto.valores.conta_id ?? conta.id;
   const entidade: Entidade = auto.valores.entidade ?? "pessoal";
   const [recorrente, setRecorrente] = useState(ini("recorrente", false));
+  const [dividir, setDividir] = useState(ini("dividir", false) ?? false);
+  const [linhasDiv, setLinhasDiv] = useState<LinhaDivisao[]>(() => ini("divisao", undefined) ?? [novaLinha()]);
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
   const [emprestado, setEmprestado] = useState(ini("emprestado", false));
   const [emprestimoCom, setEmprestimoCom] = useState(ini("emprestimoCom", ""));
@@ -334,6 +342,9 @@ function LancamentoForm({
     ? fimDaRecorrencia(data, modoRec, mesFinal)
     : null;
   const ocorrencias = datasDaRecorrencia(data, recorrenteAte);
+  // Dividir: despesa paga inteira, com parte de outras pessoas (não junto com empréstimo nem repetir)
+  const podeDividirAqui = natureza === "despesa" && !emprestado && !recorrente && temEmprestimos();
+  const dividindo = dividir && podeDividirAqui;
   const formValido =
     descricao.trim() !== "" &&
     !!valor &&
@@ -341,7 +352,8 @@ function LancamentoForm({
     !!data &&
     horaAceita(hora) &&
     ocorrencias.length > 0 &&
-    (!emprestado || emprestimoCom.trim() !== "");
+    (!emprestado || emprestimoCom.trim() !== "") &&
+    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv)));
   const formVazio = descricao.trim() === "" && !valor;
   const salvando = criar.isPending;
   const receita = natureza === "receita";
@@ -356,7 +368,7 @@ function LancamentoForm({
   useEffect(() => {
     estadoAtualRef.current = () => ({
       natureza, descricao, valor, data, hora, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
-      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, modoRec, mesFinal, rascunhos, escolhidos,
+      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, dividir, divisao: linhasDiv, modoRec, mesFinal, rascunhos, escolhidos,
     });
     prontoRef.current = () => (formValido ? rascunhoAtual() : null);
   });
@@ -381,6 +393,7 @@ function LancamentoForm({
         emprestado && emprestimoPrevisao ? emprestimoPrevisao : null,
       emprestimoNosGastos: emprestado ? emprestimoNosGastos : undefined,
       emprestimoNivel: emprestado ? emprestimoNivel : undefined,
+      divisao: dividindo ? paraPartes(linhasDiv) : undefined,
     };
   }
 
@@ -399,6 +412,8 @@ function LancamentoForm({
     setEmprestimoPrevisao("");
     setEmprestimoNosGastos(false);
     setEmprestimoNivel("A");
+    setDividir(false);
+    setLinhasDiv([novaLinha()]);
     descricaoRef.current?.focus();
   }
 
@@ -429,6 +444,8 @@ function LancamentoForm({
     setEmprestimoPrevisao(r.emprestimoPrevisao ?? "");
     setEmprestimoNosGastos(!!r.emprestimoNosGastos);
     setEmprestimoNivel(r.emprestimoNivel ?? "A");
+    setDividir(!!r.divisao?.length);
+    setLinhasDiv(linhasDe(r.divisao));
     if (r.recorrenteAte) {
       setModoRec("mes");
       setMesFinal(r.recorrenteAte.slice(0, 7));
@@ -488,6 +505,9 @@ function LancamentoForm({
       ...(observacao.trim() ? [{ passo: "observacao", rotulo: "Observação", valor: observacao.trim() }] : []),
       ...(etiquetas.length ? [{ passo: "etiquetas", rotulo: "Etiquetas", valor: etiquetas.join(", ") }] : []),
       ...(emprestado ? [{ passo: "emprestimo", rotulo: "Empréstimo / troca", valor: emprestimoCom.trim() }] : []),
+      ...(dividindo
+        ? [{ passo: "dividir", rotulo: "Dividir", valor: `Sua parte ${formatarMoeda(sobraParaMim(valor ?? 0, paraPartes(linhasDiv)))} · ${linhasDiv.map((l) => l.nome.trim()).join(", ")}` }]
+        : []),
       ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `${ocorrencias.length}x, até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
     ];
     return (
@@ -736,7 +756,26 @@ function LancamentoForm({
         </SecaoForm>
 
         <SecaoForm titulo="Opções">
-          {temEmprestimos() && (
+          {podeDividirAqui && (
+            <div data-passo="dividir" className="grid gap-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="lanc-dividir" className="flex min-w-0 items-start gap-2 font-normal">
+                  <UsersIcon className="mt-0.5 size-4 shrink-0 text-sky-300" />
+                  <span className="min-w-0">
+                    Dividir com outras pessoas
+                    <span className="block text-[11px] text-muted-foreground">
+                      Pagou a conta toda e os outros te mandam a parte deles (ex.: restaurante). Nos gastos fica só a sua parte.
+                    </span>
+                  </span>
+                </Label>
+                <Switch id="lanc-dividir" checked={dividir} onCheckedChange={setDividir} />
+              </div>
+              {dividir && (
+                <EditorDivisao total={valor ?? 0} linhas={linhasDiv} onChange={setLinhasDiv} dataBase={data} contaPadrao={contaId} />
+              )}
+            </div>
+          )}
+          {temEmprestimos() && !dividindo && (
             <div data-passo="emprestimo" className="grid gap-3 rounded-lg border p-3">
               <div className="flex items-center justify-between gap-3">
                 <Label

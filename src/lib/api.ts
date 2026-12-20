@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase"
 import { avisarLancado, pausarAcompanhamento } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, compararRecentes, horaAgora, temEmprestimos } from "@/lib/hora"
+import { salvarDivisao, type ParteDivisao } from "@/lib/divisao"
 import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos } from "@/lib/emprestimos"
 import { arvoreDeCategorias, type Cartao, type Conta, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
@@ -165,7 +166,7 @@ function useInvalidarFaturas() {
   const qc = useQueryClient()
   return () =>
     Promise.all(
-      ["fatura", "itens", "faturas-a-pagar", "lancamentos", "historico"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ["fatura", "itens", "faturas-a-pagar", "lancamentos", "historico", "emprestimos"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
     )
 }
 
@@ -199,6 +200,8 @@ export type NovaCompra = {
   recorrenteAte?: string | null
   /** Compra de outra pessoa (só à vista): vai para o Acerto de contas, fora dos gastos */
   emprestimoCom?: string | null
+  /** Dividida com outras pessoas (só à vista): a parte de cada uma vai para o Acerto; nos gastos fica só a minha */
+  divisao?: ParteDivisao[]
 }
 
 /** Compra nova: avisa a conferência com o banco (soma na fatura em que caiu). */
@@ -264,8 +267,17 @@ export function useCriarCompra() {
           )
           await marcarForaDosGastos([id], true)
         } else {
-          const r = await db().from("transacoes").insert({ ...linha, ...(c.id && { id: c.id }) })
+          const id = c.id ?? crypto.randomUUID()
+          const r = await db().from("transacoes").insert({ ...linha, id })
           if (!jaEstavaSalvo(r.error)) checar(r)
+          if (c.divisao?.length && !c.credito && temEmprestimos()) {
+            // Quem recebe de volta é a conta que paga a fatura
+            const conta = (lerCache<Conta[]>("contas") ?? []).find((x) => x.id === c.cartao.conta_pagamento_id)
+            await salvarDivisao({ id, descricao: c.descricao, apelido: c.apelido ?? null, data: c.data, valor: c.valor }, c.divisao, [], {
+              id: conta?.id ?? null,
+              nome: conta?.nome ?? c.cartao.nome,
+            })
+          }
         }
         avisarCompra(c, c.data_processamento ?? c.data, base.valor)
         return 1
