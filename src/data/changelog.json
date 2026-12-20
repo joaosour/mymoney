@@ -2,15 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Dividir na hora de lançar e \"Já me pagou?\" em cada pessoa",
+    "titulo": "Dividir: só as outras pessoas, e o Pix do extrato preenche nome e valor",
     "itens": [
-      "Formulário de lançamento em conta e compra à vista no cartão: \"Dividir com outras pessoas\" já no lançamento (quem e quanto, ou igual em 2 a 6); ao salvar, a despesa nasce com a parte dos outros e cada parte vai para o Acerto de contas. Aparece também na revisão.",
-      "Em cada pessoa da divisão (formulários, detalhes e Classificar): \"Já me pagou?\" liga o Pix que já está no extrato (os de valor e nome parecidos primeiro; um Pix escolhido para uma pessoa some das outras) ou lança a entrada no extrato. Tudo é gravado junto ao salvar e fica fora das receitas.",
-      "Não aparece com empréstimo/troca, repetir todo mês, parcelada ou crédito."
+      "A sua parte é o que sobra; a lista diz \"Outras pessoas (você não entra aqui)\"",
+      "\"Puxar Pix do extrato\": marca vários Pix e cada pessoa vira uma linha com o nome tirado do Pix e o valor dele (já ligado)",
+      "Em cada pessoa, o Pix escolhido passa a ser o valor dela e preenche o nome vazio",
+      "Pix com o nome da despesa aparecem primeiro; linha em branco é ignorada",
+      "nomeNoRecebimento com testes"
     ]
   },
   {
-    "hash": "4a8c90f",
+    "hash": "8c657b1",
+    "data": "2026-12-20",
+    "titulo": "Dividir: só as outras pessoas, e o Pix do extrato preenche nome e valor",
+    "itens": [
+      "A sua parte é o que sobra; a lista diz \"Outras pessoas (você não entra aqui)\"",
+      "\"Puxar Pix do extrato\": marca vários Pix e cada pessoa vira uma linha com o nome tirado do Pix e o valor dele (já ligado)",
+      "Em cada pessoa, o Pix escolhido passa a ser o valor dela e preenche o nome vazio",
+      "Pix com o nome da despesa aparecem primeiro; linha em branco é ignorada",
+      "nomeNoRecebimento com testes"
+    ]
+  },
+  {
+    "hash": "626871f",
     "data": "2026-12-20",
     "titulo": "Dividir na hora de lançar e \"Já me pagou?\" em cada pessoa",
     "itens": [

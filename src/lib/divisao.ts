@@ -63,6 +63,46 @@ export function partesIguais(total: number, pessoas: number): number[] {
 /** Minha parte depois de tirar a das outras pessoas */
 export const sobraParaMim = (total: number, partes: Pick<ParteDivisao, "valor">[]) => r2(total - partes.reduce((a, p) => a + (p.valor || 0), 0))
 
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+const soLetras = (s: string) => semAcento(s).replace(/[^a-z0-9]+/g, " ").trim()
+/** Palavras que o banco põe no Pix e não são o nome de ninguém */
+const PALAVRAS_DO_PIX = new Set(
+  "pix recebido recebida recebidos transferencia transf ted doc credito entrada pelo pela via conta pagamento rec ag cc cpf cnpj instantaneo instantanea".split(" "),
+)
+const CONECTORES = new Set(["de", "da", "do", "das", "dos", "e"])
+const capitalizar = (p: string) => (CONECTORES.has(semAcento(p)) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+
+/**
+ * O nome da pessoa no texto de um Pix recebido. Ex.: "Food Park João Pedro" (na despesa "Food Park")
+ * vira "João Pedro"; "Transferência recebida pelo Pix - JOAO PEDRO S - •••.123-•• - BANCO" vira "Joao Pedro".
+ * Um nome já usado no Acerto que aparece no texto ganha (fica escrito como antes).
+ */
+export function nomeNoRecebimento(texto: string, descricaoDespesa = "", conhecidos: string[] = []): string {
+  const t = ` ${soLetras(texto)} `
+  const conhecido = conhecidos
+    .filter((n) => soLetras(n).length >= 3 && t.includes(` ${soLetras(n)} `))
+    .sort((a, b) => b.length - a.length)[0]
+  if (conhecido) return conhecido.trim()
+
+  const daDespesa = new Set(soLetras(descricaoDespesa).split(" ").filter(Boolean))
+  for (const trecho of texto.split(/\s+[-–—|]\s+|\s*[|•·]\s*/)) {
+    let palavras = trecho
+      .split(/\s+/)
+      .filter((p) => {
+        const k = soLetras(p)
+        return k && !/\d/.test(p) && !PALAVRAS_DO_PIX.has(k) && !daDespesa.has(k)
+      })
+    // Conectores e iniciais soltas nas pontas ("de", "S")
+    while (palavras.length && (CONECTORES.has(soLetras(palavras[0])) || soLetras(palavras[0]).length < 2)) palavras = palavras.slice(1)
+    while (palavras.length && (CONECTORES.has(soLetras(palavras.at(-1)!)) || soLetras(palavras.at(-1)!).length < 2)) palavras = palavras.slice(0, -1)
+    if (!palavras.length) continue
+    const limpas = palavras.slice(0, 4).map((p) => p.replace(/[^\p{L}'-]/gu, ""))
+    const mudarCaixa = limpas.every((p) => p === p.toUpperCase()) || limpas.every((p) => p === p.toLowerCase())
+    return (mudarCaixa ? limpas.map(capitalizar) : limpas).join(" ")
+  }
+  return ""
+}
+
 /** O que impede salvar a divisão (ou null se está tudo certo) */
 export function problemaDaDivisao(total: number, partes: Pick<ParteDivisao, "nome" | "valor">[]): string | null {
   if (!partes.length) return "Adicione pelo menos uma pessoa"

@@ -4,7 +4,7 @@
 // lançamento: em cada pessoa dá para dizer que ela já pagou (o Pix do extrato ou lançar agora).
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2Icon, PlusIcon, SearchIcon, Trash2Icon, UsersIcon, XIcon } from "lucide-react"
+import { CheckCircle2Icon, DownloadIcon, PlusIcon, SearchIcon, Trash2Icon, UsersIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MoneyInput } from "@/components/MoneyInput"
@@ -19,6 +19,7 @@ import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
 import {
   lancarRecebimento,
   ligarRecebimento,
+  nomeNoRecebimento,
   partesDe,
   partesIguais,
   problemaDaDivisao,
@@ -139,8 +140,10 @@ export type LinhaDivisao = {
 }
 let seq = 0
 export const novaLinha = (nome = "", valor: number | null = null): LinhaDivisao => ({ chave: `l${Date.now().toString(36)}${++seq}`, nome, valor })
+/** Linha vazia (sem nome, valor nem Pix) é ignorada */
+const vazia = (l: LinhaDivisao) => !l.emprestimoId && !l.nome.trim() && !l.valor && !l.recebimento
 export const paraPartes = (linhas: LinhaDivisao[]): ParteDivisao[] =>
-  linhas.map((l) => ({ emprestimoId: l.emprestimoId, nome: l.nome, valor: l.valor ?? 0, recebimento: l.recebimento ?? null }))
+  linhas.filter((l) => !vazia(l)).map((l) => ({ emprestimoId: l.emprestimoId, nome: l.nome, valor: l.valor ?? 0, recebimento: l.recebimento ?? null }))
 export const linhasDe = (partes: ParteDivisao[] | undefined): LinhaDivisao[] =>
   partes?.length ? partes.map((p) => ({ ...novaLinha(p.nome, p.valor), emprestimoId: p.emprestimoId, recebimento: p.recebimento })) : [novaLinha()]
 
@@ -158,6 +161,7 @@ export function EditorDivisao({
   onChange,
   dataBase,
   contaPadrao,
+  descricao = "",
 }: {
   total: number
   linhas: LinhaDivisao[]
@@ -166,10 +170,13 @@ export function EditorDivisao({
   dataBase: string
   /** Conta onde o Pix costuma cair (a que pagou) */
   contaPadrao: string | null
+  /** Descrição da despesa (sai do texto do Pix para achar o nome da pessoa) */
+  descricao?: string
 }) {
   const emprestimos = useEmprestimos()
   const contas = useContas()
   const [pagando, setPagando] = useState<string | null>(null)
+  const [puxando, setPuxando] = useState(false)
   // Nomes já usados no Acerto (para escolher sem digitar de novo)
   const nomes = useMemo(() => {
     const vistos = new Map<string, string>()
@@ -184,7 +191,31 @@ export function EditorDivisao({
   const mudar = (chave: string, campos: Partial<LinhaDivisao>) => onChange((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...campos } : l)))
   const linhaPagando = linhas.find((l) => l.chave === pagando) ?? null
   // Pix já escolhidos em outras pessoas não aparecem de novo
-  const ocupados = new Set(linhas.filter((l) => l.chave !== pagando).flatMap((l) => (l.recebimento?.tipo === "ligar" ? l.recebimento.itens.map((x) => x.id) : [])))
+  const ocupados = new Set(linhas.filter((l) => puxando || l.chave !== pagando).flatMap((l) => (l.recebimento?.tipo === "ligar" ? l.recebimento.itens.map((x) => x.id) : [])))
+
+  const nomeDoPix = (nome: string) => nomeNoRecebimento(nome, descricao, nomes)
+
+  /** O Pix escolhido numa pessoa: o valor dela passa a ser o do Pix, e o nome vem do Pix se estiver vazio */
+  function usarRecebimento(l: LinhaDivisao, r: RecebimentoDivisao) {
+    const nome = l.nome.trim() || (r.tipo === "ligar" ? nomeDoPix(r.itens[0]?.nome ?? "") : "")
+    mudar(l.chave, { recebimento: r, nome, valor: Math.round(((l.jaRecebido ?? 0) + valorRecebido(r)) * 100) / 100 })
+  }
+
+  /** Vários Pix de uma vez: cada pessoa (pelo nome no Pix) vira uma linha com o valor que mandou */
+  function puxarDoExtrato(r: RecebimentoDivisao) {
+    if (r.tipo !== "ligar") return
+    const grupos = new Map<string, LinhaDivisao>()
+    for (const it of r.itens) {
+      const nome = nomeDoPix(it.nome)
+      const k = nome ? chaveNome(nome) : it.id
+      const g = grupos.get(k)
+      if (g && g.recebimento?.tipo === "ligar") {
+        g.recebimento.itens.push(it)
+        g.valor = Math.round(((g.valor ?? 0) + it.valor) * 100) / 100
+      } else grupos.set(k, { ...novaLinha(nome, it.valor), recebimento: { tipo: "ligar", itens: [it] } })
+    }
+    onChange((ls) => [...ls.filter((l) => !vazia(l)), ...grupos.values()])
+  }
 
   /** Divide igualmente em N (contando com você): ajusta a quantidade de linhas e os valores */
   function igualmente(n: number) {
@@ -212,6 +243,16 @@ export function EditorDivisao({
       </div>
 
       <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Outras pessoas (você não entra aqui)</p>
+          <button
+            type="button"
+            onClick={() => setPuxando(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 px-2 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/10"
+          >
+            <DownloadIcon className="size-3.5" /> Puxar Pix do extrato
+          </button>
+        </div>
         {linhas.map((l, i) => {
           const antes = l.jaRecebido ?? 0
           const quitada = antes > 0 && antes >= (l.valor ?? 0) - 0.005
@@ -221,7 +262,7 @@ export function EditorDivisao({
                 <Input
                   value={l.nome}
                   onChange={(e) => mudar(l.chave, { nome: e.target.value })}
-                  placeholder={`Pessoa ${i + 1}`}
+                  placeholder="Nome da pessoa"
                   aria-label={`Nome da pessoa ${i + 1}`}
                   list="dividir-nomes"
                   autoCapitalize="words"
@@ -268,7 +309,7 @@ export function EditorDivisao({
                   onClick={() => setPagando(l.chave)}
                   className="w-fit pl-1 text-[11px] text-sky-300 underline-offset-2 hover:underline"
                 >
-                  {antes > 0 ? `Já mandou ${formatarMoeda(antes)}. Mandou o resto?` : "Já me pagou? Ligar o Pix do extrato ou lançar"}
+                  {antes > 0 ? `Já mandou ${formatarMoeda(antes)}. Mandou o resto?` : "Já me pagou? Puxar o Pix do extrato ou lançar"}
                 </button>
               )}
             </div>
@@ -289,7 +330,9 @@ export function EditorDivisao({
       </div>
 
       <div className={cn("flex items-baseline justify-between rounded-lg px-3 py-2 text-sm", minha < 0 ? "bg-rose-500/10 text-rose-300" : "bg-muted")}>
-        <span>Sua parte (conta nos gastos)</span>
+        <span>
+          Sua parte <span className="text-xs text-muted-foreground">(o que sobra · conta nos gastos)</span>
+        </span>
         <strong className="tabular-nums">{formatarMoeda(minha)}</strong>
       </div>
       {problema && linhas.some((l) => l.nome || l.valor) && <p className="text-xs text-amber-300">{problema}</p>}
@@ -298,15 +341,32 @@ export function EditorDivisao({
         aberto={!!linhaPagando}
         nome={linhaPagando?.nome.trim() || "A pessoa"}
         falta={Math.max(0, Math.round(((linhaPagando?.valor ?? 0) - (linhaPagando?.jaRecebido ?? 0)) * 100) / 100)}
-        explicacao="Fica guardado e é ligado quando você salvar. O Pix não conta como receita."
+        explicacao="O valor da pessoa passa a ser o do Pix. Fica guardado e é ligado quando você salvar. O Pix não conta como receita."
         dataBase={dataBase}
         contaPadrao={contaPadrao}
         ocupados={ocupados}
+        descricao={descricao}
+        nomeDoPix={linhaPagando?.nome.trim() ? undefined : nomeDoPix}
         rotulo={{ ligar: "Usar", lancar: "Usar" }}
         onConfirmar={(r) => {
-          if (linhaPagando) mudar(linhaPagando.chave, { recebimento: r })
+          if (linhaPagando) usarRecebimento(linhaPagando, r)
         }}
         onFechar={() => setPagando(null)}
+      />
+      <EscolherRecebimentoDialog
+        aberto={puxando}
+        variasPessoas
+        nome=""
+        falta={0}
+        explicacao="Marque os Pix de quem já te pagou. Cada pessoa vira uma linha com o nome e o valor do Pix; a sua parte é o que sobra. O Pix não conta como receita."
+        dataBase={dataBase}
+        contaPadrao={contaPadrao}
+        ocupados={ocupados}
+        descricao={descricao}
+        nomeDoPix={nomeDoPix}
+        rotulo={{ ligar: "Adicionar", lancar: "Adicionar" }}
+        onConfirmar={puxarDoExtrato}
+        onFechar={() => setPuxando(false)}
       />
     </div>
   )
@@ -374,11 +434,11 @@ function FormDividir({ item, onFechar }: { item: Item; onFechar: () => void }) {
       <DialogHeader className="min-w-0">
         <DialogTitle>Dividir com outras pessoas</DialogTitle>
         <DialogDescription className="text-xs break-words">
-          {nomeDe(item)} · {formatarMoeda(item.valor)} em {dataCurta(item.data)}. Diga quanto é de cada pessoa; o que sobra é seu.
+          {nomeDe(item)} · {formatarMoeda(item.valor)} em {dataCurta(item.data)}. Diga só as outras pessoas (ou puxe o Pix delas do extrato); o que sobra é seu.
         </DialogDescription>
       </DialogHeader>
 
-      <EditorDivisao total={item.valor} linhas={linhas} onChange={setLinhas} dataBase={item.data} contaPadrao={credor.id} />
+      <EditorDivisao total={item.valor} linhas={linhas} onChange={setLinhas} dataBase={item.data} contaPadrao={credor.id} descricao={nomeDe(item)} />
       {partes.some((p) => p.devolvido > 0) && (
         <p className="text-[11px] text-muted-foreground">Tirar uma pessoa que já mandou Pix: o Pix continua no app, só deixa de estar ligado (volta a ser receita).</p>
       )}
@@ -426,6 +486,7 @@ function RecebimentoDialog({ item, parte, onFechar }: { item: Item; parte: Empre
       }
       dataBase={item.data}
       contaPadrao={credor.id}
+      descricao={nomeDe(item)}
       ocupados={new Set()}
       rotulo={{ ligar: "Ligar", lancar: "Lançar" }}
       onConfirmar={async (r) => {
@@ -464,6 +525,12 @@ type PropsRecebimento = {
   /** Entradas já escolhidas para outra pessoa */
   ocupados: Set<string>
   rotulo: { ligar: string; lancar: string }
+  /** Descrição da despesa (os Pix com ela no texto aparecem primeiro) */
+  descricao?: string
+  /** Mostra em cada Pix o nome da pessoa que vai ser usado */
+  nomeDoPix?: (nome: string) => string
+  /** Escolher os Pix de várias pessoas de uma vez (só "Já está no extrato") */
+  variasPessoas?: boolean
   onConfirmar: (r: RecebimentoDivisao) => void | Promise<void>
   onFechar: () => void
 }
@@ -476,7 +543,7 @@ function EscolherRecebimentoDialog(props: PropsRecebimento) {
   )
 }
 
-function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupados, rotulo, onConfirmar, onFechar }: PropsRecebimento) {
+function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupados, rotulo, descricao = "", nomeDoPix, variasPessoas, onConfirmar, onFechar }: PropsRecebimento) {
   const contas = useContas()
   const [modo, setModo] = useState<"ligar" | "lancar">("ligar")
   const [busca, setBusca] = useState("")
@@ -507,7 +574,7 @@ function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupa
     .filter((t) => !ocupados.has(t.id))
     .filter((t) => !q || chaveNome(`${nomeDe(t)} ${t.descricao} ${t.valor.toFixed(2).replace(".", ",")}`).includes(q))
     // Primeiro os de valor igual ao que falta e com o nome da pessoa
-    .sort((a, b) => peso(a, nome, falta) - peso(b, nome, falta) || b.data.localeCompare(a.data))
+    .sort((a, b) => peso(a, nome, falta, descricao) - peso(b, nome, falta, descricao) || b.data.localeCompare(a.data))
     .slice(0, 40)
   const nomeConta = (id: string | null) => contas.data?.find((c) => c.id === id)?.nome ?? ""
 
@@ -533,10 +600,10 @@ function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupa
   return (
     <>
       <DialogHeader className="min-w-0">
-        <DialogTitle>{nome} mandou a parte</DialogTitle>
+        <DialogTitle>{variasPessoas ? "Quem já te pagou?" : `${nome} mandou a parte`}</DialogTitle>
         <DialogDescription className="text-xs break-words">{explicacao}</DialogDescription>
       </DialogHeader>
-      <div className="grid grid-cols-2 gap-1 rounded-lg border p-0.5">
+      <div className={cn("grid grid-cols-2 gap-1 rounded-lg border p-0.5", variasPessoas && "hidden")}>
         {(
           [
             ["ligar", "Já está no extrato"],
@@ -584,6 +651,9 @@ function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupa
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{nomeDe(t)}</span>
+                      {nomeDoPix && nomeDoPix(nomeDe(t)) && (
+                        <span className="mt-0.5 block truncate text-[11px] text-sky-300">Pessoa: {nomeDoPix(nomeDe(t))}</span>
+                      )}
                       <span className="mt-0.5 block text-[11px] text-muted-foreground">
                         {dataCurta(t.data)} · {nomeConta(t.conta_id)}
                       </span>
@@ -622,16 +692,19 @@ function FormRecebimento({ nome, falta, explicacao, dataBase, contaPadrao, ocupa
           Cancelar
         </Button>
         <Button disabled={!pronto || salvando} onClick={() => void confirmar()}>
-          {salvando ? "Salvando..." : modo === "ligar" ? rotulo.ligar : rotulo.lancar}
+          {salvando ? "Salvando..." : modo === "ligar" ? (variasPessoas && marcados.size > 1 ? `${rotulo.ligar} ${marcados.size}` : rotulo.ligar) : rotulo.lancar}
         </Button>
       </DialogFooter>
     </>
   )
 }
 
-/** Quanto menor, mais parecido: mesmo valor do que falta e o nome da pessoa na descrição */
-function peso(t: Candidato, nome: string, falta: number) {
+/** Quanto menor, mais parecido: mesmo valor do que falta, o nome da pessoa e o nome da despesa no Pix */
+function peso(t: Candidato, nome: string, falta: number, descricao: string) {
+  const texto = chaveNome(`${t.descricao} ${t.apelido ?? ""}`)
   const primeiro = chaveNome(nome).split(" ")[0]
-  const temNome = primeiro && chaveNome(`${t.descricao} ${t.apelido ?? ""}`).includes(primeiro) ? 0 : 1
-  return Math.abs(t.valor - falta) + temNome * 0.5
+  const temNome = primeiro && texto.includes(primeiro) ? 0 : 1
+  const daDespesa = chaveNome(descricao).split(" ").filter((p) => p.length >= 3)
+  const temDespesa = daDespesa.some((p) => texto.includes(p)) ? 0 : 1
+  return (falta > 0 ? Math.abs(t.valor - falta) : 0) + temNome * 0.5 + temDespesa * 0.5
 }

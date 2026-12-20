@@ -771,7 +771,7 @@ function LancamentoForm({
                 <Switch id="lanc-dividir" checked={dividir} onCheckedChange={setDividir} />
               </div>
               {dividir && (
-                <EditorDivisao total={valor ?? 0} linhas={linhasDiv} onChange={setLinhasDiv} dataBase={data} contaPadrao={contaId} />
+                <EditorDivisao total={valor ?? 0} linhas={linhasDiv} onChange={setLinhasDiv} dataBase={data} contaPadrao={contaId} descricao={descricao} />
               )}
             </div>
           )}

@@ -725,6 +725,7 @@ function CompraForm({
                 onChange={setLinhasDiv}
                 dataBase={data}
                 contaPadrao={contas.data?.find((c) => c.id === cartao.conta_pagamento_id)?.id ?? null}
+                descricao={descricao}
               />
             )}
           </div>

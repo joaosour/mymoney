@@ -258,6 +258,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Dividir com outras pessoas (detalhes da despesa ou Classificar): quanto é de cada uma (ou dividir igual em 2 a 6), cada parte vai para o Acerto; nos gastos, categorias, orçamento, Extrato, Lançamentos e Assistente conta só a sua parte, e o saldo do banco continua com o valor inteiro",
       "Parte recebida: “Recebi” liga o Pix que já está no app (os de valor e nome parecidos primeiro) ou lança a entrada agora; esse Pix não conta como receita",
       "Dividir já na hora de lançar a despesa (formulário de conta e compra à vista no cartão), e em cada pessoa “Já me pagou?”: liga o Pix que já está no extrato ou lança a entrada no extrato, tudo gravado junto ao salvar",
+      "Dividir: você informa só as outras pessoas e a sua parte é o que sobra; “Puxar Pix do extrato” marca vários Pix de uma vez e cada um vira uma pessoa com o nome tirado do Pix (ex.: “Food Park João Pedro” vira “João Pedro”) e o valor do Pix",
       "Níveis: A (certeza que vou receber), B (talvez), C (sem pressa), D (ignorado), com o total de cada um; tocar no nível filtra a lista; em aberto, separados por nível e previsão",
       "Previsão de pagamento (só a data, opcional) em cada acerto; avisa quando passou",
       "Devolução: como foi pago (Pix, dinheiro, transferência, outro) e um detalhe; dinheiro entra na Carteira (cria a conta se não existir), Pix no banco",

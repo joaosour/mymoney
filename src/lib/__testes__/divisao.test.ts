@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }))
 
-import { gastoDe, minhaParte, parteDosOutros, partesDe, partesIguais, problemaDaDivisao, sobraParaMim, valorRecebido } from "@/lib/divisao"
+import { gastoDe, minhaParte, parteDosOutros, partesDe, partesIguais, problemaDaDivisao, sobraParaMim, valorRecebido, nomeNoRecebimento } from "@/lib/divisao"
 
 type T = { id: string; natureza: string; valor: number; parte_outros?: number | string | null; troca?: boolean; conta_id: string | null }
 const restaurante: T = { id: "r", natureza: "despesa", valor: 180.6, conta_id: "nubank" }
@@ -96,5 +96,22 @@ describe("quem já pagou, escolhido junto com a divisão", () => {
     expect(r.gastos).toBe(63.2)
     expect(r.receitas).toBe(0)
     expect(r.saldo).toBe(-63.2)
+  })
+})
+
+describe("nome da pessoa tirado do Pix", () => {
+  it("tira o nome da despesa e deixa só a pessoa", () => {
+    expect(nomeNoRecebimento("Food Park João Pedro", "Food Park")).toBe("João Pedro")
+    expect(nomeNoRecebimento("Food Park Leandro", "Food Park")).toBe("Leandro")
+  })
+  it("ignora as palavras do banco, CPF e iniciais soltas", () => {
+    expect(nomeNoRecebimento("Transferência recebida pelo Pix - FULANO DE TAL S - •••.123.456-•• - BANCO X")).toBe("Fulano de Tal")
+    expect(nomeNoRecebimento("Pix recebido Bia Teste")).toBe("Bia Teste")
+  })
+  it("um nome já usado no Acerto ganha, escrito como antes", () => {
+    expect(nomeNoRecebimento("PIX RECEBIDO ANA TESTE SILVA", "", ["Ana Teste"])).toBe("Ana Teste")
+  })
+  it("sem nome nenhum devolve vazio", () => {
+    expect(nomeNoRecebimento("Pix recebido 123", "")).toBe("")
   })
 })
