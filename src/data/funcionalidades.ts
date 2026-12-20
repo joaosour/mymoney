@@ -292,8 +292,13 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
     area: "Orçamento",
     rota: "/orcamento",
     itens: [
-      "Quanto prevê gastar por categoria no mês (todo mês ou só um mês), preenchível com a média dos últimos 3 meses",
-      "Gasto de cada categoria (contas, cartões e Flash), quantos lançamentos, previstos, se passou e quanto falta; toque para ver os lançamentos",
+      "Só as despesas pessoais (cartão pela data da compra, débito, Pix, Flash); empresa, trocas e empréstimos ficam fora, e numa conta dividida conta só a sua parte",
+      "Cada gasto tem um tipo (fixo, comum ou eventual) e um nível (A essencial, B importante, C desejável, D dispensável), vindos da categoria ou sugeridos pelo nome",
+      "Limite por categoria vale para o fixo + comum; os eventuais (bateria e lavagem da moto, presente) têm uma cota própria no mês",
+      "Renda x gastos (renda planejada ou o que entrou no mês), quanto sobra, e o peso de cada nível em % da renda com um máximo (padrão 50/15/10/5)",
+      "Configurar: limite (todo mês ou só um mês), tipo e nível de cada categoria e subcategoria, categorias fora do orçamento, renda, cota dos eventuais e o máximo de cada nível; tudo preenchível com a média dos últimos meses",
+      "Toque num gasto para trocar a categoria, o tipo ou o nível só dele; total por etiqueta para assuntos que cruzam categorias (ex.: um relacionamento)",
+      "O aviso de orçamento (notificação) segue a mesma regra: só o pessoal e só o fixo + comum",
     ],
   },
   {

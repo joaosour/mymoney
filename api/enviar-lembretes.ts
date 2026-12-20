@@ -143,13 +143,29 @@ type ConfigAuto = {
   orcamento?: { ativo: boolean; limites: number[] }
   silenciados?: string[]
 }
-type Orcamento = { padrao?: Record<string, number>; meses?: Record<string, Record<string, number>> }
+type Orcamento = {
+  padrao?: Record<string, number>
+  meses?: Record<string, Record<string, number>>
+  /** Tipo e "fora" de cada categoria, já resolvidos pela tela Orçamento */
+  resolvidas?: Record<string, { tipo?: string; fora?: boolean }>
+}
 type Categoria = { id: string; nome: string; categoria_pai_id: string | null }
-type Gasto = { valor: number | string; natureza: string; status: string; categoria_id: string | null; troca: boolean | null }
+type Gasto = {
+  valor: number | string
+  natureza: string
+  status: string
+  categoria_id: string | null
+  troca: boolean | null
+  entidade?: string | null
+  etiquetas?: string[] | null
+  parte_outros?: number | string | null
+  orc_tipo?: string | null
+}
 
 /**
  * Orçamento do mês: categorias (mãe) que passaram de algum limite (% do orçado), pela mesma conta
- * da tela Orçamento (despesas − estornos do mês, subcategorias somam na mãe, trocas fora).
+ * da tela Orçamento: só o pessoal, só o fixo + comum (o eventual tem cota à parte), a minha parte
+ * numa conta dividida, despesas − estornos do mês, subcategorias somam na mãe, trocas fora.
  * Conta o que já foi pago; o previsto vai só no texto. Um aviso por categoria, limite e mês.
  */
 export function estourosDoOrcamento(mes: string, orc: Orcamento, categorias: Categoria[], gastos: Gasto[], limites: number[]) {
@@ -163,9 +179,12 @@ export function estourosDoOrcamento(mes: string, orc: Orcamento, categorias: Cat
   const soma = new Map<string, { pago: number; previsto: number }>()
   for (const g of gastos) {
     if (g.troca || (g.natureza !== "despesa" && g.natureza !== "estorno")) continue
+    if (g.entidade === "empresa" || g.etiquetas?.includes("iPhone")) continue
+    const classe = g.categoria_id ? orc.resolvidas?.[g.categoria_id] : undefined
+    if (classe?.fora || (g.orc_tipo ?? classe?.tipo) === "eventual") continue
     const r = raiz(g.categoria_id)
     if (!r) continue
-    const v = (g.natureza === "estorno" ? -1 : 1) * Number(g.valor)
+    const v = (g.natureza === "estorno" ? -1 : 1) * (Number(g.valor) - (g.natureza === "despesa" ? Number(g.parte_outros ?? 0) : 0))
     const s = soma.get(r) ?? { pago: 0, previsto: 0 }
     if (g.status === "pendente") s.previsto += v
     else s.pago += v
@@ -373,7 +392,7 @@ async function avisosAutomaticos(inscricoes: Inscricao[]) {
     const orc = orcs[0]?.valor
     if (orc && (Object.keys(orc.padrao ?? {}).length || Object.keys(orc.meses?.[mes.slice(0, 7)] ?? {}).length)) {
       const categorias = await todos<Categoria>("categorias?select=id,nome,categoria_pai_id")
-      const gastos = await todos<Gasto>(`transacoes?select=valor,natureza,status,categoria_id,troca&natureza=in.(despesa,estorno)&data=gte.${mes}&data=lte.${hoje}`)
+      const gastos = await todos<Gasto>(`transacoes?select=valor,natureza,status,categoria_id,troca,entidade,etiquetas,parte_outros,orc_tipo&natureza=in.(despesa,estorno)&data=gte.${mes}&data=lte.${hoje}`)
       for (const e of estourosDoOrcamento(mes, orc, categorias, gastos, cfg.orcamento.limites)) {
         const passou = e.pct >= 100
         const titulo = passou ? `${e.nome} passou do orçamento` : `${e.nome} já usou ${e.pct}% do orçamento`

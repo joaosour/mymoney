@@ -26,4 +26,21 @@ describe("aviso de orçamento", () => {
     const r = estourosDoOrcamento("2026-12-01", orc, cats, [g("ali", 1200), g("laz", 300)], [80, 100])
     expect(r.map((e) => [e.categoriaId, e.limite])).toEqual([["ali", 100]]) // lazer: 300 de 500 no mês = 60%
   })
+
+  it("só o pessoal, sem os eventuais e com a minha parte numa conta dividida", () => {
+    const comClasses = { ...orc, resolvidas: { ali: { tipo: "comum" }, mer: { tipo: "comum" }, laz: { tipo: "eventual" } } }
+    const r = estourosDoOrcamento(
+      "2026-12-01",
+      comClasses,
+      cats,
+      [
+        { ...g("mer", 900), parte_outros: 200 }, // minha parte 700
+        { ...g("ali", 500), entidade: "empresa" }, // empresa: fora
+        { ...g("ali", 300), orc_tipo: "eventual" }, // trocado para eventual: fora do limite
+        g("laz", 999), // categoria eventual: fora do limite
+      ],
+      [80, 100],
+    )
+    expect(r).toHaveLength(0) // 700 de 1000 = 70%
+  })
 })

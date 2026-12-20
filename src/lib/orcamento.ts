@@ -1,0 +1,231 @@
+// Orçamento pessoal: só as despesas pessoais (cartão pela data da compra, débito, Pix, boleto), cada
+// uma com um TIPO e um NÍVEL.
+// - Tipo: fixo (todo mês, valor quase igual), comum (todo mês, valor varia) ou eventual (de vez em
+//   quando). Fixo + comum = o previsível, que é comparado com o limite de cada categoria. O eventual
+//   tem uma cota própria no mês (um "fundo" para o que não é todo mês), para não estourar o previsível.
+// - Nível: A essencial, B importante, C desejável, D dispensável. Cada nível tem um máximo em % da
+//   renda (padrão 50/15/10/5, sobrando 20% para guardar), para mostrar quando o C e o D estão pesando demais.
+// O tipo e o nível vêm da categoria (configurado, ou sugerido pelo nome), e dá para trocar num gasto só.
+// Categorias da empresa (Brick, iPhone...) e de movimentação (troca, empréstimo) ficam fora.
+
+export type TipoGasto = "fixo" | "comum" | "eventual"
+export type NivelGasto = "A" | "B" | "C" | "D"
+export const TIPOS_GASTO: TipoGasto[] = ["fixo", "comum", "eventual"]
+export const NIVEIS_GASTO: NivelGasto[] = ["A", "B", "C", "D"]
+
+export const TIPOS: Record<TipoGasto, { nome: string; desc: string }> = {
+  fixo: { nome: "Fixo", desc: "Todo mês, valor quase igual (aluguel, internet, assinaturas)" },
+  comum: { nome: "Comum", desc: "Todo mês, valor varia (mercado, gasolina, delivery)" },
+  eventual: { nome: "Eventual", desc: "De vez em quando (bateria e lavagem da moto, presente, roupa)" },
+}
+
+export const NIVEIS: Record<NivelGasto, { nome: string; desc: string; max: number }> = {
+  A: { nome: "Essencial", desc: "Indispensável: casa, comida, contas, saúde, se locomover", max: 50 },
+  B: { nome: "Importante", desc: "Não dá para cortar, mas dá para ajustar", max: 15 },
+  C: { nome: "Desejável", desc: "Conforto, oportunidade do momento", max: 10 },
+  D: { nome: "Dispensável", desc: "Dava para ter esperado ou não comprado", max: 5 },
+}
+
+/** O que a categoria é no orçamento; `fora` = não entra (empresa, troca, empréstimo...) */
+export type ClasseCategoria = { tipo?: TipoGasto; nivel?: NivelGasto; fora?: boolean }
+
+export type ConfigOrcamento = {
+  /** Limite do previsível (fixo + comum) por categoria mãe, todo mês */
+  padrao: Record<string, number>
+  /** Ajuste de um mês ("2026-12") por categoria */
+  meses: Record<string, Record<string, number>>
+  /** Tipo, nível e "fora" de cada categoria (mãe ou sub) */
+  categorias?: Record<string, ClasseCategoria>
+  /** Renda pessoal planejada no mês (vazio = o que entrou no mês) */
+  renda?: number | null
+  /** Cota do mês para os gastos eventuais */
+  eventuais?: number
+  /** Máximo de cada nível em % da renda */
+  maxNivel?: Partial<Record<NivelGasto, number>>
+  /** Cópia já resolvida de todas as categorias (o aviso do servidor lê daqui) */
+  resolvidas?: Record<string, Required<ClasseCategoria>>
+}
+export const ORCAMENTO_PADRAO: ConfigOrcamento = { padrao: {}, meses: {} }
+
+export function valorDoOrcamento(cfg: ConfigOrcamento, mes: string, categoriaId: string) {
+  const doMes = cfg.meses?.[mes.slice(0, 7)]
+  return doMes && categoriaId in doMes ? doMes[categoriaId] : (cfg.padrao?.[categoriaId] ?? 0)
+}
+
+const normal = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+
+/** Sugestões pelo nome (a primeira que bate vale) */
+const REGRAS: [RegExp, ClasseCategoria][] = [
+  [/brick|empresa|iphone|troca|emprestimo|movimentacao|pagamento (de )?fatura|estorno|rendimento|transferencia|investimento/, { fora: true }],
+  [/manutencao|conserto|reparo|peca|bateria|pneu|revisao|lavagem|oficina|mecanic|(moto|carro).*cuidado/, { tipo: "eventual", nivel: "B" }],
+  [/assinatura|streaming|academia|clube/, { tipo: "fixo", nivel: "B" }],
+  [/aluguel|condominio|energia|\bluz\b|agua|internet|telefone|celular|seguro|escola|faculdade|mensalidade|financiamento|consorcio|plano de saude/, { tipo: "fixo", nivel: "A" }],
+  [/saude|medic|consulta|exame|dentista|hospital/, { tipo: "eventual", nivel: "A" }],
+  [/presente|doacao|oferta|viagem|passagem|lazer|vestuario|roupa|calcado|compras|eletronic|adereco|decoracao|acessorio|hobby/, { tipo: "eventual", nivel: "C" }],
+  [/delivery|ifood|alimentacao fora|restaurante|lanche|lanchonete|\bbar\b|cafe|sorvete|doce/, { tipo: "comum", nivel: "C" }],
+  [/farmacia|remedio|mercado|feira|acougue|padaria|frutaria|hortifruti|\bgas\b|combustivel|gasolina|transporte|onibus|uber|99|alimentacao|moradia|casa|educacao/, { tipo: "comum", nivel: "A" }],
+  [/cuidados|beleza|cabelo|barbearia|servicos|pets?\b|imposto|taxa/, { tipo: "comum", nivel: "B" }],
+]
+
+export function sugestaoPeloNome(nome: string): ClasseCategoria {
+  const n = normal(nome)
+  return REGRAS.find(([r]) => r.test(n))?.[1] ?? {}
+}
+
+type Cat = { id: string; nome: string; categoria_pai_id: string | null }
+
+export type ClasseResolvida = { tipo: TipoGasto; nivel: NivelGasto; fora: boolean; configurada: boolean }
+
+/**
+ * Tipo, nível e "fora" de uma categoria: o configurado nela, a sugestão pelo nome dela, o configurado
+ * na mãe e a sugestão pelo nome da mãe, nessa ordem ("Moto Manutenção" fica eventual mesmo com
+ * Transporte comum). O "fora" da mãe vale para as filhas.
+ */
+export function classeDaCategoria(id: string | null, cats: Map<string, Cat>, cfg: Record<string, ClasseCategoria> | undefined): ClasseResolvida {
+  const c = id ? cats.get(id) : undefined
+  if (!c) return { tipo: "comum", nivel: "B", fora: false, configurada: false }
+  const mae = c.categoria_pai_id ? cats.get(c.categoria_pai_id) : undefined
+  const propria = cfg?.[c.id]
+  const daMae = mae ? cfg?.[mae.id] : undefined
+  const sug = sugestaoPeloNome(c.nome)
+  const sugMae = mae ? sugestaoPeloNome(mae.nome) : {}
+  const camadas = [propria, sug, daMae, sugMae]
+  return {
+    tipo: camadas.find((x) => x?.tipo)?.tipo ?? "comum",
+    nivel: camadas.find((x) => x?.nivel)?.nivel ?? "B",
+    fora: propria?.fora ?? daMae?.fora ?? sug.fora ?? sugMae.fora ?? false,
+    configurada: !!(propria?.tipo || propria?.nivel),
+  }
+}
+
+/** Um gasto pessoal do mês: valor = a minha parte (sem a dos outros), sempre positivo */
+export type GastoOrc = {
+  id: string
+  valor: number
+  estorno: boolean
+  pendente: boolean
+  categoria_id: string | null
+  orc_tipo?: TipoGasto | null
+  orc_nivel?: NivelGasto | null
+  etiquetas?: string[]
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+const SEM = "__sem__"
+
+export type LinhaOrcamento<G> = {
+  id: string
+  nome: string
+  orcado: number
+  /** Fixo + comum: o que conta no limite */
+  previsivel: number
+  previstoPendente: number
+  eventual: number
+  itens: (G & { tipo: TipoGasto; nivel: NivelGasto })[]
+}
+
+export function montarOrcamento<G extends GastoOrc>({
+  gastos,
+  categorias,
+  cfg,
+  mes,
+  rendaRecebida,
+}: {
+  gastos: G[]
+  categorias: Cat[]
+  cfg: ConfigOrcamento
+  mes: string
+  rendaRecebida: number
+}) {
+  const cats = new Map(categorias.map((c) => [c.id, c]))
+  const raizDe = (id: string | null) => {
+    const c = id ? cats.get(id) : undefined
+    if (!c) return SEM
+    return c.categoria_pai_id && cats.has(c.categoria_pai_id) ? c.categoria_pai_id : c.id
+  }
+  const linhas = new Map<string, LinhaOrcamento<G>>()
+  const linha = (id: string) => {
+    let l = linhas.get(id)
+    if (!l) {
+      l = { id, nome: cats.get(id)?.nome ?? "Sem categoria", orcado: id === SEM ? 0 : valorDoOrcamento(cfg, mes, id), previsivel: 0, previstoPendente: 0, eventual: 0, itens: [] }
+      linhas.set(id, l)
+    }
+    return l
+  }
+  const porTipo: Record<TipoGasto, number> = { fixo: 0, comum: 0, eventual: 0 }
+  const porNivel: Record<NivelGasto, number> = { A: 0, B: 0, C: 0, D: 0 }
+  const porEtiqueta = new Map<string, number>()
+  let total = 0
+  let fora = 0
+
+  for (const g of gastos) {
+    const classe = classeDaCategoria(g.categoria_id, cats, cfg.categorias)
+    const v = g.estorno ? -g.valor : g.valor
+    if (classe.fora) {
+      fora += v
+      continue
+    }
+    const tipo = g.orc_tipo ?? classe.tipo
+    const nivel = g.orc_nivel ?? classe.nivel
+    total += v
+    porTipo[tipo] += v
+    porNivel[nivel] += v
+    for (const e of g.etiquetas ?? []) porEtiqueta.set(e, (porEtiqueta.get(e) ?? 0) + v)
+    const l = linha(raizDe(g.categoria_id))
+    if (tipo === "eventual") l.eventual += v
+    else {
+      l.previsivel += v
+      if (g.pendente) l.previstoPendente += v
+    }
+    l.itens.push({ ...g, tipo, nivel })
+  }
+  // Categorias com limite e sem gasto ainda também aparecem
+  for (const id of new Set([...Object.keys(cfg.padrao ?? {}), ...Object.keys(cfg.meses?.[mes.slice(0, 7)] ?? {})]))
+    if (cats.has(id) && valorDoOrcamento(cfg, mes, id) > 0 && !classeDaCategoria(id, cats, cfg.categorias).fora) linha(id)
+
+  const lista = [...linhas.values()]
+    .map((l) => ({ ...l, previsivel: r2(l.previsivel), previstoPendente: r2(l.previstoPendente), eventual: r2(l.eventual) }))
+    .sort((a, b) => (b.orcado > 0 ? 1 : 0) - (a.orcado > 0 ? 1 : 0) || b.previsivel + b.eventual - (a.previsivel + a.eventual))
+
+  const limites = r2(lista.reduce((s, l) => s + l.orcado, 0))
+  const comLimite = r2(lista.filter((l) => l.orcado > 0).reduce((s, l) => s + l.previsivel, 0))
+  const cotaEventuais = cfg.eventuais ?? 0
+  const renda = cfg.renda && cfg.renda > 0 ? cfg.renda : rendaRecebida
+  // Base dos % por nível: a renda; sem renda, o total planejado
+  const base = renda > 0 ? renda : limites + cotaEventuais
+  const niveis = NIVEIS_GASTO.map((n) => {
+    const valor = r2(porNivel[n])
+    const max = cfg.maxNivel?.[n] ?? NIVEIS[n].max
+    const pct = base > 0 ? (valor / base) * 100 : null
+    return { nivel: n, valor, max, pct, passou: pct !== null && pct > max + 0.05, doTotal: total > 0 ? (valor / total) * 100 : 0 }
+  })
+
+  return {
+    linhas: lista,
+    total: r2(total),
+    fora: r2(fora),
+    porTipo: { fixo: r2(porTipo.fixo), comum: r2(porTipo.comum), eventual: r2(porTipo.eventual) },
+    previsivel: { orcado: limites, usado: comLimite, semLimite: r2(porTipo.fixo + porTipo.comum - comLimite), total: r2(porTipo.fixo + porTipo.comum), passaram: lista.filter((l) => l.orcado > 0 && l.previsivel > l.orcado + 0.005).length },
+    eventuais: { cota: cotaEventuais, usado: r2(porTipo.eventual) },
+    renda: r2(renda),
+    rendaPlanejada: !!(cfg.renda && cfg.renda > 0),
+    sobra: r2(renda - total),
+    niveis,
+    etiquetas: [...porEtiqueta.entries()].map(([nome, valor]) => ({ nome, valor: r2(valor) })).sort((a, b) => b.valor - a.valor),
+  }
+}
+
+/** Para o aviso do servidor: tipo/nível/fora de todas as categorias, já resolvidos */
+export function classesResolvidas(categorias: Cat[], cfg: Record<string, ClasseCategoria> | undefined) {
+  const cats = new Map(categorias.map((c) => [c.id, c]))
+  return Object.fromEntries(
+    categorias.map((c) => {
+      const r = classeDaCategoria(c.id, cats, cfg)
+      return [c.id, { tipo: r.tipo, nivel: r.nivel, fora: r.fora }]
+    }),
+  ) as Record<string, Required<ClasseCategoria>>
+}

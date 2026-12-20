@@ -288,14 +288,9 @@ export const FLASH_PADRAO: ConfigFlash = {
   reconhecer: "flash tecnologia",
 }
 
-/** Orçamento: valor previsto por mês para cada categoria de despesa (categoria mãe) */
-export type ConfigOrcamento = {
-  /** Vale para todos os meses */
-  padrao: Record<string, number>
-  /** Ajuste de um mês ("2026-12") por categoria */
-  meses: Record<string, Record<string, number>>
-}
-export const ORCAMENTO_PADRAO: ConfigOrcamento = { padrao: {}, meses: {} }
+/** Orçamento pessoal (limites, tipo e nível das categorias, renda): veja lib/orcamento */
+import { ORCAMENTO_PADRAO, type ConfigOrcamento } from "@/lib/orcamento"
+export { ORCAMENTO_PADRAO, type ConfigOrcamento }
 
 export type SaldoReal = { valor: number; em: string }
 export type SaldosReais = { contas: Record<string, SaldoReal>; faturas: Record<string, SaldoReal> }
