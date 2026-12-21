@@ -64,7 +64,7 @@ async function buscarGastos(inicio: string, fim: string): Promise<Gasto[]> {
   // Parcelas de compras de até 2 anos antes também podem cair aqui
   const r = await supabase
     .from("transacoes")
-    .select("*, categoria:categorias(id, nome), cartao:cartoes(nome), fatura:faturas(competencia)")
+    .select("*, categoria:categorias(id, nome), cartao:cartoes(nome), fatura:faturas!transacoes_fatura_id_fkey(competencia)")
     .in("natureza", ["despesa", "estorno"])
     .gte("data", somarMeses(primeiroDiaDoMes(inicio), -24))
     .lte("data", fim)
@@ -149,6 +149,16 @@ export function OrcamentoPage() {
         </div>
       </PageHeader>
 
+      {/* Consulta falhou: avisa em vez de mostrar tudo zerado */}
+      {(gastos.isError || renda.isError) && !editando && (
+        <Card className="mb-3 gap-1.5 border-rose-500/40 bg-rose-500/5 px-4 py-3 text-sm">
+          <p className="font-medium text-rose-300">Não foi possível carregar os gastos do mês</p>
+          <p className="text-xs break-words text-muted-foreground">{(gastos.error ?? renda.error)?.message}</p>
+          <Button variant="outline" size="sm" className="w-fit" onClick={() => { void gastos.refetch(); void renda.refetch() }}>
+            Tentar de novo
+          </Button>
+        </Card>
+      )}
       {gastos.isLoading || categorias.isLoading ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : editando ? (

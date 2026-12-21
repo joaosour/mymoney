@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Etiquetas: todas as já usadas aparecem para marcar; na Classificar, antes da categoria",
+    "titulo": "Orçamento: corrige a tela zerada (consulta recusada pelo banco)",
     "itens": [
-      "O campo de etiquetas só oferecia \"iPhone\" e as do próprio registro; agora busca todas as etiquetas já usadas (das mais usadas para as menos), em todas as telas.",
-      "Classificar: ordem nível, tipo, etiquetas e depois a categoria."
+      "A consulta dos gastos ligava a fatura sem dizer qual das duas ligações usar (fatura da compra ou fatura paga); o banco recusava e a tela ficava zerada. Agora usa a ligação da fatura da compra.",
+      "Se a consulta falhar, a tela mostra o aviso com o motivo e \"Tentar de novo\"."
     ]
   },
   {
-    "hash": "876c93e",
+    "hash": "59bb1ae",
+    "data": "2026-12-20",
+    "titulo": "Orçamento: corrige a tela zerada (consulta recusada pelo banco)",
+    "itens": [
+      "A consulta dos gastos ligava a fatura sem dizer qual das duas ligações usar (fatura da compra ou fatura paga); o banco recusava e a tela ficava zerada. Agora usa a ligação da fatura da compra.",
+      "Se a consulta falhar, a tela mostra o aviso com o motivo e \"Tentar de novo\"."
+    ]
+  },
+  {
+    "hash": "8c2b024",
     "data": "2026-12-20",
     "titulo": "Etiquetas: todas as já usadas aparecem para marcar; na Classificar, antes da categoria",
     "itens": [
