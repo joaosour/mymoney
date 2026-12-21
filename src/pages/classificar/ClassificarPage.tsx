@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAtualizarItemEGrupo, useCartoes } from "@/lib/api"
-import { CLASSIFICACAO_PADRAO, useConfiguracoes } from "@/lib/api-extrato"
+import { CLASSIFICACAO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type CampoClassificacao, type ConfigClassificacao } from "@/lib/api-extrato"
 import { useAtualizarLancamento, useContas } from "@/lib/api-lancamentos"
 import { dataEfetiva, useTransacoesPeriodo } from "@/lib/api-movimentos"
 import { dataLonga, dataMedia, ehDataValida, hojeISO, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
@@ -25,10 +25,12 @@ import { cn } from "@/lib/utils"
 import { rolarParaTopo, useTecladoAberto } from "@/lib/rolagem"
 import { formatarHora } from "@/lib/hora"
 
-import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
+import { ConfigClassificacaoDialog, ORDEM_CAMPOS } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { DividirDialog, podeDividir, useDivisao } from "@/components/DividirRegistro"
-import { OrcamentoDoGasto } from "@/components/OrcamentoDoGasto"
+import { BotaoOpcao, COR_NIVEL, COR_TIPO, entraNoOrcamento, OrcamentoDoGasto, useClasseDaCategoria } from "@/components/OrcamentoDoGasto"
+import { NIVEIS, NIVEIS_GASTO, TIPOS, TIPOS_GASTO, type NivelGasto, type TipoGasto } from "@/lib/orcamento"
+import { supabase } from "@/lib/supabase"
 import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { LinhaTransacao } from "@/components/transacoes"
@@ -43,7 +45,26 @@ type Form = {
   etiquetas: string[]
   data: string
   valor: number | null
+  /** Orçamento: null = o da categoria */
+  orc_tipo: TipoGasto | null
+  orc_nivel: NivelGasto | null
 }
+
+type ComOrc = Transacao & { orc_tipo?: TipoGasto | null; orc_nivel?: NivelGasto | null }
+
+/** Nomes curtos para a barra "Classificar agora" */
+const CURTO: Record<CampoClassificacao, string> = {
+  nome: "Nome",
+  categoria: "Categoria",
+  nivel: "Nível",
+  tipo: "Tipo",
+  observacao: "Observação",
+  entidade: "De quem",
+  etiquetas: "Etiquetas",
+  data: "Data",
+  valor: "Valor",
+}
+const NOME_FILA: Record<ConfigClassificacao["fila"], string> = { sem_categoria: "Sem categoria", sem_nivel: "Sem nível", todas: "Todas" }
 
 const formDe = (t: Transacao): Form => ({
   id: t.id,
@@ -54,6 +75,8 @@ const formDe = (t: Transacao): Form => ({
   etiquetas: t.etiquetas,
   data: t.data,
   valor: t.valor,
+  orc_tipo: (t as ComOrc).orc_tipo ?? null,
+  orc_nivel: (t as ComOrc).orc_nivel ?? null,
 })
 
 /** Classificação rápida: uma despesa por vez, editar nome/categoria e seguir para a próxima. */
@@ -68,6 +91,16 @@ export function ClassificarPage() {
   const atualizarItem = useAtualizarItemEGrupo()
   const atualizarLanc = useAtualizarLancamento()
   const [configAberta, setConfigAberta] = useState(false)
+  const salvarConfig = useSalvarConfiguracao()
+  // "Classificar agora": marcar na própria tela o que aparece (e qual fila); fica salvo
+  function mudarConfig(c: ConfigClassificacao) {
+    salvarConfig.mutate({ chave: "classificacao", valor: c }, { onError: (e) => toast.error("Não foi possível salvar", { description: e.message }) })
+  }
+  function alternarCampo(campo: CampoClassificacao) {
+    const ligado = cfg.campos.includes(campo)
+    if (ligado && cfg.campos.length === 1) return
+    mudarConfig({ ...cfg, campos: ligado ? cfg.campos.filter((k) => k !== campo) : ORDEM_CAMPOS.filter((k) => k === campo || cfg.campos.includes(k)) })
+  }
 
   // A fila é "congelada" ao carregar: classificar um item não o tira da lista (o índice não pula)
   const [fila, setFila] = useState<string[] | null>(null)
@@ -81,7 +114,7 @@ export function ClassificarPage() {
       // Despesas, receitas e estornos já acontecidos (o previsto ainda não entra), como no Extrato
       .filter((t) => (t.natureza === "despesa" || t.natureza === "receita" || t.natureza === "estorno") && t.status !== "pendente")
       .filter((t) => cfg.origem === "tudo" || (cfg.origem === "cartao" ? !!t.cartao_id : !!t.conta_id))
-      .filter((t) => cfg.fila === "todas" || !t.categoria_id)
+      .filter((t) => (cfg.fila === "sem_categoria" ? !t.categoria_id : cfg.fila === "sem_nivel" ? entraNoOrcamento(t) && !(t as ComOrc).orc_nivel : true))
       .sort((a, b) => dataEfetiva(a).localeCompare(dataEfetiva(b)))
       .map((t) => t.id)
     setFila(ids)
@@ -113,12 +146,13 @@ export function ClassificarPage() {
   const sujo = !!form && !!inicial && JSON.stringify(form) !== JSON.stringify(inicial)
   const salvando = atualizarItem.isPending || atualizarLanc.isPending
   const mostra = (c: (typeof cfg.campos)[number]) => cfg.campos.includes(c)
-  const valido = !!form && ehDataValida(form.data) && !!form.valor && form.valor > 0
   const nomeRef = useRef<HTMLInputElement>(null)
   const tecladoAberto = useTecladoAberto()
 
-  async function salvar(): Promise<boolean> {
-    if (!atual || !form || !sujo) return true
+  async function salvar(f: Form | null = form): Promise<boolean> {
+    if (!atual || !f || !inicial || JSON.stringify(f) === JSON.stringify(inicial)) return true
+    const form = f
+    const valido = ehDataValida(form.data) && !!form.valor && form.valor > 0
     if (!valido) {
       toast.error("Confira a data e o valor")
       return false
@@ -132,7 +166,18 @@ export function ClassificarPage() {
       data: form.data,
       valor: form.valor!,
     }
+    const mudouOrc = form.orc_tipo !== inicial.orc_tipo || form.orc_nivel !== inicial.orc_nivel
+    const mudouResto = JSON.stringify({ ...form, orc_tipo: null, orc_nivel: null }) !== JSON.stringify({ ...inicial, orc_tipo: null, orc_nivel: null })
     try {
+      if (mudouOrc && supabase) {
+        // Tipo e nível só deste gasto (nas parcelas da mesma compra também)
+        const orc = { orc_tipo: form.orc_tipo, orc_nivel: form.orc_nivel }
+        const q = supabase.from("transacoes").update(orc)
+        const { error } = await (atual.parcelamento_id ? q.eq("parcelamento_id", atual.parcelamento_id) : q.eq("id", atual.id))
+        if (error) throw new Error(error.message)
+        if (!mudouResto) await transacoes.refetch()
+      }
+      if (!mudouResto) return true
       if (atual.cartao_id) {
         // Parcelas da mesma compra recebem o mesmo nome/categoria
         await atualizarItem.mutateAsync({ item: atual, campos, aplicarNoGrupo: !!atual.parcelamento_id })
@@ -155,8 +200,8 @@ export function ClassificarPage() {
     }
   }
 
-  async function ir(delta: number) {
-    if (!(await salvar())) return
+  async function ir(delta: number, f?: Form) {
+    if (!(await salvar(f))) return
     setIndice((i) => Math.max(0, Math.min((fila?.length ?? 0), i + delta)))
     // Próximo registro começa do topo (opção em Configurar classificação)
     if (cfg.rolarAoTopo ?? true) rolarParaTopo(true)
@@ -197,6 +242,36 @@ export function ClassificarPage() {
         )}
       </PageHeader>
 
+      {/* Classificar agora: o que aparece em cada registro e qual fila (ex.: só o nível, de um em um) */}
+      {!selecao.ativo && (
+        <div className="mb-3 grid gap-2 rounded-xl border p-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-muted-foreground">Classificar agora:</span>
+            {ORDEM_CAMPOS.map((c) => (
+              <BotaoOpcao key={c} pequeno ativo={cfg.campos.includes(c)} onClick={() => alternarCampo(c)}>
+                {CURTO[c]}
+              </BotaoOpcao>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-muted-foreground">Fila:</span>
+            {(Object.keys(NOME_FILA) as ConfigClassificacao["fila"][]).map((f) => (
+              <BotaoOpcao
+                key={f}
+                pequeno
+                ativo={cfg.fila === f}
+                onClick={async () => {
+                  if (f !== cfg.fila && (await salvar())) mudarConfig({ ...cfg, fila: f })
+                }}
+              >
+                {NOME_FILA[f]}
+              </BotaoOpcao>
+            ))}
+          </div>
+          {soOrcamento(cfg.campos) && <p className="text-[11px] text-muted-foreground">Toque no {cfg.campos[0] === "nivel" ? "nível" : "tipo"} e já vai para o próximo.</p>}
+        </div>
+      )}
+
       {selecao.ativo ? (
         <Card className="py-1">
           <CardContent className="px-2">
@@ -222,7 +297,7 @@ export function ClassificarPage() {
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
             <CheckCircle2Icon className="size-8 text-emerald-400" />
-            {cfg.fila === "sem_categoria" ? "Nenhuma despesa sem categoria neste mês." : "Nenhuma despesa neste mês."}
+            {cfg.fila === "sem_categoria" ? "Nenhuma despesa sem categoria neste mês." : cfg.fila === "sem_nivel" ? "Nenhum gasto pessoal sem nível neste mês." : "Nenhuma despesa neste mês."}
           </CardContent>
         </Card>
       ) : fimDaFila ? (
@@ -325,8 +400,22 @@ export function ClassificarPage() {
               )}
 
               {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}
+              {(mostra("nivel") || mostra("tipo")) && (
+                <CamposOrcamento
+                  item={{ ...atual, entidade: form.entidade, etiquetas: form.etiquetas }}
+                  form={form}
+                  nivel={mostra("nivel")}
+                  tipo={mostra("tipo")}
+                  onChange={(novo) => {
+                    setForm(novo)
+                    if (soOrcamento(cfg.campos)) void ir(1, novo)
+                  }}
+                />
+              )}
+
+              {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}
               <DividirNaClassificacao key={`dividir-${atual.id}`} item={atual} />
-              <OrcamentoDoGasto key={`orc-${atual.id}`} item={{ ...atual, categoria_id: form.categoria_id }} compacto />
+              {!mostra("nivel") && !mostra("tipo") && <OrcamentoDoGasto key={`orc-${atual.id}`} item={{ ...atual, categoria_id: form.categoria_id }} compacto />}
 
               {mostra("observacao") && (
                 <div className="grid gap-2">
@@ -392,6 +481,56 @@ export function ClassificarPage() {
       )}
 
       <ConfigClassificacaoDialog aberto={configAberta} onFechar={() => setConfigAberta(false)} />
+    </>
+  )
+}
+
+/** Só o nível (ou só o tipo) marcado: tocar já salva e passa para o próximo */
+const soOrcamento = (campos: CampoClassificacao[]) => campos.length === 1 && (campos[0] === "nivel" || campos[0] === "tipo")
+
+/** Tipo e nível do gasto no orçamento ("Da categoria" = não escolher) */
+function CamposOrcamento({ item, form, nivel, tipo, onChange }: { item: Transacao; form: Form; nivel: boolean; tipo: boolean; onChange: (f: Form) => void }) {
+  const daCategoria = useClasseDaCategoria(form.categoria_id)
+  if (!entraNoOrcamento(item)) {
+    return <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">Não entra no orçamento pessoal (receita, empresa ou troca): sem nível.</p>
+  }
+  if (daCategoria.fora) {
+    return <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">A categoria deste registro está fora do orçamento.</p>
+  }
+  return (
+    <>
+      {nivel && (
+        <div className="grid gap-2">
+          <Label>Nível</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {NIVEIS_GASTO.map((n) => (
+              <BotaoOpcao key={n} ativo={form.orc_nivel === n} onClick={() => onChange({ ...form, orc_nivel: n })} cor={COR_NIVEL[n].chip}>
+                {n} · {NIVEIS[n].nome}
+              </BotaoOpcao>
+            ))}
+            <BotaoOpcao ativo={form.orc_nivel === null} onClick={() => onChange({ ...form, orc_nivel: null })}>
+              Da categoria ({daCategoria.nivel})
+            </BotaoOpcao>
+          </div>
+          <p className="text-[11px] text-muted-foreground">{NIVEIS[form.orc_nivel ?? daCategoria.nivel].desc}</p>
+        </div>
+      )}
+      {tipo && (
+        <div className="grid gap-2">
+          <Label>Tipo</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {TIPOS_GASTO.map((tp) => (
+              <BotaoOpcao key={tp} ativo={form.orc_tipo === tp} onClick={() => onChange({ ...form, orc_tipo: tp })} cor={COR_TIPO[tp]}>
+                {TIPOS[tp].nome}
+              </BotaoOpcao>
+            ))}
+            <BotaoOpcao ativo={form.orc_tipo === null} onClick={() => onChange({ ...form, orc_tipo: null })}>
+              Da categoria ({TIPOS[daCategoria.tipo].nome})
+            </BotaoOpcao>
+          </div>
+          <p className="text-[11px] text-muted-foreground">{TIPOS[form.orc_tipo ?? daCategoria.tipo].desc}</p>
+        </div>
+      )}
     </>
   )
 }

@@ -17,13 +17,16 @@ import {
 export const NOMES_CAMPO: Record<CampoClassificacao, string> = {
   nome: "Nome (personalizado)",
   categoria: "Categoria",
+  nivel: "Nível (A a D)",
+  tipo: "Tipo (fixo, comum, eventual)",
   observacao: "Observação",
   entidade: "Pessoal / Empresa",
   etiquetas: "Etiquetas (iPhone...)",
   data: "Data",
   valor: "Valor",
 }
-const ORDEM: CampoClassificacao[] = ["nome", "categoria", "observacao", "entidade", "etiquetas", "data", "valor"]
+export const ORDEM_CAMPOS: CampoClassificacao[] = ["nome", "categoria", "nivel", "tipo", "observacao", "entidade", "etiquetas", "data", "valor"]
+const ORDEM = ORDEM_CAMPOS
 
 /** Formulário do "modo de classificação" — usado no botão da tela e em Configurações. */
 export function FormConfigClassificacao({ onSalvo }: { onSalvo?: () => void }) {
@@ -52,7 +55,10 @@ export function FormConfigClassificacao({ onSalvo }: { onSalvo?: () => void }) {
         <Label>O que entra na fila</Label>
         <ToggleGroup type="single" variant="outline" value={c.fila} onValueChange={(v) => v && setC({ ...c, fila: v as ConfigClassificacao["fila"] })} className="w-full">
           <ToggleGroupItem value="sem_categoria" className="flex-1">
-            Só sem categoria
+            Sem categoria
+          </ToggleGroupItem>
+          <ToggleGroupItem value="sem_nivel" className="flex-1">
+            Sem nível
           </ToggleGroupItem>
           <ToggleGroupItem value="todas" className="flex-1">
             Todas

@@ -2,16 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Orçamento: tipo e nível no lançamento, repartir compra em níveis e parcela no mês da fatura",
+    "titulo": "Classificar: escolher no topo o que classificar e passar só marcando o nível",
     "itens": [
-      "\"No orçamento\" nos formulários de conta e cartão, nos detalhes do registro e na Classificar: tipo (fixo, comum, eventual) e nível (A a D) do gasto; vazio = o da categoria.",
-      "Repartir uma compra em níveis (coluna transacoes.orc_partes): ex.: compra do mês com uma parte desejável; o lançamento continua um só e o resto fica com o nível da categoria.",
-      "Compra parcelada conta cada parcela no mês da fatura dela, não no mês da compra.",
-      "Componente OrcamentoDoGasto compartilhado com a tela Orçamento; testes de partes e parcelas."
+      "Barra \"Classificar agora\" na própria tela: liga e desliga os campos (nome, categoria, nível, tipo, observação...) e escolhe a fila (sem categoria, sem nível ou todas).",
+      "Campos novos Nível e Tipo (orçamento), com \"Da categoria\"; fila \"Sem nível\" com os gastos pessoais sem nível escolhido.",
+      "Com só o nível (ou só o tipo) marcado, tocar já salva e vai para o próximo.",
+      "Numa compra parcelada, o nível vale para todas as parcelas."
     ]
   },
   {
-    "hash": "0106fa8",
+    "hash": "bcce202",
+    "data": "2026-12-20",
+    "titulo": "Classificar: escolher no topo o que classificar e passar só marcando o nível",
+    "itens": [
+      "Barra \"Classificar agora\" na própria tela: liga e desliga os campos (nome, categoria, nível, tipo, observação...) e escolhe a fila (sem categoria, sem nível ou todas).",
+      "Campos novos Nível e Tipo (orçamento), com \"Da categoria\"; fila \"Sem nível\" com os gastos pessoais sem nível escolhido.",
+      "Com só o nível (ou só o tipo) marcado, tocar já salva e vai para o próximo.",
+      "Numa compra parcelada, o nível vale para todas as parcelas."
+    ]
+  },
+  {
+    "hash": "118849d",
     "data": "2026-12-20",
     "titulo": "Orçamento: tipo e nível no lançamento, repartir compra em níveis e parcela no mês da fatura",
     "itens": [

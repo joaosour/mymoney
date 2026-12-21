@@ -367,6 +367,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Subcategoria criada ou usada num registro aparece no topo das Mais usadas do próximo; cada registro abre com a própria categoria",
       "Campos e fila configuráveis (padrão: nome, categoria e observação)",
       "Modo lista para marcar várias e mudar a categoria de uma vez",
+      "Classificar agora: marque no topo o que quer classificar (nome, categoria, nível, tipo...) e a fila (sem categoria, sem nível ou todas)",
+      "Só o nível (ou só o tipo) marcado: tocar no nível já salva e passa para o próximo gasto",
     ],
   },
   {

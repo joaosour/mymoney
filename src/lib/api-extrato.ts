@@ -28,12 +28,12 @@ export const valorComSinal = (natureza: string, valor: number) => (ENTRADAS.has(
 // ---------- Configurações gerais ----------
 
 /** Campos que aparecem na tela de classificação */
-export type CampoClassificacao = "nome" | "categoria" | "observacao" | "entidade" | "etiquetas" | "data" | "valor"
+export type CampoClassificacao = "nome" | "categoria" | "nivel" | "tipo" | "observacao" | "entidade" | "etiquetas" | "data" | "valor"
 
 export type ConfigClassificacao = {
   campos: CampoClassificacao[]
-  /** Quais transações entram na fila */
-  fila: "sem_categoria" | "todas"
+  /** Quais transações entram na fila (sem_nivel: gastos pessoais sem nível escolhido no próprio gasto) */
+  fila: "sem_categoria" | "sem_nivel" | "todas"
   origem: "tudo" | "cartao" | "conta"
   /** Avança sozinho para a próxima ao salvar */
   avancarAoSalvar: boolean
