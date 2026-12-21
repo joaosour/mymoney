@@ -18,7 +18,7 @@ import { SugestoesCategoria } from "@/components/PerguntaCategoria"
 import { avancarDe } from "@/lib/rolagem"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { useCategorias } from "@/lib/api"
+import { useCategorias, useEtiquetasUsadas } from "@/lib/api"
 import type { Entidade } from "@/lib/tipos"
 
 
@@ -205,7 +205,7 @@ export function CampoBanco({ valor, onChange }: { valor: string; onChange: (id: 
   )
 }
 
-/** Etiquetas da transação: "iPhone" sempre à mão, mais as já usadas e novas. */
+/** Etiquetas da transação: "iPhone" sempre à mão, mais todas as já usadas (de qualquer registro) e novas. */
 export function CampoEtiquetas({
   valor,
   onChange,
@@ -216,7 +216,8 @@ export function CampoEtiquetas({
   sugestoes?: string[]
 }) {
   const [nova, setNova] = useState("")
-  const opcoes = [...new Set(["iPhone", ...sugestoes, ...valor])]
+  const usadas = useEtiquetasUsadas()
+  const opcoes = [...new Set(["iPhone", ...sugestoes, ...(usadas.data ?? []), ...valor])]
   const alternar = (e: string) => onChange(valor.includes(e) ? valor.filter((x) => x !== e) : [...valor, e])
   return (
     <div className="flex flex-wrap items-center gap-1.5">

@@ -68,6 +68,22 @@ export function useSalvarCartao() {
   })
 }
 
+/** Todas as etiquetas já usadas, das mais usadas para as menos (para oferecer em qualquer registro) */
+export function useEtiquetasUsadas() {
+  return useQuery({
+    queryKey: ["etiquetas-usadas"],
+    placeholderData: () => lerCache<string[]>("etiquetas-usadas"),
+    queryFn: async () => {
+      const r = await db().from("transacoes").select("etiquetas").neq("etiquetas", "{}").limit(5000)
+      if (r.error) throw r.error
+      const conta = new Map<string, number>()
+      for (const t of (r.data ?? []) as { etiquetas: string[] | null }[]) for (const e of t.etiquetas ?? []) conta.set(e, (conta.get(e) ?? 0) + 1)
+      return gravarCache("etiquetas-usadas", [...conta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([e]) => e))
+    },
+    staleTime: 60 * 1000,
+  })
+}
+
 export function useCategorias(tipo: "receita" | "despesa") {
   return useQuery({
     queryKey: ["categorias", tipo],

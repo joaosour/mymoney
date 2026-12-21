@@ -2,13 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Classificar: nível e tipo antes da lista de categorias",
+    "titulo": "Etiquetas: todas as já usadas aparecem para marcar; na Classificar, antes da categoria",
     "itens": [
-      "A lista de categorias (longa) passa a vir depois do nível e do tipo, no formulário e na barra \"Classificar agora\"."
+      "O campo de etiquetas só oferecia \"iPhone\" e as do próprio registro; agora busca todas as etiquetas já usadas (das mais usadas para as menos), em todas as telas.",
+      "Classificar: ordem nível, tipo, etiquetas e depois a categoria."
     ]
   },
   {
-    "hash": "14294f8",
+    "hash": "876c93e",
+    "data": "2026-12-20",
+    "titulo": "Etiquetas: todas as já usadas aparecem para marcar; na Classificar, antes da categoria",
+    "itens": [
+      "O campo de etiquetas só oferecia \"iPhone\" e as do próprio registro; agora busca todas as etiquetas já usadas (das mais usadas para as menos), em todas as telas.",
+      "Classificar: ordem nível, tipo, etiquetas e depois a categoria."
+    ]
+  },
+  {
+    "hash": "187d7f6",
     "data": "2026-12-20",
     "titulo": "Classificar: nível e tipo antes da lista de categorias",
     "itens": [

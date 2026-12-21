@@ -417,6 +417,13 @@ export function ClassificarPage() {
                 />
               )}
 
+              {mostra("etiquetas") && (
+                <div className="grid gap-2">
+                  <Label>Etiquetas</Label>
+                  <CampoEtiquetas valor={form.etiquetas} onChange={(v) => setForm({ ...form, etiquetas: v })} />
+                </div>
+              )}
+
               {mostra("categoria") && (
                 <div className="grid gap-2">
                   <Label>Categoria</Label>
@@ -438,13 +445,6 @@ export function ClassificarPage() {
                     value={form.observacao}
                     onChange={(e) => setForm({ ...form, observacao: e.target.value })}
                   />
-                </div>
-              )}
-
-              {mostra("etiquetas") && (
-                <div className="grid gap-2">
-                  <Label>Etiquetas</Label>
-                  <CampoEtiquetas valor={form.etiquetas} onChange={(v) => setForm({ ...form, etiquetas: v })} />
                 </div>
               )}
 

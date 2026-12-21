@@ -25,7 +25,7 @@ export const NOMES_CAMPO: Record<CampoClassificacao, string> = {
   data: "Data",
   valor: "Valor",
 }
-export const ORDEM_CAMPOS: CampoClassificacao[] = ["nome", "nivel", "tipo", "categoria", "observacao", "entidade", "etiquetas", "data", "valor"]
+export const ORDEM_CAMPOS: CampoClassificacao[] = ["nome", "nivel", "tipo", "etiquetas", "categoria", "observacao", "entidade", "data", "valor"]
 const ORDEM = ORDEM_CAMPOS
 
 /** Formulário do "modo de classificação" — usado no botão da tela e em Configurações. */
