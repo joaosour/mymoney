@@ -2,16 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Classificar: escolher no topo o que classificar e passar só marcando o nível",
+    "titulo": "Classificar: ao trocar de registro, ele aparece no topo e a barra fica acima",
     "itens": [
-      "Barra \"Classificar agora\" na própria tela: liga e desliga os campos (nome, categoria, nível, tipo, observação...) e escolhe a fila (sem categoria, sem nível ou todas).",
-      "Campos novos Nível e Tipo (orçamento), com \"Da categoria\"; fila \"Sem nível\" com os gastos pessoais sem nível escolhido.",
-      "Com só o nível (ou só o tipo) marcado, tocar já salva e vai para o próximo.",
-      "Numa compra parcelada, o nível vale para todas as parcelas."
+      "Próximo e anterior rolam até o registro ficar logo abaixo do cabeçalho; a barra \"Classificar agora\" fica acima, fora da vista, e volta rolando para cima.",
+      "Altura mínima no registro para sempre sobrar rolagem, mesmo com poucos campos."
     ]
   },
   {
-    "hash": "bcce202",
+    "hash": "e190a30",
+    "data": "2026-12-20",
+    "titulo": "Classificar: ao trocar de registro, ele aparece no topo e a barra fica acima",
+    "itens": [
+      "Próximo e anterior rolam até o registro ficar logo abaixo do cabeçalho; a barra \"Classificar agora\" fica acima, fora da vista, e volta rolando para cima.",
+      "Altura mínima no registro para sempre sobrar rolagem, mesmo com poucos campos."
+    ]
+  },
+  {
+    "hash": "6a2d3f8",
     "data": "2026-12-20",
     "titulo": "Classificar: escolher no topo o que classificar e passar só marcando o nível",
     "itens": [

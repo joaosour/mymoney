@@ -87,7 +87,7 @@ export function FormConfigClassificacao({ onSalvo }: { onSalvo?: () => void }) {
       </div>
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="cl-topo" className="font-normal">
-          Voltar ao topo da tela ao salvar
+          Ao trocar de registro, mostrar o registro no topo (a barra "Classificar agora" fica acima)
         </Label>
         <Switch id="cl-topo" checked={c.rolarAoTopo ?? true} onCheckedChange={(v) => setC({ ...c, rolarAoTopo: v })} />
       </div>

@@ -369,6 +369,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Modo lista para marcar várias e mudar a categoria de uma vez",
       "Classificar agora: marque no topo o que quer classificar (nome, categoria, nível, tipo...) e a fila (sem categoria, sem nível ou todas)",
       "Só o nível (ou só o tipo) marcado: tocar no nível já salva e passa para o próximo gasto",
+      "Ao ir para o próximo ou o anterior, o registro aparece logo abaixo do cabeçalho; a barra Classificar agora fica acima (rolando para cima ela volta)",
     ],
   },
   {

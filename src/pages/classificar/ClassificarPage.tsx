@@ -22,7 +22,7 @@ import { dataLonga, dataMedia, ehDataValida, hojeISO, primeiroDiaDoMes, somarDia
 import { formatarMoeda } from "@/lib/format"
 import type { Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import { rolarParaTopo, useTecladoAberto } from "@/lib/rolagem"
+import { areaDeRolagem, useTecladoAberto } from "@/lib/rolagem"
 import { formatarHora } from "@/lib/hora"
 
 import { ConfigClassificacaoDialog, ORDEM_CAMPOS } from "./ConfigClassificacao"
@@ -147,6 +147,7 @@ export function ClassificarPage() {
   const salvando = atualizarItem.isPending || atualizarLanc.isPending
   const mostra = (c: (typeof cfg.campos)[number]) => cfg.campos.includes(c)
   const nomeRef = useRef<HTMLInputElement>(null)
+  const registroRef = useRef<HTMLFormElement>(null)
   const tecladoAberto = useTecladoAberto()
 
   async function salvar(f: Form | null = form): Promise<boolean> {
@@ -203,9 +204,14 @@ export function ClassificarPage() {
   async function ir(delta: number, f?: Form) {
     if (!(await salvar(f))) return
     setIndice((i) => Math.max(0, Math.min((fila?.length ?? 0), i + delta)))
-    // Próximo registro começa do topo (opção em Configurar classificação)
-    if (cfg.rolarAoTopo ?? true) rolarParaTopo(true)
-    requestAnimationFrame(() => nomeRef.current?.focus({ preventScroll: true }))
+    // O próximo registro aparece logo abaixo do cabeçalho: a barra "Classificar agora" fica acima,
+    // fora da vista (rolando para cima ela volta). Opção em Configurar classificação.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (cfg.rolarAoTopo ?? true) rolarAteORegistro(registroRef.current)
+        nomeRef.current?.focus({ preventScroll: true })
+      }),
+    )
   }
 
   const cartao = atual?.cartao_id ? cartoes.data?.find((c) => c.id === atual.cartao_id) : undefined
@@ -323,6 +329,7 @@ export function ClassificarPage() {
         </Card>
       ) : atual && form ? (
         <form
+          ref={registroRef}
           onSubmit={(e) => {
             e.preventDefault()
             void ir(cfg.avancarAoSalvar ? 1 : 0)
@@ -340,7 +347,8 @@ export function ClassificarPage() {
               campos[k + 1].focus()
             }
           }}
-          className="grid gap-4"
+          // Altura mínima: sobra rolagem para o registro subir até o cabeçalho mesmo com poucos campos
+          className="grid min-h-[calc(100dvh-9rem)] content-start gap-4"
         >
           <Card className="gap-0 py-0">
             {/* Cabeçalho na cor do tipo: verde = entrada (receita/estorno), vermelho = despesa */}
@@ -483,6 +491,16 @@ export function ClassificarPage() {
       <ConfigClassificacaoDialog aberto={configAberta} onFechar={() => setConfigAberta(false)} />
     </>
   )
+}
+
+/** Rola a tela até o registro ficar logo abaixo do cabeçalho fixo da página */
+function rolarAteORegistro(el: HTMLElement | null) {
+  const area = areaDeRolagem()
+  if (!area || !el) return
+  const cabecalho = area.querySelector<HTMLElement>("header.sticky")
+  const alto = cabecalho ? cabecalho.getBoundingClientRect().bottom - area.getBoundingClientRect().top : 0
+  const destino = area.scrollTop + el.getBoundingClientRect().top - area.getBoundingClientRect().top - alto - 8
+  area.scrollTo({ top: Math.max(0, destino), behavior: "smooth" })
 }
 
 /** Só o nível (ou só o tipo) marcado: tocar já salva e passa para o próximo */
