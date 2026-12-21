@@ -403,14 +403,7 @@ export function ClassificarPage() {
                 </div>
               )}
 
-              {mostra("categoria") && (
-                <div className="grid gap-2">
-                  <Label>Categoria</Label>
-                  <ChipsCategoria key={atual.id} tipo={atual.natureza === "receita" ? "receita" : "despesa"} valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} />
-                </div>
-              )}
-
-              {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}
+              {/* Nível e tipo primeiro (são curtos); a lista de categorias, que é longa, vem depois */}
               {(mostra("nivel") || mostra("tipo")) && (
                 <CamposOrcamento
                   item={{ ...atual, entidade: form.entidade, etiquetas: form.etiquetas }}
@@ -422,6 +415,13 @@ export function ClassificarPage() {
                     if (soOrcamento(cfg.campos)) void ir(1, novo)
                   }}
                 />
+              )}
+
+              {mostra("categoria") && (
+                <div className="grid gap-2">
+                  <Label>Categoria</Label>
+                  <ChipsCategoria key={atual.id} tipo={atual.natureza === "receita" ? "receita" : "despesa"} valor={form.categoria_id} onChange={(v) => setForm({ ...form, categoria_id: v })} />
+                </div>
               )}
 
               {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}

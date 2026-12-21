@@ -2,15 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Orçamento: tipo e nível por cor (botão marcado e etiquetas)",
+    "titulo": "Classificar: nível e tipo antes da lista de categorias",
     "itens": [
-      "\"Da categoria\" marcado agora fica na cor do nível/tipo que a categoria dá.",
-      "Comum ganhou cor própria (antes era cinza e parecia desmarcado).",
-      "Etiquetas coloridas de tipo e nível no cabeçalho do registro na Classificar, nos detalhes do lançamento e no bloco \"No orçamento\" ao lançar."
+      "A lista de categorias (longa) passa a vir depois do nível e do tipo, no formulário e na barra \"Classificar agora\"."
     ]
   },
   {
-    "hash": "b14ffa1",
+    "hash": "14294f8",
+    "data": "2026-12-20",
+    "titulo": "Classificar: nível e tipo antes da lista de categorias",
+    "itens": [
+      "A lista de categorias (longa) passa a vir depois do nível e do tipo, no formulário e na barra \"Classificar agora\"."
+    ]
+  },
+  {
+    "hash": "ee28a89",
     "data": "2026-12-20",
     "titulo": "Orçamento: tipo e nível por cor (botão marcado e etiquetas)",
     "itens": [

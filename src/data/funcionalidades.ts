@@ -372,6 +372,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Ao ir para o próximo ou o anterior, o registro aparece logo abaixo do cabeçalho; a barra Classificar agora fica acima (rolando para cima ela volta)",
       "No cabeçalho do registro: categoria e subcategoria dele, ou \"Sem categoria\" / \"sem subcategoria\" (e \"não salvo\" ao trocar)",
       "Tipo e nível por cor: o botão marcado (inclusive \"Da categoria\") fica na cor dele, os outros sem cor; etiquetas coloridas no cabeçalho do registro e nos detalhes",
+      "Ordem dos campos: nível e tipo vêm antes da lista de categorias (que é longa)",
     ],
   },
   {
