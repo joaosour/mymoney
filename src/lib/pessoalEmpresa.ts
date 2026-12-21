@@ -5,6 +5,7 @@ import { useMemo } from "react"
 
 import { useCartoes } from "@/lib/api"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import { useReservasOrcamento } from "@/lib/api-orcamento"
 import { somarDias } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { ehEmpresa } from "@/lib/modo"
@@ -179,10 +180,11 @@ export function useResumoPessoalEmpresa(hoje: string, fim: string, simulacoes: S
   const { desde, ate } = periodoNecessario(todas, hoje, fim)
   const lancamentos = useLancamentos(desde, ate, null, { semModo: true })
   const faturas = useFaturasAPagar(desde, ate, { semModo: true })
+  const reservas = useReservasOrcamento(fim)
   return useMemo(() => {
     const banco = bancosPadrao(todas)
     if (!lancamentos.data || !faturas.data || !banco.pessoal || !banco.empresa || banco.pessoal.id === banco.empresa.id) return null
-    const movs = movimentosDe(lancamentos.data, faturas.data, contaPagadora(cartoes.data ?? [], todas))
+    const movs = movimentosDe([...lancamentos.data, ...reservas], faturas.data, contaPagadora(cartoes.data ?? [], todas))
     const dias = simular(movs, banco as Record<Uso, Conta>, hoje, fim, true, [])
     // As vendas previstas não mudam o alerta (ainda não aconteceram); só dizem se cobririam
     const entradas = entradasDe(simulacoes).filter((e) => e.data >= hoje && e.data <= fim)
@@ -196,5 +198,5 @@ export function useResumoPessoalEmpresa(hoje: string, fim: string, simulacoes: S
       resumo[u] = { banco: banco[u]!, menor, alerta, comVendas: comVendas ? { cobre: !comVendas.some((d) => d.alertas.some((a) => a.uso === u)), total } : null }
     }
     return resumo
-  }, [lancamentos.data, faturas.data, cartoes.data, todas, hoje, fim, simulacoes])
+  }, [lancamentos.data, reservas, faturas.data, cartoes.data, todas, hoje, fim, simulacoes])
 }

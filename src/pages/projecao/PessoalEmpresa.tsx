@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch"
 import { useCartoes } from "@/lib/api"
 import { emEstoque, useProdutosBrick } from "@/lib/api-brick"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import { useReservasOrcamento } from "@/lib/api-orcamento"
 import { nomeDoItem, usePedidos } from "@/lib/api-pedidos"
 import { dataCurta, ehDataValida, hojeISO, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
@@ -65,6 +66,7 @@ export function PessoalEmpresa({
   const { desde, ate } = periodoNecessario(todas, hoje, fimPedido)
   const lancamentos = useLancamentos(desde, ate, null, { semModo: true })
   const faturas = useFaturasAPagar(desde, ate, { semModo: true })
+  const reservas = useReservasOrcamento(fimPedido)
 
   // Trocou de mês: enquanto os dados dele não chegam, a tela continua com o período anterior inteiro
   // (dados e data final juntos, para a conta nunca misturar os dois). Trocar pelo esqueleto encolhia
@@ -80,10 +82,10 @@ export function PessoalEmpresa({
   // Simulação sem vendas (para achar o prazo) e com as vendas marcadas
   const base = useMemo(() => {
     if (!dados || !banco.pessoal || !banco.empresa || banco.pessoal.id === banco.empresa.id) return null
-    const movs = movimentosDe(dados.lancamentos, dados.faturas, contaPagadora(cartoes.data ?? [], todas))
+    const movs = movimentosDe([...dados.lancamentos, ...reservas], dados.faturas, contaPagadora(cartoes.data ?? [], todas))
     return { movs }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dados?.lancamentos, dados?.faturas, cartoes.data, todas, banco.pessoal?.id, banco.empresa?.id])
+  }, [dados?.lancamentos, dados?.faturas, reservas, cartoes.data, todas, banco.pessoal?.id, banco.empresa?.id])
 
   const semVenda = useMemo(() => (base ? simular(base.movs, banco as Record<Uso, Conta>, hoje, fim, comRepasse, []) : null), [base, banco.pessoal?.id, banco.empresa?.id, hoje, fim, comRepasse]) // eslint-disable-line react-hooks/exhaustive-deps
   const primeiroAlertaEmpresa = semVenda?.find((d) => d.alertas.some((a) => a.uso === "empresa"))?.data

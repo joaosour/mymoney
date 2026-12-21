@@ -38,6 +38,7 @@ import {
   ORCAMENTO_PADRAO,
   ORDEM_PADRAO,
   ordenarOrcamento,
+  reservasDoMes,
   TIPOS,
   TIPOS_GASTO,
   valorDoOrcamento,
@@ -45,14 +46,15 @@ import {
   type ConfigOrcamento,
   type NivelGasto,
   type OrdemOrcamento,
+  type ReservaCfg,
   type Simulacao,
   type TipoGasto,
 } from "@/lib/orcamento"
 import { nomeDe, type Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import { buscarGastos, buscarRenda, type Linha } from "./dados"
+import { buscarGastos, buscarRenda, contaPadraoReserva, type Linha } from "@/lib/api-orcamento"
 import { EventuaisDialog } from "./EventuaisDialog"
-import { BarraSimples, Falta, ListaCategorias, OrdenarLista } from "./ListaCategorias"
+import { BarraSimples, Falta, ListaCategorias, OrdenarLista, type InfoReservas } from "./ListaCategorias"
 import { CardSimulacao } from "./Simulacao"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
@@ -90,7 +92,19 @@ export function OrcamentoPage() {
     salvar.mutate({ chave: "orcamento", valor: novo })
     if (aviso) toast.success(aviso)
   }
-  function salvarLimite(id: string, valor: number, soEsteMes: boolean) {
+  // Reservas na projeção: o que falta de cada limite marcado, no mês visto
+  const infoReservas: InfoReservas = useMemo(() => {
+    const hoje = hojeISO()
+    const doMes = reservasDoMes({ gastos: gastos.data ?? [], categorias: categorias.data ?? [], cfg, mes: mes.slice(0, 7), hoje })
+    return {
+      cfg: cfg.reservas ?? {},
+      doMes: new Map(doMes.map((r) => [r.categoriaId, r])),
+      mesPassado: mes.slice(0, 7) < hoje.slice(0, 7),
+      contas: contas.data ?? [],
+      contaPadrao: contaPadraoReserva(contas.data ?? []),
+    }
+  }, [gastos.data, categorias.data, cfg, mes, contas.data])
+  function salvarLimite(id: string, valor: number, soEsteMes: boolean, reserva: ReservaCfg | null) {
     const chave = mes.slice(0, 7)
     const meses = { ...cfg.meses }
     if (soEsteMes) meses[chave] = { ...(meses[chave] ?? {}), [id]: valor }
@@ -105,8 +119,12 @@ export function OrcamentoPage() {
       if (valor > 0) padrao[id] = valor
       else delete padrao[id]
     }
+    const reservas = { ...(cfg.reservas ?? {}) }
+    if (reserva) reservas[id] = reserva
+    else delete reservas[id]
     const nome = categorias.data?.find((c) => c.id === id)?.nome ?? "categoria"
-    salvarCfg({ ...cfg, padrao, meses }, valor > 0 ? `Limite de ${nome}: ${formatarMoeda(valor)}${soEsteMes ? " só neste mês" : " por mês"}` : `${nome} sem limite`)
+    const aviso = valor > 0 ? `Limite de ${nome}: ${formatarMoeda(valor)}${soEsteMes ? " só neste mês" : " por mês"}${reserva ? ", reservado na projeção" : ""}` : `${nome} sem limite`
+    salvarCfg({ ...cfg, padrao, meses, reservas }, aviso)
   }
   const alternarGasto = (id: string) =>
     setSim((s) => {
@@ -258,6 +276,7 @@ export function OrcamentoPage() {
             onAlternarGasto={alternarGasto}
             onSalvarLimite={salvarLimite}
             nomeMes={nomeCompetencia(mes)}
+            reservas={infoReservas}
           />
           {r.fora > 0 && (
             <p className="px-1 text-[11px] text-muted-foreground">
@@ -432,6 +451,9 @@ function EditarOrcamento({
 
   function salvar() {
     const limpo = Object.fromEntries(Object.entries(valores).filter(([id, v]) => v > 0 && !classe(id).fora))
+    // Os limites das subcategorias (editados na lista) continuam como estão
+    const ehRaiz = new Set(raizes.map((c) => c.id))
+    const dasSubs = (o: Record<string, number> | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => !ehRaiz.has(id)))
     const base: ConfigOrcamento = {
       ...cfg,
       categorias: classes,
@@ -440,11 +462,12 @@ function EditarOrcamento({
       maxNivel,
       resolvidas: classesResolvidas(categorias, classes),
     }
-    if (soEsteMes) onSalvar({ ...base, meses: { ...cfg.meses, [chave]: Object.fromEntries(raizes.map((c) => [c.id, valores[c.id] ?? 0])) } })
+    if (soEsteMes) onSalvar({ ...base, meses: { ...cfg.meses, [chave]: { ...dasSubs(cfg.meses?.[chave]), ...Object.fromEntries(raizes.map((c) => [c.id, valores[c.id] ?? 0])) } } })
     else {
       const meses = { ...cfg.meses }
       delete meses[chave]
-      onSalvar({ ...base, padrao: limpo, meses })
+      if (cfg.meses?.[chave] && Object.keys(dasSubs(cfg.meses[chave])).length) meses[chave] = dasSubs(cfg.meses[chave])
+      onSalvar({ ...base, padrao: { ...dasSubs(cfg.padrao), ...limpo }, meses })
     }
   }
 

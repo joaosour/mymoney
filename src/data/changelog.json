@@ -2,19 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Orçamento: subcategorias, ordenação, limite na lista, eventuais e simulação",
+    "titulo": "Orçamento: limite na subcategoria e reserva na projeção",
     "itens": [
-      "Cada categoria abre as subcategorias (por valor) e cada sub abre os gastos; gastos direto na categoria mãe ficam em \"Sem subcategoria\".",
-      "Corrige o valor estourando a largura ao abrir uma categoria no celular.",
-      "Lápis na lista para editar o limite da categoria (todo mês ou só este mês).",
-      "Ordenação salva: categorias por valor, nome, mais recente, limite ou % do limite; subcategorias e gastos por valor, nome ou data.",
-      "Card dos eventuais abre uma janela: o que foi no mês por categoria, média dos últimos 6 meses com sugestão de cota e \"É comum\" para o que se repete.",
-      "Simular cortes: tirar níveis, os eventuais ou gastos escolhidos e ver o antes e o depois do gasto e da sobra, sem gravar nada.",
-      "Testes do cálculo: subcategorias, simulação e ordenação."
+      "Limite também na subcategoria (lápis na linha); a mãe sem limite próprio usa a soma das subs; \"Configurar\" mantém os limites das subs.",
+      "\"Reservar na projeção\" (dia e conta): a Projeção, o Início e o Pessoal × Empresa tiram só o que falta gastar do limite no mês, contando também os previstos da categoria; mês passado não tem reserva. Tocar na reserva abre o Orçamento.",
+      "Busca dos gastos do orçamento movida para lib/api-orcamento.",
+      "Testes do cálculo da reserva e do limite na subcategoria."
     ]
   },
   {
-    "hash": "edf914b",
+    "hash": "6599e1f",
+    "data": "2026-12-20",
+    "titulo": "Orçamento: limite na subcategoria e reserva na projeção",
+    "itens": [
+      "Limite também na subcategoria (lápis na linha); a mãe sem limite próprio usa a soma das subs; \"Configurar\" mantém os limites das subs.",
+      "\"Reservar na projeção\" (dia e conta): a Projeção, o Início e o Pessoal × Empresa tiram só o que falta gastar do limite no mês, contando também os previstos da categoria; mês passado não tem reserva. Tocar na reserva abre o Orçamento.",
+      "Busca dos gastos do orçamento movida para lib/api-orcamento.",
+      "Testes do cálculo da reserva e do limite na subcategoria."
+    ]
+  },
+  {
+    "hash": "9eba14c",
     "data": "2026-12-20",
     "titulo": "Orçamento: subcategorias, ordenação, limite na lista, eventuais e simulação",
     "itens": [

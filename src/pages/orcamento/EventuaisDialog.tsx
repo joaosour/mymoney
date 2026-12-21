@@ -13,7 +13,7 @@ import { formatarMoeda } from "@/lib/format"
 import { mesDoGasto, montarOrcamento, type ConfigOrcamento } from "@/lib/orcamento"
 import { nomeDe, type Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import { buscarGastos, type Gasto } from "./dados"
+import { buscarGastos, type Gasto } from "@/lib/api-orcamento"
 import { BarraSimples, Falta } from "./ListaCategorias"
 
 const r2 = (v: number) => Math.round(v * 100) / 100

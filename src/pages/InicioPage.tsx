@@ -47,6 +47,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCartoes, useRaizesDeCategoria } from "@/lib/api"
 import { useFaturasPeriodo } from "@/lib/api-inicio"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import { ehReservaOrcamento, useReservasOrcamento } from "@/lib/api-orcamento"
 import {
   compras,
   dataEfetiva,
@@ -175,6 +176,7 @@ function Painel({
 
   const lancamentos = useLancamentos(desde, ate)
   const faturasAPagar = useFaturasAPagar(desde, ate)
+  const reservas = useReservasOrcamento(ate)
   const cartoes = useCartoes()
   // Até 24 meses à frente: as parcelas futuras também ocupam o limite do cartão
   const faturas = useFaturasPeriodo(somarMeses(inicioMes, -2), somarMeses(inicioMes, 24))
@@ -211,7 +213,8 @@ function Painel({
   // ---------- Saldo e projeção ----------
   const indicadores = useMemo(() => {
     if (!lancamentos.data || !faturasAPagar.data) return null
-    const movs = movimentosDe(lancamentos.data, faturasAPagar.data, contaPagadora(cartoes.data ?? [], contas))
+    // Com as reservas do orçamento (o que falta gastar dos limites marcados)
+    const movs = movimentosDe([...lancamentos.data, ...reservas], faturasAPagar.data, contaPagadora(cartoes.data ?? [], contas))
     const dia = (d: string, opcoes?: { somenteConfirmados?: boolean }) => projetarContas(contas, movs, d, d, opcoes)[0]?.saldo ?? NaN
     const proximos = projetarContas(contas, movs, hoje, horizonte)
     const porConta = contas.map((c) => ({
@@ -244,7 +247,7 @@ function Painel({
       vencendo,
       porConta,
     }
-  }, [lancamentos.data, faturasAPagar.data, cartoes.data, contas, hoje, horizonte, fimMes])
+  }, [lancamentos.data, reservas, faturasAPagar.data, cartoes.data, contas, hoje, horizonte, fimMes])
 
   // ---------- Gastos do mês ----------
   const gastos = useMemo(() => {
@@ -710,7 +713,7 @@ function Painel({
         <ProximosDias
           itens={indicadores?.vencendo ?? null}
           hoje={hoje}
-          onAbrir={(m) => (m.tipo === "fatura" ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia)) : setAberto(m.item))}
+          onAbrir={(m) => (m.tipo === "fatura" ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia)) : ehReservaOrcamento(m.item) ? navigate("/orcamento") : setAberto(m.item))}
         />
       </>
     ),

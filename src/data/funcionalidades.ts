@@ -303,6 +303,8 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Ordenar a lista: categorias por valor, nome, mais recente, limite ou % do limite; subcategorias e gastos por valor, nome ou data",
       "Card dos eventuais abre a lista do mês por categoria, a média dos últimos meses com sugestão de cota (Usar/Salvar) e \"É comum\" para o que se repete todo mês",
       "Simular cortes: tirar níveis (ex.: sem C), os eventuais ou gastos escolhidos e ver o gasto e a sobra de antes e depois; não grava nada",
+      "Limite também na subcategoria (lápis na linha dela); a mãe sem limite próprio usa a soma das subs",
+      "Reservar na projeção: o limite de uma categoria ou sub (ex.: combustível R$ 120) entra na Projeção, no Início e no Pessoal × Empresa como previsto, mas só o que falta gastar no mês (gastou R$ 100 = reserva de R$ 20; gastou tudo, some); escolhe o dia e a conta; mês passado nunca tem reserva; substitui a recorrência de valor variável",
       "Se os gastos do mês não carregarem, aparece o aviso com o motivo e \"Tentar de novo\" (em vez de tudo zerado)",
       "O aviso de orçamento (notificação) segue a mesma regra: só o pessoal e só o fixo + comum",
       "Tipo e nível já no lançamento (conta e cartão, em Opções → No orçamento), nos detalhes do registro e na Classificar; vazio = o da categoria",

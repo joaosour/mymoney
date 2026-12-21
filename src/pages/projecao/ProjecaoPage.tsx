@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useContas, useFaturasAPagar, useLancamentos } from "@/lib/api-lancamentos"
+import { ehReservaOrcamento, useReservasOrcamento } from "@/lib/api-orcamento"
 import { dataCurta, dataLonga, ehDataValida, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import {
@@ -113,10 +114,12 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
   // A conta inteira (sem o modo Pessoal/Empresa): o saldo do banco é um só
   const lancamentos = useLancamentos(desde, ate, contaId, { semModo: true })
   const faturas = useFaturasAPagar(desde, ate, { semModo: true })
+  // Reservas do orçamento: o que falta gastar dos limites marcados (combustível, mercado...)
+  const reservas = useReservasOrcamento(fimDoMes)
 
   const [dias, saldoReal] = useMemo((): [Dia[], Map<string, number>] => {
     if (!lancamentos.data || !faturas.data) return [[], new Map()]
-    const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDaVisao(lancamentos.data, faturas.data, iphone, cartoes.data ?? [], contas), ...simulacoes.map(movimentoDaSimulacao)].sort(
+    const movs: (Movimento | MovimentoSimulado)[] = [...movimentosDaVisao([...lancamentos.data, ...reservas], faturas.data, iphone, cartoes.data ?? [], contas), ...simulacoes.map(movimentoDaSimulacao)].sort(
       (a, b) => a.data.localeCompare(b.data),
     )
     const base = contasDaVisao(selecionadas, iphone)
@@ -124,7 +127,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
     // Real: só o que já foi confirmado (sem os previstos/pendentes)
     const real = projetarContas(base, movs, mes, fimDoMes, { somenteConfirmados: true })
     return [previsto, new Map(real.map((d) => [d.data, d.saldo]))]
-  }, [selecionadas, contas, cartoes.data, lancamentos.data, faturas.data, mes, fimDoMes, somenteConfirmados, iphone, simulacoes])
+  }, [selecionadas, contas, cartoes.data, lancamentos.data, reservas, faturas.data, mes, fimDoMes, somenteConfirmados, iphone, simulacoes])
 
   const validos = dias.filter((d) => !Number.isNaN(d.saldo))
   const resumo = useMemo(() => {
@@ -465,7 +468,9 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                                 ? navigate(linkFatura(m.fatura.cartao_id, m.fatura.competencia))
                                 : m.tipo === "simulacao"
                                   ? setSimulando(m.sim)
-                                  : setDetalhe(m.item)
+                                  : ehReservaOrcamento(m.item)
+                                    ? navigate("/orcamento")
+                                    : setDetalhe(m.item)
                             }
                             className={cn(
                               "flex w-full min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/70 active:bg-muted",
@@ -484,7 +489,7 @@ function ProjecaoDasContas({ contas }: { contas: Conta[] }) {
                           {m.tipo === "simulacao" ? (
                             <span className="shrink-0 text-[10px] text-violet-300">simulação</span>
                           ) : (
-                            m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">previsto</span>
+                            m.previsto && <span className="shrink-0 text-[10px] text-muted-foreground">{m.tipo === "lancamento" && ehReservaOrcamento(m.item) ? "reserva" : "previsto"}</span>
                           )}
                           <span className={cn("shrink-0 whitespace-nowrap tabular-nums", m.entrada ? "text-emerald-400" : "text-rose-400")}>
                             {m.entrada ? "+" : "−"} {formatarMoeda(m.valor)}

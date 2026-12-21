@@ -1,21 +1,29 @@
 // Lista do Orçamento: cada categoria abre as subcategorias, e cada sub abre os gastos dela.
-// - O limite da categoria se edita ali mesmo (lápis), para todo mês ou só este mês.
+// - O limite da categoria (ou da subcategoria) se edita ali mesmo (lápis), para todo mês ou só este
+//   mês, e pode reservar na projeção o que ainda falta gastar dele.
 // - Na simulação, cada gasto tem um botão para tirá-lo da conta (fica riscado).
 import { useState } from "react"
-import { ArrowUpDownIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, PencilIcon } from "lucide-react"
+import { ArrowUpDownIcon, CalendarClockIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, PencilIcon } from "lucide-react"
 
 import { BotaoOpcao, COR_NIVEL, COR_TIPO } from "@/components/OrcamentoDoGasto"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { NIVEIS, NOMES_ORDEM, TIPOS, subDireta, type ItemOrcamento, type LinhaOrcamento, type OrdemCategorias, type OrdemLista, type OrdemOrcamento, type SubOrcamento } from "@/lib/orcamento"
-import { nomeDe } from "@/lib/tipos"
+import { NIVEIS, NOMES_ORDEM, TIPOS, subDireta, type ItemOrcamento, type LinhaOrcamento, type OrdemCategorias, type OrdemLista, type OrdemOrcamento, type ReservaCfg, type ReservaDoMes, type SubOrcamento } from "@/lib/orcamento"
+import { nomeDe, type Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
-import type { Gasto, Linha } from "./dados"
+import type { Gasto, Linha } from "@/lib/api-orcamento"
 
 type L = LinhaOrcamento<Gasto>
 type I = ItemOrcamento<Gasto>
+
+/** O que a lista sabe das reservas: a configuração e o cálculo do mês visto (vazio = limite já gasto) */
+export type InfoReservas = { cfg: Record<string, ReservaCfg>; doMes: Map<string, ReservaDoMes>; mesPassado: boolean; contas: Conta[]; contaPadrao: string | null }
+export type SalvarLimite = (categoriaId: string, valor: number, soEsteMes: boolean, reserva: ReservaCfg | null) => void
 
 export function ListaCategorias({
   linhas,
@@ -25,14 +33,16 @@ export function ListaCategorias({
   onAlternarGasto,
   onSalvarLimite,
   nomeMes,
+  reservas,
 }: {
   linhas: L[]
   nomeConta: (t: Linha) => string
   onMexer: (t: Linha) => void
   simulando: boolean
   onAlternarGasto: (id: string) => void
-  onSalvarLimite: (categoriaId: string, valor: number, soEsteMes: boolean) => void
+  onSalvarLimite: SalvarLimite
   nomeMes: string
+  reservas: InfoReservas
 }) {
   const [aberta, setAberta] = useState<string | null>(null)
   const [subsAbertas, setSubsAbertas] = useState<Set<string>>(new Set())
@@ -72,6 +82,7 @@ export function ListaCategorias({
                   {l.eventual !== 0 && <span className="text-orange-300">+ {formatarMoeda(l.eventual)} eventual</span>}
                   {l.previstoPendente > 0 && <span className="text-amber-300">{formatarMoeda(l.previstoPendente)} previsto</span>}
                   {l.orcado > 0 ? <Falta orcado={l.orcado} usado={l.previsivel} /> : l.id !== "__sem__" && <span>sem limite</span>}
+                  <SeloReserva id={l.id} reservas={reservas} />
                   <ChevronDownIcon className={cn("ml-auto size-3.5 transition-transform", abre && "rotate-180")} />
                 </div>
               </button>
@@ -92,9 +103,12 @@ export function ListaCategorias({
                 nome={l.nome}
                 atual={l.orcado}
                 nomeMes={nomeMes}
+                reserva={reservas.cfg[l.id] ?? null}
+                contas={reservas.contas}
+                contaPadrao={reservas.contaPadrao}
                 onCancelar={() => setEditando(null)}
-                onSalvar={(v, soMes) => {
-                  onSalvarLimite(l.id, v, soMes)
+                onSalvar={(v, soMes, r) => {
+                  onSalvarLimite(l.id, v, soMes, r)
                   setEditando(null)
                 }}
               />
@@ -119,6 +133,14 @@ export function ListaCategorias({
                         onMexer={onMexer}
                         simulando={simulando}
                         onAlternar={onAlternarGasto}
+                        reservas={reservas}
+                        editando={editando === s.id}
+                        onEditar={() => setEditando(editando === s.id ? null : s.id)}
+                        nomeMes={nomeMes}
+                        onSalvarLimite={(v, soMes, r) => {
+                          onSalvarLimite(s.id, v, soMes, r)
+                          setEditando(null)
+                        }}
                       />
                     ))}
                   </ul>
@@ -140,6 +162,11 @@ function LinhaSub({
   onMexer,
   simulando,
   onAlternar,
+  reservas,
+  editando,
+  onEditar,
+  nomeMes,
+  onSalvarLimite,
 }: {
   s: SubOrcamento<Gasto>
   aberta: boolean
@@ -148,21 +175,55 @@ function LinhaSub({
   onMexer: (t: Linha) => void
   simulando: boolean
   onAlternar: (id: string) => void
+  reservas: InfoReservas
+  editando: boolean
+  onEditar: () => void
+  nomeMes: string
+  onSalvarLimite: (v: number, soEsteMes: boolean, r: ReservaCfg | null) => void
 }) {
   const contados = s.itens.filter((g) => !g.retirado).length
+  const direta = s.id.endsWith(":direto")
   return (
     <li className="min-w-0">
-      <button type="button" onClick={onAbrir} className="flex w-full min-w-0 items-center gap-2 bg-muted/20 px-3.5 py-2 text-left hover:bg-muted/40">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">{s.nome}</span>
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {contados} gasto{contados === 1 ? "" : "s"}
-            {s.eventual !== 0 && <span className="text-orange-300"> · {formatarMoeda(s.eventual)} eventual</span>}
+      <div className="flex min-w-0 items-center bg-muted/20">
+        <button type="button" onClick={onAbrir} className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3.5 text-left hover:bg-muted/40">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium">{s.nome}</span>
+            <span className="flex min-w-0 flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+              <span>
+                {contados} gasto{contados === 1 ? "" : "s"}
+              </span>
+              {s.eventual !== 0 && <span className="text-orange-300">{formatarMoeda(s.eventual)} eventual</span>}
+              {s.orcado > 0 && <Falta orcado={s.orcado} usado={s.previsivel} />}
+              <SeloReserva id={s.id} reservas={reservas} />
+            </span>
           </span>
-        </span>
-        <span className="shrink-0 text-sm tabular-nums">{formatarMoeda(s.total)}</span>
-        <ChevronDownIcon className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", aberta && "rotate-180")} />
-      </button>
+          <span className="shrink-0 text-right text-sm tabular-nums">
+            {formatarMoeda(s.total)}
+            {s.orcado > 0 && <span className="block text-[11px] text-muted-foreground">de {formatarMoeda(s.orcado)}</span>}
+          </span>
+          <ChevronDownIcon className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", aberta && "rotate-180")} />
+        </button>
+        {direta ? (
+          <span className="w-8 shrink-0" />
+        ) : (
+          <button type="button" aria-label={`Editar o limite de ${s.nome}`} onClick={onEditar} className="shrink-0 self-stretch px-2 text-muted-foreground hover:text-foreground">
+            <PencilIcon className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {editando && (
+        <EditarLimite
+          nome={s.nome}
+          atual={s.orcado}
+          nomeMes={nomeMes}
+          reserva={reservas.cfg[s.id] ?? null}
+          contas={reservas.contas}
+          contaPadrao={reservas.contaPadrao}
+          onCancelar={onEditar}
+          onSalvar={onSalvarLimite}
+        />
+      )}
       {aberta && <ListaGastos itens={s.itens} nomeConta={nomeConta} onMexer={onMexer} simulando={simulando} onAlternar={onAlternar} recuo />}
     </li>
   )
@@ -231,9 +292,43 @@ function ListaGastos({
   )
 }
 
-function EditarLimite({ nome, atual, nomeMes, onSalvar, onCancelar }: { nome: string; atual: number; nomeMes: string; onSalvar: (v: number, soEsteMes: boolean) => void; onCancelar: () => void }) {
+/** "reserva: R$ 20 na projeção, dia 23" (ou que o limite já foi gasto) */
+function SeloReserva({ id, reservas }: { id: string; reservas: InfoReservas }) {
+  const cfg = reservas.cfg[id]
+  if (!cfg || reservas.mesPassado) return null
+  const r = reservas.doMes.get(id)
+  return (
+    <span className="inline-flex items-center gap-1 text-sky-300">
+      <CalendarClockIcon className="size-3" />
+      {r ? `reserva ${formatarMoeda(r.falta)} na projeção (${dataCurta(r.data)})` : "reserva: limite já gasto"}
+    </span>
+  )
+}
+
+function EditarLimite({
+  nome,
+  atual,
+  nomeMes,
+  reserva,
+  contas,
+  contaPadrao,
+  onSalvar,
+  onCancelar,
+}: {
+  nome: string
+  atual: number
+  nomeMes: string
+  reserva: ReservaCfg | null
+  contas: Conta[]
+  contaPadrao: string | null
+  onSalvar: (v: number, soEsteMes: boolean, reserva: ReservaCfg | null) => void
+  onCancelar: () => void
+}) {
   const [valor, setValor] = useState<number | null>(atual || null)
   const [soMes, setSoMes] = useState(false)
+  const [reservar, setReservar] = useState(!!reserva)
+  const [dia, setDia] = useState(String(reserva?.dia ?? 25))
+  const [conta, setConta] = useState(reserva?.contaId ?? contaPadrao ?? "")
   return (
     <div className="grid gap-2 border-t bg-muted/20 px-3.5 py-3">
       <p className="text-xs font-medium">Limite de {nome} (fixo + comum)</p>
@@ -247,11 +342,48 @@ function EditarLimite({ nome, atual, nomeMes, onSalvar, onCancelar }: { nome: st
         </BotaoOpcao>
       </div>
       <p className="text-[11px] text-muted-foreground">Vazio ou zero = sem limite.</p>
+      <label className="flex items-start gap-2.5 rounded-lg border px-2.5 py-2">
+        <Switch checked={reservar} onCheckedChange={setReservar} aria-label="Reservar na projeção" className="mt-0.5" />
+        <span className="min-w-0 text-xs">
+          Reservar na projeção
+          <span className="block text-[11px] text-muted-foreground">
+            A projeção tira só o que falta gastar do limite no mês (ex.: limite de R$ 120 com R$ 100 já gastos = R$ 20). Gastou tudo, some. Sem precisar de recorrência.
+          </span>
+        </span>
+      </label>
+      {reservar && (
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
+          <div className="grid gap-1">
+            <span className="text-[11px] text-muted-foreground">Dia do mês</span>
+            <Input type="number" inputMode="numeric" min={1} max={31} value={dia} onChange={(e) => setDia(e.target.value)} aria-label="Dia da reserva" className="h-9" />
+          </div>
+          <div className="grid min-w-0 gap-1">
+            <span className="text-[11px] text-muted-foreground">Sai da conta</span>
+            <Select value={conta} onValueChange={setConta}>
+              <SelectTrigger className="h-9 w-full min-w-0" aria-label="Conta da reserva">
+                <SelectValue placeholder="Conta" />
+              </SelectTrigger>
+              <SelectContent>
+                {contas.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+      {reservar && !(valor && valor > 0) && <p className="text-[11px] text-amber-300">Sem limite não há o que reservar: informe o valor.</p>}
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCancelar}>
           Cancelar
         </Button>
-        <Button type="button" size="sm" onClick={() => onSalvar(valor ?? 0, soMes)}>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => onSalvar(valor ?? 0, soMes, reservar ? { dia: Math.min(31, Math.max(1, Math.round(Number(dia)) || 1)), contaId: conta || null } : null)}
+        >
           Salvar
         </Button>
       </div>

@@ -30,7 +30,7 @@ export const NIVEIS: Record<NivelGasto, { nome: string; desc: string; max: numbe
 export type ClasseCategoria = { tipo?: TipoGasto; nivel?: NivelGasto; fora?: boolean }
 
 export type ConfigOrcamento = {
-  /** Limite do previsível (fixo + comum) por categoria mãe, todo mês */
+  /** Limite do previsível (fixo + comum) por categoria (mãe ou sub), todo mês */
   padrao: Record<string, number>
   /** Ajuste de um mês ("2026-12") por categoria */
   meses: Record<string, Record<string, number>>
@@ -46,7 +46,12 @@ export type ConfigOrcamento = {
   resolvidas?: Record<string, Required<ClasseCategoria>>
   /** Como ordenar a lista da tela (categorias, subcategorias e gastos) */
   ordem?: Partial<OrdemOrcamento>
+  /** Categorias (mãe ou sub) cujo limite entra na projeção: só o que ainda falta gastar no mês */
+  reservas?: Record<string, ReservaCfg>
 }
+
+/** Reserva na projeção: em que dia do mês e de qual conta o que falta do limite sai */
+export type ReservaCfg = { dia: number; contaId: string | null }
 
 export type OrdemCategorias = "valor" | "nome" | "data" | "limite" | "atingido"
 export type OrdemLista = "valor" | "nome" | "data"
@@ -177,7 +182,7 @@ const SEM = "__sem__"
 export type ItemOrcamento<G> = G & { tipo: TipoGasto; nivel: NivelGasto; retirado?: boolean }
 
 /** Subcategoria dentro da linha (ou "Sem subcategoria": gastos direto na categoria mãe) */
-export type SubOrcamento<G> = { id: string; nome: string; previsivel: number; eventual: number; total: number; itens: ItemOrcamento<G>[] }
+export type SubOrcamento<G> = { id: string; nome: string; orcado: number; previsivel: number; eventual: number; total: number; itens: ItemOrcamento<G>[] }
 
 export type LinhaOrcamento<G> = {
   id: string
@@ -264,9 +269,11 @@ export function montarOrcamento<G extends GastoOrc>({
     }
     l.itens.push({ ...g, tipo, nivel })
   }
-  // Categorias com limite e sem gasto ainda também aparecem
-  for (const id of new Set([...Object.keys(cfg.padrao ?? {}), ...Object.keys(cfg.meses?.[mes.slice(0, 7)] ?? {})]))
-    if (cats.has(id) && valorDoOrcamento(cfg, mes, id) > 0 && !classeDaCategoria(id, cats, cfg.categorias).fora) linha(id)
+  // Categorias (ou subs) com limite e sem gasto ainda também aparecem
+  const comLimite = [...new Set([...Object.keys(cfg.padrao ?? {}), ...Object.keys(cfg.meses?.[mes.slice(0, 7)] ?? {})])].filter(
+    (id) => cats.has(id) && valorDoOrcamento(cfg, mes, id) > 0 && !classeDaCategoria(id, cats, cfg.categorias).fora,
+  )
+  for (const id of comLimite) linha(raizDe(id))
 
   // Subcategorias de cada linha: a sub do gasto, ou "Sem subcategoria" quando é direto na mãe
   for (const l of linhas.values()) {
@@ -276,7 +283,7 @@ export function montarOrcamento<G extends GastoOrc>({
       const id = c && c.id !== l.id && c.categoria_pai_id === l.id ? c.id : subDireta(l.id)
       let s = subs.get(id)
       if (!s) {
-        s = { id, nome: id === subDireta(l.id) ? "Sem subcategoria" : c!.nome, previsivel: 0, eventual: 0, total: 0, itens: [] }
+        s = { id, nome: id === subDireta(l.id) ? "Sem subcategoria" : c!.nome, orcado: id === subDireta(l.id) ? 0 : valorDoOrcamento(cfg, mes, id), previsivel: 0, eventual: 0, total: 0, itens: [] }
         subs.set(id, s)
       }
       s.itens.push(it)
@@ -285,6 +292,12 @@ export function montarOrcamento<G extends GastoOrc>({
       if (it.tipo === "eventual") s.eventual += v
       else s.previsivel += v
     }
+    // Subs com limite e sem gasto ainda
+    for (const id of comLimite)
+      if (id !== l.id && cats.get(id)?.categoria_pai_id === l.id && !subs.has(id))
+        subs.set(id, { id, nome: cats.get(id)!.nome, orcado: valorDoOrcamento(cfg, mes, id), previsivel: 0, eventual: 0, total: 0, itens: [] })
+    // Sem limite na mãe: o limite dela é a soma dos limites das subs
+    if (!l.orcado) l.orcado = r2([...subs.values()].reduce((s, x) => s + x.orcado, 0))
     l.subs = [...subs.values()]
       .map((s) => ({ ...s, previsivel: r2(s.previsivel), eventual: r2(s.eventual), total: r2(s.previsivel + s.eventual) }))
       .sort((a, b) => b.total - a.total)
@@ -295,7 +308,7 @@ export function montarOrcamento<G extends GastoOrc>({
     .sort((a, b) => (b.orcado > 0 ? 1 : 0) - (a.orcado > 0 ? 1 : 0) || b.previsivel + b.eventual - (a.previsivel + a.eventual))
 
   const limites = r2(lista.reduce((s, l) => s + l.orcado, 0))
-  const comLimite = r2(lista.filter((l) => l.orcado > 0).reduce((s, l) => s + l.previsivel, 0))
+  const usadoComLimite = r2(lista.filter((l) => l.orcado > 0).reduce((s, l) => s + l.previsivel, 0))
   const cotaEventuais = cfg.eventuais ?? 0
   const renda = cfg.renda && cfg.renda > 0 ? cfg.renda : rendaRecebida
   // Base dos % por nível: a renda; sem renda, o total planejado
@@ -312,7 +325,7 @@ export function montarOrcamento<G extends GastoOrc>({
     total: r2(total),
     fora: r2(fora),
     porTipo: { fixo: r2(porTipo.fixo), comum: r2(porTipo.comum), eventual: r2(porTipo.eventual) },
-    previsivel: { orcado: limites, usado: comLimite, semLimite: r2(porTipo.fixo + porTipo.comum - comLimite), total: r2(porTipo.fixo + porTipo.comum), passaram: lista.filter((l) => l.orcado > 0 && l.previsivel > l.orcado + 0.005).length },
+    previsivel: { orcado: limites, usado: usadoComLimite, semLimite: r2(porTipo.fixo + porTipo.comum - usadoComLimite), total: r2(porTipo.fixo + porTipo.comum), passaram: lista.filter((l) => l.orcado > 0 && l.previsivel > l.orcado + 0.005).length },
     eventuais: { cota: cotaEventuais, usado: r2(porTipo.eventual) },
     renda: r2(renda),
     rendaPlanejada: !!(cfg.renda && cfg.renda > 0),
@@ -360,6 +373,42 @@ export function ordenarOrcamento<G extends GastoOrc>(linhas: LinhaOrcamento<G>[]
     itens: itens(l.itens),
     subs: [...l.subs].sort(porLista<SubOrcamento<G>>(ordem.subs)).map((s) => ({ ...s, itens: itens(s.itens) })),
   }))
+}
+
+/** O que falta do limite de uma categoria com reserva, num mês: vai para a projeção como previsto */
+export type ReservaDoMes = { categoriaId: string; nome: string; mes: string; limite: number; gasto: number; falta: number; data: string; contaId: string | null }
+
+const ultimoDia = (mes: string) => {
+  const [a, m] = mes.split("-").map(Number)
+  return new Date(Date.UTC(a, m, 0)).getUTCDate()
+}
+
+/**
+ * Reservas do orçamento num mês (`mes` = "2026-12"): para cada categoria marcada, o limite menos o que
+ * já foi gasto nela (a mãe soma as subs), contando também os previstos (uma recorrência na mesma
+ * categoria já está na projeção: não conta duas vezes). Todos os tipos contam, até o eventual: o
+ * dinheiro sai do mesmo jeito. Mês que já passou não tem reserva; no mês atual, o dia que já passou
+ * vira hoje. `gastos` = os do mês (parcela no mês da fatura).
+ */
+export function reservasDoMes({ gastos, categorias, cfg, mes, hoje }: { gastos: GastoOrc[]; categorias: Cat[]; cfg: ConfigOrcamento; mes: string; hoje: string }): ReservaDoMes[] {
+  const chave = mes.slice(0, 7)
+  if (chave < hoje.slice(0, 7)) return []
+  const cats = new Map(categorias.map((c) => [c.id, c]))
+  const saida: ReservaDoMes[] = []
+  for (const [id, r] of Object.entries(cfg.reservas ?? {})) {
+    const c = cats.get(id)
+    if (!c) continue
+    const limite = valorDoOrcamento(cfg, `${chave}-01`, id)
+    if (limite <= 0) continue
+    const daqui = (cid: string | null) => !!cid && (cid === id || cats.get(cid)?.categoria_pai_id === id)
+    const gasto = r2(gastos.flatMap((g) => partesDoGasto(g)).reduce((s, g) => (daqui(g.categoria_id) ? s + (g.estorno ? -g.valor : g.valor) : s), 0))
+    const falta = r2(Math.max(0, limite - gasto))
+    if (falta <= 0.004) continue
+    const dia = Math.min(Math.max(1, Math.round(r.dia) || 1), ultimoDia(chave))
+    const naData = `${chave}-${String(dia).padStart(2, "0")}`
+    saida.push({ categoriaId: id, nome: c.nome, mes: chave, limite, gasto, falta, data: naData < hoje ? hoje : naData, contaId: r.contaId })
+  }
+  return saida
 }
 
 /** Para o aviso do servidor: tipo/nível/fora de todas as categorias, já resolvidos */
