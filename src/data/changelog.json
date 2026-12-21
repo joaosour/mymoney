@@ -2,14 +2,33 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Orçamento: corrige a tela zerada (consulta recusada pelo banco)",
+    "titulo": "Orçamento: subcategorias, ordenação, limite na lista, eventuais e simulação",
     "itens": [
-      "A consulta dos gastos ligava a fatura sem dizer qual das duas ligações usar (fatura da compra ou fatura paga); o banco recusava e a tela ficava zerada. Agora usa a ligação da fatura da compra.",
-      "Se a consulta falhar, a tela mostra o aviso com o motivo e \"Tentar de novo\"."
+      "Cada categoria abre as subcategorias (por valor) e cada sub abre os gastos; gastos direto na categoria mãe ficam em \"Sem subcategoria\".",
+      "Corrige o valor estourando a largura ao abrir uma categoria no celular.",
+      "Lápis na lista para editar o limite da categoria (todo mês ou só este mês).",
+      "Ordenação salva: categorias por valor, nome, mais recente, limite ou % do limite; subcategorias e gastos por valor, nome ou data.",
+      "Card dos eventuais abre uma janela: o que foi no mês por categoria, média dos últimos 6 meses com sugestão de cota e \"É comum\" para o que se repete.",
+      "Simular cortes: tirar níveis, os eventuais ou gastos escolhidos e ver o antes e o depois do gasto e da sobra, sem gravar nada.",
+      "Testes do cálculo: subcategorias, simulação e ordenação."
     ]
   },
   {
-    "hash": "59bb1ae",
+    "hash": "edf914b",
+    "data": "2026-12-20",
+    "titulo": "Orçamento: subcategorias, ordenação, limite na lista, eventuais e simulação",
+    "itens": [
+      "Cada categoria abre as subcategorias (por valor) e cada sub abre os gastos; gastos direto na categoria mãe ficam em \"Sem subcategoria\".",
+      "Corrige o valor estourando a largura ao abrir uma categoria no celular.",
+      "Lápis na lista para editar o limite da categoria (todo mês ou só este mês).",
+      "Ordenação salva: categorias por valor, nome, mais recente, limite ou % do limite; subcategorias e gastos por valor, nome ou data.",
+      "Card dos eventuais abre uma janela: o que foi no mês por categoria, média dos últimos 6 meses com sugestão de cota e \"É comum\" para o que se repete.",
+      "Simular cortes: tirar níveis, os eventuais ou gastos escolhidos e ver o antes e o depois do gasto e da sobra, sem gravar nada.",
+      "Testes do cálculo: subcategorias, simulação e ordenação."
+    ]
+  },
+  {
+    "hash": "57a6ab9",
     "data": "2026-12-20",
     "titulo": "Orçamento: corrige a tela zerada (consulta recusada pelo banco)",
     "itens": [

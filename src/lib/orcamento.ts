@@ -44,7 +44,18 @@ export type ConfigOrcamento = {
   maxNivel?: Partial<Record<NivelGasto, number>>
   /** Cópia já resolvida de todas as categorias (o aviso do servidor lê daqui) */
   resolvidas?: Record<string, Required<ClasseCategoria>>
+  /** Como ordenar a lista da tela (categorias, subcategorias e gastos) */
+  ordem?: Partial<OrdemOrcamento>
 }
+
+export type OrdemCategorias = "valor" | "nome" | "data" | "limite" | "atingido"
+export type OrdemLista = "valor" | "nome" | "data"
+export type OrdemOrcamento = { categorias: OrdemCategorias; subs: OrdemLista; itens: OrdemLista }
+export const ORDEM_PADRAO: OrdemOrcamento = { categorias: "valor", subs: "valor", itens: "valor" }
+export const NOMES_ORDEM: Record<OrdemCategorias, string> = { valor: "Valor gasto", nome: "Nome", data: "Mais recente", limite: "Limite", atingido: "% do limite" }
+
+/** "E se eu cortasse...": níveis, tipos ou gastos (pelo id) que saem da conta */
+export type Simulacao = { niveis?: NivelGasto[]; tipos?: TipoGasto[]; ids?: string[] }
 export const ORCAMENTO_PADRAO: ConfigOrcamento = { padrao: {}, meses: {} }
 
 export function valorDoOrcamento(cfg: ConfigOrcamento, mes: string, categoriaId: string) {
@@ -162,6 +173,12 @@ export function partesDoGasto<G extends GastoOrc>(g: G): (G & { parte?: number }
 const r2 = (v: number) => Math.round(v * 100) / 100
 const SEM = "__sem__"
 
+/** Um gasto já com tipo e nível; `retirado` = fora da conta na simulação (aparece riscado) */
+export type ItemOrcamento<G> = G & { tipo: TipoGasto; nivel: NivelGasto; retirado?: boolean }
+
+/** Subcategoria dentro da linha (ou "Sem subcategoria": gastos direto na categoria mãe) */
+export type SubOrcamento<G> = { id: string; nome: string; previsivel: number; eventual: number; total: number; itens: ItemOrcamento<G>[] }
+
 export type LinhaOrcamento<G> = {
   id: string
   nome: string
@@ -170,8 +187,14 @@ export type LinhaOrcamento<G> = {
   previsivel: number
   previstoPendente: number
   eventual: number
-  itens: (G & { tipo: TipoGasto; nivel: NivelGasto })[]
+  /** Previsível + eventual */
+  total: number
+  itens: ItemOrcamento<G>[]
+  subs: SubOrcamento<G>[]
 }
+
+/** Id da sub "Sem subcategoria" de uma categoria mãe */
+export const subDireta = (raiz: string) => `${raiz}:direto`
 
 export function montarOrcamento<G extends GastoOrc>({
   gastos,
@@ -179,12 +202,14 @@ export function montarOrcamento<G extends GastoOrc>({
   cfg,
   mes,
   rendaRecebida,
+  simular,
 }: {
   gastos: G[]
   categorias: Cat[]
   cfg: ConfigOrcamento
   mes: string
   rendaRecebida: number
+  simular?: Simulacao | null
 }) {
   const cats = new Map(categorias.map((c) => [c.id, c]))
   const raizDe = (id: string | null) => {
@@ -196,7 +221,7 @@ export function montarOrcamento<G extends GastoOrc>({
   const linha = (id: string) => {
     let l = linhas.get(id)
     if (!l) {
-      l = { id, nome: cats.get(id)?.nome ?? "Sem categoria", orcado: id === SEM ? 0 : valorDoOrcamento(cfg, mes, id), previsivel: 0, previstoPendente: 0, eventual: 0, itens: [] }
+      l = { id, nome: cats.get(id)?.nome ?? "Sem categoria", orcado: id === SEM ? 0 : valorDoOrcamento(cfg, mes, id), previsivel: 0, previstoPendente: 0, eventual: 0, total: 0, itens: [], subs: [] }
       linhas.set(id, l)
     }
     return l
@@ -206,6 +231,10 @@ export function montarOrcamento<G extends GastoOrc>({
   const porEtiqueta = new Map<string, number>()
   let total = 0
   let fora = 0
+  let retirado = 0
+  let nRetirados = 0
+  const tirar = (g: G, tipo: TipoGasto, nivel: NivelGasto) =>
+    !!simular && (!!simular.niveis?.includes(nivel) || !!simular.tipos?.includes(tipo) || !!simular.ids?.includes(g.id))
 
   for (const g of gastos.flatMap((x) => partesDoGasto(x))) {
     const classe = classeDaCategoria(g.categoria_id, cats, cfg.categorias)
@@ -216,6 +245,13 @@ export function montarOrcamento<G extends GastoOrc>({
     }
     const tipo = g.orc_tipo ?? classe.tipo
     const nivel = g.orc_nivel ?? classe.nivel
+    if (tirar(g, tipo, nivel)) {
+      // Fora da conta, mas continua na lista (riscado) para dar para voltar
+      retirado += v
+      nRetirados++
+      linha(raizDe(g.categoria_id)).itens.push({ ...g, tipo, nivel, retirado: true })
+      continue
+    }
     total += v
     porTipo[tipo] += v
     porNivel[nivel] += v
@@ -232,8 +268,30 @@ export function montarOrcamento<G extends GastoOrc>({
   for (const id of new Set([...Object.keys(cfg.padrao ?? {}), ...Object.keys(cfg.meses?.[mes.slice(0, 7)] ?? {})]))
     if (cats.has(id) && valorDoOrcamento(cfg, mes, id) > 0 && !classeDaCategoria(id, cats, cfg.categorias).fora) linha(id)
 
+  // Subcategorias de cada linha: a sub do gasto, ou "Sem subcategoria" quando é direto na mãe
+  for (const l of linhas.values()) {
+    const subs = new Map<string, SubOrcamento<G>>()
+    for (const it of l.itens) {
+      const c = it.categoria_id ? cats.get(it.categoria_id) : undefined
+      const id = c && c.id !== l.id && c.categoria_pai_id === l.id ? c.id : subDireta(l.id)
+      let s = subs.get(id)
+      if (!s) {
+        s = { id, nome: id === subDireta(l.id) ? "Sem subcategoria" : c!.nome, previsivel: 0, eventual: 0, total: 0, itens: [] }
+        subs.set(id, s)
+      }
+      s.itens.push(it)
+      if (it.retirado) continue
+      const v = it.estorno ? -it.valor : it.valor
+      if (it.tipo === "eventual") s.eventual += v
+      else s.previsivel += v
+    }
+    l.subs = [...subs.values()]
+      .map((s) => ({ ...s, previsivel: r2(s.previsivel), eventual: r2(s.eventual), total: r2(s.previsivel + s.eventual) }))
+      .sort((a, b) => b.total - a.total)
+  }
+
   const lista = [...linhas.values()]
-    .map((l) => ({ ...l, previsivel: r2(l.previsivel), previstoPendente: r2(l.previstoPendente), eventual: r2(l.eventual) }))
+    .map((l) => ({ ...l, previsivel: r2(l.previsivel), previstoPendente: r2(l.previstoPendente), eventual: r2(l.eventual), total: r2(l.previsivel + l.eventual) }))
     .sort((a, b) => (b.orcado > 0 ? 1 : 0) - (a.orcado > 0 ? 1 : 0) || b.previsivel + b.eventual - (a.previsivel + a.eventual))
 
   const limites = r2(lista.reduce((s, l) => s + l.orcado, 0))
@@ -261,7 +319,47 @@ export function montarOrcamento<G extends GastoOrc>({
     sobra: r2(renda - total),
     niveis,
     etiquetas: [...porEtiqueta.entries()].map(([nome, valor]) => ({ nome, valor: r2(valor) })).sort((a, b) => b.valor - a.valor),
+    simulacao: { retirado: r2(retirado), n: nRetirados },
   }
+}
+
+/**
+ * Ordena a lista da tela: as categorias, as subcategorias de cada uma e os gastos de cada sub.
+ * Valor, data, limite e % do limite: do maior para o menor; nome: A a Z. Empate: pelo valor.
+ * `info` dá a data e o nome de um gasto (a lista não sabe onde eles ficam).
+ */
+export function ordenarOrcamento<G extends GastoOrc>(linhas: LinhaOrcamento<G>[], ordem: OrdemOrcamento, info: (g: G) => { data: string; nome: string }) {
+  const nome = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" })
+  const valorItem = (g: ItemOrcamento<G>) => (g.estorno ? -g.valor : g.valor)
+  const recente = (itens: ItemOrcamento<G>[]) => itens.reduce((m, g) => (info(g).data > m ? info(g).data : m), "")
+  const porLista = <T extends { nome: string; total: number; itens: ItemOrcamento<G>[] }>(o: OrdemLista) => (a: T, b: T) =>
+    (o === "nome" ? nome(a.nome, b.nome) : o === "data" ? recente(b.itens).localeCompare(recente(a.itens)) : 0) || b.total - a.total
+  const itens = (l: ItemOrcamento<G>[]) =>
+    [...l].sort((a, b) => {
+      if (ordem.itens === "nome") return nome(info(a).nome, info(b).nome) || valorItem(b) - valorItem(a)
+      if (ordem.itens === "data") return info(b).data.localeCompare(info(a).data) || valorItem(b) - valorItem(a)
+      return valorItem(b) - valorItem(a)
+    })
+  const pct = (l: LinhaOrcamento<G>) => (l.orcado > 0 ? l.previsivel / l.orcado : -1)
+  const cat = (a: LinhaOrcamento<G>, b: LinhaOrcamento<G>) => {
+    switch (ordem.categorias) {
+      case "nome":
+        return nome(a.nome, b.nome)
+      case "data":
+        return recente(b.itens).localeCompare(recente(a.itens)) || b.total - a.total
+      case "limite":
+        return b.orcado - a.orcado || b.total - a.total
+      case "atingido":
+        return pct(b) - pct(a) || b.total - a.total
+      default:
+        return b.total - a.total
+    }
+  }
+  return [...linhas].sort(cat).map((l) => ({
+    ...l,
+    itens: itens(l.itens),
+    subs: [...l.subs].sort(porLista<SubOrcamento<G>>(ordem.subs)).map((s) => ({ ...s, itens: itens(s.itens) })),
+  }))
 }
 
 /** Para o aviso do servidor: tipo/nível/fora de todas as categorias, já resolvidos */

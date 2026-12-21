@@ -13,7 +13,7 @@
 // Empresa (Brick, iPhone) e trocas/empréstimos ficam fora. A parte dos outros numa conta dividida não conta.
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, LightbulbIcon, PencilIcon, SparklesIcon, TagIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, LightbulbIcon, PencilIcon, SparklesIcon, TagIcon, ChevronDownIcon } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 
@@ -27,90 +27,35 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes, useSalvarConfiguracao } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
-import { dataCurta, hojeISO, nomeCompetencia, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
-import { minhaParte } from "@/lib/divisao"
+import { hojeISO, nomeCompetencia, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
-import { ehEmpresa } from "@/lib/modo"
 import {
   classeDaCategoria,
   classesResolvidas,
-  mesDoGasto,
   montarOrcamento,
   NIVEIS,
   NIVEIS_GASTO,
   ORCAMENTO_PADRAO,
+  ORDEM_PADRAO,
+  ordenarOrcamento,
   TIPOS,
   TIPOS_GASTO,
   valorDoOrcamento,
   type ClasseCategoria,
   type ConfigOrcamento,
-  type GastoOrc,
   type NivelGasto,
-  type ParteOrc,
+  type OrdemOrcamento,
+  type Simulacao,
   type TipoGasto,
 } from "@/lib/orcamento"
-import { supabase } from "@/lib/supabase"
-import { nomeDe, type Categoria, type Transacao } from "@/lib/tipos"
+import { nomeDe, type Categoria } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { buscarGastos, buscarRenda, type Linha } from "./dados"
+import { EventuaisDialog } from "./EventuaisDialog"
+import { BarraSimples, Falta, ListaCategorias, OrdenarLista } from "./ListaCategorias"
+import { CardSimulacao } from "./Simulacao"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
-
-type Linha = Transacao & { cartao?: { nome: string } | null; orc_tipo?: TipoGasto | null; orc_nivel?: NivelGasto | null; orc_partes?: ParteOrc[] | null }
-type Gasto = GastoOrc & { t: Linha }
-
-/** Despesas pessoais (e estornos) de `inicio` a `fim` (parcelas pela fatura): a minha parte, sem trocas */
-async function buscarGastos(inicio: string, fim: string): Promise<Gasto[]> {
-  if (!supabase) return []
-  // Parcelas de compras de até 2 anos antes também podem cair aqui
-  const r = await supabase
-    .from("transacoes")
-    .select("*, categoria:categorias(id, nome), cartao:cartoes(nome), fatura:faturas!transacoes_fatura_id_fkey(competencia)")
-    .in("natureza", ["despesa", "estorno"])
-    .gte("data", somarMeses(primeiroDiaDoMes(inicio), -24))
-    .lte("data", fim)
-    .or(`data.gte.${inicio},parcela_total.gt.1`)
-    .order("data", { ascending: false })
-    .limit(5000)
-  if (r.error) throw new Error(r.error.message)
-  const ini = inicio.slice(0, 7)
-  const ate = fim.slice(0, 7)
-  return (r.data as Linha[])
-    .filter((t) => !t.troca && !ehEmpresa(t))
-    .filter((t) => {
-      const m = mesDoGasto(t)
-      return m >= ini && m <= ate
-    })
-    .map((t) => {
-      const valor = minhaParte(t)
-      return {
-        id: t.id,
-        valor,
-        estorno: t.natureza === "estorno",
-        pendente: t.status === "pendente",
-        categoria_id: t.categoria_id,
-        orc_tipo: t.orc_tipo ?? null,
-        orc_nivel: t.orc_nivel ?? null,
-        orc_partes: t.orc_partes ?? null,
-        etiquetas: (t.etiquetas ?? []).filter((e) => e !== "iPhone"),
-        t,
-      }
-    })
-}
-
-/** Receitas pessoais do período (sem trocas, devoluções de empréstimo e empresa) */
-async function buscarRenda(inicio: string, fim: string) {
-  if (!supabase) return { total: 0, meses: new Set<string>() }
-  const r = await supabase
-    .from("transacoes")
-    .select("valor, data, entidade, etiquetas, troca, categoria:categorias(nome)")
-    .eq("natureza", "receita")
-    .gte("data", inicio)
-    .lte("data", fim)
-    .limit(3000)
-  if (r.error) throw new Error(r.error.message)
-  const lista = (r.data as unknown as Pick<Transacao, "valor" | "data" | "entidade" | "etiquetas" | "troca" | "categoria">[]).filter((t) => !t.troca && !ehEmpresa(t))
-  return { total: r2(lista.reduce((s, t) => s + Number(t.valor), 0)), meses: new Set(lista.map((t) => t.data.slice(0, 7))) }
-}
 
 export function OrcamentoPage() {
   const [mes, setMes] = useState(() => primeiroDiaDoMes(hojeISO()))
@@ -120,17 +65,54 @@ export function OrcamentoPage() {
   const cfg: ConfigOrcamento = useMemo(() => ({ ...ORCAMENTO_PADRAO, ...(config.data?.orcamento ?? {}) }), [config.data])
   const categorias = useCategorias("despesa")
   const contas = useContas()
-  const [aberta, setAberta] = useState<string | null>(null)
   const [editando, setEditando] = useState(false)
   const [mexendo, setMexendo] = useState<Linha | null>(null)
+  const [verEventuais, setVerEventuais] = useState(false)
+  // Simulação: só na tela, não grava nada
+  const [sim, setSim] = useState<Simulacao | null>(null)
+  const ordem: OrdemOrcamento = useMemo(() => ({ ...ORDEM_PADRAO, ...(cfg.ordem ?? {}) }), [cfg.ordem])
 
   const gastos = useQuery({ queryKey: ["lancamentos", "orcamento", mes], queryFn: () => buscarGastos(mes, fim) })
   const renda = useQuery({ queryKey: ["lancamentos", "orcamento-renda", mes], queryFn: () => buscarRenda(mes, fim) })
 
-  const r = useMemo(
+  const base = useMemo(
     () => montarOrcamento({ gastos: gastos.data ?? [], categorias: categorias.data ?? [], cfg, mes, rendaRecebida: renda.data?.total ?? 0 }),
     [gastos.data, categorias.data, cfg, mes, renda.data],
   )
+  const simulado = useMemo(
+    () => (sim ? montarOrcamento({ gastos: gastos.data ?? [], categorias: categorias.data ?? [], cfg, mes, rendaRecebida: renda.data?.total ?? 0, simular: sim }) : null),
+    [sim, gastos.data, categorias.data, cfg, mes, renda.data],
+  )
+  // Na simulação, a tela toda mostra o "depois"
+  const r = simulado ?? base
+  const linhas = useMemo(() => ordenarOrcamento(r.linhas, ordem, (g) => ({ data: g.t.data, nome: nomeDe(g.t) })), [r.linhas, ordem])
+  const salvarCfg = (novo: ConfigOrcamento, aviso?: string) => {
+    salvar.mutate({ chave: "orcamento", valor: novo })
+    if (aviso) toast.success(aviso)
+  }
+  function salvarLimite(id: string, valor: number, soEsteMes: boolean) {
+    const chave = mes.slice(0, 7)
+    const meses = { ...cfg.meses }
+    if (soEsteMes) meses[chave] = { ...(meses[chave] ?? {}), [id]: valor }
+    else if (meses[chave] && id in meses[chave]) {
+      // "Todo mês" vale também neste mês: tira o ajuste só dele
+      const resto = { ...meses[chave] }
+      delete resto[id]
+      meses[chave] = resto
+    }
+    const padrao = { ...cfg.padrao }
+    if (!soEsteMes) {
+      if (valor > 0) padrao[id] = valor
+      else delete padrao[id]
+    }
+    const nome = categorias.data?.find((c) => c.id === id)?.nome ?? "categoria"
+    salvarCfg({ ...cfg, padrao, meses }, valor > 0 ? `Limite de ${nome}: ${formatarMoeda(valor)}${soEsteMes ? " só neste mês" : " por mês"}` : `${nome} sem limite`)
+  }
+  const alternarGasto = (id: string) =>
+    setSim((s) => {
+      const ids = s?.ids ?? []
+      return { ...(s ?? {}), ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }
+    })
   const nomeConta = (t: Linha) => (t.cartao_id ? (t.cartao?.nome ?? "Cartão") : ((contas.data ?? []).find((c) => c.id === t.conta_id)?.nome ?? ""))
   const semCategoria = r.linhas.find((l) => l.id === "__sem__")
   const configurado = Object.keys(cfg.categorias ?? {}).length > 0
@@ -229,15 +211,17 @@ export function OrcamentoPage() {
                     : "Todas as categorias dentro do limite"}
               </p>
             </Card>
-            <Card className="gap-1.5 px-4 py-3">
-              <p className="text-xs font-medium">Eventuais (fora do previsto)</p>
+            <Card role="button" tabIndex={0} onClick={() => setVerEventuais(true)} onKeyDown={(e) => e.key === "Enter" && setVerEventuais(true)} className="cursor-pointer gap-1.5 px-4 py-3 transition-colors hover:bg-muted/30">
+              <p className="flex items-center justify-between gap-2 text-xs font-medium">
+                Eventuais (fora do previsto) <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+              </p>
               <p className="text-lg font-semibold tabular-nums">
                 {formatarMoeda(r.eventuais.usado)}
                 {r.eventuais.cota > 0 && <span className="text-xs font-normal text-muted-foreground"> / {formatarMoeda(r.eventuais.cota)}</span>}
               </p>
               {r.eventuais.cota > 0 && <BarraSimples valor={r.eventuais.usado} limite={r.eventuais.cota} />}
               <p className="text-[11px] text-muted-foreground">
-                {r.eventuais.cota > 0 ? <Falta orcado={r.eventuais.cota} usado={r.eventuais.usado} /> : "Reserve uma cota mensal para o que não é de todo mês em “Configurar”."}
+                {r.eventuais.cota > 0 ? <Falta orcado={r.eventuais.cota} usado={r.eventuais.usado} /> : "Sem cota ainda: toque para ver os eventuais e a sugestão de cota."}
               </p>
             </Card>
           </div>
@@ -262,68 +246,19 @@ export function OrcamentoPage() {
 
           <Sugestoes semCategoria={semCategoria ? { n: semCategoria.itens.length, valor: r2(semCategoria.previsivel + semCategoria.eventual) } : null} configurado={configurado} etiquetas={r.etiquetas.length > 0} onConfigurar={() => setEditando(true)} />
 
+          <CardSimulacao sim={sim} onMudar={setSim} antes={base} depois={r} retirados={{ valor: r.simulacao.retirado, n: r.simulacao.n }} />
+
           {/* Categorias */}
-          <ul className="grid min-w-0 gap-2">
-            {r.linhas.map((l) => {
-              const abre = aberta === l.id
-              return (
-                <li key={l.id} className="min-w-0 rounded-xl border bg-card">
-                  <button type="button" onClick={() => setAberta(abre ? null : l.id)} className="grid w-full min-w-0 gap-1.5 px-3.5 py-3 text-left">
-                    <div className="flex min-w-0 items-baseline justify-between gap-2">
-                      <span className="min-w-0 truncate text-sm font-medium">{l.nome}</span>
-                      <span className="shrink-0 text-sm tabular-nums">
-                        {formatarMoeda(l.previsivel)}
-                        {l.orcado > 0 && <span className="text-xs text-muted-foreground"> / {formatarMoeda(l.orcado)}</span>}
-                      </span>
-                    </div>
-                    {l.orcado > 0 && <BarraSimples valor={l.previsivel} limite={l.orcado} pendente={l.previstoPendente} />}
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span>
-                        {l.itens.length} gasto{l.itens.length === 1 ? "" : "s"}
-                      </span>
-                      {l.eventual !== 0 && <span className="text-orange-300">+ {formatarMoeda(l.eventual)} eventual</span>}
-                      {l.previstoPendente > 0 && <span className="text-amber-300">{formatarMoeda(l.previstoPendente)} previsto</span>}
-                      {l.orcado > 0 ? <Falta orcado={l.orcado} usado={l.previsivel} /> : l.id !== "__sem__" && <span>sem limite</span>}
-                      <ChevronDownIcon className={cn("ml-auto size-3.5 transition-transform", abre && "rotate-180")} />
-                    </div>
-                  </button>
-                  {abre && (
-                    <ul className="grid divide-y border-t">
-                      {l.itens.map((g) => (
-                        <li key={g.id}>
-                          <button type="button" onClick={() => setMexendo(g.t)} className="flex w-full min-w-0 items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/30">
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm">{nomeDe(g.t)}</span>
-                              <span className="block truncate text-muted-foreground">
-                                {dataCurta(g.t.data)} · {nomeConta(g.t)}
-                                {g.t.categoria && g.t.categoria.id !== l.id ? ` · ${g.t.categoria.nome}` : ""}
-                                {g.pendente ? " · previsto" : ""}
-                                {(g.t.parcela_total ?? 0) > 1 ? ` · parcela ${g.t.parcela_numero}/${g.t.parcela_total}` : ""}
-                                {g.id.includes(":") ? " · parte separada" : g.t.orc_partes?.length ? " · resto da compra" : ""}
-                              </span>
-                              <span className="mt-1 flex gap-1">
-                                <Chip className={COR_TIPO[g.tipo]} marcado={!!g.orc_tipo}>
-                                  {TIPOS[g.tipo].nome}
-                                </Chip>
-                                <Chip className={COR_NIVEL[g.nivel].chip} marcado={!!g.orc_nivel}>
-                                  {g.nivel} · {NIVEIS[g.nivel].nome}
-                                </Chip>
-                              </span>
-                            </span>
-                            <span className={cn("shrink-0 text-right tabular-nums", g.estorno ? "text-emerald-400" : g.pendente && "text-amber-300")}>
-                              {g.estorno ? "+" : "−"}
-                              {formatarMoeda(g.valor)}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                      {l.itens.length === 0 && <li className="px-3.5 py-3 text-xs text-muted-foreground">Nenhum gasto nesta categoria ainda.</li>}
-                    </ul>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+          <OrdenarLista ordem={ordem} onMudar={(o) => salvarCfg({ ...cfg, ordem: o })} />
+          <ListaCategorias
+            linhas={linhas}
+            nomeConta={nomeConta}
+            onMexer={setMexendo}
+            simulando={!!sim}
+            onAlternarGasto={alternarGasto}
+            onSalvarLimite={salvarLimite}
+            nomeMes={nomeCompetencia(mes)}
+          />
           {r.fora > 0 && (
             <p className="px-1 text-[11px] text-muted-foreground">
               {formatarMoeda(r.fora)} em categorias fora do orçamento (ex.: trocas, movimentação). Dá para trazer de volta em “Configurar”.
@@ -333,34 +268,18 @@ export function OrcamentoPage() {
       )}
 
       <ReclassificarDialog item={mexendo} onFechar={() => setMexendo(null)} comCategoria />
+      <EventuaisDialog
+        key={verEventuais ? "aberta" : "fechada"}
+        aberto={verEventuais}
+        onFechar={() => setVerEventuais(false)}
+        mes={mes}
+        gastosDoMes={gastos.data ?? []}
+        categorias={categorias.data ?? []}
+        cfg={cfg}
+        onSalvar={(novo, aviso) => salvarCfg(novo, aviso)}
+      />
     </>
   )
-}
-
-function Chip({ className, marcado, children }: { className: string; marcado?: boolean; children: React.ReactNode }) {
-  return (
-    <span className={cn("shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium", className, marcado && "ring-1 ring-white/60")} title={marcado ? "Trocado só neste gasto" : undefined}>
-      {children}
-    </span>
-  )
-}
-
-function BarraSimples({ valor, limite, pendente = 0 }: { valor: number; limite: number; pendente?: number }) {
-  const pago = valor - pendente
-  const p = Math.min(1, Math.max(0, pago / limite))
-  const q = Math.min(1 - p, Math.max(0, pendente / limite))
-  const passou = valor > limite + 0.005
-  return (
-    <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-      <div className={cn("h-full", passou ? "bg-rose-500" : p > 0.85 ? "bg-amber-400" : "bg-emerald-500")} style={{ width: `${p * 100}%` }} />
-      <div className="h-full bg-amber-400/40" style={{ width: `${q * 100}%` }} />
-    </div>
-  )
-}
-
-function Falta({ orcado, usado }: { orcado: number; usado: number }) {
-  const resto = r2(orcado - usado)
-  return resto >= 0 ? <span className="text-emerald-300">faltam {formatarMoeda(resto)}</span> : <span className="font-medium text-rose-300">passou {formatarMoeda(-resto)}</span>
 }
 
 function CardNiveis({ niveis, total, temRenda }: { niveis: ReturnType<typeof montarOrcamento>["niveis"]; total: number; temRenda: boolean }) {
