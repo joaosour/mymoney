@@ -28,6 +28,7 @@ import { formatarHora } from "@/lib/hora"
 import { ConfigClassificacaoDialog } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { DividirDialog, podeDividir, useDivisao } from "@/components/DividirRegistro"
+import { OrcamentoDoGasto } from "@/components/OrcamentoDoGasto"
 import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
 import { BarraSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
 import { LinhaTransacao } from "@/components/transacoes"
@@ -325,6 +326,7 @@ export function ClassificarPage() {
 
               {/* Conta dividida (ex.: restaurante): nos gastos fica só a minha parte */}
               <DividirNaClassificacao key={`dividir-${atual.id}`} item={atual} />
+              <OrcamentoDoGasto key={`orc-${atual.id}`} item={{ ...atual, categoria_id: form.categoria_id }} compacto />
 
               {mostra("observacao") && (
                 <div className="grid gap-2">

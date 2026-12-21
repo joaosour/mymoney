@@ -9,6 +9,7 @@ import { avisarLancado, pausarAcompanhamento } from "@/lib/lancados"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, compararRecentes, horaAgora, temEmprestimos } from "@/lib/hora"
 import { salvarDivisao, type ParteDivisao } from "@/lib/divisao"
+import { camposOrc, type EscolhaOrc } from "@/lib/orcamento"
 import { apagarEmprestimosSemOrigem, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos } from "@/lib/emprestimos"
 import { arvoreDeCategorias, type Cartao, type Conta, type Categoria, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 import { excluirComBrick } from "@/components/ExclusaoBrick"
@@ -187,6 +188,8 @@ export type NovaCompra = {
   categoria_id: string | null
   entidade: Entidade
   etiquetas?: string[]
+  /** Orçamento: tipo, nível e partes de outro nível (vazio = o da categoria); partes só à vista */
+  orc?: EscolhaOrc
   parcelamento: null | {
     atual: number
     total: number
@@ -231,6 +234,7 @@ export function useCriarCompra() {
         entidade: c.entidade,
         etiquetas: c.etiquetas ?? [],
         status: "pago" as const,
+        ...(c.credito ? {} : camposOrc(c.orc, !c.parcelamento)),
       }
 
       // Hora informada (null = sem hora); sem o campo: a hora do registro, se a data for hoje

@@ -102,6 +102,31 @@ export function classeDaCategoria(id: string | null, cats: Map<string, Cat>, cfg
   }
 }
 
+/**
+ * Mês ("2026-12") em que o gasto pesa no orçamento: a data da compra; numa compra parcelada, cada
+ * parcela no mês da fatura dela (sem a fatura, o mês da compra + as parcelas anteriores).
+ */
+export function mesDoGasto(t: { data: string; parcela_numero?: number | null; parcela_total?: number | null; fatura?: { competencia: string } | null }) {
+  if ((t.parcela_total ?? 0) <= 1) return t.data.slice(0, 7)
+  if (t.fatura?.competencia) return t.fatura.competencia.slice(0, 7)
+  const [a, m] = t.data.split("-").map(Number)
+  const n = a * 12 + (m - 1) + ((t.parcela_numero ?? 1) - 1)
+  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`
+}
+
+/** Pedaço de um gasto com outro nível (ou tipo/categoria): ex.: o refrigerante da compra do mês */
+export type ParteOrc = { valor: number; nivel: NivelGasto; tipo?: TipoGasto | null; categoria_id?: string | null }
+
+/** O que o formulário guarda; null = o da categoria */
+export type EscolhaOrc = { tipo: TipoGasto | null; nivel: NivelGasto | null; partes: ParteOrc[] }
+export const ESCOLHA_VAZIA: EscolhaOrc = { tipo: null, nivel: null, partes: [] }
+export const escolhaVazia = (e: EscolhaOrc | null | undefined) => !e || (!e.tipo && !e.nivel && !e.partes.length)
+/** Campos para gravar na transação (só quando há algo escolhido, para não mexer no resto) */
+export const camposOrc = (e: EscolhaOrc | null | undefined, comPartes = true): { orc_tipo?: TipoGasto | null; orc_nivel?: NivelGasto | null; orc_partes?: ParteOrc[] | null } =>
+  escolhaVazia(e) ? {} : { orc_tipo: e!.tipo, orc_nivel: e!.nivel, orc_partes: comPartes && e!.partes.length ? e!.partes : null }
+export const partesValidas = (e: EscolhaOrc, total: number) =>
+  e.partes.every((p) => p.valor > 0) && e.partes.reduce((s, p) => s + p.valor, 0) <= total + 0.005
+
 /** Um gasto pessoal do mês: valor = a minha parte (sem a dos outros), sempre positivo */
 export type GastoOrc = {
   id: string
@@ -111,7 +136,27 @@ export type GastoOrc = {
   categoria_id: string | null
   orc_tipo?: TipoGasto | null
   orc_nivel?: NivelGasto | null
+  orc_partes?: ParteOrc[] | null
   etiquetas?: string[]
+}
+
+/**
+ * Reparte um gasto nas partes dele: cada parte com o seu nível (e tipo/categoria, se tiver); o que
+ * sobra fica com o tipo/nível do gasto. Partes que passam do valor são cortadas no que cabe.
+ * Estorno não tem partes.
+ */
+export function partesDoGasto<G extends GastoOrc>(g: G): (G & { parte?: number })[] {
+  if (g.estorno || !g.orc_partes?.length) return [g]
+  const saida: (G & { parte?: number })[] = []
+  let resto = g.valor
+  g.orc_partes.forEach((p, i) => {
+    const v = r2(Math.min(Math.max(0, Number(p.valor) || 0), resto))
+    if (v <= 0) return
+    resto = r2(resto - v)
+    saida.push({ ...g, id: `${g.id}:${i}`, parte: i, valor: v, orc_nivel: p.nivel, orc_tipo: p.tipo ?? g.orc_tipo, categoria_id: p.categoria_id ?? g.categoria_id, orc_partes: null })
+  })
+  if (resto > 0.004) saida.unshift({ ...g, valor: resto, orc_partes: null })
+  return saida
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100
@@ -162,7 +207,7 @@ export function montarOrcamento<G extends GastoOrc>({
   let total = 0
   let fora = 0
 
-  for (const g of gastos) {
+  for (const g of gastos.flatMap((x) => partesDoGasto(x))) {
     const classe = classeDaCategoria(g.categoria_id, cats, cfg.categorias)
     const v = g.estorno ? -g.valor : g.valor
     if (classe.fora) {

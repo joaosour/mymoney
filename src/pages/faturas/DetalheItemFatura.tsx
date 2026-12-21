@@ -18,6 +18,7 @@ import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
 import { DividirRegistro } from "@/components/DividirRegistro"
+import { OrcamentoDoGasto } from "@/components/OrcamentoDoGasto"
 import { LembretesDoRegistro } from "@/components/Lembretes"
 import {
   AlertDialog,
@@ -172,6 +173,7 @@ export function DetalheItemFatura({
       <TelaDetalhe
         depois={
           <>
+            <OrcamentoDoGasto item={item} />
             <DividirRegistro item={item} />
             <EmprestimoRegistro item={item} />
             <LembretesDoRegistro item={item} url="/faturas" />

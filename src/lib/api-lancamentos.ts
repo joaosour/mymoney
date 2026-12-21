@@ -9,6 +9,7 @@ import { avisarLancado, avisarMudancaDeSituacao } from "@/lib/lancados"
 import { recalcularSituacaoFatura } from "@/lib/situacaoFatura"
 import { apagarEmprestimosSemOrigem, atualizarQuitacaoDe, avisarEmprestimosApagados, criarEmprestimo, marcarForaDosGastos, preverDevolucao, relacionadosDoPagamento, salvarMeta, tirarPagamento, type NivelAcerto } from "@/lib/emprestimos"
 import { salvarDivisao, type ParteDivisao } from "@/lib/divisao"
+import { camposOrc, type EscolhaOrc } from "@/lib/orcamento"
 import { avisarFeito } from "@/lib/avisoAcao"
 import { formatarMoeda } from "@/lib/format"
 import { perguntar } from "@/components/Pergunta"
@@ -187,6 +188,8 @@ export type Rascunho = {
   emprestimoNivel?: NivelAcerto
   /** Dividida com outras pessoas: a parte de cada uma (vai para o Acerto; nos gastos fica só a minha) */
   divisao?: ParteDivisao[]
+  /** Orçamento: tipo, nível e partes de outro nível deste gasto (vazio = o da categoria) */
+  orc?: EscolhaOrc
 }
 
 /** Datas de cada ocorrência: mesmo dia do mês, do mês da data até o mês final. */
@@ -260,6 +263,7 @@ export function useCriarLancamentos() {
           observacao: r.observacao.trim() || null,
           etiquetas: r.etiquetas,
           recorrencia_id,
+          ...(r.natureza === "despesa" ? camposOrc(r.orc) : {}),
         }, i !== 0 ? null : r.hora !== undefined ? r.hora : data === hoje ? horaAgora() : null))
       })
       const criados = checar(await db().from("transacoes").insert(linhas).select("id"))

@@ -2,21 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Orçamento pessoal: fixo, comum e eventual, e níveis A a D",
+    "titulo": "Orçamento: tipo e nível no lançamento, repartir compra em níveis e parcela no mês da fatura",
     "itens": [
-      "Só despesas pessoais (cartão pela data da compra, débito, Pix, Flash); empresa, trocas e empréstimos fora; conta dividida conta só a minha parte",
-      "Cada gasto tem tipo (fixo/comum/eventual) e nível (A essencial, B importante, C desejável, D dispensável), vindos da categoria ou sugeridos pelo nome",
-      "Limite da categoria vale para fixo + comum; eventuais têm cota própria",
-      "Renda x gastos, sobra, e o peso de cada nível em % da renda com máximo",
-      "Configurar: limites, tipo/nível de categorias e subcategorias, categorias fora, renda, cota dos eventuais e máximos; média dos últimos meses",
-      "Tocar num gasto troca categoria, tipo ou nível só dele (orc_tipo, orc_nivel)",
-      "Total por etiqueta; sugestões (sem categoria, etiquetas)",
-      "Aviso de orçamento do servidor segue a mesma regra",
-      "Migração 20261220000200: colunas orc_tipo e orc_nivel em transacoes"
+      "\"No orçamento\" nos formulários de conta e cartão, nos detalhes do registro e na Classificar: tipo (fixo, comum, eventual) e nível (A a D) do gasto; vazio = o da categoria.",
+      "Repartir uma compra em níveis (coluna transacoes.orc_partes): ex.: compra do mês com uma parte desejável; o lançamento continua um só e o resto fica com o nível da categoria.",
+      "Compra parcelada conta cada parcela no mês da fatura dela, não no mês da compra.",
+      "Componente OrcamentoDoGasto compartilhado com a tela Orçamento; testes de partes e parcelas."
     ]
   },
   {
-    "hash": "dc75462",
+    "hash": "0106fa8",
+    "data": "2026-12-20",
+    "titulo": "Orçamento: tipo e nível no lançamento, repartir compra em níveis e parcela no mês da fatura",
+    "itens": [
+      "\"No orçamento\" nos formulários de conta e cartão, nos detalhes do registro e na Classificar: tipo (fixo, comum, eventual) e nível (A a D) do gasto; vazio = o da categoria.",
+      "Repartir uma compra em níveis (coluna transacoes.orc_partes): ex.: compra do mês com uma parte desejável; o lançamento continua um só e o resto fica com o nível da categoria.",
+      "Compra parcelada conta cada parcela no mês da fatura dela, não no mês da compra.",
+      "Componente OrcamentoDoGasto compartilhado com a tela Orçamento; testes de partes e parcelas."
+    ]
+  },
+  {
+    "hash": "bbe2146",
     "data": "2026-12-20",
     "titulo": "Orçamento pessoal: fixo, comum e eventual, e níveis A a D",
     "itens": [

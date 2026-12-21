@@ -1,5 +1,5 @@
-// Orçamento pessoal do mês: só as despesas pessoais (cartão pela data da compra, débito, Pix, boleto e
-// Flash), cada uma com um tipo (fixo, comum, eventual) e um nível (A a D). Veja lib/orcamento.
+// Orçamento pessoal do mês: só as despesas pessoais (cartão, débito, Pix, boleto e Flash; parcela no mês
+// da fatura dela), cada uma com um tipo (fixo, comum, eventual) e um nível (A a D). Veja lib/orcamento.
 //
 // O que a tela mostra:
 // - Renda x gastos: quanto entrou (ou a renda planejada), quanto saiu e o que sobra.
@@ -8,20 +8,20 @@
 // - Eventuais contra a cota do mês (bateria da moto, lavagem, presente...).
 // - Por nível: quanto foi em cada um, em % da renda, e se passou do máximo.
 // - Por etiqueta (ex.: tudo de um relacionamento, de uma viagem), cruzando as categorias.
-// - Cada categoria abre os gastos; tocar num gasto troca a categoria, o tipo ou o nível dele.
+// - Cada categoria abre os gastos; tocar num gasto troca a categoria, o tipo ou o nível dele, ou separa
+//   partes de outro nível (compra do mês com refrigerante = C).
 // Empresa (Brick, iPhone) e trocas/empréstimos ficam fora. A parte dos outros numa conta dividida não conta.
 import { useMemo, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, LightbulbIcon, PencilIcon, SparklesIcon, TagIcon } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 
-import { CampoCategoria } from "@/components/campos"
+import { BotaoOpcao, COR_NIVEL, COR_TIPO, ReclassificarDialog } from "@/components/OrcamentoDoGasto"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { MoneyInput } from "@/components/MoneyInput"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCategorias } from "@/lib/api"
@@ -34,6 +34,7 @@ import { ehEmpresa } from "@/lib/modo"
 import {
   classeDaCategoria,
   classesResolvidas,
+  mesDoGasto,
   montarOrcamento,
   NIVEIS,
   NIVEIS_GASTO,
@@ -45,6 +46,7 @@ import {
   type ConfigOrcamento,
   type GastoOrc,
   type NivelGasto,
+  type ParteOrc,
   type TipoGasto,
 } from "@/lib/orcamento"
 import { supabase } from "@/lib/supabase"
@@ -53,35 +55,31 @@ import { cn } from "@/lib/utils"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 
-type Linha = Transacao & { cartao?: { nome: string } | null; orc_tipo?: TipoGasto | null; orc_nivel?: NivelGasto | null }
+type Linha = Transacao & { cartao?: { nome: string } | null; orc_tipo?: TipoGasto | null; orc_nivel?: NivelGasto | null; orc_partes?: ParteOrc[] | null }
 type Gasto = GastoOrc & { t: Linha }
 
-const COR_NIVEL: Record<NivelGasto, { barra: string; texto: string; chip: string }> = {
-  A: { barra: "bg-emerald-500", texto: "text-emerald-300", chip: "border-emerald-500/50 bg-emerald-500/15 text-emerald-200" },
-  B: { barra: "bg-sky-500", texto: "text-sky-300", chip: "border-sky-500/50 bg-sky-500/15 text-sky-200" },
-  C: { barra: "bg-amber-400", texto: "text-amber-300", chip: "border-amber-400/50 bg-amber-400/15 text-amber-200" },
-  D: { barra: "bg-rose-500", texto: "text-rose-300", chip: "border-rose-500/50 bg-rose-500/15 text-rose-200" },
-}
-const COR_TIPO: Record<TipoGasto, string> = {
-  fixo: "border-violet-500/50 bg-violet-500/15 text-violet-200",
-  comum: "border-slate-400/40 bg-slate-400/10 text-slate-200",
-  eventual: "border-orange-500/50 bg-orange-500/15 text-orange-200",
-}
-
-/** Despesas pessoais (e estornos) com data entre `inicio` e `fim`: a minha parte, sem trocas */
+/** Despesas pessoais (e estornos) de `inicio` a `fim` (parcelas pela fatura): a minha parte, sem trocas */
 async function buscarGastos(inicio: string, fim: string): Promise<Gasto[]> {
   if (!supabase) return []
+  // Parcelas de compras de até 2 anos antes também podem cair aqui
   const r = await supabase
     .from("transacoes")
-    .select("*, categoria:categorias(id, nome), cartao:cartoes(nome)")
+    .select("*, categoria:categorias(id, nome), cartao:cartoes(nome), fatura:faturas(competencia)")
     .in("natureza", ["despesa", "estorno"])
-    .gte("data", inicio)
+    .gte("data", somarMeses(primeiroDiaDoMes(inicio), -24))
     .lte("data", fim)
+    .or(`data.gte.${inicio},parcela_total.gt.1`)
     .order("data", { ascending: false })
-    .limit(3000)
+    .limit(5000)
   if (r.error) throw new Error(r.error.message)
+  const ini = inicio.slice(0, 7)
+  const ate = fim.slice(0, 7)
   return (r.data as Linha[])
     .filter((t) => !t.troca && !ehEmpresa(t))
+    .filter((t) => {
+      const m = mesDoGasto(t)
+      return m >= ini && m <= ate
+    })
     .map((t) => {
       const valor = minhaParte(t)
       return {
@@ -92,8 +90,9 @@ async function buscarGastos(inicio: string, fim: string): Promise<Gasto[]> {
         categoria_id: t.categoria_id,
         orc_tipo: t.orc_tipo ?? null,
         orc_nivel: t.orc_nivel ?? null,
+        orc_partes: t.orc_partes ?? null,
         etiquetas: (t.etiquetas ?? []).filter((e) => e !== "iPhone"),
-        t: { ...t, valor },
+        t,
       }
     })
 }
@@ -118,19 +117,19 @@ export function OrcamentoPage() {
   const fim = somarDias(somarMeses(mes, 1), -1)
   const config = useConfiguracoes()
   const salvar = useSalvarConfiguracao()
-  const cfg: ConfigOrcamento = { ...ORCAMENTO_PADRAO, ...(config.data?.orcamento ?? {}) }
+  const cfg: ConfigOrcamento = useMemo(() => ({ ...ORCAMENTO_PADRAO, ...(config.data?.orcamento ?? {}) }), [config.data])
   const categorias = useCategorias("despesa")
   const contas = useContas()
   const [aberta, setAberta] = useState<string | null>(null)
   const [editando, setEditando] = useState(false)
-  const [mexendo, setMexendo] = useState<(Linha & { tipo: TipoGasto; nivel: NivelGasto }) | null>(null)
+  const [mexendo, setMexendo] = useState<Linha | null>(null)
 
   const gastos = useQuery({ queryKey: ["lancamentos", "orcamento", mes], queryFn: () => buscarGastos(mes, fim) })
   const renda = useQuery({ queryKey: ["lancamentos", "orcamento-renda", mes], queryFn: () => buscarRenda(mes, fim) })
 
   const r = useMemo(
     () => montarOrcamento({ gastos: gastos.data ?? [], categorias: categorias.data ?? [], cfg, mes, rendaRecebida: renda.data?.total ?? 0 }),
-    [gastos.data, categorias.data, config.data, mes, renda.data],
+    [gastos.data, categorias.data, cfg, mes, renda.data],
   )
   const nomeConta = (t: Linha) => (t.cartao_id ? (t.cartao?.nome ?? "Cartão") : ((contas.data ?? []).find((c) => c.id === t.conta_id)?.nome ?? ""))
   const semCategoria = r.linhas.find((l) => l.id === "__sem__")
@@ -282,13 +281,15 @@ export function OrcamentoPage() {
                     <ul className="grid divide-y border-t">
                       {l.itens.map((g) => (
                         <li key={g.id}>
-                          <button type="button" onClick={() => setMexendo({ ...g.t, tipo: g.tipo, nivel: g.nivel })} className="flex w-full min-w-0 items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/30">
+                          <button type="button" onClick={() => setMexendo(g.t)} className="flex w-full min-w-0 items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/30">
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm">{nomeDe(g.t)}</span>
                               <span className="block truncate text-muted-foreground">
                                 {dataCurta(g.t.data)} · {nomeConta(g.t)}
                                 {g.t.categoria && g.t.categoria.id !== l.id ? ` · ${g.t.categoria.nome}` : ""}
                                 {g.pendente ? " · previsto" : ""}
+                                {(g.t.parcela_total ?? 0) > 1 ? ` · parcela ${g.t.parcela_numero}/${g.t.parcela_total}` : ""}
+                                {g.id.includes(":") ? " · parte separada" : g.t.orc_partes?.length ? " · resto da compra" : ""}
                               </span>
                               <span className="mt-1 flex gap-1">
                                 <Chip className={COR_TIPO[g.tipo]} marcado={!!g.orc_tipo}>
@@ -321,7 +322,7 @@ export function OrcamentoPage() {
         </div>
       )}
 
-      <ReclassificarDialog item={mexendo} onFechar={() => setMexendo(null)} />
+      <ReclassificarDialog item={mexendo} onFechar={() => setMexendo(null)} comCategoria />
     </>
   )
 }
@@ -437,114 +438,6 @@ function Sugestoes({
         ))}
       </ul>
     </Card>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Trocar a categoria, o tipo ou o nível de um gasto
-
-function ReclassificarDialog({ item, onFechar }: { item: (Linha & { tipo: TipoGasto; nivel: NivelGasto }) | null; onFechar: () => void }) {
-  return (
-    <Dialog open={!!item} onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">{item && <FormReclassificar item={item} onFechar={onFechar} />}</DialogContent>
-    </Dialog>
-  )
-}
-
-function FormReclassificar({ item, onFechar }: { item: Linha & { tipo: TipoGasto; nivel: NivelGasto }; onFechar: () => void }) {
-  const qc = useQueryClient()
-  const categorias = useCategorias("despesa")
-  const config = useConfiguracoes()
-  const [categoriaId, setCategoriaId] = useState<string | null>(item.categoria_id)
-  const [tipo, setTipo] = useState<TipoGasto | null>(item.orc_tipo ?? null)
-  const [nivel, setNivel] = useState<NivelGasto | null>(item.orc_nivel ?? null)
-  const [salvando, setSalvando] = useState(false)
-  const cats = new Map((categorias.data ?? []).map((c) => [c.id, c]))
-  const daCategoria = classeDaCategoria(categoriaId, cats, config.data?.orcamento?.categorias)
-
-  async function salvar() {
-    if (!supabase) return
-    setSalvando(true)
-    try {
-      const { error } = await supabase.from("transacoes").update({ categoria_id: categoriaId, orc_tipo: tipo, orc_nivel: nivel }).eq("id", item.id)
-      if (error) throw new Error(error.message)
-      await qc.invalidateQueries({ queryKey: ["lancamentos"] })
-      toast.success("Gasto reclassificado")
-      onFechar()
-    } catch (e) {
-      toast.error("Não foi possível salvar", { description: (e as Error).message })
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  return (
-    <>
-      <DialogHeader className="min-w-0">
-        <DialogTitle className="truncate">{nomeDe(item)}</DialogTitle>
-        <DialogDescription className="text-xs">
-          {formatarMoeda(item.valor)} em {dataCurta(item.data)}. O tipo e o nível vêm da categoria; troque aqui só se este gasto for diferente.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-1.5">
-        <p className="text-xs font-medium">Categoria</p>
-        <CampoCategoria tipo="despesa" valor={categoriaId} onChange={setCategoriaId} descricao={item.descricao} />
-      </div>
-      <div className="grid gap-1.5">
-        <p className="text-xs font-medium">Tipo</p>
-        <div className="flex flex-wrap gap-1.5">
-          <BotaoOpcao ativo={tipo === null} onClick={() => setTipo(null)}>
-            Da categoria ({TIPOS[daCategoria.tipo].nome})
-          </BotaoOpcao>
-          {TIPOS_GASTO.map((tp) => (
-            <BotaoOpcao key={tp} ativo={tipo === tp} onClick={() => setTipo(tp)} cor={COR_TIPO[tp]}>
-              {TIPOS[tp].nome}
-            </BotaoOpcao>
-          ))}
-        </div>
-        <p className="text-[11px] text-muted-foreground">{TIPOS[tipo ?? daCategoria.tipo].desc}</p>
-      </div>
-      <div className="grid gap-1.5">
-        <p className="text-xs font-medium">Nível</p>
-        <div className="flex flex-wrap gap-1.5">
-          <BotaoOpcao ativo={nivel === null} onClick={() => setNivel(null)}>
-            Da categoria ({daCategoria.nivel})
-          </BotaoOpcao>
-          {NIVEIS_GASTO.map((n) => (
-            <BotaoOpcao key={n} ativo={nivel === n} onClick={() => setNivel(n)} cor={COR_NIVEL[n].chip}>
-              {n} · {NIVEIS[n].nome}
-            </BotaoOpcao>
-          ))}
-        </div>
-        <p className="text-[11px] text-muted-foreground">{NIVEIS[nivel ?? daCategoria.nivel].desc}</p>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onFechar}>
-          Cancelar
-        </Button>
-        <Button disabled={salvando} onClick={() => void salvar()}>
-          {salvando ? "Salvando..." : "Salvar"}
-        </Button>
-      </DialogFooter>
-    </>
-  )
-}
-
-function BotaoOpcao({ ativo, onClick, cor, children, pequeno }: { ativo: boolean; onClick: () => void; cor?: string; children: React.ReactNode; pequeno?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={cn(
-        "rounded-full border text-muted-foreground",
-        pequeno ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs",
-        ativo && (cor ?? "border-primary bg-primary/15 text-foreground"),
-        ativo && "font-medium",
-      )}
-    >
-      {children}
-    </button>
   )
 }
 

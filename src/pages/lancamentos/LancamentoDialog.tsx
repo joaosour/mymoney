@@ -70,6 +70,8 @@ import {
 import { formatarMoeda } from "@/lib/format";
 import { EditorDivisao, linhasDe, novaLinha, paraPartes, type LinhaDivisao } from "@/components/DividirRegistro";
 import { problemaDaDivisao, sobraParaMim } from "@/lib/divisao";
+import { BlocoOrcamento, textoEscolha } from "@/components/OrcamentoDoGasto";
+import { ESCOLHA_VAZIA, escolhaVazia, partesValidas, type EscolhaOrc } from "@/lib/orcamento";
 import type { Conta, Entidade, Transacao } from "@/lib/tipos";
 import { perguntar } from "@/components/Pergunta";
 import { abrirVendaDaTransacao } from "@/components/VendaGlobal";
@@ -126,6 +128,7 @@ export type EstadoForm = {
   /** Dividir com outras pessoas (só despesa) */
   dividir?: boolean;
   divisao?: LinhaDivisao[];
+  orc?: EscolhaOrc;
   modoRec: ModoRecorrencia;
   mesFinal: string;
   rascunhos: Rascunho[];
@@ -326,6 +329,7 @@ function LancamentoForm({
   const [recorrente, setRecorrente] = useState(ini("recorrente", false));
   const [dividir, setDividir] = useState(ini("dividir", false) ?? false);
   const [linhasDiv, setLinhasDiv] = useState<LinhaDivisao[]>(() => ini("divisao", undefined) ?? [novaLinha()]);
+  const [orc, setOrc] = useState<EscolhaOrc>(() => ini("orc", undefined) ?? ESCOLHA_VAZIA);
   // Valor emprestado: vai para o Acerto de contas, "com quem" (conta, Empresa/Pessoal ou pessoa)
   const [emprestado, setEmprestado] = useState(ini("emprestado", false));
   const [emprestimoCom, setEmprestimoCom] = useState(ini("emprestimoCom", ""));
@@ -345,6 +349,9 @@ function LancamentoForm({
   // Dividir: despesa paga inteira, com parte de outras pessoas (não junto com empréstimo nem repetir)
   const podeDividirAqui = natureza === "despesa" && !emprestado && !recorrente && temEmprestimos();
   const dividindo = dividir && podeDividirAqui;
+  // Orçamento: tipo e nível deste gasto (despesa pessoal que não é empréstimo)
+  const podeOrcAqui = natureza === "despesa" && entidade === "pessoal" && !emprestado;
+  const minhaParteDoValor = dividindo ? sobraParaMim(valor ?? 0, paraPartes(linhasDiv)) : (valor ?? 0);
   const formValido =
     descricao.trim() !== "" &&
     !!valor &&
@@ -353,7 +360,8 @@ function LancamentoForm({
     horaAceita(hora) &&
     ocorrencias.length > 0 &&
     (!emprestado || emprestimoCom.trim() !== "") &&
-    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv)));
+    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv))) &&
+    (!podeOrcAqui || partesValidas(orc, minhaParteDoValor));
   const formVazio = descricao.trim() === "" && !valor;
   const salvando = criar.isPending;
   const receita = natureza === "receita";
@@ -368,7 +376,7 @@ function LancamentoForm({
   useEffect(() => {
     estadoAtualRef.current = () => ({
       natureza, descricao, valor, data, hora, status, categoriaId, entidade, observacao, etiquetas, contaId, recorrente,
-      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, dividir, divisao: linhasDiv, modoRec, mesFinal, rascunhos, escolhidos,
+      emprestado, emprestimoCom, emprestimoPrevisao, emprestimoNosGastos, emprestimoNivel, dividir, divisao: linhasDiv, orc, modoRec, mesFinal, rascunhos, escolhidos,
     });
     prontoRef.current = () => (formValido ? rascunhoAtual() : null);
   });
@@ -394,6 +402,7 @@ function LancamentoForm({
       emprestimoNosGastos: emprestado ? emprestimoNosGastos : undefined,
       emprestimoNivel: emprestado ? emprestimoNivel : undefined,
       divisao: dividindo ? paraPartes(linhasDiv) : undefined,
+      orc: podeOrcAqui && !escolhaVazia(orc) ? orc : undefined,
     };
   }
 
@@ -414,6 +423,7 @@ function LancamentoForm({
     setEmprestimoNivel("A");
     setDividir(false);
     setLinhasDiv([novaLinha()]);
+    setOrc(ESCOLHA_VAZIA);
     descricaoRef.current?.focus();
   }
 
@@ -446,6 +456,7 @@ function LancamentoForm({
     setEmprestimoNivel(r.emprestimoNivel ?? "A");
     setDividir(!!r.divisao?.length);
     setLinhasDiv(linhasDe(r.divisao));
+    setOrc(r.orc ?? ESCOLHA_VAZIA);
     if (r.recorrenteAte) {
       setModoRec("mes");
       setMesFinal(r.recorrenteAte.slice(0, 7));
@@ -508,6 +519,7 @@ function LancamentoForm({
       ...(dividindo
         ? [{ passo: "dividir", rotulo: "Dividir", valor: `Sua parte ${formatarMoeda(sobraParaMim(valor ?? 0, paraPartes(linhasDiv)))} · ${linhasDiv.map((l) => l.nome.trim()).join(", ")}` }]
         : []),
+      ...(podeOrcAqui && !escolhaVazia(orc) ? [{ passo: "orcamento", rotulo: "Orçamento", valor: textoEscolha(orc) }] : []),
       ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `${ocorrencias.length}x, até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
     ];
     return (
@@ -756,6 +768,9 @@ function LancamentoForm({
         </SecaoForm>
 
         <SecaoForm titulo="Opções">
+          {podeOrcAqui && (
+            <BlocoOrcamento valor={orc} onChange={setOrc} categoriaId={categoriaId === SEM_CATEGORIA ? null : categoriaId} total={minhaParteDoValor} />
+          )}
           {podeDividirAqui && (
             <div data-passo="dividir" className="grid gap-3 rounded-lg border p-3">
               <div className="flex items-center justify-between gap-3">

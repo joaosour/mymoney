@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { classeDaCategoria, montarOrcamento, sugestaoPeloNome, type ConfigOrcamento, type GastoOrc } from "@/lib/orcamento"
+import { classeDaCategoria, mesDoGasto, montarOrcamento, partesDoGasto, sugestaoPeloNome, type ConfigOrcamento, type GastoOrc } from "@/lib/orcamento"
 
 // Categorias inventadas
 const categorias = [
@@ -89,5 +89,36 @@ describe("orçamento pessoal do mês", () => {
   it("o D passa do máximo quando pesa demais", () => {
     const s = montarOrcamento({ gastos: [g("com", 300, { orc_nivel: "D" })], categorias, cfg, mes: "2026-12-01", rendaRecebida: 0 })
     expect(s.niveis.find((x) => x.nivel === "D")!.passou).toBe(true) // 15% > 5%
+  })
+})
+
+describe("repartir um gasto em níveis", () => {
+  const cfg: ConfigOrcamento = { padrao: { ali: 500 }, meses: {}, renda: 2000 }
+  it("compra do mês: parte desejável sai do essencial; o resto fica com o nível da categoria", () => {
+    const compra = g("ali", 600, { orc_partes: [{ valor: 120, nivel: "C" }] })
+    const r = montarOrcamento({ gastos: [compra], categorias, cfg, mes: "2026-12-01", rendaRecebida: 0 })
+    expect(r.total).toBe(600)
+    expect(r.niveis.find((x) => x.nivel === "A")!.valor).toBe(480)
+    expect(r.niveis.find((x) => x.nivel === "C")!.valor).toBe(120)
+    expect(r.linhas.find((l) => l.id === "ali")!.itens).toHaveLength(2)
+  })
+  it("parte eventual de outra categoria (ex.: uma extensão na compra) sai do limite", () => {
+    const compra = g("ali", 200, { orc_partes: [{ valor: 35, nivel: "B", tipo: "eventual", categoria_id: "com" }] })
+    const r = montarOrcamento({ gastos: [compra], categorias, cfg, mes: "2026-12-01", rendaRecebida: 0 })
+    expect(r.linhas.find((l) => l.id === "ali")!.previsivel).toBe(165)
+    expect(r.linhas.find((l) => l.id === "com")!.eventual).toBe(35)
+  })
+  it("partes que passam do valor são cortadas; estorno não reparte", () => {
+    expect(partesDoGasto(g("ali", 50, { orc_partes: [{ valor: 40, nivel: "C" }, { valor: 40, nivel: "D" }] })).map((x) => x.valor)).toEqual([40, 10])
+    expect(partesDoGasto(g("ali", 50, { estorno: true, orc_partes: [{ valor: 10, nivel: "C" }] }))).toHaveLength(1)
+  })
+})
+
+describe("compra parcelada no orçamento", () => {
+  it("cada parcela pesa no mês da fatura dela, não no mês da compra", () => {
+    expect(mesDoGasto({ data: "2026-10-03", parcela_numero: 3, parcela_total: 10, fatura: { competencia: "2026-12-01" } })).toBe("2026-12")
+    expect(mesDoGasto({ data: "2026-11-28", parcela_numero: 2, parcela_total: 2 })).toBe("2026-12")
+    expect(mesDoGasto({ data: "2026-12-30", parcela_numero: 2, parcela_total: 3 })).toBe("2027-01")
+    expect(mesDoGasto({ data: "2026-12-05" })).toBe("2026-12")
   })
 })

@@ -26,6 +26,7 @@ import { CartaoLocal } from "@/components/mapa/LocalTransacao"
 import { TrocaRegistro } from "@/components/TrocaRegistro"
 import { EmprestimoRegistro } from "@/components/EmprestimoRegistro"
 import { DividirRegistro } from "@/components/DividirRegistro"
+import { OrcamentoDoGasto } from "@/components/OrcamentoDoGasto"
 import { RecebimentoDoRegistro } from "@/components/RecebimentoJunto"
 import { LembretesDoRegistro } from "@/components/Lembretes"
 import { Button } from "@/components/ui/button"
@@ -172,6 +173,7 @@ export function DetalheLancamento({
         depois={
           <>
             <RecebimentoDoRegistro item={item} onAbrir={onFechar} />
+            <OrcamentoDoGasto item={item} />
             <DividirRegistro item={item} />
             <EmprestimoRegistro item={item} />
             <LembretesDoRegistro item={item} url="/lancamentos" />

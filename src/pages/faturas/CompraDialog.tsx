@@ -11,6 +11,8 @@ import { MoneyInput } from "@/components/MoneyInput"
 import { temColunaHora, temEmprestimos } from "@/lib/hora"
 import { EditorDivisao, linhasDe, novaLinha, paraPartes, type LinhaDivisao } from "@/components/DividirRegistro"
 import { problemaDaDivisao, sobraParaMim } from "@/lib/divisao"
+import { BlocoOrcamento, textoEscolha } from "@/components/OrcamentoDoGasto"
+import { ESCOLHA_VAZIA, escolhaVazia, partesValidas, type EscolhaOrc } from "@/lib/orcamento"
 import { useContas } from "@/lib/api-lancamentos"
 import { flushSync } from "react-dom"
 import { BotaoFluxo } from "@/components/ConfigFluxo"
@@ -108,6 +110,7 @@ export type EstadoCompra = {
   /** Dividir com outras pessoas (só compra à vista) */
   dividir?: boolean
   divisao?: LinhaDivisao[]
+  orc?: EscolhaOrc
   rascunhos: Rascunho[]
   /** Campos que você escolheu; os outros se preenchem pelo histórico */
   escolhidos?: CampoAutomatico[]
@@ -288,12 +291,13 @@ function CompraForm({
   const [rascunhos, setRascunhos] = useState<Rascunho[]>(ini("rascunhos", []))
   const [dividir, setDividir] = useState(ini("dividir", false) ?? false)
   const [linhasDiv, setLinhasDiv] = useState<LinhaDivisao[]>(() => ini("divisao", undefined) ?? [novaLinha()])
+  const [orc, setOrc] = useState<EscolhaOrc>(() => ini("orc", undefined) ?? ESCOLHA_VAZIA)
   const contas = useContas()
   const [salvando, setSalvando] = useState(false)
   useEffect(() => {
     estadoAtualRef.current = () => ({
       cartaoId, descricao, apelido, valor, credito, data, hora, outraData, processamento, categoriaId, entidade, etiquetas,
-      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, dividir, divisao: linhasDiv, rascunhos, escolhidos,
+      parcelada, modoValor, parcelaAtual, parcelaTotal, lancarSeguintes, ajustes, recorrencia, dividir, divisao: linhasDiv, orc, rascunhos, escolhidos,
     })
     prontoRef.current = () => (formValido ? compraAtual() : null)
   })
@@ -332,6 +336,9 @@ function CompraForm({
   // Dividir: compra à vista paga inteira, com parte de outras pessoas
   const podeDividirAqui = !credito && !ehParcelada && !recorrenteAte && temEmprestimos()
   const dividindo = dividir && podeDividirAqui
+  // Orçamento: tipo e nível desta compra (pessoal; as partes de outro nível só à vista)
+  const podeOrcAqui = !credito && entidade === "pessoal"
+  const minhaParteDoValor = dividindo ? sobraParaMim(valor ?? 0, paraPartes(linhasDiv)) : (valor ?? 0)
   const formValido =
     descricao.trim() !== "" &&
     !!valor &&
@@ -342,7 +349,8 @@ function CompraForm({
     parcelasValidas &&
     (!ehParcelada || (somaBate && parcelasPositivas)) &&
     recorrenciaValida &&
-    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv)))
+    (!dividindo || !problemaDaDivisao(valor ?? 0, paraPartes(linhasDiv))) &&
+    (!podeOrcAqui || ehParcelada || partesValidas(orc, minhaParteDoValor))
   const formVazio = descricao.trim() === "" && !valor && !apelido.trim()
 
   // Avisa o diálogo do que ainda não foi salvo
@@ -376,6 +384,7 @@ function CompraForm({
         : null,
       recorrenteAte,
       divisao: dividindo ? paraPartes(linhasDiv) : undefined,
+      orc: podeOrcAqui && !escolhaVazia(orc) ? (ehParcelada ? { ...orc, partes: [] } : orc) : undefined,
     }
     const qtdRec = recorrenteAte ? datasDaRecorrencia(data, recorrenteAte).length : 1
     return {
@@ -412,6 +421,7 @@ function CompraForm({
     setEscolhidos(["cartao_id"])
     setDividir(false)
     setLinhasDiv([novaLinha()])
+    setOrc(ESCOLHA_VAZIA)
     descricaoRef.current?.focus()
   }
 
@@ -439,6 +449,7 @@ function CompraForm({
     setEtiquetas(d.etiquetas ?? [])
     setDividir(!!d.divisao?.length)
     setLinhasDiv(linhasDe(d.divisao))
+    setOrc(d.orc ?? ESCOLHA_VAZIA)
     if (d.parcelamento) {
       const p = d.parcelamento
       setParcelada(true)
@@ -502,6 +513,7 @@ function CompraForm({
       ...(apelido.trim() ? [{ passo: "apelido", rotulo: "Nome personalizado", valor: apelido.trim() }] : []),
       ...(etiquetas.length ? [{ passo: "etiquetas", rotulo: "Etiquetas", valor: etiquetas.join(", ") }] : []),
       ...(recorrenteAte ? [{ passo: "repetir", rotulo: "Repetir", valor: `até ${nomeCompetencia(recorrenteAte).toLowerCase()}` }] : []),
+      ...(podeOrcAqui && !escolhaVazia(orc) ? [{ passo: "orcamento", rotulo: "Orçamento", valor: textoEscolha(orc) }] : []),
       ...(dividindo
         ? [{ passo: "dividir", rotulo: "Dividir", valor: `Sua parte ${formatarMoeda(sobraParaMim(valor ?? 0, paraPartes(linhasDiv)))} · ${linhasDiv.map((l) => l.nome.trim()).join(", ")}` }]
         : []),
@@ -703,6 +715,10 @@ function CompraForm({
           <Label>Etiquetas</Label>
           <CampoEtiquetas valor={etiquetas} onChange={setEtiquetas} />
         </div>
+
+        {podeOrcAqui && (
+          <BlocoOrcamento valor={orc} onChange={setOrc} categoriaId={categoriaId === SEM_CATEGORIA ? null : categoriaId} total={minhaParteDoValor} semPartes={ehParcelada} />
+        )}
 
         {podeDividirAqui && (
           <div data-passo="dividir" className="grid gap-3 rounded-lg border p-3">
