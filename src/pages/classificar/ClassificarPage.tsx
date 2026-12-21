@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
-import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon, UsersIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronLeftIcon, ChevronRightIcon, CreditCardIcon, Settings2Icon, TagIcon, UsersIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useAtualizarItemEGrupo, useCartoes } from "@/lib/api"
+import { useAtualizarItemEGrupo, useCartoes, useCategorias } from "@/lib/api"
 import { CLASSIFICACAO_PADRAO, useConfiguracoes, useSalvarConfiguracao, type CampoClassificacao, type ConfigClassificacao } from "@/lib/api-extrato"
 import { useAtualizarLancamento, useContas } from "@/lib/api-lancamentos"
 import { dataEfetiva, useTransacoesPeriodo } from "@/lib/api-movimentos"
@@ -354,7 +354,7 @@ export function ClassificarPage() {
             {/* Cabeçalho na cor do tipo: verde = entrada (receita/estorno), vermelho = despesa */}
             <div
               className={cn(
-                "flex items-center gap-3 rounded-t-xl border-b px-4 py-3",
+                "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-t-xl border-b px-4 py-3",
                 atual.natureza === "despesa" ? "border-rose-500/30 bg-rose-500/12" : "border-emerald-500/30 bg-emerald-500/12",
               )}
             >
@@ -374,6 +374,8 @@ export function ClassificarPage() {
                 {atual.natureza !== "despesa" ? "+ " : "− "}
                 {formatarMoeda(atual.valor)}
               </span>
+              {/* Linha inteira embaixo: categoria e subcategoria (ou que não tem) */}
+              <CategoriaNoCabecalho tipo={atual.natureza === "receita" ? "receita" : "despesa"} id={form.categoria_id} salva={atual.categoria_id} />
             </div>
 
             <CardContent className="grid gap-4 px-4 py-4">
@@ -490,6 +492,25 @@ export function ClassificarPage() {
 
       <ConfigClassificacaoDialog aberto={configAberta} onFechar={() => setConfigAberta(false)} />
     </>
+  )
+}
+
+/** Categoria e subcategoria do registro (ou que não tem), no cabeçalho do card */
+function CategoriaNoCabecalho({ tipo, id, salva }: { tipo: "receita" | "despesa"; id: string | null; salva: string | null }) {
+  const categorias = useCategorias(tipo)
+  const cat = id ? categorias.data?.find((c) => c.id === id) : undefined
+  const mae = cat?.categoria_pai_id ? categorias.data?.find((c) => c.id === cat.categoria_pai_id) : undefined
+  const [categoria, sub] = cat ? (mae ? [mae.nome, cat.nome] : [cat.nome, null]) : [null, null]
+  return (
+    <p className="flex min-w-0 basis-full items-center gap-1 text-xs">
+      <TagIcon className="size-3 shrink-0 text-muted-foreground" />
+      <span className="min-w-0">
+        {categoria ? <span className="text-foreground">{categoria}</span> : <span className="text-amber-300">Sem categoria</span>}
+        <span className="text-muted-foreground"> › </span>
+        {sub ? <span className="text-foreground">{sub}</span> : <span className="text-muted-foreground">sem subcategoria</span>}
+        {id !== salva && <span className="text-amber-300"> (não salvo)</span>}
+      </span>
+    </p>
   )
 }
 

@@ -2,14 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Classificar: ao trocar de registro, ele aparece no topo e a barra fica acima",
+    "titulo": "Classificar: categoria e subcategoria no cabeçalho do registro",
     "itens": [
-      "Próximo e anterior rolam até o registro ficar logo abaixo do cabeçalho; a barra \"Classificar agora\" fica acima, fora da vista, e volta rolando para cima.",
-      "Altura mínima no registro para sempre sobrar rolagem, mesmo com poucos campos."
+      "Linha nova no cabeçalho do card: \"Categoria › Subcategoria\", ou \"Sem categoria\" / \"sem subcategoria\"; mostra \"(não salvo)\" quando a escolha ainda não foi salva.",
+      "Escolha de categoria: a lista de subcategorias só rola a tela quando você a abre (no modo de desenvolvimento ela rolava sozinha ao trocar de registro e escondia o card)."
     ]
   },
   {
-    "hash": "e190a30",
+    "hash": "b55e99e",
+    "data": "2026-12-20",
+    "titulo": "Classificar: categoria e subcategoria no cabeçalho do registro",
+    "itens": [
+      "Linha nova no cabeçalho do card: \"Categoria › Subcategoria\", ou \"Sem categoria\" / \"sem subcategoria\"; mostra \"(não salvo)\" quando a escolha ainda não foi salva.",
+      "Escolha de categoria: a lista de subcategorias só rola a tela quando você a abre (no modo de desenvolvimento ela rolava sozinha ao trocar de registro e escondia o card)."
+    ]
+  },
+  {
+    "hash": "361a904",
     "data": "2026-12-20",
     "titulo": "Classificar: ao trocar de registro, ele aparece no topo e a barra fica acima",
     "itens": [

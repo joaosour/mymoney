@@ -158,13 +158,12 @@ export function ChipsCategoria({
   const exata = q ? lista.find((c) => chaveNome(c.nome) === q) : undefined
   const nomeNovo = arrumarNome(busca)
   const maeAberta = lista.find((c) => c.id === aberta && c.nivel === 0)
-  const primeiraVez = useRef(true)
+  // Na abertura da tela não rola; só quando a lista aberta muda (compara com a anterior, e não
+  // com "primeira vez", que no modo de desenvolvimento do React roda duas vezes e rolava à toa)
+  const abertaAntes = useRef(aberta)
   useEffect(() => {
-    // Na abertura da tela não rola; só quando você abre uma lista de subcategorias
-    if (primeiraVez.current) {
-      primeiraVez.current = false
-      return
-    }
+    if (aberta === abertaAntes.current) return
+    abertaAntes.current = aberta
     if (aberta) setTimeout(() => painelSub.current?.scrollIntoView({ block: "end", behavior: "smooth" }), 60)
   }, [aberta])
 
