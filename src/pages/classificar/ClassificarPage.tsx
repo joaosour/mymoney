@@ -28,7 +28,7 @@ import { formatarHora } from "@/lib/hora"
 import { ConfigClassificacaoDialog, ORDEM_CAMPOS } from "./ConfigClassificacao"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
 import { DividirDialog, podeDividir, useDivisao } from "@/components/DividirRegistro"
-import { BotaoOpcao, COR_NIVEL, COR_TIPO, entraNoOrcamento, OrcamentoDoGasto, useClasseDaCategoria } from "@/components/OrcamentoDoGasto"
+import { BotaoOpcao, COR_NIVEL, COR_TIPO, entraNoOrcamento, EtiquetasOrc, OrcamentoDoGasto, useClasseDaCategoria } from "@/components/OrcamentoDoGasto"
 import { NIVEIS, NIVEIS_GASTO, TIPOS, TIPOS_GASTO, type NivelGasto, type TipoGasto } from "@/lib/orcamento"
 import { supabase } from "@/lib/supabase"
 import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
@@ -376,6 +376,7 @@ export function ClassificarPage() {
               </span>
               {/* Linha inteira embaixo: categoria e subcategoria (ou que não tem) */}
               <CategoriaNoCabecalho tipo={atual.natureza === "receita" ? "receita" : "despesa"} id={form.categoria_id} salva={atual.categoria_id} />
+              {entraNoOrcamento(atual) && <OrcNoCabecalho form={form} />}
             </div>
 
             <CardContent className="grid gap-4 px-4 py-4">
@@ -495,6 +496,17 @@ export function ClassificarPage() {
   )
 }
 
+/** Tipo e nível do registro em etiquetas coloridas, no cabeçalho do card (o que está no formulário) */
+function OrcNoCabecalho({ form }: { form: Form }) {
+  const daCategoria = useClasseDaCategoria(form.categoria_id)
+  if (daCategoria.fora) return null
+  return (
+    <p className="basis-full">
+      <EtiquetasOrc tipo={form.orc_tipo ?? daCategoria.tipo} nivel={form.orc_nivel ?? daCategoria.nivel} daCategoria={!form.orc_tipo && !form.orc_nivel} />
+    </p>
+  )
+}
+
 /** Categoria e subcategoria do registro (ou que não tem), no cabeçalho do card */
 function CategoriaNoCabecalho({ tipo, id, salva }: { tipo: "receita" | "despesa"; id: string | null; salva: string | null }) {
   const categorias = useCategorias(tipo)
@@ -547,7 +559,7 @@ function CamposOrcamento({ item, form, nivel, tipo, onChange }: { item: Transaca
                 {n} · {NIVEIS[n].nome}
               </BotaoOpcao>
             ))}
-            <BotaoOpcao ativo={form.orc_nivel === null} onClick={() => onChange({ ...form, orc_nivel: null })}>
+            <BotaoOpcao ativo={form.orc_nivel === null} onClick={() => onChange({ ...form, orc_nivel: null })} cor={COR_NIVEL[daCategoria.nivel].chip}>
               Da categoria ({daCategoria.nivel})
             </BotaoOpcao>
           </div>
@@ -563,7 +575,7 @@ function CamposOrcamento({ item, form, nivel, tipo, onChange }: { item: Transaca
                 {TIPOS[tp].nome}
               </BotaoOpcao>
             ))}
-            <BotaoOpcao ativo={form.orc_tipo === null} onClick={() => onChange({ ...form, orc_tipo: null })}>
+            <BotaoOpcao ativo={form.orc_tipo === null} onClick={() => onChange({ ...form, orc_tipo: null })} cor={COR_TIPO[daCategoria.tipo]}>
               Da categoria ({TIPOS[daCategoria.tipo].nome})
             </BotaoOpcao>
           </div>

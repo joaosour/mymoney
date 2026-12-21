@@ -30,7 +30,7 @@ export const COR_NIVEL: Record<NivelGasto, { barra: string; texto: string; chip:
 }
 export const COR_TIPO: Record<TipoGasto, string> = {
   fixo: "border-violet-500/50 bg-violet-500/15 text-violet-200",
-  comum: "border-slate-400/40 bg-slate-400/10 text-slate-200",
+  comum: "border-cyan-500/50 bg-cyan-500/15 text-cyan-200",
   eventual: "border-orange-500/50 bg-orange-500/15 text-orange-200",
 }
 
@@ -58,6 +58,7 @@ export function BotaoOpcao({ ativo, onClick, cor, children, pequeno }: { ativo: 
       className={cn(
         "rounded-full border text-muted-foreground",
         pequeno ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs",
+        // Marcado: a cor do nível/tipo (os outros ficam na cor padrão, sem cor)
         ativo && (cor ?? "border-primary bg-primary/15 text-foreground"),
         ativo && "font-medium",
       )}
@@ -80,7 +81,7 @@ export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes
       <div className="grid gap-1">
         <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Tipo</p>
         <div className="flex flex-wrap gap-1">
-          <BotaoOpcao pequeno ativo={valor.tipo === null} onClick={() => onChange({ ...valor, tipo: null })}>
+          <BotaoOpcao pequeno ativo={valor.tipo === null} onClick={() => onChange({ ...valor, tipo: null })} cor={COR_TIPO[daCategoria.tipo]}>
             Da categoria ({TIPOS[daCategoria.tipo].nome})
           </BotaoOpcao>
           {TIPOS_GASTO.map((tp) => (
@@ -94,7 +95,7 @@ export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes
       <div className="grid gap-1">
         <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Nível</p>
         <div className="flex flex-wrap gap-1">
-          <BotaoOpcao pequeno ativo={valor.nivel === null} onClick={() => onChange({ ...valor, nivel: null })}>
+          <BotaoOpcao pequeno ativo={valor.nivel === null} onClick={() => onChange({ ...valor, nivel: null })} cor={COR_NIVEL[daCategoria.nivel].chip}>
             Da categoria ({daCategoria.nivel})
           </BotaoOpcao>
           {NIVEIS_GASTO.map((n) => (
@@ -126,7 +127,7 @@ export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <BotaoOpcao pequeno ativo={!p.tipo} onClick={() => mudarParte(i, { tipo: null })}>
+              <BotaoOpcao pequeno ativo={!p.tipo} onClick={() => mudarParte(i, { tipo: null })} cor={COR_TIPO[valor.tipo ?? daCategoria.tipo]}>
                 Mesmo tipo
               </BotaoOpcao>
               {TIPOS_GASTO.map((tp) => (
@@ -174,8 +175,9 @@ export function BlocoOrcamento({ valor, onChange, categoriaId, total, semPartes 
         <GaugeIcon className="size-4 shrink-0 text-violet-300" />
         <span className="min-w-0 flex-1 text-sm">
           No orçamento
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {escolhaVazia(valor) ? `Da categoria: ${TIPOS[daCategoria.tipo].nome} · ${daCategoria.nivel} ${NIVEIS[daCategoria.nivel].nome}` : textoEscolha(valor)}
+          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+            <EtiquetasOrc tipo={valor.tipo ?? daCategoria.tipo} nivel={valor.nivel ?? daCategoria.nivel} daCategoria={!valor.tipo && !valor.nivel} />
+            {valor.partes.length > 0 && <span>{valor.partes.map((p) => `${formatarMoeda(p.valor)} ${p.nivel}`).join(", ")} à parte</span>}
           </span>
         </span>
         <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => setAberto((a) => !a)}>
@@ -187,6 +189,19 @@ export function BlocoOrcamento({ valor, onChange, categoriaId, total, semPartes 
   )
 }
 
+
+/** Etiquetas coloridas do tipo e do nível: dá para saber só pela cor, sem ler */
+export function EtiquetasOrc({ tipo, nivel, daCategoria }: { tipo: TipoGasto; nivel: NivelGasto; daCategoria?: boolean }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 align-middle">
+      <span className={cn("rounded-full border px-1.5 py-px text-[10px] leading-4 font-medium", COR_TIPO[tipo])}>{TIPOS[tipo].nome}</span>
+      <span className={cn("rounded-full border px-1.5 py-px text-[10px] leading-4 font-medium", COR_NIVEL[nivel].chip)}>
+        {nivel} · {NIVEIS[nivel].nome}
+      </span>
+      {daCategoria && <span className="text-[10px] text-muted-foreground">da categoria</span>}
+    </span>
+  )
+}
 
 /** Texto curto: "Comum · A Essencial (da categoria)" */
 function resumo(t: ComOrc, daCategoria: { tipo: TipoGasto; nivel: NivelGasto }) {
@@ -210,8 +225,13 @@ export function OrcamentoDoGasto({ item, compacto }: { item: Transacao; compacto
     <div className={cn("flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs", compacto && "border-dashed")}>
       <GaugeIcon className="size-4 shrink-0 text-violet-300" />
       <span className="min-w-0 flex-1">
-        <span className="text-muted-foreground">No orçamento: </span>
-        <span className={COR_NIVEL[r.nivel].texto}>{r.texto}</span>
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="text-muted-foreground">No orçamento:</span>
+          <EtiquetasOrc tipo={r.tipo} nivel={r.nivel} daCategoria={!t.orc_tipo && !t.orc_nivel} />
+          {!!t.orc_partes?.length && (
+            <span className="text-muted-foreground">{t.orc_partes.map((p) => `${formatarMoeda(p.valor)} ${p.nivel}`).join(", ")} à parte</span>
+          )}
+        </span>
       </span>
       <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => setAberto(true)}>
         Mudar

@@ -2,14 +2,25 @@
   {
     "hash": "",
     "data": "2026-12-20",
-    "titulo": "Classificar: categoria e subcategoria no cabeçalho do registro",
+    "titulo": "Orçamento: tipo e nível por cor (botão marcado e etiquetas)",
     "itens": [
-      "Linha nova no cabeçalho do card: \"Categoria › Subcategoria\", ou \"Sem categoria\" / \"sem subcategoria\"; mostra \"(não salvo)\" quando a escolha ainda não foi salva.",
-      "Escolha de categoria: a lista de subcategorias só rola a tela quando você a abre (no modo de desenvolvimento ela rolava sozinha ao trocar de registro e escondia o card)."
+      "\"Da categoria\" marcado agora fica na cor do nível/tipo que a categoria dá.",
+      "Comum ganhou cor própria (antes era cinza e parecia desmarcado).",
+      "Etiquetas coloridas de tipo e nível no cabeçalho do registro na Classificar, nos detalhes do lançamento e no bloco \"No orçamento\" ao lançar."
     ]
   },
   {
-    "hash": "b55e99e",
+    "hash": "b14ffa1",
+    "data": "2026-12-20",
+    "titulo": "Orçamento: tipo e nível por cor (botão marcado e etiquetas)",
+    "itens": [
+      "\"Da categoria\" marcado agora fica na cor do nível/tipo que a categoria dá.",
+      "Comum ganhou cor própria (antes era cinza e parecia desmarcado).",
+      "Etiquetas coloridas de tipo e nível no cabeçalho do registro na Classificar, nos detalhes do lançamento e no bloco \"No orçamento\" ao lançar."
+    ]
+  },
+  {
+    "hash": "dc3d648",
     "data": "2026-12-20",
     "titulo": "Classificar: categoria e subcategoria no cabeçalho do registro",
     "itens": [
