@@ -59,6 +59,8 @@ export type PagamentoBrick = {
   data: string
   transacao_id: string | null
   observacao: string | null
+  /** Reembolso: quanto do valor é de cada aparelho do pedido (sem isto, vale para o pedido todo) */
+  itens?: { item_id: number; valor: number }[] | null
 }
 
 export type Pedido = {
@@ -150,6 +152,9 @@ export function usePagamentosBrick() {
       })),
   })
 }
+
+/** O aparelho do pedido já tem reembolso ligado a ele? */
+export const temReembolsoLigado = (itemId: number, pagamentos: PagamentoBrick[]) => pagamentos.some((p) => p.tipo === "devolucao" && p.itens?.some((x) => x.item_id === itemId))
 
 // ---------------------------------------------------------------------------
 // Resumo financeiro do pedido

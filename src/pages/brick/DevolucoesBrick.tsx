@@ -1,7 +1,7 @@
 // Aba Devoluções do Brick: o que foi devolvido ao fornecedor, o que ainda volta (aparelho da troca
 // ou dinheiro do reembolso), a data prevista da volta, e o registro de uma devolução nova.
 import { useMemo, useState } from "react"
-import { ArrowLeftRightIcon, CalendarClockIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react"
+import { ArrowLeftRightIcon, BanknoteArrowDownIcon, CalendarClockIcon, CheckIcon, PlusIcon, Undo2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { barrarSe } from "@/components/Pecas"
@@ -20,6 +20,8 @@ import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { Manutencao } from "./DevolucaoCliente"
+import { ReembolsoDialog } from "./ReembolsoDialog"
+import { desligarReembolso } from "./reembolso"
 import { desfazerDevolucao, mudarPrevisao, mudarTipo, registrarDevolucao, useDevolucoes, voltando, type Devolucao } from "./capital"
 
 export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { produtos: ProdutoCompleto[]; onVerPedido: (id: number) => void; onAbrirProduto?: (p: ProdutoCompleto) => void }) {
@@ -27,6 +29,8 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
   const invalidar = useInvalidarBrick()
   const [nova, setNova] = useState(false)
   const [previsao, setPrevisao] = useState<Devolucao | null>(null)
+  /** Janela do reembolso: aparelho em que tocou, ou "varios" pelo botão da lista */
+  const [recebendo, setRecebendo] = useState<Devolucao | "varios" | null>(null)
   const hoje = hojeISO()
 
   const pendentes = useMemo(() => [...dev.pendentes].sort((a, b) => (a.prevista ?? "9999").localeCompare(b.prevista ?? "9999")), [dev.pendentes])
@@ -45,7 +49,30 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
     }
   }
 
+  /** Já reembolsado (mesmo em parte): desfazer ou mudar o tipo deixaria o dinheiro recebido sem aparelho */
+  function reembolsado(d: Devolucao) {
+    if (!d.reembolso) return false
+    toast.error("Este aparelho já foi reembolsado", {
+      description: "Use antes “Desligar reembolso”.",
+    })
+    return true
+  }
+
+  async function desligar(d: Devolucao) {
+    const r = d.reembolso
+    if (!r) return
+    const outros = r.junto > 0 ? ` e os outros ${r.junto} do mesmo recebimento voltam` : " volta"
+    const sim = await perguntar({
+      titulo: "Desligar o reembolso?",
+      descricao: `${d.nome}${outros} para “Aguardando volta”. A entrada do dinheiro continua no extrato; se ela estiver errada, apague por lá.`,
+      sim: "Desligar",
+      nao: "Cancelar",
+    })
+    if (sim) await executar(() => desligarReembolso(r.ligacoes), "Reembolso desligado")
+  }
+
   async function chegou(d: Devolucao) {
+    if (reembolsado(d)) return
     const troca = d.tipo === "troca"
     const sim = await perguntar({
       titulo: troca ? "O aparelho da troca chegou?" : "Desfazer esta devolução?",
@@ -57,6 +84,7 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
   }
 
   async function trocarTipo(d: Devolucao) {
+    if (reembolsado(d)) return
     const novo = d.tipo === "troca" ? "reembolso" : "troca"
     const sim = await perguntar({
       titulo: novo === "troca" ? "Mudar para troca?" : "Mudar para reembolso?",
@@ -97,7 +125,13 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
               {d.prevista ? `${vencida ? "Previsão vencida" : "Volta"} ${dataCurta(d.prevista)}` : "Sem previsão de volta"}
             </span>
           ) : (
-            <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{d.tipo === "reembolso" && d.pedido ? "Reembolsado ou lançado como prejuízo" : "Sem previsão de volta: fora do capital"}</span>
+            <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{d.reembolso ? "Reembolsado" : d.tipo === "reembolso" && d.pedido ? "Reembolsado ou lançado como prejuízo" : "Sem previsão de volta: fora do capital"}</span>
+          )}
+          {d.reembolso && (
+            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+              Recebido {formatarMoeda(d.reembolso.valor)} em {dataCurta(d.reembolso.data)}
+              {d.reembolso.junto > 0 ? ` · junto com mais ${d.reembolso.junto} aparelho${d.reembolso.junto === 1 ? "" : "s"}` : ""}
+            </span>
           )}
           {d.pedido && (
             <button type="button" onClick={() => onVerPedido(d.pedido!.id)} className="text-primary underline underline-offset-2">
@@ -106,18 +140,32 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
           )}
         </div>
         <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setPrevisao(d)}>
-            <CalendarClockIcon /> {d.prevista ? "Mudar previsão" : "Definir previsão"}
-          </Button>
-          <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void trocarTipo(d)}>
-            <ArrowLeftRightIcon /> {d.tipo === "troca" ? "Mudar para reembolso" : "Mudar para troca"}
-          </Button>
+          {pendente && (
+            <Button size="sm" className="h-7 px-2" onClick={() => setRecebendo(d)}>
+              <BanknoteArrowDownIcon /> Recebi o reembolso
+            </Button>
+          )}
+          {(pendente || !d.reembolso) && (
+            <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setPrevisao(d)}>
+              <CalendarClockIcon /> {d.prevista ? "Mudar previsão" : "Definir previsão"}
+            </Button>
+          )}
+          {!d.reembolso && (
+            <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void trocarTipo(d)}>
+              <ArrowLeftRightIcon /> {d.tipo === "troca" ? "Mudar para reembolso" : "Mudar para troca"}
+            </Button>
+          )}
+          {d.reembolso && (
+            <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void desligar(d)}>
+              <Undo2Icon /> Desligar reembolso
+            </Button>
+          )}
           {d.tipo === "troca" && pendente && (
             <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void chegou(d)}>
               <CheckIcon /> Chegou
             </Button>
           )}
-          {(d.tipo !== "troca" || !pendente) && (
+          {!d.reembolso && (d.tipo !== "troca" || !pendente) && (
             <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void chegou({ ...d, tipo: "reembolso" })}>
               <Undo2Icon /> Desfazer
             </Button>
@@ -150,12 +198,19 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
           </Button>
         </div>
         <p className="text-[11px] leading-snug text-muted-foreground">
-          Soma do valor bruto dos itens devolvidos que ainda voltam: o aparelho da troca ou o dinheiro do reembolso. O reembolso recebido é ligado em “Transações do pedido”; o que virar prejuízo sai daqui.
+          Soma do valor bruto dos itens devolvidos que ainda voltam: o aparelho da troca ou o dinheiro do reembolso. Quando o dinheiro cair, use “Recebi o reembolso”: um Pix só pode cobrir vários aparelhos. O que virar prejuízo sai daqui.
         </p>
       </Card>
 
       <section className="grid gap-2">
-        <h2 className="text-sm font-medium">Aguardando volta ({pendentes.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Aguardando volta ({pendentes.length})</h2>
+          {pendentes.length > 1 && (
+            <Button size="sm" variant="outline" onClick={() => setRecebendo("varios")}>
+              <BanknoteArrowDownIcon /> Reembolso de vários
+            </Button>
+          )}
+        </div>
         {pendentes.length === 0 ? <p className="text-sm text-muted-foreground">Nada devolvido aguardando volta.</p> : <ul className="grid gap-2">{pendentes.map(linha)}</ul>}
       </section>
 
@@ -167,6 +222,7 @@ export function DevolucoesBrick({ produtos, onVerPedido, onAbrirProduto }: { pro
       )}
 
       <NovaDevolucao aberto={nova} produtos={produtos} pedidos={dev.pedidos} onFechar={() => setNova(false)} onSalvar={(alvo, d) => executar(() => registrarDevolucao(alvo, d), "Devolução registrada")} />
+      <ReembolsoDialog alvo={recebendo} pendentes={pendentes} onFechar={() => setRecebendo(null)} />
       <PrevisaoDialog d={previsao} onFechar={() => setPrevisao(null)} onSalvar={(d, data) => executar(() => mudarPrevisao(d, data), data ? "Previsão salva" : "Previsão removida")} />
     </div>
   )

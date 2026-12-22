@@ -225,6 +225,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Saldo para compras: saldo de hoje das contas da empresa, no Painel do Brick",
       "Ligar o aparelho à transação da compra (opcional, no cadastro do aparelho ou no pedido)",
       "Pedidos de fornecedor: histórico, andamento, aparelhos pedidos, transações ligadas (compra, frete, outros custos, reembolso), nova transação dentro do pedido e devolução de aparelhos",
+      "Brick → Devoluções → “Recebi o reembolso” / “Reembolso de vários”: um Pix só do fornecedor cobre vários aparelhos (até de pedidos diferentes); cria a entrada na conta ou usa a que já está no extrato, fica ligado a cada aparelho, quem estava como troca vira reembolso e o que faltar continua aguardando; com Desfazer",
       "Resultado do pedido com aviso de prejuízo (juros do cartão e frete que o fornecedor não devolve)",
       "Pedidos como extrato: agrupar por data ou por fornecedor, o que ainda vai chegar em destaque (previsto), botões A caminho / Recebido no próprio pedido",
       "Pedido: incluir aparelhos já cadastrados (mesmo vendidos ou devolvidos), custo detalhado por aparelho (valor + frete + juros rateados), conferência com as transações ligadas e passar o custo para o cadastro dos aparelhos",

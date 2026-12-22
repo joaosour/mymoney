@@ -18,6 +18,7 @@ import {
   STATUS_PEDIDO,
   cadastrarProdutoDoItem,
   desfazerDevolucaoDoItem,
+  temReembolsoLigado,
   devolverItem,
   excluirPedido,
   ligarProdutoAoItem,
@@ -508,7 +509,7 @@ function FormPedido({ pedidoId, onFechar, onCriado }: { pedidoId: number | null;
                           </Button>
                         )}
                         {(l.situacao === "devolvido" || l.situacao === "troca") && (
-                          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => void acao(() => desfazerDevolucaoDoItem(persistido, l.produto), "Devolução desfeita")}>
+                          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => (temReembolsoLigado(persistido.id, pagamentos.data ?? []) ? toast.error("Este aparelho já foi reembolsado", { description: "Desligue antes o reembolso em “Transações do pedido”." }) : void acao(() => desfazerDevolucaoDoItem(persistido, l.produto), "Devolução desfeita"))}>
                             Desfazer devolução
                           </Button>
                         )}

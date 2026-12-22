@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { TIPOS_NO_PEDIDO, criarTransacaoNoPedido, desligarPagamento, ligarTransacao, totaisDoRateio, usePagamentosBrick, type Pedido, type TipoPagamento } from "@/lib/api-pedidos"
+import { TIPOS_NO_PEDIDO, criarTransacaoNoPedido, desligarPagamento, ligarTransacao, nomeDoItem, totaisDoRateio, usePagamentosBrick, type Pedido, type TipoPagamento } from "@/lib/api-pedidos"
 import { useContas } from "@/lib/api-lancamentos"
 import { chaveDaCompra, useTransacoesEmpresa, type Compra } from "@/lib/brick-investimentos"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
@@ -106,6 +106,7 @@ export function TransacoesDoPedido({ pedido }: { pedido: Pedido }) {
                   <span className="text-muted-foreground">
                     <span className={cn("mr-1.5 rounded-full border px-1.5 py-px text-[10px]", entrada ? "border-emerald-500/40 text-emerald-300" : "border-border")}>{rotuloDoTipo(p.tipo)}</span>
                     {dataCurta(p.data)}
+                    {!!p.itens?.length && ` · ${p.itens.length} aparelho(s): ${p.itens.map((x) => pedido.itens.find((i) => i.id === x.item_id)).filter((i) => !!i).map(nomeDoItem).join(", ")}`}
                     {itens.length > 0 && ` · ${itens.length} aparelho(s), bruto ${formatarMoeda(bruto)}${juros > 0.5 ? ` + juros ${formatarMoeda(juros)}` : ""}`}
                   </span>
                 </span>

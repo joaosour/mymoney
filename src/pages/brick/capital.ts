@@ -29,6 +29,9 @@ export type Devolucao = {
   prevista: string | null
   /** Quanto ainda vai voltar (0 = encerrada: reembolsado, prejuízo ou sem previsão de volta) */
   aVoltar: number
+  /** Reembolso ligado a este aparelho (`junto`: outros aparelhos cobertos pela mesma transação;
+   * `ligacoes`: todas as linhas de brick_pagamentos desses recebimentos) */
+  reembolso: { valor: number; data: string; junto: number; ligacoes: number[] } | null
   item: PedidoItem | null
   pedido: Pedido | null
   produto: ProdutoBrick | null
@@ -39,12 +42,20 @@ export type Devolucao = {
  * - troca: o valor bruto do aparelho, até o novo chegar;
  * - reembolso de pedido: o bruto devolvido menos o que o fornecedor já reembolsou e menos o prejuízo
  *   registrado na compra (o que ele não cobriu);
- * - devolvido sem pedido: só conta se tiver data prevista de volta.
+ * - devolvido sem pedido: só conta se tiver data prevista de volta (ou parte já reembolsada).
+ * O reembolso ligado a aparelhos abate deles; o ligado só ao pedido abate dos mais antigos primeiro.
  */
 export function devolucoesDe(pedidos: Pedido[], produtos: ProdutoBrick[], pagamentos: PagamentoBrick[], prejuizos: Prejuizo[]): Devolucao[] {
   const porId = new Map(produtos.map((p) => [p.id, p]))
   const lista: Devolucao[] = []
   const usados = new Set<number>()
+  const reembolsos = pagamentos.filter((p) => p.tipo === "devolucao")
+  // Aparelhos cobertos por cada recebimento (um Pix pode ter uma linha em cada pedido)
+  const chaveRec = (p: PagamentoBrick) => p.transacao_id ?? `pag-${p.id}`
+  const cobertos = new Map<string, number>()
+  for (const p of reembolsos) cobertos.set(chaveRec(p), (cobertos.get(chaveRec(p)) ?? 0) + (p.produto_id ? 1 : (p.itens?.length ?? 0)))
+  const doAparelho = (partes: { p: PagamentoBrick; valor: number }[]): Devolucao["reembolso"] =>
+    partes.length ? { valor: r2(partes.reduce((a, x) => a + x.valor, 0)), data: partes.map((x) => x.p.data.slice(0, 10)).sort().at(-1)!, junto: Math.max(...partes.map((x) => (cobertos.get(chaveRec(x.p)) ?? 1) - 1)), ligacoes: reembolsos.filter((r) => partes.some((x) => chaveRec(x.p) === chaveRec(r))).map((r) => r.id) } : null
   for (const pedido of pedidos) {
     const doPedido: Devolucao[] = []
     for (const item of pedido.itens) {
@@ -62,19 +73,22 @@ export function devolucoesDe(pedidos: Pedido[], produtos: ProdutoBrick[], pagame
         motivo: item.devolucao_motivo ?? produto?.devolucao_motivo ?? null,
         prevista: dia(item.troca_prevista ?? produto?.troca_prevista),
         aVoltar: tipo === "troca" ? r2(item.custo_bruto) : 0,
+        reembolso: doAparelho(reembolsos.flatMap((p) => (p.pedido_id === pedido.id ? (p.itens ?? []).filter((x) => x.item_id === item.id).map((x) => ({ p, valor: n(x.valor) })) : []))),
         item,
         pedido,
         produto,
       })
     }
     // Reembolso: o que o fornecedor já devolveu (e o prejuízo assumido) abate dos mais antigos primeiro
-    const recebido = pagamentos.filter((p) => p.pedido_id === pedido.id && p.tipo === "devolucao").reduce((a, p) => a + p.valor, 0)
+    const existe = new Set(pedido.itens.map((i) => i.id))
+    const recebido = reembolsos.filter((p) => p.pedido_id === pedido.id).reduce((a, p) => a + p.valor - (p.itens ?? []).reduce((b, x) => b + (existe.has(x.item_id) ? n(x.valor) : 0), 0), 0)
     const perdido = prejuizos.filter((p) => p.pedido_id === pedido.id && p.tipo === "compra_defeito").reduce((a, p) => a + p.valor, 0)
     let abater = r2(recebido + perdido)
     for (const d of doPedido.filter((x) => x.tipo === "reembolso").sort((a, b) => (a.devolvidoEm ?? "").localeCompare(b.devolvidoEm ?? ""))) {
-      const coberto = Math.min(d.bruto, abater)
+      const falta = r2(Math.max(0, d.bruto - (d.reembolso?.valor ?? 0)))
+      const coberto = Math.min(falta, abater)
       abater = r2(abater - coberto)
-      d.aVoltar = r2(d.bruto - coberto)
+      d.aVoltar = r2(falta - coberto)
     }
     lista.push(...doPedido)
   }
@@ -83,6 +97,7 @@ export function devolucoesDe(pedidos: Pedido[], produtos: ProdutoBrick[], pagame
     if (usados.has(p.id) || (p.status !== "em_troca" && p.status !== "devolvido")) continue
     const troca = p.status === "em_troca"
     const perdido = prejuizos.filter((x) => x.produto_id === p.id && x.tipo === "compra_defeito").reduce((a, x) => a + x.valor, 0)
+    const reembolso = doAparelho(reembolsos.filter((x) => x.produto_id === p.id).map((x) => ({ p: x, valor: x.valor })))
     lista.push({
       chave: `p-${p.id}`,
       nome: p.produto ?? `Aparelho #${p.id}`,
@@ -91,7 +106,8 @@ export function devolucoesDe(pedidos: Pedido[], produtos: ProdutoBrick[], pagame
       devolvidoEm: dia(p.devolvido_em),
       motivo: p.devolucao_motivo ?? null,
       prevista: dia(p.troca_prevista),
-      aVoltar: troca ? r2(n(p.custo)) : p.troca_prevista ? r2(Math.max(0, n(p.custo) - perdido)) : 0,
+      aVoltar: troca ? r2(n(p.custo)) : p.troca_prevista || reembolso ? r2(Math.max(0, n(p.custo) - perdido - (reembolso?.valor ?? 0))) : 0,
+      reembolso,
       item: null,
       pedido: null,
       produto: p,
