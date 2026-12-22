@@ -117,7 +117,7 @@ export function usePrints({ contas, cartoes, titular, dataInicio }: { contas: Co
         if (!mudou.length) continue
         const nova = { ...edicoes[m.origem], ...Object.fromEntries(mudou.map((k) => [k, m[k]])) }
         // Trocou entrou/saiu: tipo, categoria e fatura de antes não servem mais
-        if (Math.sign(m.valor) !== Math.sign(v.valor) && m.valor && v.valor) for (const k of ["tipo", "categoriaNome", "cartaoPagoId"] as const) delete nova[k]
+        if (Math.sign(m.valor) !== Math.sign(v.valor) && m.valor && v.valor) for (const k of ["tipo", "categoriaNome", "categoriaId", "cartaoPagoId"] as const) delete nova[k]
         edicoes[m.origem] = nova
       }
       return { ...e, edicoes }

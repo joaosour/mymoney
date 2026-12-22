@@ -26,6 +26,20 @@ export function chaveNome(nome: string) {
     .toLowerCase()
 }
 
+export type CategoriaDaLista = { id: string; nome: string; nivel: number }
+
+/**
+ * Categoria de uma linha de importação, sempre dentro da lista do tipo dela (há nomes iguais em
+ * despesas e receitas). A escolhida à mão vem pelo id; a sugerida, só pelo nome (com nomes
+ * repetidos, vale a principal).
+ */
+export function idDaCategoria(linha: { categoriaId?: string | null; categoriaNome: string | null }, lista: CategoriaDaLista[]) {
+  if (linha.categoriaId) return linha.categoriaId
+  if (!linha.categoriaNome) return null
+  const iguais = lista.filter((c) => c.nome === linha.categoriaNome)
+  return (iguais.find((c) => c.nivel === 0) ?? iguais[0])?.id ?? null
+}
+
 type CategoriaBanco = { id: string; nome: string; tipo: "receita" | "despesa"; ativa: boolean; categoria_pai_id: string | null }
 
 /** Procura uma categoria do tipo com o mesmo nome (sem diferenciar maiúsculas/acentos). */

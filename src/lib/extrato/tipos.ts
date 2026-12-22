@@ -50,7 +50,10 @@ export type MovimentoImportado = MovimentoBruto & {
   tipo: TipoMovimento
   /** Nome curto para a lista (ex.: "Pix enviado · Fulano") */
   titulo: string
+  /** Sugerida, pelo nome */
   categoriaNome: string | null
+  /** Escolhida na revisão */
+  categoriaId?: string | null
   entidade: "pessoal" | "empresa"
   etiquetas: string[]
   /** Cartão cuja fatura este pagamento quita */

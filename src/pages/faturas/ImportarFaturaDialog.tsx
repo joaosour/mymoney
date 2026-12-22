@@ -50,12 +50,13 @@ import {
   type LinhaImportada,
 } from "@/lib/importacao"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
-import type { Cartao, Categoria } from "@/lib/tipos"
+import { CampoCategoriaDaLinha } from "@/components/campos"
+import { idDaCategoria } from "@/lib/categorias"
+import type { Cartao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { CartaoForm } from "./CartaoForm"
 
-const SEM_CATEGORIA = "__nenhuma__"
 
 export function ImportarFaturaDialog({
   open,
@@ -276,7 +277,6 @@ function Importador({
     <RevisaoItens
       revisao={revisao}
       setRevisao={setRevisao}
-      categorias={categorias.data ?? []}
       salvando={importar.isPending}
       onTrocarCartao={() => setEscolhendoCartao(true)}
       onVoltar={() => {
@@ -284,7 +284,6 @@ function Importador({
         setRevisao(null)
       }}
       onImportar={async () => {
-        const porNome = new Map((categorias.data ?? []).map((c) => [c.nome, c.id]))
         const incluidas = revisao.linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
         const chaves = new Set(incluidas.map((l) => l.chave))
         try {
@@ -300,7 +299,7 @@ function Importador({
               descricao: l.descricao.trim(),
               valor: l.valor,
               data: l.data,
-              categoria_id: l.categoriaNome ? (porNome.get(l.categoriaNome) ?? null) : null,
+              categoria_id: idDaCategoria(l, categorias.data ?? []),
               entidade: l.entidade,
               parcela: l.parcela,
               grupoParcela: l.grupoParcela,
@@ -431,7 +430,6 @@ type Filtro = "todos" | "avisos" | "lancados" | "parcelas" | "creditos"
 function RevisaoItens({
   revisao,
   setRevisao,
-  categorias,
   salvando,
   onTrocarCartao,
   onVoltar,
@@ -439,7 +437,6 @@ function RevisaoItens({
 }: {
   revisao: Revisao
   setRevisao: (r: Revisao) => void
-  categorias: Categoria[]
   salvando: boolean
   onTrocarCartao: () => void
   onVoltar: () => void
@@ -663,14 +660,13 @@ function RevisaoItens({
               />
               {d.lista.map((b) =>
                 b.tipo === "grupo" ? (
-                  <GrupoParcelasCard key={b.chave} linhas={b.linhas} categorias={categorias} onAlterar={alterar} />
+                  <GrupoParcelasCard key={b.chave} linhas={b.linhas} onAlterar={alterar} />
                 ) : (
                   <LinhaCard
                     key={b.linha.chave}
                     linha={b.linha}
                     grupoInfo={analise.grupos.find((g) => g.chave === b.linha.grupoParcela) ?? null}
                     origem={linhas.find((l) => l.chave === b.linha.origemChave) ?? null}
-                    categorias={categorias}
                     mostrarProximos={cfg.mostrarProximos}
                     onAlterar={(campos) => alterar([b.linha.chave], campos)}
                   />
@@ -717,32 +713,6 @@ function Avisos({ avisos }: { avisos: string[] }) {
   )
 }
 
-function CampoCategoriaNome({
-  valor,
-  categorias,
-  onChange,
-}: {
-  valor: string | null
-  categorias: Categoria[]
-  onChange: (nome: string | null) => void
-}) {
-  return (
-    <Select value={valor ?? SEM_CATEGORIA} onValueChange={(v) => onChange(v === SEM_CATEGORIA ? null : v)}>
-      <SelectTrigger className="w-full">
-        <SelectValue placeholder="Sem categoria" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
-        {categorias.map((c) => (
-          <SelectItem key={c.id} value={c.nome} className={c.nivel ? "pl-6" : undefined}>
-            {c.rotulo}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
 function CampoEntidade({ valor, onChange }: { valor: string; onChange: (v: "pessoal" | "empresa") => void }) {
   return (
     <ToggleGroup type="single" variant="outline" value={valor} onValueChange={(v) => v && onChange(v as "pessoal" | "empresa")} className="w-full">
@@ -760,7 +730,6 @@ function LinhaCard({
   linha: l,
   grupoInfo,
   origem,
-  categorias,
   mostrarProximos,
   onAlterar,
 }: {
@@ -769,7 +738,6 @@ function LinhaCard({
   mostrarProximos: boolean
   grupoInfo: { antecipado: boolean; ultimaPresente: number; total: number } | null
   origem: LinhaImportada | null
-  categorias: Categoria[]
   onAlterar: (campos: Partial<LinhaImportada>) => void
 }) {
   const rotulo = ROTULO_TIPO[l.tipo]
@@ -852,7 +820,7 @@ function LinhaCard({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label className="text-xs">Categoria</Label>
-                <CampoCategoriaNome valor={l.categoriaNome} categorias={categorias} onChange={(n) => onAlterar({ categoriaNome: n })} />
+                <CampoCategoriaDaLinha tipo="despesa" linha={l} descricao={l.descricao} onAlterar={onAlterar} />
               </div>
               <div className="grid gap-1.5">
                 <Label className="text-xs">De quem</Label>
@@ -881,11 +849,9 @@ function LinhaCard({
 
 function GrupoParcelasCard({
   linhas,
-  categorias,
   onAlterar,
 }: {
   linhas: LinhaImportada[]
-  categorias: Categoria[]
   onAlterar: (chaves: string[], campos: Partial<LinhaImportada>) => void
 }) {
   const [aberto, setAberto] = useState(false)
@@ -930,7 +896,7 @@ function GrupoParcelasCard({
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">Categoria (todas)</Label>
-              <CampoCategoriaNome valor={primeira.categoriaNome} categorias={categorias} onChange={(n) => onAlterar(chaves, { categoriaNome: n })} />
+              <CampoCategoriaDaLinha tipo="despesa" linha={primeira} descricao={primeira.descricao} onAlterar={(c) => onAlterar(chaves, c)} />
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs">De quem (todas)</Label>

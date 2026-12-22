@@ -20,7 +20,7 @@ import { toast } from "sonner"
 
 import { BancoLogo, useNomeBanco } from "@/components/BancoLogo"
 import { BotaoConfigArea } from "@/components/BotaoConfigArea"
-import { CampoBanco, CampoEntidade, CampoEtiquetas } from "@/components/campos"
+import { CampoBanco, CampoCategoriaDaLinha, CampoEntidade, CampoEtiquetas } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
 import { SeletorDoDia } from "@/components/SeletorDoDia"
 import { Badge } from "@/components/ui/badge"
@@ -69,6 +69,8 @@ import { ColarPrint, PainelPrints } from "./ColarPrint"
 import { DivergenciaExtrato } from "./DivergenciaExtrato"
 import { formatarMoeda } from "@/lib/format"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
+import { idDaCategoria } from "@/lib/categorias"
+import { avisarLancado } from "@/lib/lancados"
 import type { Cartao, Categoria, Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { usePrints } from "./usePrints"
@@ -184,7 +186,6 @@ function Importador({
   }
 
   const categoriasPorTipo = { receita: receitas.data ?? [], despesa: despesas.data ?? [] }
-  const idPorCategoria = () => new Map([...(despesas.data ?? []), ...(receitas.data ?? [])].map((c) => [c.nome, c.id]))
 
   if (!leitura && prints.leitura && prints.conta) {
     const { analise, conta } = prints
@@ -215,7 +216,8 @@ function Importador({
           const incluidos = analise.movimentos.filter((m) => m.incluir)
           if (incluidos.some((m) => !m.valor)) return void toast.error("Tem linha marcada sem valor", { description: "Preencha o valor ou desmarque." })
           try {
-            const r = await importar.mutateAsync({ conta, cartoes, meta: prints.leitura!.meta, movimentos: incluidos, categoriaPorNome: idPorCategoria(), novoSaldoInicial: null })
+            const r = await importar.mutateAsync({ conta, cartoes, meta: prints.leitura!.meta, movimentos: incluidos, categorias: categoriasPorTipo, novoSaldoInicial: null })
+            avisarDosPrints(conta, incluidos)
             prints.descartar(false)
             toast.success(`${r.inseridos} movimentos importados`, { description: r.conciliados ? `${r.conciliados} previsto(s) confirmado(s)` : undefined })
             onImportado(conta, incluidos[0].data.slice(0, 7) + "-01")
@@ -326,7 +328,7 @@ function Importador({
             cartoes,
             meta: leitura.meta,
             movimentos: incluidos,
-            categoriaPorNome: idPorCategoria(),
+            categorias: categoriasPorTipo,
             novoSaldoInicial:
               revisao.usarSaldoSugerido && revisao.analise.saldoInicioPeriodo != null && leitura.meta.periodo
                 ? { valor: revisao.analise.saldoInicioPeriodo, data: leitura.meta.periodo.inicio }
@@ -859,7 +861,11 @@ function RevisaoExtrato({
   )
 }
 
-const SEM_CATEGORIA = "__nenhuma__"
+/** Dá nome ao aviso de que o saldo do banco acompanhou (quem muda é o OfertaSaldoReal) */
+function avisarDosPrints(conta: Conta, movimentos: MovimentoImportado[]) {
+  const n = movimentos.length
+  avisarLancado({ tipo: "conta", contaId: conta.id, delta: movimentos.reduce((a, m) => a + m.valor, 0), descricao: n === 1 ? movimentos[0].titulo : `${n} itens dos prints` })
+}
 
 function LinhaMovimento({
   m,
@@ -888,6 +894,8 @@ function LinhaMovimento({
     ? ["receita", "transferencia_entrada"]
     : ["despesa", "transferencia_saida", "pagamento_fatura"]
   const listaCategorias = m.tipo === "receita" ? categorias.receita : m.tipo === "despesa" ? categorias.despesa : []
+  const idCategoria = idDaCategoria(m, listaCategorias)
+  const categoria = idCategoria ? (listaCategorias.find((c) => c.id === idCategoria)?.rotulo ?? m.categoriaNome) : null
   const fora = motivoFora(m)
 
   return (
@@ -908,7 +916,7 @@ function LinhaMovimento({
             <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {corrigir && m.hora && <span className="tabular-nums">{m.hora} ·</span>}
               <span className={rotulo.classe}>{rotulo.texto}</span>
-              {m.categoriaNome && <span>· {m.categoriaNome}</span>}
+              {categoria && <span>· {categoria}</span>}
               {m.entidade === "empresa" && <span className="text-sky-400">· empresa</span>}
               {m.etiquetas.map((e) => (
                 <span key={e} className="text-fuchsia-300">
@@ -1009,7 +1017,7 @@ function LinhaMovimento({
                 onValueChange={(v) =>
                   onAlterar({
                     tipo: v as TipoMovimento,
-                    categoriaNome: v === m.tipo ? m.categoriaNome : null,
+                    ...(v === m.tipo ? {} : { categoriaNome: null, categoriaId: null }),
                     cartaoPagoId: v === "pagamento_fatura" ? (m.cartaoPagoId ?? cartoes[0]?.id ?? null) : null,
                   })
                 }
@@ -1043,25 +1051,10 @@ function LinhaMovimento({
                   </SelectContent>
                 </Select>
               </div>
-            ) : listaCategorias.length > 0 ? (
+            ) : m.tipo === "receita" || m.tipo === "despesa" ? (
               <div className="grid gap-1.5">
                 <Label className="text-xs">Categoria</Label>
-                <Select
-                  value={m.categoriaNome ?? SEM_CATEGORIA}
-                  onValueChange={(v) => onAlterar({ categoriaNome: v === SEM_CATEGORIA ? null : v })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SEM_CATEGORIA}>Sem categoria</SelectItem>
-                    {listaCategorias.map((c) => (
-                      <SelectItem key={c.id} value={c.nome} className={c.nivel ? "pl-6" : undefined}>
-                        {c.rotulo}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CampoCategoriaDaLinha tipo={m.tipo} linha={m} descricao={m.titulo} onAlterar={onAlterar} />
               </div>
             ) : null}
           </div>

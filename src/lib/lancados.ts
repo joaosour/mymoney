@@ -20,7 +20,7 @@ export function ouvirLancados(f: (l: Lancado) => void) {
   return () => window.removeEventListener(EVENTO, h)
 }
 
-// Importação de extrato: o banco já tinha esses movimentos, então o saldo informado não acompanha
+// Importação de arquivo de extrato: o banco já tinha esses movimentos, então o saldo informado não acompanha
 let pausadoAte = 0
 export function pausarAcompanhamento(ms = 8000) {
   pausadoAte = Date.now() + ms

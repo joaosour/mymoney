@@ -3,7 +3,6 @@
 // se troca só o deste gasto. Usado nos formulários de lançamento, nos detalhes, na Classificar e no
 // Orçamento. Veja lib/orcamento.
 import { useMemo, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { GaugeIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -14,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useCategorias } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
 import { dataCurta } from "@/lib/datas"
+import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { minhaParte } from "@/lib/divisao"
 import { formatarMoeda } from "@/lib/format"
 import { ehEmpresa } from "@/lib/modo"
@@ -69,7 +69,7 @@ export function BotaoOpcao({ ativo, onClick, cor, children, pequeno }: { ativo: 
 }
 
 /** Escolher tipo, nível e as partes de outro nível. `total` = a minha parte do gasto */
-export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes }: { valor: EscolhaOrc; onChange: (e: EscolhaOrc) => void; categoriaId: string | null; total: number; semPartes?: boolean }) {
+export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes, grande }: { valor: EscolhaOrc; onChange: (e: EscolhaOrc) => void; categoriaId: string | null; total: number; semPartes?: boolean; /** Botões maiores (na janela) */ grande?: boolean }) {
   const daCategoria = useClasseDaCategoria(categoriaId)
   const nivelResto = valor.nivel ?? daCategoria.nivel
   const somaPartes = Math.round(valor.partes.reduce((s, p) => s + (p.valor || 0), 0) * 100) / 100
@@ -81,11 +81,11 @@ export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes
       <div className="grid gap-1">
         <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Tipo</p>
         <div className="flex flex-wrap gap-1">
-          <BotaoOpcao pequeno ativo={valor.tipo === null} onClick={() => onChange({ ...valor, tipo: null })} cor={COR_TIPO[daCategoria.tipo]}>
+          <BotaoOpcao pequeno={!grande} ativo={valor.tipo === null} onClick={() => onChange({ ...valor, tipo: null })} cor={COR_TIPO[daCategoria.tipo]}>
             Da categoria ({TIPOS[daCategoria.tipo].nome})
           </BotaoOpcao>
           {TIPOS_GASTO.map((tp) => (
-            <BotaoOpcao key={tp} pequeno ativo={valor.tipo === tp} onClick={() => onChange({ ...valor, tipo: tp })} cor={COR_TIPO[tp]}>
+            <BotaoOpcao key={tp} pequeno={!grande} ativo={valor.tipo === tp} onClick={() => onChange({ ...valor, tipo: tp })} cor={COR_TIPO[tp]}>
               {TIPOS[tp].nome}
             </BotaoOpcao>
           ))}
@@ -95,11 +95,11 @@ export function EditorOrcamento({ valor, onChange, categoriaId, total, semPartes
       <div className="grid gap-1">
         <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Nível</p>
         <div className="flex flex-wrap gap-1">
-          <BotaoOpcao pequeno ativo={valor.nivel === null} onClick={() => onChange({ ...valor, nivel: null })} cor={COR_NIVEL[daCategoria.nivel].chip}>
+          <BotaoOpcao pequeno={!grande} ativo={valor.nivel === null} onClick={() => onChange({ ...valor, nivel: null })} cor={COR_NIVEL[daCategoria.nivel].chip}>
             Da categoria ({daCategoria.nivel})
           </BotaoOpcao>
           {NIVEIS_GASTO.map((n) => (
-            <BotaoOpcao key={n} pequeno ativo={valor.nivel === n} onClick={() => onChange({ ...valor, nivel: n })} cor={COR_NIVEL[n].chip}>
+            <BotaoOpcao key={n} pequeno={!grande} ativo={valor.nivel === n} onClick={() => onChange({ ...valor, nivel: n })} cor={COR_NIVEL[n].chip}>
               {n} · {NIVEIS[n].nome}
             </BotaoOpcao>
           ))}
@@ -255,7 +255,6 @@ export function ReclassificarDialog({ item, onFechar, comCategoria, onSalvo }: {
 }
 
 function FormReclassificar({ item, onFechar, comCategoria, onSalvo }: { item: ComOrc; onFechar: () => void; comCategoria?: boolean; onSalvo?: (campos: Partial<ComOrc>) => void }) {
-  const qc = useQueryClient()
   const [categoriaId, setCategoriaId] = useState<string | null>(item.categoria_id)
   const [escolha, setEscolha] = useState<EscolhaOrc>({ tipo: item.orc_tipo ?? null, nivel: item.orc_nivel ?? null, partes: item.orc_partes ?? [] })
   const [salvando, setSalvando] = useState(false)
@@ -267,13 +266,13 @@ function FormReclassificar({ item, onFechar, comCategoria, onSalvo }: { item: Co
     setSalvando(true)
     try {
       const campos = { orc_tipo: escolha.tipo, orc_nivel: escolha.nivel, orc_partes: escolha.partes.length ? escolha.partes : null, ...(comCategoria ? { categoria_id: categoriaId } : {}) }
+      const marco = await marcoSeguro()
       const { error } = await supabase.from("transacoes").update(campos).eq("id", item.id)
       if (error) throw new Error(error.message)
       onSalvo?.(campos)
-      await qc.invalidateQueries({ queryKey: ["lancamentos"] })
-      await qc.invalidateQueries({ queryKey: ["faturas"] })
-      toast.success("Orçamento do gasto atualizado")
+      await recarregarTudo()
       onFechar()
+      avisarComDesfazer("Nível e tipo atualizados", marco)
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
     } finally {
@@ -295,7 +294,7 @@ function FormReclassificar({ item, onFechar, comCategoria, onSalvo }: { item: Co
           <CampoCategoria tipo="despesa" valor={categoriaId} onChange={setCategoriaId} descricao={item.descricao} />
         </div>
       )}
-      <EditorOrcamento valor={escolha} onChange={setEscolha} categoriaId={categoriaId} total={total} />
+      <EditorOrcamento grande valor={escolha} onChange={setEscolha} categoriaId={categoriaId} total={total} />
       <DialogFooter>
         <Button variant="outline" onClick={onFechar}>
           Cancelar

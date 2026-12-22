@@ -2,7 +2,7 @@
 // Configurações → Deslizar registros. Cada tela passa o que só ela sabe fazer (excluir com a
 // confirmação dela, abrir para editar, confirmar previsto, mover de fatura); o resto é feito aqui,
 // com janelas rápidas que já salvam (data, nome, valor, hora, categoria, banco) e Desfazer.
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import {
   BanknoteIcon,
   BriefcaseIcon,
@@ -12,6 +12,7 @@ import {
   ChevronRightIcon,
   CircleCheckIcon,
   ClockIcon,
+  GaugeIcon,
   LandmarkIcon,
   PencilIcon,
   TagsIcon,
@@ -27,14 +28,18 @@ import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrent
 import type { LadoDeslize, VisualAcaoDeslize } from "@/components/Deslizavel"
 import { MoneyInput } from "@/components/MoneyInput"
 import { MoverContaDialog } from "@/components/MoverConta"
+import { entraNoOrcamento, ReclassificarDialog } from "@/components/OrcamentoDoGasto"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { useCategorias } from "@/lib/api"
+import { useConfiguracoes } from "@/lib/api-extrato"
 import { useAtualizarLancamento, type CamposLancamento } from "@/lib/api-lancamentos"
 import { dataCurta, hojeISO, somarDias } from "@/lib/datas"
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { ACOES_DESLIZE, useConfigDeslize, type AcaoDeslize, type PaginaDeslize } from "@/lib/deslizar"
 import { formatarMoeda } from "@/lib/format"
+import { classeDaCategoria } from "@/lib/orcamento"
 import { prepararTeclado } from "@/lib/rolagem"
 import { supabase } from "@/lib/supabase"
 import { ehTransferencia, nomeDe, type Transacao } from "@/lib/tipos"
@@ -64,6 +69,8 @@ export function visualDaAcao(a: AcaoDeslize, t?: Transacao): VisualAcaoDeslize {
       return { ...base, icone: <LandmarkIcon className={ICONE} />, classe: "bg-cyan-700" }
     case "entidade":
       return { ...base, rotulo: t ? (t.entidade === "empresa" ? "Pessoal" : "Empresa") : base.rotulo, icone: <BriefcaseIcon className={ICONE} />, classe: "bg-amber-600" }
+    case "nivel":
+      return { ...base, rotulo: t ? "Nível" : base.rotulo, icone: <GaugeIcon className={ICONE} />, classe: "bg-pink-600" }
     case "situacao":
       return t?.status === "pendente"
         ? { ...base, rotulo: "Confirmar", icone: <CircleCheckIcon className={ICONE} />, classe: "bg-lime-600" }
@@ -91,8 +98,11 @@ type Opcoes = {
 export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
   const cfg = useConfigDeslize()
   const lados = cfg.paginas[pagina]
-  const [aberta, setAberta] = useState<{ acao: "hora" | "categoria" | "data" | "titulo" | "valor" | "banco" | "adiar"; t: Transacao } | null>(null)
+  const [aberta, setAberta] = useState<{ acao: "hora" | "categoria" | "data" | "titulo" | "valor" | "banco" | "adiar" | "nivel"; t: Transacao } | null>(null)
   const atualizar = useAtualizarLancamento()
+  const config = useConfiguracoes().data
+  const despesas = useCategorias("despesa").data
+  const cats = useMemo(() => new Map((despesas ?? []).map((c) => [c.id, c])), [despesas])
 
   // Data, valor e banco de transferência/pagamento de fatura mexem nos dois lados: abre o formulário
   const precisaFormulario = (t: Transacao, a: AcaoDeslize) => (a === "data" || a === "valor" || a === "banco") && (ehTransferencia(t.natureza) || t.natureza === "pagamento_fatura")
@@ -124,6 +134,10 @@ export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
         })()
         return
       }
+      case "nivel":
+        if (!entraNoOrcamento(t) || classeDaCategoria(t.categoria_id, cats, config?.orcamento?.categorias).fora)
+          return toast.info("Este registro não entra no orçamento", { description: "Nível e tipo valem para despesas pessoais." })
+        return setAberta({ acao: a, t })
       case "adiar":
       case "hora":
       case "titulo":
@@ -157,6 +171,7 @@ export function useAcoesDeslize(pagina: PaginaDeslize, opcoes: Opcoes) {
       {aberta?.acao === "hora" && t && <HoraDialog item={t} onFechar={fechar} />}
       {aberta?.acao === "categoria" && t && <CategoriaDialog item={t} onFechar={fechar} onReabrir={() => setAberta({ acao: "categoria", t })} />}
       {t && <MoverContaDialog item={t} aberto={aberta?.acao === "banco"} onFechar={fechar} />}
+      <ReclassificarDialog item={aberta?.acao === "nivel" && t ? t : null} onFechar={fechar} />
       {aberta?.acao === "data" && t && <DataDialog item={t} onFechar={fechar} onSalvar={(data) => salvar(t, { data }, `Data: ${dataCurta(data)}`)} />}
       {aberta?.acao === "titulo" && t && <TituloDialog item={t} onFechar={fechar} onSalvar={(apelido) => salvar(t, { apelido }, apelido ? "Nome alterado" : "Voltou ao nome original")} />}
       {aberta?.acao === "valor" && t && <ValorDialog item={t} onFechar={fechar} onSalvar={(valor) => salvar(t, { valor }, `Valor: ${formatarMoeda(valor)}`)} />}

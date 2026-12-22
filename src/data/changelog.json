@@ -2,18 +2,29 @@
   {
     "hash": "",
     "data": "2026-12-22",
-    "titulo": "Importar extrato por print da tela do banco",
+    "titulo": "Prints atualizam o saldo do banco; nível e tipo no deslizar",
     "itens": [
-      "Área para segurar e colar a imagem, botão \"Colar print\", Ctrl+V e galeria. A IA copia data, hora, descrição, valor e sinal; o app calcula a data (\"Hoje\", \"Ontem\", \"19 de dezembro\") e o sinal.",
-      "Vários prints seguidos somam na mesma lista: a linha que aparece em dois entra uma vez só, e as correções já feitas continuam.",
-      "Conta Nubank por padrão, com troca; dia, hora, valor e entrou/saiu podem ser corrigidos; o que já está na conta vem desmarcado.",
-      "A lista fica guardada no aparelho até importar ou descartar; a imagem não é guardada.",
-      "api/assistente: lê imagem com dois modelos (um cobre o outro).",
-      "Testes da leitura, da junção dos prints e da função do servidor."
+      "Importar por print: o saldo do banco informado acompanha os itens, como num lançamento à mão (com Desfazer). Antes ficava parado e aparecia diferença. Importação de arquivo continua sem mexer nele.",
+      "Revisão do extrato, do print e da fatura: a categoria usa a mesma janela do resto do app (busca, sugestões, mais usadas, subcategorias, criar).",
+      "Categoria importada é gravada pela escolha, e não pelo nome: nomes iguais em despesas e receitas podiam trocar.",
+      "Deslizar para a direita: novo botão Nível (A a D e fixo, comum ou eventual) no Extrato, Lançamentos e Faturas, no lugar de Banco, Hora e Editar, que continuam disponíveis em Configurações.",
+      "Janela de nível e tipo: botões maiores e Desfazer."
     ]
   },
   {
-    "hash": "81604cc",
+    "hash": "dd0b58e",
+    "data": "2026-12-22",
+    "titulo": "Prints atualizam o saldo do banco; nível e tipo no deslizar",
+    "itens": [
+      "Importar por print: o saldo do banco informado acompanha os itens, como num lançamento à mão (com Desfazer). Antes ficava parado e aparecia diferença. Importação de arquivo continua sem mexer nele.",
+      "Revisão do extrato, do print e da fatura: a categoria usa a mesma janela do resto do app (busca, sugestões, mais usadas, subcategorias, criar).",
+      "Categoria importada é gravada pela escolha, e não pelo nome: nomes iguais em despesas e receitas podiam trocar.",
+      "Deslizar para a direita: novo botão Nível (A a D e fixo, comum ou eventual) no Extrato, Lançamentos e Faturas, no lugar de Banco, Hora e Editar, que continuam disponíveis em Configurações.",
+      "Janela de nível e tipo: botões maiores e Desfazer."
+    ]
+  },
+  {
+    "hash": "effdf31",
     "data": "2026-12-22",
     "titulo": "Importar extrato por print da tela do banco",
     "itens": [

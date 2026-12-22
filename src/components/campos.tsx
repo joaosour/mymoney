@@ -19,7 +19,10 @@ import { avancarDe } from "@/lib/rolagem"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { useCategorias, useEtiquetasUsadas } from "@/lib/api"
-import type { Entidade } from "@/lib/tipos"
+import { idDaCategoria } from "@/lib/categorias"
+import { registrarCategoriaRecente } from "@/lib/categoriasRecentes"
+import { queryClient } from "@/lib/queryClient"
+import type { Categoria, Entidade } from "@/lib/tipos"
 
 
 /**
@@ -108,6 +111,29 @@ export function CampoCategoria({
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+/** Categoria de uma linha de importação (extrato, print ou fatura): a mesma escolha do resto do app */
+export function CampoCategoriaDaLinha({ tipo, linha, descricao, onAlterar }: {
+  tipo: "receita" | "despesa"
+  linha: { categoriaId?: string | null; categoriaNome: string | null }
+  descricao?: string
+  onAlterar: (campos: { categoriaId: string | null; categoriaNome: string | null }) => void
+}) {
+  const lista = useCategorias(tipo).data ?? []
+  return (
+    <CampoCategoria
+      tipo={tipo}
+      valor={idDaCategoria(linha, lista)}
+      descricao={descricao}
+      onChange={(id) => {
+        // Direto do cache: a que acabou de ser criada aqui já está lá
+        const todas = (["despesa", "receita"] as const).flatMap((t) => queryClient.getQueryData<Categoria[]>(["categorias", t]) ?? [])
+        if (id) registrarCategoriaRecente(id)
+        onAlterar({ categoriaId: id, categoriaNome: todas.find((c) => c.id === id)?.nome ?? null })
+      }}
+    />
   )
 }
 

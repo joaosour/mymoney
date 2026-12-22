@@ -60,7 +60,10 @@ export type LinhaImportada = {
   apelido: string | null
   /** Sempre positivo; o sinal vem do tipo */
   valor: number
+  /** Sugerida, pelo nome */
   categoriaNome: string | null
+  /** Escolhida na revisão */
+  categoriaId?: string | null
   entidade: "pessoal" | "empresa"
   parcela: { numero: number; total: number } | null
   grupoParcela: string | null

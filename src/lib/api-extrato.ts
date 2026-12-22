@@ -4,6 +4,7 @@ import type { LocalConhecido } from "@/lib/locais"
 import { dataDentroDaFatura, datasDaFatura, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import type { Existente } from "@/lib/extrato/analise"
 import type { MetaExtrato, MovimentoImportado } from "@/lib/extrato/tipos"
+import { idDaCategoria, type CategoriaDaLista } from "@/lib/categorias"
 import { pausarAcompanhamento } from "@/lib/lancados"
 import { supabase } from "@/lib/supabase"
 import { aplicarPreferencias } from "@/lib/preferencias"
@@ -459,17 +460,19 @@ export function useImportarExtrato() {
       cartoes,
       meta,
       movimentos,
-      categoriaPorNome,
+      categorias,
       novoSaldoInicial,
     }: {
       conta: Conta
       cartoes: Cartao[]
       meta: MetaExtrato
       movimentos: MovimentoImportado[]
-      categoriaPorNome: Map<string, string>
+      categorias: { receita: CategoriaDaLista[]; despesa: CategoriaDaLista[] }
       novoSaldoInicial: { valor: number; data: string } | null
     }) => {
-      pausarAcompanhamento(120000)
+      // Print é do que acabou de acontecer: o saldo do banco acompanha, como num lançamento à mão.
+      // Arquivo costuma ser de um período que o saldo informado já incluía: não acompanha.
+      if (meta.formato !== "imagem") pausarAcompanhamento(120000)
       const importacao = checar(
         await db()
           .from("importacoes")
@@ -509,7 +512,7 @@ export function useImportarExtrato() {
             data: m.data,
             status: "pago",
             conta_id: conta.id,
-            categoria_id: m.categoriaNome ? (categoriaPorNome.get(m.categoriaNome) ?? null) : null,
+            categoria_id: idDaCategoria(m, m.tipo === "receita" ? categorias.receita : categorias.despesa),
             entidade: m.entidade,
             etiquetas: m.etiquetas,
             id_externo: m.idExterno,
@@ -566,7 +569,9 @@ export function useImportarExtrato() {
         ["lancamentos", "faturas-a-pagar", "fatura", "itens", "contas", "extrato"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       ),
     // Depois de recarregar, a próxima comparação só anota os números novos
-    onSettled: () => pausarAcompanhamento(),
+    onSettled: (_r, _e, v) => {
+      if (v.meta.formato !== "imagem") pausarAcompanhamento()
+    },
   })
 }
 

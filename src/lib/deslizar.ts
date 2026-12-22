@@ -17,6 +17,7 @@ export type AcaoDeslize =
   | "categoria"
   | "banco"
   | "entidade"
+  | "nivel"
   | "situacao"
   | "adiar"
   | "fatura-anterior"
@@ -38,6 +39,7 @@ export const ACOES_DESLIZE: Record<AcaoDeslize, { rotulo: string; descricao: str
   categoria: { rotulo: "Categoria", descricao: "Troca a categoria" },
   banco: { rotulo: "Banco", descricao: "Move para outro banco ajustando os saldos" },
   entidade: { rotulo: "Pessoal/Empresa", descricao: "Alterna entre pessoal e empresa" },
+  nivel: { rotulo: "Nível e tipo", descricao: "No orçamento: A, B, C ou D e se é fixo, comum ou eventual" },
   situacao: { rotulo: "Previsto/Concluído", descricao: "Confirma ou volta para previsto" },
   adiar: { rotulo: "Adiar", descricao: "Empurra a data em alguns dias (só este ou os próximos da série)" },
   "fatura-anterior": { rotulo: "Fatura anterior", descricao: "Passa a compra para a fatura do mês anterior" },
@@ -45,17 +47,17 @@ export const ACOES_DESLIZE: Record<AcaoDeslize, { rotulo: string; descricao: str
 }
 
 export const PAGINAS_DESLIZE: Record<PaginaDeslize, { rotulo: string; acoes: AcaoDeslize[] }> = {
-  extrato: { rotulo: "Extrato", acoes: ["hora", "categoria", "data", "titulo", "valor", "banco", "entidade", "editar", "excluir"] },
-  lancamentos: { rotulo: "Lançamentos", acoes: ["situacao", "adiar", "categoria", "data", "hora", "titulo", "valor", "banco", "entidade", "editar", "excluir"] },
-  faturas: { rotulo: "Faturas", acoes: ["categoria", "hora", "titulo", "entidade", "fatura-anterior", "fatura-seguinte", "editar", "excluir"] },
+  extrato: { rotulo: "Extrato", acoes: ["hora", "categoria", "nivel", "data", "titulo", "valor", "banco", "entidade", "editar", "excluir"] },
+  lancamentos: { rotulo: "Lançamentos", acoes: ["situacao", "adiar", "categoria", "nivel", "data", "hora", "titulo", "valor", "banco", "entidade", "editar", "excluir"] },
+  faturas: { rotulo: "Faturas", acoes: ["categoria", "nivel", "hora", "titulo", "entidade", "fatura-anterior", "fatura-seguinte", "editar", "excluir"] },
 }
 
 export const DESLIZE_PADRAO: ConfigDeslizePaginas = {
   longo: true,
   paginas: {
-    extrato: { esquerda: ["hora", "data", "titulo", "excluir"], direita: ["categoria", "entidade", "valor", "banco"] },
-    lancamentos: { esquerda: ["situacao", "data", "valor", "excluir"], direita: ["categoria", "adiar", "titulo", "hora"] },
-    faturas: { esquerda: ["fatura-seguinte", "titulo", "hora", "excluir"], direita: ["categoria", "entidade", "fatura-anterior", "editar"] },
+    extrato: { esquerda: ["hora", "data", "titulo", "excluir"], direita: ["categoria", "nivel", "entidade", "valor"] },
+    lancamentos: { esquerda: ["situacao", "data", "valor", "excluir"], direita: ["categoria", "nivel", "adiar", "titulo"] },
+    faturas: { esquerda: ["fatura-seguinte", "titulo", "hora", "excluir"], direita: ["categoria", "nivel", "entidade", "fatura-anterior"] },
   },
 }
 
