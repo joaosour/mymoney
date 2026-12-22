@@ -224,6 +224,17 @@ describe("função da IA no servidor", () => {
       servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ errors: [{ code: 5004 }] }, 400)))
       expect((await (await pedir(pergunta)).json()).erro).toMatch(/Cloudflare: erro 400, código 5004/)
     })
+    it("print do extrato: volta os itens; resposta quebrada vai para o outro modelo; sem login não lê", async () => {
+      const item = { dia: "Hoje", hora: "10:00", nome: "Loja", meio: "Pix", valor: "R$ 5,00", entrada: false }
+      const conteudo = (t: string) => json({ choices: [{ message: { content: t } }] })
+      servidor.mockImplementation(async (u, i) => (u.includes("banco") ? json([]) : conteudo(String(i.body).includes("gemma") ? '{"itens":[{"dia' : JSON.stringify({ itens: [item] }))))
+      expect(await (await pedir(new Blob(["foto"]), "image/jpeg")).json()).toEqual({ itens: [item] })
+      expect(modelos()).toHaveLength(2)
+      expect(String(servidor.mock.calls.at(-1)![1].body)).toContain(`data:image/jpeg;base64,${Buffer.from("foto").toString("base64")}`)
+      servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({}, 429)))
+      expect((await pedir(new Blob(["foto"]), "image/jpeg")).status).toBe(429)
+      expect((await pedir(new Blob(["foto"]), "image/jpeg", null)).status).toBe(401)
+    })
     it("áudio vai em base64 e volta o texto", async () => {
       servidor.mockImplementation(async (u) => (u.includes("banco") ? json([]) : json({ result: { text: "quanto gastei?" }, success: true })))
       expect(await (await pedir(new Blob(["som"]), "audio/mp4")).json()).toEqual({ texto: "quanto gastei?" })

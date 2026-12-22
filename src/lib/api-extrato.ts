@@ -474,7 +474,8 @@ export function useImportarExtrato() {
         await db()
           .from("importacoes")
           .insert({
-            origem: meta.formato,
+            // O banco só conhece os formatos de arquivo; que veio de print fica em dados_brutos
+            origem: meta.formato === "imagem" ? "manual" : meta.formato,
             arquivo_nome: meta.arquivo,
             conta_id: conta.id,
             status: "processada",

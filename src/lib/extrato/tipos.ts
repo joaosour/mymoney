@@ -26,7 +26,7 @@ export type MovimentoBruto = {
 
 export type MetaExtrato = {
   banco: string
-  formato: "csv" | "pdf" | "ofx"
+  formato: "csv" | "pdf" | "ofx" | "imagem"
   arquivo: string
   titular: string | null
   periodo: { inicio: string; fim: string } | null

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   AlertTriangleIcon,
@@ -10,6 +10,7 @@ import {
   CreditCardIcon,
   FileTextIcon,
   HistoryIcon,
+  ImageIcon,
   MinusCircleIcon,
   RepeatIcon,
   TagIcon,
@@ -52,7 +53,7 @@ import {
   useImportarExtrato,
   useSalvarConfiguracao,
 } from "@/lib/api-extrato"
-import { dataCurta } from "@/lib/datas"
+import { dataCurta, ehDataValida } from "@/lib/datas"
 import {
   analisarExtrato,
   FORMATOS_EXTRATO,
@@ -63,11 +64,14 @@ import {
   type TipoMovimento,
 } from "@/lib/extrato"
 import { juntarLeituras } from "@/lib/extrato/juntar"
+import { ehImagem } from "@/lib/extrato/lerImagem"
+import { ColarPrint, PainelPrints } from "./ColarPrint"
 import { DivergenciaExtrato } from "./DivergenciaExtrato"
 import { formatarMoeda } from "@/lib/format"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import type { Cartao, Categoria, Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { usePrints } from "./usePrints"
 
 const fmtData = (iso: string) => iso.split("-").reverse().join("/")
 
@@ -124,6 +128,7 @@ function Importador({
   const [revisao, setRevisao] = useState<Revisao | null>(null)
 
   const dataInicio = config.data?.dataInicio ?? "2026-10-01"
+  const prints = usePrints({ contas, cartoes, titular: config.data?.titular ?? null, dataInicio })
 
   async function preparar(l: LeituraExtrato, conta: Conta, todasContas: Conta[]) {
     const periodo = l.meta.periodo ?? { inicio: l.movimentos[0].data, fim: l.movimentos[l.movimentos.length - 1].data }
@@ -150,6 +155,11 @@ function Importador({
   /** Um ou mais arquivos do mesmo banco (ex.: novembro e dezembro): viram uma leitura só */
   async function carregar(arquivos: File[]) {
     if (!arquivos.length) return
+    const imagens = arquivos.filter(ehImagem)
+    if (imagens.length) {
+      if (imagens.length < arquivos.length) toast.error("Prints e arquivos não se misturam", { description: "Li só os prints. Importe o arquivo separado." })
+      return prints.adicionar(imagens)
+    }
     setLendo(true)
     try {
       const l = juntarLeituras(await Promise.all(arquivos.map((a) => lerArquivoExtrato(a))))
@@ -173,16 +183,77 @@ function Importador({
     }
   }
 
+  const categoriasPorTipo = { receita: receitas.data ?? [], despesa: despesas.data ?? [] }
+  const idPorCategoria = () => new Map([...(despesas.data ?? []), ...(receitas.data ?? [])].map((c) => [c.nome, c.id]))
+
+  if (!leitura && prints.leitura && prints.conta) {
+    const { analise, conta } = prints
+    if (!analise)
+      return (
+        <>
+          <DialogHeader className="p-6 pb-2">
+            <DialogTitle>Prints do extrato</DialogTitle>
+            <DialogDescription>{prints.erro ? `Não consegui conferir com a conta: ${prints.erro.message}` : "Conferindo com o que já está na conta..."}</DialogDescription>
+          </DialogHeader>
+          <div className="p-6 pt-2">
+            <PainelPrints p={prints} contas={contas} />
+          </div>
+        </>
+      )
+    return (
+      <RevisaoExtrato
+        leitura={prints.leitura}
+        revisao={{ conta, analise, movimentos: analise.movimentos, anteriores: [], usarSaldoSugerido: false }}
+        setRevisao={(r) => prints.editar(analise.movimentos, r.movimentos)}
+        cartoes={cartoes}
+        categorias={categoriasPorTipo}
+        painel={<PainelPrints p={prints} contas={contas} />}
+        esperar={prints.lendo > 0 || prints.conferindo}
+        salvando={importar.isPending}
+        onVoltar={() => prints.descartar()}
+        onImportar={async () => {
+          const incluidos = analise.movimentos.filter((m) => m.incluir)
+          if (incluidos.some((m) => !m.valor)) return void toast.error("Tem linha marcada sem valor", { description: "Preencha o valor ou desmarque." })
+          try {
+            const r = await importar.mutateAsync({ conta, cartoes, meta: prints.leitura!.meta, movimentos: incluidos, categoriaPorNome: idPorCategoria(), novoSaldoInicial: null })
+            prints.descartar(false)
+            toast.success(`${r.inseridos} movimentos importados`, { description: r.conciliados ? `${r.conciliados} previsto(s) confirmado(s)` : undefined })
+            onImportado(conta, incluidos[0].data.slice(0, 7) + "-01")
+            onClose()
+          } catch (e) {
+            toast.error("A importação falhou", { description: (e as Error).message })
+          }
+        }}
+      />
+    )
+  }
+
   if (!leitura) {
     return (
       <>
         <DialogHeader className="p-6 pb-2">
           <DialogTitle>Importar extrato</DialogTitle>
           <DialogDescription>
-            {FORMATOS_EXTRATO}. A conta é reconhecida pelo arquivo. Movimentos antes de {fmtData(dataInicio)} ficam de fora.
+            {FORMATOS_EXTRATO}, ou prints da tela do banco. No arquivo, a conta é reconhecida pelo arquivo. Movimentos antes de {fmtData(dataInicio)} ficam de fora.
           </DialogDescription>
         </DialogHeader>
-        <div className="p-6 pt-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto p-6 pt-2">
+          {contas.length > 0 && (
+            <section className="grid grid-cols-[minmax(0,1fr)] gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  <ImageIcon className="size-4 text-muted-foreground" /> Por print da tela do banco
+                </h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Lê a data, a hora, a descrição e o valor. Dá para colar vários, um depois do outro. A imagem é lida pela IA do assistente e não fica guardada.
+                </p>
+              </div>
+              <ColarPrint lendo={prints.lendo} onImagens={(f) => void prints.adicionar(f)} />
+            </section>
+          )}
+          <h3 className="-mb-3 flex items-center gap-2 text-sm font-semibold">
+            <FileTextIcon className="size-4 text-muted-foreground" /> Por arquivo
+          </h3>
           <button
             type="button"
             disabled={lendo}
@@ -192,7 +263,7 @@ function Importador({
               e.preventDefault()
               void carregar([...e.dataTransfer.files])
             }}
-            className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
+            className="flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-7 text-center transition-colors hover:border-primary/50 hover:bg-muted/30"
           >
             <div className="flex size-12 items-center justify-center rounded-xl bg-muted">
               <UploadIcon className="size-5" />
@@ -241,14 +312,13 @@ function Importador({
       revisao={revisao}
       setRevisao={setRevisao}
       cartoes={cartoes}
-      categorias={{ receita: receitas.data ?? [], despesa: despesas.data ?? [] }}
+      categorias={categoriasPorTipo}
       salvando={importar.isPending}
       onVoltar={() => {
         setLeitura(null)
         setRevisao(null)
       }}
       onImportar={async () => {
-        const porNome = new Map([...(despesas.data ?? []), ...(receitas.data ?? [])].map((c) => [c.nome, c.id]))
         const incluidos = revisao.movimentos.filter((m) => m.incluir)
         try {
           const r = await importar.mutateAsync({
@@ -256,7 +326,7 @@ function Importador({
             cartoes,
             meta: leitura.meta,
             movimentos: incluidos,
-            categoriaPorNome: porNome,
+            categoriaPorNome: idPorCategoria(),
             novoSaldoInicial:
               revisao.usarSaldoSugerido && revisao.analise.saldoInicioPeriodo != null && leitura.meta.periodo
                 ? { valor: revisao.analise.saldoInicioPeriodo, data: leitura.meta.periodo.inicio }
@@ -436,9 +506,15 @@ function RevisaoExtrato({
   cartoes,
   categorias,
   salvando,
+  painel,
+  esperar,
   onVoltar,
   onImportar,
 }: {
+  /** Importação por prints: o que vai no topo (conta e colar mais). Libera corrigir dia, hora e valor */
+  painel?: ReactNode
+  /** Ainda lendo ou conferindo: não deixa salvar */
+  esperar?: boolean
   leitura: LeituraExtrato
   revisao: Revisao
   setRevisao: (r: Revisao) => void
@@ -590,7 +666,7 @@ function RevisaoExtrato({
     <>
       <DialogHeader className="border-b p-5 pb-4">
         <DialogTitle className="flex min-w-0 items-center gap-2 pr-8">
-          <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+          {painel ? <ImageIcon className="size-5 shrink-0 text-muted-foreground" /> : <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 flex-1 truncate">{meta.arquivo}</span>
           <BotaoConfigArea area="importar" sempre className="-my-1" />
         </DialogTitle>
@@ -601,7 +677,9 @@ function RevisaoExtrato({
       </DialogHeader>
 
       <div className="flex-1 overflow-x-hidden overflow-y-auto p-5">
-        <section className="mb-4 grid gap-3 rounded-xl border p-4">
+        {painel}
+        {/* Nos prints só aparece quando há algo para ver: a lista precisa ficar logo embaixo do colar */}
+        {(!painel || !tudoOk || conferencias.length > 1) && <section className="mb-4 grid gap-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Análise da leitura</h3>
             <Badge variant="outline" className={tudoOk ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
@@ -625,7 +703,7 @@ function RevisaoExtrato({
               </li>
             ))}
           </ul>
-          <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm sm:grid-cols-4">
+          {!painel && <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm sm:grid-cols-4">
             <div>
               <p className="text-xs text-muted-foreground">Receitas</p>
               <p className="font-semibold text-emerald-400 tabular-nums">{formatarMoeda(stats.receitas)}</p>
@@ -642,10 +720,11 @@ function RevisaoExtrato({
               <p className="text-xs text-muted-foreground">Faturas pagas</p>
               <p className="font-semibold tabular-nums">{stats.faturas}</p>
             </div>
-          </div>
-        </section>
+          </div>}
+        </section>}
 
-        <DivergenciaExtrato
+        {/* Print é só um pedaço do extrato: comparar o período inteiro acusaria falta do que não foi printado */}
+        {!painel && <DivergenciaExtrato
           contaId={conta.id}
           entidade={conta.entidade_padrao === "empresa" ? "empresa" : "pessoal"}
           movimentos={movimentos}
@@ -657,7 +736,7 @@ function RevisaoExtrato({
             setAberto(chave)
             setTimeout(() => document.getElementById(`mov-${chave}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
           }}
-        />
+        />}
 
         {analise.saldoInicioPeriodo != null && meta.periodo && (
           <section className="mb-4 flex items-start justify-between gap-3 rounded-xl border p-4">
@@ -753,6 +832,7 @@ function RevisaoExtrato({
                     onAbrir={() => setAberto(aberto === m.chave ? null : m.chave)}
                     cartoes={cartoes}
                     categorias={categorias}
+                    corrigir={!!painel}
                     mostrarProximos={cfg.mostrarProximos}
                     onAlterar={(campos) => alterar([m.chave], campos)}
                   />
@@ -769,10 +849,10 @@ function RevisaoExtrato({
           {stats.conciliados > 0 && ` · ${stats.conciliados} previsto(s) confirmado(s)`} · saldo do período {formatarMoeda(stats.somaIncluida)}
         </p>
         <Button variant="outline" onClick={onVoltar}>
-          Outro arquivo
+          {painel ? "Descartar" : "Outro arquivo"}
         </Button>
-        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || stats.incluidos === 0}>
-          {salvando ? "Importando..." : `Importar ${stats.incluidos}`}
+        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || esperar || stats.incluidos === 0}>
+          {salvando ? "Importando..." : esperar ? "Conferindo..." : `Importar ${stats.incluidos}`}
         </Button>
       </footer>
     </>
@@ -788,9 +868,12 @@ function LinhaMovimento({
   cartoes,
   categorias,
   mostrarProximos,
+  corrigir,
   onAlterar,
 }: {
   m: MovimentoImportado
+  /** Leitura de imagem pode errar: deixa corrigir dia, hora, valor e se entrou ou saiu */
+  corrigir?: boolean
   /** Mostrar também o registro de mesmo valor com 1 dia de diferença (letra pequena) */
   mostrarProximos: boolean
   aberto: boolean
@@ -800,7 +883,7 @@ function LinhaMovimento({
   onAlterar: (campos: Partial<MovimentoImportado>) => void
 }) {
   const rotulo = ROTULO[m.tipo]
-  const entrada = m.valor > 0
+  const entrada = m.valor > 0 || Object.is(m.valor, 0)
   const tiposPossiveis: TipoMovimento[] = entrada
     ? ["receita", "transferencia_entrada"]
     : ["despesa", "transferencia_saida", "pagamento_fatura"]
@@ -823,6 +906,7 @@ function LinhaMovimento({
           <div className="min-w-0 flex-1">
             <p className="titulo-mov truncate text-sm">{m.titulo}</p>
             <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {corrigir && m.hora && <span className="tabular-nums">{m.hora} ·</span>}
               <span className={rotulo.classe}>{rotulo.texto}</span>
               {m.categoriaNome && <span>· {m.categoriaNome}</span>}
               {m.entidade === "empresa" && <span className="text-sky-400">· empresa</span>}
@@ -894,6 +978,29 @@ function LinhaMovimento({
             <Label className="text-xs">Descrição</Label>
             <Input value={m.titulo} onChange={(e) => onAlterar({ titulo: e.target.value })} />
           </div>
+          {corrigir && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 gap-1.5">
+                <Label className="text-xs">Data</Label>
+                <Input type="date" aria-label="Data" value={m.data} onChange={(e) => ehDataValida(e.target.value) && e.target.value >= "2000" && onAlterar({ data: e.target.value })} />
+              </div>
+              <div className="grid min-w-0 gap-1.5">
+                <Label className="text-xs">Hora</Label>
+                <Input type="time" aria-label="Hora" value={m.hora ?? ""} onChange={(e) => onAlterar({ hora: e.target.value || null })} />
+              </div>
+              <div className="grid min-w-0 gap-1.5">
+                <Label className="text-xs">Valor</Label>
+                <MoneyInput aria-label="Valor" value={Math.abs(m.valor)} onValueChange={(v) => onAlterar({ valor: (entrada ? 1 : -1) * (v ?? 0) })} />
+              </div>
+              <div className="grid min-w-0 gap-1.5">
+                <Label className="text-xs">O dinheiro</Label>
+                <ToggleGroup type="single" variant="outline" className="w-full" value={entrada ? "entrou" : "saiu"} onValueChange={(v) => v && (v === "entrou") !== entrada && onAlterar({ valor: -m.valor })}>
+                  <ToggleGroupItem value="saiu" className="flex-1">Saiu</ToggleGroupItem>
+                  <ToggleGroupItem value="entrou" className="flex-1">Entrou</ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label className="text-xs">Tipo</Label>

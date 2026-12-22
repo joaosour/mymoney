@@ -1,6 +1,7 @@
 // Assistente: ponte entre o app e a IA (planos gratuitos). Existe para a chave da IA não ficar no
 // navegador. Só atende o dono logado: quem confere o login é o banco, com o token de quem chamou.
 //   - corpo em áudio (Content-Type audio/*)        → { texto }     (transcrição)
+//   - corpo em imagem (Content-Type image/*)       → { itens }     (print do extrato do banco)
 //   - corpo JSON { mensagens, ferramentas, ultima } → { mensagem }  (resposta ou consultas pedidas)
 // Não lê dados do banco e não guarda nada: as consultas são feitas no aparelho (src/lib/assistente).
 //
@@ -36,7 +37,40 @@ const AUDIO_GROQ = ["whisper-large-v3-turbo", "whisper-large-v3"]
 const CONTEXTO_AUDIO = "Pergunta sobre finanças: fatura, Nubank, Mercado Pago, Pix, iPhone, Brick, lucro, saldo, contas previstas."
 /** A Vercel aceita até 4,5 MB por chamada; 2 minutos de áudio ficam bem abaixo */
 const MAX_AUDIO = 4_000_000
+/** O app já manda a imagem reduzida (uns 200 KB) */
+const MAX_IMAGEM = 4_000_000
 const MAX_TEXTO = 120_000
+/** Leem imagem. A primeira gasta bem menos da cota; a outra cobre quando ela falha */
+const MODELOS_IMAGEM = [
+  { id: "@cf/google/gemma-4-26b-a4b-it", extra: { chat_template_kwargs: { enable_thinking: false } } },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", extra: {} },
+]
+// Só copiar o que está escrito: data, sinal e repetidos são calculados no app (src/lib/extrato/imagem.ts)
+const LER_EXTRATO = `Você lê prints do extrato de um banco brasileiro e devolve só JSON, sem explicação.
+Formato: {"itens":[{"dia":"","hora":"","nome":"","meio":"","valor":"","entrada":false}]}
+Um item por movimentação, na ordem da tela, de cima para baixo.
+- dia: o título de data que está ACIMA do item na imagem, copiado como aparece (ex.: "Hoje", "Ontem", "19 de dezembro"). Se os primeiros itens não têm título de data acima deles, use "" neles. Nunca invente.
+- hora: "HH:MM" da movimentação, ou "". Não use o relógio do topo do celular.
+- nome: quem recebeu ou pagou, ou a descrição, copiado como aparece.
+- meio: o texto menor do item sem a hora (ex.: "Pix", "Débito", "Transferência recebida"), ou "".
+- valor: copiado como aparece, com os centavos (ex.: "R$ 1.234,56").
+- entrada: true se o dinheiro entrou (sinal +, valor verde, "recebido"); false se saiu.
+Ignore saldo, botões, busca e itens cortados sem nome ou sem valor. Se não for um extrato, devolva {"itens":[]}.`
+const texto = { type: "string" }
+const FORMATO_EXTRATO = {
+  type: "object",
+  properties: {
+    itens: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { dia: texto, hora: texto, nome: texto, meio: texto, valor: texto, entrada: { type: "boolean" } },
+        required: ["dia", "hora", "nome", "meio", "valor", "entrada"],
+      },
+    },
+  },
+  required: ["itens"],
+}
 const EXTENSOES: [RegExp, string][] = [
   [/mp4|m4a|aac/, "m4a"],
   [/ogg/, "ogg"],
@@ -148,6 +182,38 @@ async function transcrever(req: Request, tipo: string) {
   return json({ texto: d.result?.text ?? d.text ?? "" })
 }
 
+function itensDaResposta(conteudo: unknown): unknown[] | null {
+  try {
+    const d = (typeof conteudo === "string" ? JSON.parse(conteudo.replace(/^\s*```\w*|```\s*$/g, "")) : conteudo) as { itens?: unknown } | null
+    return Array.isArray(d?.itens) ? d.itens : null
+  } catch {
+    return null
+  }
+}
+
+async function lerExtrato(req: Request, tipo: string) {
+  const imagem = await req.arrayBuffer()
+  if (!imagem.byteLength) return json({ erro: "A imagem chegou vazia. Tente de novo." }, 400)
+  if (imagem.byteLength > MAX_IMAGEM) return json({ erro: "Imagem grande demais. Mande um print de cada vez." }, 413)
+  const cf = naCloudflare()
+  if (!cf) return json({ erro: "Para ler imagens, coloque CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN na Vercel e publique de novo." }, 503)
+  const url = `data:${tipo.split(";")[0]};base64,${Buffer.from(imagem).toString("base64")}`
+  const messages = [{ role: "user", content: [{ type: "text", text: LER_EXTRATO }, { type: "image_url", image_url: { url } }] }]
+  let erro = json({ erro: "Não consegui ler esta imagem. Tente um print mais nítido." }, 502)
+  for (const m of MODELOS_IMAGEM) {
+    const corpo = { model: m.id, messages, temperature: 0, max_tokens: 4000, response_format: { type: "json_schema", json_schema: { name: "extrato", schema: FORMATO_EXTRATO } }, ...m.extra }
+    const r = await comReserva([{ servico: "Cloudflare", pedir: enviar(`${cf.base}/v1/chat/completions`, cf.token, corpo) }])
+    if ("erro" in r) {
+      erro = r.erro
+      continue
+    }
+    const d = (await r.ok.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null
+    const itens = itensDaResposta(d?.choices?.[0]?.message?.content)
+    if (itens) return json({ itens })
+  }
+  return erro
+}
+
 async function conversar(req: Request) {
   const corpo = await req.text()
   if (corpo.length > MAX_TEXTO) return json({ erro: "Conversa longa demais. Toque em Limpar e pergunte de novo." }, 413)
@@ -178,5 +244,6 @@ export async function POST(req: Request) {
   if (login === "fora do ar") return json({ erro: "Não foi possível conferir o login agora. Tente de novo." }, 503)
   if (!naCloudflare() && !variavel("GROQ_API_KEY")) return json({ erro: "Falta ligar a IA: coloque CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN na Vercel e publique de novo." }, 503)
   const tipo = req.headers.get("content-type") ?? ""
+  if (tipo.startsWith("image/")) return lerExtrato(req, tipo)
   return tipo.startsWith("audio/") ? transcrever(req, tipo) : conversar(req)
 }

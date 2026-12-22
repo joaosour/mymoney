@@ -1,17 +1,32 @@
 [
   {
     "hash": "",
-    "data": "2026-12-20",
-    "titulo": "Orçamento: limite na subcategoria e reserva na projeção",
+    "data": "2026-12-22",
+    "titulo": "Importar extrato por print da tela do banco",
     "itens": [
-      "Limite também na subcategoria (lápis na linha); a mãe sem limite próprio usa a soma das subs; \"Configurar\" mantém os limites das subs.",
-      "\"Reservar na projeção\" (dia e conta): a Projeção, o Início e o Pessoal × Empresa tiram só o que falta gastar do limite no mês, contando também os previstos da categoria; mês passado não tem reserva. Tocar na reserva abre o Orçamento.",
-      "Busca dos gastos do orçamento movida para lib/api-orcamento.",
-      "Testes do cálculo da reserva e do limite na subcategoria."
+      "Área para segurar e colar a imagem, botão \"Colar print\", Ctrl+V e galeria. A IA copia data, hora, descrição, valor e sinal; o app calcula a data (\"Hoje\", \"Ontem\", \"19 de dezembro\") e o sinal.",
+      "Vários prints seguidos somam na mesma lista: a linha que aparece em dois entra uma vez só, e as correções já feitas continuam.",
+      "Conta Nubank por padrão, com troca; dia, hora, valor e entrou/saiu podem ser corrigidos; o que já está na conta vem desmarcado.",
+      "A lista fica guardada no aparelho até importar ou descartar; a imagem não é guardada.",
+      "api/assistente: lê imagem com dois modelos (um cobre o outro).",
+      "Testes da leitura, da junção dos prints e da função do servidor."
     ]
   },
   {
-    "hash": "6599e1f",
+    "hash": "81604cc",
+    "data": "2026-12-22",
+    "titulo": "Importar extrato por print da tela do banco",
+    "itens": [
+      "Área para segurar e colar a imagem, botão \"Colar print\", Ctrl+V e galeria. A IA copia data, hora, descrição, valor e sinal; o app calcula a data (\"Hoje\", \"Ontem\", \"19 de dezembro\") e o sinal.",
+      "Vários prints seguidos somam na mesma lista: a linha que aparece em dois entra uma vez só, e as correções já feitas continuam.",
+      "Conta Nubank por padrão, com troca; dia, hora, valor e entrou/saiu podem ser corrigidos; o que já está na conta vem desmarcado.",
+      "A lista fica guardada no aparelho até importar ou descartar; a imagem não é guardada.",
+      "api/assistente: lê imagem com dois modelos (um cobre o outro).",
+      "Testes da leitura, da junção dos prints e da função do servidor."
+    ]
+  },
+  {
+    "hash": "461d95f",
     "data": "2026-12-20",
     "titulo": "Orçamento: limite na subcategoria e reserva na projeção",
     "itens": [
