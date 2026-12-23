@@ -6,6 +6,7 @@ import { lerPdfSantander } from "./santander-pdf"
 import type { LeituraArquivo } from "./tipos"
 
 export { analisar } from "./analise"
+export * from "./comparar"
 export * from "./tipos"
 
 export const FORMATOS_SUPORTADOS = "Nubank (CSV), Santander (PDF) e Bradesco (PDF)"

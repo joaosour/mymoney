@@ -2,16 +2,31 @@
   {
     "hash": "",
     "data": "2026-12-22",
-    "titulo": "Devoluções: um reembolso só para vários aparelhos",
+    "titulo": "Importar fatura: avisa o que está no app e não veio no arquivo do banco",
     "itens": [
-      "\"Recebi o reembolso\" em cada devolução e \"Reembolso de vários\" na lista: marca os aparelhos do mesmo fornecedor (até de pedidos diferentes) que o dinheiro cobriu.",
-      "Cria a entrada na conta ou usa a que já está no extrato: uma transação só, ligada a cada aparelho.",
-      "Quem estava como troca vira reembolso; se o valor for menor, o que falta continua aguardando.",
-      "Desfazer no aviso e \"Desligar reembolso\" depois; o pedido mostra os aparelhos cobertos."
+      "Na revisão, o que está na fatura do app e não veio no arquivo aparece em \"No app, mas não no arquivo\", com a opção de passar para a fatura seguinte",
+      "Mesmo valor em outra data: pergunta se é a mesma compra, para não duplicar",
+      "Compra do arquivo que estava lançada em outra fatura vem para a certa, sem entrar de novo",
+      "Compra parcelada: as parcelas seguintes andam junto",
+      "A análise mostra com quanto a fatura do app vai ficar e se bate com o total do banco",
+      "Compra igual já importada em outra fatura não é mais confundida com uma nova"
     ]
   },
   {
-    "hash": "0cc8d39",
+    "hash": "0dffcbe",
+    "data": "2026-12-22",
+    "titulo": "Importar fatura: avisa o que está no app e não veio no arquivo do banco",
+    "itens": [
+      "Na revisão, o que está na fatura do app e não veio no arquivo aparece em \"No app, mas não no arquivo\", com a opção de passar para a fatura seguinte",
+      "Mesmo valor em outra data: pergunta se é a mesma compra, para não duplicar",
+      "Compra do arquivo que estava lançada em outra fatura vem para a certa, sem entrar de novo",
+      "Compra parcelada: as parcelas seguintes andam junto",
+      "A análise mostra com quanto a fatura do app vai ficar e se bate com o total do banco",
+      "Compra igual já importada em outra fatura não é mais confundida com uma nova"
+    ]
+  },
+  {
+    "hash": "1e3d666",
     "data": "2026-12-22",
     "titulo": "Devoluções: um reembolso só para vários aparelhos",
     "itens": [

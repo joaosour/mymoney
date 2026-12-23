@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangleIcon,
+  ArrowRightIcon,
   CheckCheckIcon,
   CheckCircle2Icon,
   CopyCheckIcon,
@@ -38,16 +39,23 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { buscarConferenciaImportacao, useCategorias, useImportarFatura, type ExistenteDoCartao } from "@/lib/api"
-import { dataCurta, datasDaFatura, nomeCompetencia, partesISO, somarMeses } from "@/lib/datas"
+import { buscarConferenciaImportacao, useCategorias, useImportarFatura } from "@/lib/api"
+import { dataCurta, datasDaFatura, nomeCompetencia, nomeMes, partesISO, somarMeses } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import {
   analisar,
   FORMATOS_SUPORTADOS,
+  diasEntre,
   lerArquivoFatura,
+  marcarDuplicadas,
+  sobrasDoApp,
+  totalDepois,
+  vaiTrazer,
   type AnaliseImportacao,
+  type ExistenteDoCartao,
   type LeituraArquivo,
   type LinhaImportada,
+  type SobraDoApp,
 } from "@/lib/importacao"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import { CampoCategoriaDaLinha } from "@/components/campos"
@@ -86,67 +94,33 @@ function acharCartao(leitura: LeituraArquivo, cartoes: Cartao[]) {
   return cartoes.find((c) => c.banco === leitura.meta.banco) ?? null
 }
 
-function chaveDuplicata(data: string, valor: number, descricao: string) {
-  return `${data}|${valor.toFixed(2)}|${descricao.trim().toLowerCase()}`
-}
-
-const diasEntre = (a: string, b: string) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 86400000)
-
-/**
- * Compara o arquivo com o que já está no cartão:
- * - item igual (data, valor e descrição) na fatura de destino: duplicado, fica de fora;
- * - mesmo valor e mesma data com outro nome (lançado à mão): "já lançado", vem desmarcado se a
- *   configuração pedir; com 1 dia de diferença só avisa em letra pequena.
- * Cada registro do app serve a um item só (duas compras iguais no dia continuam duas).
- */
-function marcarDuplicadas(
-  linhas: LinhaImportada[],
-  existentes: ExistenteDoCartao[],
-  faturaId: string | null,
-  desmarcar: boolean,
-): LinhaImportada[] {
-  const usados = new Set<string>()
-  const daFatura = existentes.filter((e) => faturaId && e.faturaId === faturaId)
-  const out = linhas.map((l) => {
-    const k = chaveDuplicata(l.data, l.valor, l.descricao)
-    const e = daFatura.find((x) => !usados.has(x.id) && chaveDuplicata(x.data, x.valor, x.descricao) === k)
-    if (!e) return l
-    usados.add(e.id)
-    return { ...l, duplicada: true, incluir: false, avisos: [...l.avisos, "Já existe um item igual nesta fatura (desmarcado para não duplicar)."] }
-  })
-  for (const dias of [0, 1]) {
-    for (let i = 0; i < out.length; i++) {
-      const l = out[i]
-      if (l.duplicada || l.parecido || l.tipo === "pagamento") continue
-      // Parcela: só compara com o que está nesta fatura (as outras parcelas da mesma compra têm o mesmo valor)
-      const candidatos = l.parcela ? daFatura : existentes
-      const e = candidatos.find(
-        (x) => !usados.has(x.id) && x.estorno === (l.tipo !== "compra") && Math.abs(x.valor - l.valor) < 0.005 && diasEntre(x.data, l.data) === dias,
-      )
-      if (!e) continue
-      usados.add(e.id)
-      const nome = e.apelido || e.descricao
-      out[i] = {
-        ...l,
-        parecido: { id: e.id, descricao: nome, data: e.data, dias },
-        ...(dias === 0
-          ? {
-              incluir: desmarcar ? false : l.incluir,
-              avisos: [...l.avisos, `Parece já lançado: “${nome}”, mesmo valor e mesma data.${desmarcar ? " Desmarcado para não duplicar." : ""}`],
-            }
-          : {}),
-      }
-    }
-  }
-  return out
-}
-
 type Revisao = {
   cartao: Cartao
   analise: AnaliseImportacao
   linhas: LinhaImportada[]
   competencia: string
   importadoAntes: string[]
+  /** O que o app já tem no cartão e a fatura (do app) que corresponde ao arquivo */
+  existentes: ExistenteDoCartao[]
+  faturaId: string | null
+  /** Registros fora do arquivo que vão para a fatura seguinte */
+  mover: string[]
+}
+
+const mesesEntre = (de: string, ate: string) => {
+  const a = partesISO(de)
+  const b = partesISO(ate)
+  return (b.ano - a.ano) * 12 + b.mes - a.mes
+}
+
+/** O que muda de fatura ao importar. Trocou a fatura de destino à mão: a comparação não vale mais. */
+function mudancasDaRevisao(r: Revisao) {
+  if (r.competencia !== r.analise.competencia) return []
+  const sobram = new Set(sobrasDoApp(r.linhas, r.existentes, r.faturaId).map((s) => s.registro.id))
+  return [
+    ...r.mover.filter((id) => sobram.has(id)).map((id) => ({ id, meses: 1 })),
+    ...r.linhas.filter(vaiTrazer).map((l) => ({ id: l.parecido!.id, meses: mesesEntre(l.parecido!.outraFatura!, r.competencia) })),
+  ]
 }
 
 function Importador({
@@ -186,6 +160,9 @@ function Importador({
       ),
       competencia: analise.competencia,
       importadoAntes: conf.anteriores,
+      existentes: conf.existentes,
+      faturaId: conf.faturaId,
+      mover: [],
     })
     setEscolhendoCartao(false)
   }
@@ -292,6 +269,7 @@ function Importador({
             cartao,
             competencia: revisao.competencia,
             arquivo: leitura.meta.arquivo,
+            mudancas: mudancasDaRevisao(revisao),
             dadosBrutos: { meta: leitura.meta, conferencias: revisao.analise.conferencias, linhas: revisao.linhas },
             itens: incluidas.map((l) => ({
               chave: l.chave,
@@ -309,8 +287,9 @@ function Importador({
               apelido: l.apelido?.trim() || null,
             })),
           })
-          toast.success(`${r.importados} itens importados`, {
-            description: r.futuras ? `+ ${r.futuras} parcelas futuras lançadas` : undefined,
+          const mudaram = r.mudados ? `${r.mudados} ${r.mudados === 1 ? "registro mudou" : "registros mudaram"} de fatura` : ""
+          toast.success(r.importados ? `${r.importados} ${r.importados === 1 ? "item importado" : "itens importados"}` : mudaram, {
+            description: [r.futuras ? `+ ${r.futuras} parcelas futuras lançadas` : "", r.importados ? mudaram : ""].filter(Boolean).join(" · ") || undefined,
           })
           onImportado(cartao, revisao.competencia)
           onClose()
@@ -475,8 +454,37 @@ function RevisaoItens({
     }
   }, [linhas])
 
+  // O que está nesta fatura do app e não veio no arquivo (só vale para a fatura que o arquivo indica)
+  const mesmaFatura = competencia === analise.competencia
+  const sobras = useMemo(
+    () => (mesmaFatura ? sobrasDoApp(linhas, revisao.existentes, revisao.faturaId) : []),
+    [linhas, mesmaFatura, revisao.existentes, revisao.faturaId],
+  )
+  const mudancas = mudancasDaRevisao(revisao)
+  const movidos = mudancas.filter((m) => m.meses === 1 && revisao.mover.includes(m.id)).map((m) => m.id)
+  const totalBanco = analise.meta.totalDeclarado ?? analise.totalLido
+  const totalNoApp = totalDepois(linhas, revisao.existentes, revisao.faturaId, movidos)
+
   const conferencias = [
     ...analise.conferencias,
+    ...(sobras.length
+      ? [
+          {
+            ok: movidos.length === sobras.length,
+            texto: `${sobras.length} ${sobras.length === 1 ? "registro do app não está" : "registros do app não estão"} no arquivo do banco${movidos.length ? ` · ${movidos.length} ${movidos.length === 1 ? "vai" : "vão"} para ${nomeMes(somarMeses(competencia, 1))}` : ""}`,
+          },
+        ]
+      : []),
+    ...(mesmaFatura
+      ? [
+          Math.abs(totalNoApp - totalBanco) < 0.005
+            ? { ok: true, texto: `Depois de importar, a fatura no app fica com ${formatarMoeda(totalNoApp)}, igual ao banco` }
+            : {
+                ok: false,
+                texto: `Depois de importar, a fatura no app fica com ${formatarMoeda(totalNoApp)}: ${formatarMoeda(Math.abs(totalNoApp - totalBanco))} a ${totalNoApp > totalBanco ? "mais" : "menos"} que no banco`,
+              },
+        ]
+      : []),
     { ok: stats.comCategoria === stats.compras, texto: `Categoria sugerida para ${stats.comCategoria} de ${stats.compras} compras` },
     {
       ok: stats.duplicadas === 0 && revisao.importadoAntes.length === 0,
@@ -620,9 +628,26 @@ function RevisaoItens({
             </div>
           </div>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            {competencia === analise.competencia ? `Fatura detectada pelo ${analise.origemCompetencia}.` : "Fatura escolhida manualmente."}
+            {competencia === analise.competencia ? `Fatura detectada pelo ${analise.origemCompetencia}.` : "Fatura escolhida manualmente: a comparação com o que já está no app não vale para ela."}
           </p>
         </section>
+
+        {sobras.length > 0 && (
+          <ForaDoArquivo
+            sobras={sobras}
+            mover={movidos}
+            competencia={competencia}
+            onMover={(ids) => setRevisao({ ...revisao, mover: ids })}
+            onMesma={(s) => {
+              const { registro: e, talvez } = s
+              if (!talvez) return
+              alterar([talvez.chave], {
+                incluir: false,
+                parecido: { id: e.id, descricao: e.apelido || e.descricao, data: e.data, dias: diasEntre(e.data, talvez.data) },
+              })
+            }}
+          />
+        )}
 
         <div className="trilho -mx-5 mb-3 px-5 pb-1">
           <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
@@ -679,17 +704,120 @@ function RevisaoItens({
 
       <footer data-acoes className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-popover px-4 pt-3 pb-[calc(var(--seguro-baixo,0px)+0.75rem)]">
         <p className="w-full truncate text-xs text-muted-foreground">
-          <span className="font-medium text-foreground tabular-nums">{stats.incluidas}</span> itens · {formatarMoeda(stats.total)}
+          <span className="font-medium text-foreground tabular-nums">{stats.incluidas}</span> {stats.incluidas === 1 ? "item" : "itens"} · {formatarMoeda(stats.total)}
           {stats.futuras > 0 && ` · + ${stats.futuras} parcelas futuras`}
+          {mudancas.length > 0 && ` · ${mudancas.length} ${mudancas.length === 1 ? "muda" : "mudam"} de fatura`}
         </p>
         <Button variant="outline" onClick={onVoltar}>
           Outro arquivo
         </Button>
-        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || stats.incluidas === 0}>
-          {salvando ? "Importando..." : `Importar ${stats.incluidas} itens`}
+        <Button className="min-w-0 flex-1" onClick={onImportar} disabled={salvando || (stats.incluidas === 0 && mudancas.length === 0)}>
+          {salvando
+            ? "Importando..."
+            : stats.incluidas === 0 && mudancas.length > 0
+              ? `Mudar ${mudancas.length} de fatura`
+              : `Importar ${stats.incluidas} ${stats.incluidas === 1 ? "item" : "itens"}`}
         </Button>
       </footer>
     </>
+  )
+}
+
+/** Está no app nesta fatura, mas o banco não cobrou: passar para a seguinte, deixar ou apontar o item igual */
+function ForaDoArquivo({
+  sobras,
+  mover,
+  competencia,
+  onMover,
+  onMesma,
+}: {
+  sobras: SobraDoApp[]
+  mover: string[]
+  competencia: string
+  onMover: (ids: string[]) => void
+  onMesma: (s: SobraDoApp) => void
+}) {
+  const seguinte = nomeMes(somarMeses(competencia, 1))
+  // Os que podem ser um item do arquivo ficam fora do "todos": passar para a frente duplicaria a compra
+  const todos = sobras.filter((s) => !s.talvez).map((s) => s.registro.id)
+  const todosVao = todos.every((id) => mover.includes(id))
+  return (
+    <section className="mb-5 grid grid-cols-1 gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold">
+          <AlertTriangleIcon className="size-4 shrink-0 text-amber-400" /> No app, mas não no arquivo ({sobras.length})
+        </h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Está na fatura de {nomeMes(competencia)} do app e o banco não cobrou nela. Se ficou para a próxima, passe para {seguinte}. Só muda
+          quando você confirmar a importação.
+        </p>
+      </div>
+      {todos.length > 1 && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={() => onMover(todosVao ? mover.filter((id) => !todos.includes(id)) : [...new Set([...mover, ...todos])])}
+        >
+          {todosVao ? "Deixar todos aqui" : `Passar os ${todos.length} para ${seguinte}`}
+        </Button>
+      )}
+      {sobras.map((s) => {
+        const e = s.registro
+        const nome = e.apelido || e.descricao
+        const vai = mover.includes(e.id)
+        return (
+          <article key={e.id} className="grid grid-cols-1 gap-2.5 rounded-lg border bg-background p-3">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium break-words">{nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  {dataCurta(e.data)}
+                  {e.parcela && ` · parcela ${e.parcela.numero}/${e.parcela.total}`}
+                  {e.importado ? " · importado" : " · lançado no app"}
+                </p>
+              </div>
+              <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", e.estorno ? "text-emerald-400" : "text-rose-400")}>
+                {e.estorno ? "− " : ""}
+                {formatarMoeda(e.valor)}
+              </span>
+            </div>
+            {s.talvez ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-amber-200">
+                <span className="min-w-0 flex-1 basis-40 break-words">
+                  O arquivo tem “{s.talvez.descricao}” de mesmo valor em {dataCurta(s.talvez.data)}. É a mesma compra?
+                </span>
+                <Button variant="outline" size="sm" className="h-7" onClick={() => onMesma(s)}>
+                  É a mesma
+                </Button>
+              </div>
+            ) : (
+              s.depoisDoArquivo && (
+                <p className="text-xs text-amber-200">Feita depois da última compra do arquivo: deve vir na fatura de {seguinte}.</p>
+              )
+            )}
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={vai ? "mover" : "deixar"}
+              onValueChange={(v) => v && onMover(v === "mover" ? [...mover, e.id] : mover.filter((id) => id !== e.id))}
+              className="w-full"
+            >
+              <ToggleGroupItem value="deixar" className="flex-1">
+                Deixar aqui
+              </ToggleGroupItem>
+              <ToggleGroupItem value="mover" className="flex-1">
+                <ArrowRightIcon /> Para {seguinte}
+              </ToggleGroupItem>
+            </ToggleGroup>
+            {vai && e.parcela && e.parcela.numero < e.parcela.total && (
+              <p className="text-xs text-muted-foreground">As parcelas seguintes também andam um mês.</p>
+            )}
+          </article>
+        )
+      })}
+    </section>
   )
 }
 
@@ -786,7 +914,20 @@ function LinhaCard({
           </span>
         </p>
       )}
-      {l.parecido?.dias === 1 && mostrarProximos && (
+      {l.parecido?.dias === 0 && l.parecido.outraFatura && !l.incluir && (
+        <div className="-mt-1 flex items-center justify-between gap-3 rounded-lg border p-3">
+          <Label className="font-normal">
+            Está na fatura de {nomeMes(l.parecido.outraFatura)}. Trazer para a deste arquivo
+          </Label>
+          <Switch checked={!!l.trazer} onCheckedChange={(v) => onAlterar({ trazer: v })} />
+        </div>
+      )}
+      {l.parecido && l.parecido.dias > 0 && !l.incluir && (
+        <p className="-mt-1 text-[11px] leading-snug break-words text-amber-300">
+          Já está no app em {dataCurta(l.parecido.data)}: “{l.parecido.descricao}”. Não entra de novo.
+        </p>
+      )}
+      {l.parecido?.dias === 1 && l.incluir && mostrarProximos && (
         <p className="-mt-1 text-[10px] leading-snug break-words text-muted-foreground/80">
           Mesmo valor em {dataCurta(l.parecido.data)} (1 dia de diferença): “{l.parecido.descricao}”
         </p>

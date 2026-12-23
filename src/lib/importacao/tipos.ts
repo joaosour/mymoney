@@ -73,7 +73,18 @@ export type LinhaImportada = {
   avisos: string[]
   duplicada: boolean
   /** Registro do app (já lançado à mão) com o mesmo valor: na mesma data (dias 0) ou a 1 dia */
-  parecido?: { id: string; descricao: string; data: string; dias: number } | null
+  parecido?: {
+    id: string
+    descricao: string
+    data: string
+    dias: number
+    /** Mês da fatura em que o registro está, quando não é a do arquivo */
+    outraFatura?: string | null
+  } | null
+  /** Registro idêntico que já está na fatura (quando `duplicada`) */
+  registroId?: string | null
+  /** Trazer para esta fatura o registro que está em outra (o arquivo mostra que é desta) */
+  trazer?: boolean
 }
 
 export type GrupoParcelas = {
