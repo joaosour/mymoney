@@ -1,7 +1,7 @@
 // Assistente: ponte entre o app e a IA (planos gratuitos). Existe para a chave da IA não ficar no
 // navegador. Só atende o dono logado: quem confere o login é o banco, com o token de quem chamou.
 //   - corpo em áudio (Content-Type audio/*)        → { texto }     (transcrição)
-//   - corpo em imagem (Content-Type image/*)       → { itens }     (print do extrato do banco)
+//   - corpo em imagem (Content-Type image/*)       → { itens }     (print do extrato ou de notificações do banco)
 //   - corpo JSON { mensagens, ferramentas, ultima } → { mensagem }  (resposta ou consultas pedidas)
 // Não lê dados do banco e não guarda nada: as consultas são feitas no aparelho (src/lib/assistente).
 //
@@ -46,8 +46,8 @@ const MODELOS_IMAGEM = [
   { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", extra: {} },
 ]
 // Só copiar o que está escrito: data, sinal e repetidos são calculados no app (src/lib/extrato/imagem.ts)
-const LER_EXTRATO = `Você lê prints do extrato de um banco brasileiro e devolve só JSON, sem explicação.
-Formato: {"itens":[{"dia":"","hora":"","nome":"","meio":"","valor":"","entrada":false}]}
+const LER_EXTRATO = `Você lê prints do extrato de um banco brasileiro, ou de notificações do app do banco no celular, e devolve só JSON, sem explicação.
+Formato: {"itens":[{"dia":"","hora":"","nome":"","meio":"","valor":"","entrada":false,"notificacao":false,"frase":""}]}
 Um item por movimentação, na ordem da tela, de cima para baixo.
 - dia: o título de data que está ACIMA do item na imagem, copiado como aparece (ex.: "Hoje", "Ontem", "19 de dezembro"). Se os primeiros itens não têm título de data acima deles, use "" neles. Nunca invente.
 - hora: "HH:MM" da movimentação, ou "". Não use o relógio do topo do celular.
@@ -55,7 +55,16 @@ Um item por movimentação, na ordem da tela, de cima para baixo.
 - meio: o texto menor do item sem a hora (ex.: "Pix", "Débito", "Transferência recebida"), ou "".
 - valor: copiado como aparece, com os centavos (ex.: "R$ 1.234,56").
 - entrada: true se o dinheiro entrou (sinal +, valor verde, "recebido"); false se saiu.
-Ignore saldo, botões, busca e itens cortados sem nome ou sem valor. Se não for um extrato, devolva {"itens":[]}.`
+- notificacao: true se o item é uma notificação do celular (cartão com o ícone do app, um título, uma frase e o horário no canto); false se é linha do extrato.
+Nas notificações, um item por notificação, e muda só isto:
+- dia: "", a não ser que o horário da própria notificação traga o dia (ex.: "Ontem, 17:00" → "Ontem"). Não use a data nem o relógio da tela de bloqueio.
+- hora: o horário no canto da notificação, copiado como aparece (ex.: "17:00", "agora", "há 5 min").
+- frase: o texto da notificação embaixo do título, inteiro, copiado como aparece. Nas linhas de extrato, "".
+- nome: só a pessoa ou a loja que está na frase, sem CPF, CNPJ nem número de cartão.
+- valor: o valor que está na frase (ex.: "R$ 45,90"). Nunca deixe vazio se a frase tem um valor.
+- meio: o título da notificação (ex.: "Transferência recebida", "Compra no crédito aprovada").
+- Só entram notificações de dinheiro que já entrou ou saiu. Ignore as de outros apps, propaganda, fatura, limite, cobrança, agendamento e compra recusada.
+Ignore saldo, botões, busca e itens cortados sem nome ou sem valor. Se não for extrato nem notificação do banco, devolva {"itens":[]}.`
 const texto = { type: "string" }
 const FORMATO_EXTRATO = {
   type: "object",
@@ -64,8 +73,8 @@ const FORMATO_EXTRATO = {
       type: "array",
       items: {
         type: "object",
-        properties: { dia: texto, hora: texto, nome: texto, meio: texto, valor: texto, entrada: { type: "boolean" } },
-        required: ["dia", "hora", "nome", "meio", "valor", "entrada"],
+        properties: { dia: texto, hora: texto, nome: texto, meio: texto, valor: texto, entrada: { type: "boolean" }, notificacao: { type: "boolean" }, frase: texto },
+        required: ["dia", "hora", "nome", "meio", "valor", "entrada", "notificacao", "frase"],
       },
     },
   },

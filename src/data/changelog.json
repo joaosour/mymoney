@@ -2,13 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-23",
-    "titulo": "Desfazer: pede confirmação antes de desfazer",
+    "titulo": "Importar por print: lê notificações do banco e deduz o dia pelo horário",
     "itens": [
-      "O botão \"Desfazer\" dos avisos agora abre uma pergunta que mostra o que será desfeito, com \"Não, manter\" em destaque. Vale para todos os avisos do app. No aviso do saldo do banco, a pergunta diz para quanto o saldo volta e que o lançamento continua."
+      "A IA reconhece notificações do celular (quem, valor, horário e se entrou ou saiu), além da lista do extrato",
+      "Sem o dia na notificação: se o horário já passou hoje, é hoje; se ainda não chegou, é ontem. \"agora\" e \"há 5 min\" também valem",
+      "Compra no crédito, compra recusada, agendamento e notificação de outro app ficam de fora, com o motivo na revisão",
+      "A revisão pede para conferir a data deduzida; o que ficou de fora não conta mais como repetido"
     ]
   },
   {
-    "hash": "a6bb1f2",
+    "hash": "518185c",
+    "data": "2026-12-23",
+    "titulo": "Importar por print: lê notificações do banco e deduz o dia pelo horário",
+    "itens": [
+      "A IA reconhece notificações do celular (quem, valor, horário e se entrou ou saiu), além da lista do extrato",
+      "Sem o dia na notificação: se o horário já passou hoje, é hoje; se ainda não chegou, é ontem. \"agora\" e \"há 5 min\" também valem",
+      "Compra no crédito, compra recusada, agendamento e notificação de outro app ficam de fora, com o motivo na revisão",
+      "A revisão pede para conferir a data deduzida; o que ficou de fora não conta mais como repetido"
+    ]
+  },
+  {
+    "hash": "8ae1d7f",
     "data": "2026-12-23",
     "titulo": "Desfazer: pede confirmação antes de desfazer",
     "itens": [

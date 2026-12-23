@@ -236,7 +236,7 @@ function Importador({
         <DialogHeader className="p-6 pb-2">
           <DialogTitle>Importar extrato</DialogTitle>
           <DialogDescription>
-            {FORMATOS_EXTRATO}, ou prints da tela do banco. No arquivo, a conta é reconhecida pelo arquivo. Movimentos antes de {fmtData(dataInicio)} ficam de fora.
+            {FORMATOS_EXTRATO}, ou prints da tela do banco e das notificações dele. No arquivo, a conta é reconhecida pelo arquivo. Movimentos antes de {fmtData(dataInicio)} ficam de fora.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto p-6 pt-2">
@@ -247,7 +247,7 @@ function Importador({
                   <ImageIcon className="size-4 text-muted-foreground" /> Por print da tela do banco
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Lê a data, a hora, a descrição e o valor. Dá para colar vários, um depois do outro. A imagem é lida pela IA do assistente e não fica guardada.
+                  Lê a data, a hora, a descrição e o valor, do extrato ou de uma notificação do banco. Dá para colar vários, um depois do outro. A imagem é lida pela IA do assistente e não fica guardada.
                 </p>
               </div>
               <ColarPrint lendo={prints.lendo} onImagens={(f) => void prints.adicionar(f)} />

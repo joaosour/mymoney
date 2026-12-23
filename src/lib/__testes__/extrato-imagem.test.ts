@@ -93,3 +93,60 @@ describe("revisão dos prints", () => {
     expect(r.find((x) => x.origem === "a:2")).toMatchObject({ incluir: false, parecido: { id: "2" } })
   })
 })
+
+describe("notificações", () => {
+  const n = (hora: string, x: Partial<ItemLido> = {}): ItemLido => ({ dia: "", hora, nome: "Loja Teste", meio: "Transferência recebida", valor: "R$ 21,64", entrada: true, notificacao: true, ...x })
+  const ler = (itens: ItemLido[], colado = `${HOJE}T08:16`, em = HOJE) => juntarPrints([{ id: "n", em, colado, itens }])
+  const quando = (hora: string, colado?: string, em?: string) => {
+    const m = ler([n(hora)], colado, em).movimentos[0]
+    return [m.data, m.hora]
+  }
+  it("horário que já passou é hoje; o que ainda não chegou é ontem", () => {
+    expect(quando("03:10")).toEqual([HOJE, "03:10"])
+    expect(quando("08:16")).toEqual([HOJE, "08:16"])
+    expect(quando("08:17")).toEqual(["2026-12-21", "08:17"])
+    expect(quando("17:00")).toEqual(["2026-12-21", "17:00"])
+    expect(quando("17:00", `${HOJE}T17:30`)).toEqual([HOJE, "17:00"])
+    expect(quando("23:50", "2027-01-01T00:10", "2027-01-01")).toEqual(["2026-12-31", "23:50"])
+  })
+  it("agora, há minutos e há horas, inclusive passando da meia-noite", () => {
+    expect(quando("agora")).toEqual([HOJE, "08:16"])
+    expect(quando("há 5 min")).toEqual([HOJE, "08:11"])
+    expect(quando("há 2 h")).toEqual([HOJE, null])
+    expect(quando("há 20 min", `${HOJE}T00:10`)).toEqual(["2026-12-21", "23:50"])
+    expect(quando("9h atrás")).toEqual(["2026-12-21", null])
+  })
+  it("o dia escrito na notificação manda", () => {
+    expect(ler([n("07:00", { dia: "Ontem" })]).movimentos[0]).toMatchObject({ data: "2026-12-21", diaDeduzido: false })
+    expect(ler([n("Ontem, 07:00")]).movimentos[0]).toMatchObject({ data: "2026-12-21", hora: "07:00", diaDeduzido: false })
+  })
+  it("trocar o dia do print na revisão vale para a notificação", () => {
+    expect(quando("17:00", `${HOJE}T08:16`, "2026-12-20")).toEqual(["2026-12-20", "17:00"])
+  })
+  it("o título diz se entrou ou saiu, e o CNPJ sai do nome", () => {
+    const r = ler([n("03:10", { nome: "Loja Teste, CNPJ: 12.3**.***/****-**", entrada: false }), n("03:11", { meio: "Compra no débito aprovada" }), n("03:12", { meio: "Transferência enviada" })])
+    expect(r.movimentos.map((m) => [m.descricao, m.valor])).toEqual([["Pix recebido Loja Teste", 21.64], ["Compra no débito - Loja Teste", -21.64], ["Pix enviado Loja Teste", -21.64]])
+  })
+  it("compra no crédito não entra na conta e aparece com o motivo", () => {
+    const r = ler([n("03:10", { meio: "Compra no crédito aprovada" }), n("03:12")])
+    expect(r.movimentos).toHaveLength(1)
+    expect(r.erros[0].motivo).toContain("fatura")
+  })
+  it("sem o valor separado, pega o da frase", () => {
+    expect(ler([n("03:10", { valor: "", frase: "Você recebeu uma transferência de Loja Teste, CNPJ: 12.3**.***/****-** no valor: R$ 1.021,64" })]).movimentos[0].valor).toBe(1021.64)
+  })
+  it("conversa de outro app e o que não aconteceu ficam de fora", () => {
+    const r = ler([n("03:10"), n("07:50", { nome: "Fulano", meio: "Te levo os R$ 300,00 amanhã", valor: "R$ 300,00", notificacao: false }), n("07:51", { meio: "Compra no débito recusada" }), n("07:52", { meio: "Pix agendado" }), n("07:53", { meio: "Sua fatura fechou" })])
+    expect([r.movimentos.length, r.erros.length]).toEqual([1, 4])
+  })
+  it("a mesma transação no print do extrato entra uma vez só, com o dia do extrato", () => {
+    const r = juntarPrints([{ id: "n", em: HOJE, colado: `${HOJE}T08:16`, itens: [n("03:10")] }, print("e", [i("Ontem", "03:10", "Loja Teste", "R$ 21,64", true)])])
+    expect(r.movimentos).toHaveLength(1)
+    expect(r.movimentos[0]).toMatchObject({ data: "2026-12-21", diaDeduzido: false })
+  })
+  it("avisa para conferir o dia, até ele ser corrigido", () => {
+    const p = [{ id: "n", em: HOJE, colado: `${HOJE}T08:16`, itens: [n("17:00")] }]
+    expect(leituraDosPrints(p, {}, "nubank").deduzidos.get("n:0")).toContain("dia anterior")
+    expect(leituraDosPrints(p, { "n:0": { data: HOJE } }, "nubank").deduzidos.size).toBe(0)
+  })
+})

@@ -7,12 +7,17 @@ import { normalizar } from "@/lib/importacao/comum"
 import type { LeituraExtrato, MovimentoBruto } from "./tipos"
 
 /** Como a IA devolve cada linha do print (textos copiados da tela) */
-export type ItemLido = { dia: string; hora: string; nome: string; meio: string; valor: string; entrada: boolean }
-/** Um print já lido. `em`: o dia em que foi tirado (é o "Hoje" dele) */
-export type Print = { id: string; em: string; itens: ItemLido[] }
+export type ItemLido = { dia: string; hora: string; nome: string; meio: string; valor: string; entrada: boolean; /** Notificação do celular: só mostra o horário, sem o dia */ notificacao?: boolean; /** O texto inteiro da notificação */ frase?: string }
+/**
+ * Um print já lido. `em`: o dia em que foi tirado (é o "Hoje" dele). `colado`: quando entrou no
+ * app ("2026-12-22T08:16"), para saber se o horário de uma notificação já passou hoje
+ */
+export type Print = { id: string; em: string; colado?: string; itens: ItemLido[] }
 export type MovimentoDoPrint = MovimentoBruto & {
   /** O dia não aparecia no print: foi deduzido e precisa ser conferido */
   diaDeduzido: boolean
+  /** Como o dia foi deduzido, para mostrar na revisão */
+  comoDeduziu?: string
 }
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
@@ -59,12 +64,54 @@ function horaDoTexto(texto: string): string | null {
   return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, "0")}:${m[2]}` : null
 }
 
-/** O sinal escrito no valor manda; sem ele, vale o que a IA viu (cor, seta, "recebido") */
-const ehEntrada = (i: ItemLido) => (/^\s*\+/.test(i.valor) ? true : /^\s*(R\$\s*)?[-−–]/.test(i.valor) ? false : i.entrada)
+/**
+ * Dia e hora de uma notificação. Ela só mostra o horário: se ele ainda não chegou hoje, é de ontem.
+ * "agora" e "há 5 min" contam a partir da hora em que o print foi colado.
+ */
+export function quandoNotificou(i: ItemLido, p: Print): { data: string; hora: string | null; deduzido: boolean } {
+  const agora = p.colado?.slice(11, 16) ?? null
+  const t = normalizar(i.hora)
+  let hora = horaDoTexto(i.hora)
+  let diasAtras = 0
+  if (!hora && agora) {
+    const min = t.match(/\b(\d{1,2}) ?m(?:in|inutos?)?\b/)
+    const h = t.match(/\b(\d{1,2}) ?h(?:oras?)?\b/)
+    if (min || h || /\bagora\b/.test(t)) {
+      const total = Number(agora.slice(0, 2)) * 60 + Number(agora.slice(3)) - Number(min?.[1] ?? 0) - Number(h?.[1] ?? 0) * 60
+      diasAtras = total < 0 ? 1 : 0
+      const m = (total + 1440) % 1440
+      // "há 2 h" é arredondado: serve para o dia, não para gravar a hora
+      hora = h ? null : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
+    }
+  } else if (hora && agora && p.em === p.colado?.slice(0, 10) && hora > agora) diasAtras = 1
+  const escrito = diaDoTexto(i.dia, p.em) ?? diaDoTexto(i.hora.replace(/\d{1,2}[:h]\d{2}/, ""), p.em)
+  return escrito ? { data: escrito, hora, deduzido: false } : { data: somarDias(p.em, -diasAtras), hora, deduzido: true }
+}
+
+/** O título precisa falar de dinheiro que andou: conversa de outro app, propaganda e aviso de fatura ficam de fora */
+const FALA_DE_DINHEIRO = /\b(transferencia|transferiu|pix|ted|compra|pagamento|pagou|pag[oa]|deposito|saque|estorno|reembolso|rendimento|cashback|dinheiro|debito|recebeu|recebid[oa]|enviou|enviad[oa])\b/
+const NAO_ACONTECEU = /\b(recusad[oa]|negad[oa]|nao autorizad[oa]|nao aprovad[oa]|agendad[oa]|agendamento|cancelad[oa]|lembrete|vence|vencimento)\b/
+const ehMovimentacao = (i: ItemLido) => FALA_DE_DINHEIRO.test(normalizar(i.meio)) && !NAO_ACONTECEU.test(normalizar(i.meio))
+
+/** O valor às vezes só vem na frase ("... no valor: R$ 21,64") */
+const valorDaNotificacao = (i: ItemLido) => i.valor.trim() || (i.frase?.match(/R\$\s*\d[\d.]*(?:,\d{2})?/)?.[0] ?? "")
+
+/** Compra no crédito não sai da conta: entra na fatura do cartão */
+const ehCompraNoCredito = (i: ItemLido) => /\bcompra\b.*\bcredito\b|\bcartao de credito\b/.test(normalizar(i.meio))
+
+/** O sinal escrito no valor manda; na notificação, o título; sem eles, vale o que a IA viu (cor, seta, "recebido") */
+function ehEntrada(i: ItemLido) {
+  if (/^\s*\+/.test(i.valor)) return true
+  if (/^\s*(R\$\s*)?[-−–]/.test(i.valor)) return false
+  const titulo = i.notificacao ? normalizar(i.meio) : ""
+  if (/\b(recebid[oa]|recebeu|estorno|estornad[oa]|reembolso)\b/.test(titulo)) return true
+  if (/\b(enviad[oa]|enviou|compra|saque|realizad[oa]|efetuad[oa])\b/.test(titulo)) return false
+  return i.entrada
+}
 
 /** No mesmo jeito do extrato em arquivo, para o app reconhecer o repetido se você importar o arquivo depois */
 function descricaoDe(i: ItemLido, entrada: boolean) {
-  const nome = i.nome.replace(/\s+/g, " ").replace(/\s*(\.{2,}|…)\s*$/, "").trim()
+  const nome = i.nome.replace(/\s+/g, " ").replace(/[\s,(-]*\b(CPF|CNPJ)\b.*$/i, "").replace(/\s*(\.{2,}|…)\s*$/, "").trim()
   const meio = normalizar(i.meio)
   if (/^(pix|transferencia|pagamento|estorno|reembolso|compra)\b/.test(normalizar(nome))) return nome
   if (/\bpix\b|transferencia/.test(meio)) return `Pix ${entrada ? "recebido" : "enviado"} ${nome}`
@@ -91,15 +138,33 @@ export function juntarPrints(prints: Print[]): { movimentos: MovimentoDoPrint[];
   let ultimoDia: string | null = null
   prints.forEach((p, n) => {
     const lidos: MovimentoDoPrint[] = []
-    p.itens.forEach((i, k) => {
+    // Numa tela de notificações, todas são: a IA às vezes marca a de outro app como linha de extrato
+    const notificacoes = p.itens.some((i) => i.notificacao)
+    p.itens.forEach((lido, k) => {
+      const i = notificacoes ? { ...lido, notificacao: true, valor: valorDaNotificacao(lido) } : lido
+      if (notificacoes && !ehMovimentacao(i)) {
+        erros.push({ origem: `print ${n + 1}`, conteudo: `${i.nome} ${i.valor}`.trim(), motivo: "não parece dinheiro que entrou ou saiu do banco" })
+        return
+      }
       const valor = valorDoTexto(i.valor)
       if (!valor || !i.nome.trim()) {
         erros.push({ origem: `print ${n + 1}`, conteudo: `${i.nome} ${i.valor}`.trim() || "linha vazia", motivo: "não consegui ler" })
         return
       }
+      if (i.notificacao && ehCompraNoCredito(i)) {
+        erros.push({ origem: `print ${n + 1}`, conteudo: `${i.nome} ${i.valor}`, motivo: "compra no crédito não sai da conta, entra na fatura do cartão" })
+        return
+      }
       const entrada = ehEntrada(i)
+      const base = { origem: `${p.id}:${k}`, descricao: descricaoDe(i, entrada), valor: entrada ? valor : -valor, idExterno: null, saldoApos: null }
+      if (i.notificacao) {
+        const { data, hora, deduzido } = quandoNotificou(i, p)
+        const dia = data === p.em ? "o dia do print" : "o dia anterior, porque esse horário ainda não tinha chegado"
+        lidos.push({ ...base, data, hora, diaDeduzido: deduzido, ...(deduzido ? { comoDeduziu: `A notificação só mostra o horário: usei ${dia}. Confira a data.` } : {}) })
+        return
+      }
       const data = diaDoTexto(i.dia, p.em)
-      lidos.push({ origem: `${p.id}:${k}`, data: data ?? "", descricao: descricaoDe(i, entrada), valor: entrada ? valor : -valor, idExterno: null, saldoApos: null, hora: horaDoTexto(i.hora), diaDeduzido: !data })
+      lidos.push({ ...base, data: data ?? "", hora: horaDoTexto(i.hora), diaDeduzido: !data })
     })
 
     // Sem o dia na tela (o título ficou para cima): se a linha já veio num print anterior, é o dia
@@ -125,7 +190,8 @@ export function juntarPrints(prints: Print[]): { movimentos: MovimentoDoPrint[];
       if (igual.diaDeduzido && !m.diaDeduzido) Object.assign(igual, { data: m.data, diaDeduzido: false })
     }
     movimentos.push(...novos)
-    ultimoDia = lidos.at(-1)?.data ?? ultimoDia
+    // Notificação não diz em que ponto do extrato o próximo print continua
+    if (!notificacoes) ultimoDia = lidos.at(-1)?.data ?? ultimoDia
   })
   // Como no banco: o dia mais novo primeiro, sem mexer na ordem dentro do dia
   movimentos.sort((a, b) => b.data.localeCompare(a.data))
@@ -135,9 +201,9 @@ export function juntarPrints(prints: Print[]): { movimentos: MovimentoDoPrint[];
 /** Correções feitas na revisão que mudam a leitura (dia, hora e valor), por linha */
 export type AjustesPrint = Record<string, { data?: string; hora?: string | null; valor?: number }>
 
-export function leituraDosPrints(prints: Print[], ajustes: AjustesPrint, banco: string): { leitura: LeituraExtrato; deduzidos: Set<string> } {
+export function leituraDosPrints(prints: Print[], ajustes: AjustesPrint, banco: string): { leitura: LeituraExtrato; deduzidos: Map<string, string> } {
   const { movimentos, erros } = juntarPrints(prints)
-  const deduzidos = new Set(movimentos.filter((m) => m.diaDeduzido && !ajustes[m.origem]?.data).map((m) => m.origem))
+  const deduzidos = new Map(movimentos.filter((m) => m.diaDeduzido && !ajustes[m.origem]?.data).map((m) => [m.origem, m.comoDeduziu ?? "O dia não aparecia no print: confira a data."]))
   const finais = movimentos
     .map((m): MovimentoBruto => ({ origem: m.origem, data: m.data, descricao: m.descricao, valor: m.valor, idExterno: null, saldoApos: null, hora: m.hora, ...ajustes[m.origem] }))
     .sort((a, b) => b.data.localeCompare(a.data))

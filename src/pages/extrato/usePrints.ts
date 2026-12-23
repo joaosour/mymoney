@@ -79,7 +79,7 @@ export function usePrints({ contas, cartoes, titular, dataInicio }: { contas: Co
         // A linha guarda a mesma chave quando chegam mais prints
         chave: m.origem,
         zeroAZero: m.zeroAZero ? { ...m.zeroAZero, chave: chaves.get(m.zeroAZero.chave) ?? "" } : m.zeroAZero,
-        avisos: lido.deduzidos.has(m.origem) ? ["O dia não aparecia no print: confira a data.", ...m.avisos] : m.avisos,
+        avisos: lido.deduzidos.has(m.origem) ? [lido.deduzidos.get(m.origem)!, ...m.avisos] : m.avisos,
         ...edicao,
       }
     })
@@ -95,13 +95,20 @@ export function usePrints({ contas, cartoes, titular, dataInicio }: { contas: Co
     if (!imagens.length) return
     setLendo((n) => n + imagens.length)
     const em = hojeISO()
+    const colado = `${em}T${new Date().toTimeString().slice(0, 5)}`
     const lidos = await Promise.allSettled(imagens.map(lerImagemExtrato))
     setLendo((n) => n - imagens.length)
     const novos: Print[] = []
     for (const r of lidos) {
       if (r.status === "rejected") toast.error("Não consegui ler o print", { description: (r.reason as Error).message })
-      else if (!r.value.length) toast.error("Não achei movimentações nesta imagem", { description: "Use um print da lista do extrato do banco." })
-      else novos.push({ id: crypto.randomUUID().slice(0, 8), em, itens: r.value })
+      else if (!r.value.length) toast.error("Não achei movimentações nesta imagem", { description: "Use um print da lista do extrato ou de uma notificação do banco." })
+      else {
+        const p: Print = { id: crypto.randomUUID().slice(0, 8), em, colado, itens: r.value }
+        const { movimentos, erros } = juntarPrints([p])
+        // Nada para importar (ex.: só uma compra no crédito): diz o motivo em vez de abrir a revisão vazia
+        if (movimentos.length) novos.push(p)
+        else toast.error("Nada para importar neste print", { description: erros.map((e) => `${e.conteudo}: ${e.motivo}`).join(" · ") })
+      }
     }
     if (novos.length) setEstado((e) => ({ ...e, prints: [...e.prints, ...novos] }))
   }, [])
@@ -138,7 +145,7 @@ export function usePrints({ contas, cartoes, titular, dataInicio }: { contas: Co
   }
 
   return {
-    prints: prints.map((p, n) => ({ id: p.id, itens: p.itens.length, novos: juntarPrints(prints.slice(0, n + 1)).movimentos.length - juntarPrints(prints.slice(0, n)).movimentos.length })),
+    prints: prints.map((p, n) => ({ id: p.id, itens: juntarPrints([p]).movimentos.length, novos: juntarPrints(prints.slice(0, n + 1)).movimentos.length - juntarPrints(prints.slice(0, n)).movimentos.length })),
     dia: prints.at(-1)?.em ?? hojeISO(),
     conta,
     leitura: lido?.leitura ?? null,

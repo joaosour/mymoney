@@ -54,5 +54,5 @@ export async function lerImagemExtrato(imagem: Blob): Promise<ItemLido[]> {
   const texto = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "")
   return (d.itens as Record<string, unknown>[])
     .filter((i) => i && typeof i === "object")
-    .map((i) => ({ dia: texto(i.dia), hora: texto(i.hora), nome: texto(i.nome), meio: texto(i.meio), valor: texto(i.valor), entrada: i.entrada === true }))
+    .map((i) => ({ dia: texto(i.dia), hora: texto(i.hora), nome: texto(i.nome), meio: texto(i.meio), valor: texto(i.valor), entrada: i.entrada === true, notificacao: i.notificacao === true, frase: texto(i.frase) }))
 }
