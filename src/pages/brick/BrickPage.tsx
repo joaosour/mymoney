@@ -41,6 +41,7 @@ import { PedidosBrick } from "./PedidosBrick"
 import { ProdutoDialog } from "./ProdutoForm"
 import { UsoPessoalBrick } from "./UsoPessoalBrick"
 import { VendaDialog } from "./VendaForm"
+import { VenderDialog } from "./VenderDialog"
 import { CalculadoraBrick } from "./CalculadoraBrick"
 import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
@@ -141,6 +142,8 @@ export function BrickPage() {
   const [subEstoque, setSubEstoque] = useState<"aparelhos" | "avulsos">("aparelhos")
   const [produtoDialog, setProdutoDialog] = useState<{ editar: ProdutoCompleto | null; status?: StatusBrick; travado?: boolean; situacao?: boolean } | null>(null)
   const [vendaDialog, setVendaDialog] = useState<{ produto: ProdutoBrick | null; travado?: boolean } | null>(null)
+  /** "Vender" do topo: pergunta se é aparelho ou item avulso */
+  const [vender, setVender] = useState(false)
   const [pedidoDialog, setPedidoDialog] = useState<{ id: number | null } | null>(null)
   const [pedidoAberto, setPedidoAberto] = useState<number | null>(null)
   // Venda registrada com o aparelho errado: escolher o aparelho certo
@@ -190,7 +193,7 @@ export function BrickPage() {
                     <LayoutDashboardIcon />
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => setVendaDialog({ produto: null })}>
+                <Button size="sm" variant="outline" onClick={() => setVender(true)}>
                   <ShoppingBagIcon /> Vender
                 </Button>
                 <Button size="sm" onClick={() => setProdutoDialog({ editar: null })}>
@@ -317,6 +320,15 @@ export function BrickPage() {
         produtos={lista.filter((p) => podeVender(p.status) && p.id !== trocando?.id)}
         onConfirmar={([id]) => (trocando ? trocarAparelho(trocando, id) : undefined)}
         onFechar={() => setTrocando(null)}
+      />
+      <VenderDialog
+        aberto={vender}
+        aparelhos={lista.filter((p) => podeVender(p.status)).length}
+        onAparelho={() => {
+          setVender(false)
+          setVendaDialog({ produto: null })
+        }}
+        onFechar={() => setVender(false)}
       />
       <VendaDialog
         aberto={!!vendaDialog}

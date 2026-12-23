@@ -113,7 +113,8 @@ export function EstoqueAvulso() {
   )
 }
 
-function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | null; onFechar: () => void; onSalvo: () => Promise<unknown>; onExcluir: (i: ItemEstoque) => void }) {
+/** Cadastro do item. `onSalvo` recebe o item gravado e roda antes de fechar; sem `onExcluir`, não mostra Excluir */
+export function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | null; onFechar: () => void; onSalvo: (i: ItemEstoque) => Promise<unknown>; onExcluir?: (i: ItemEstoque) => void }) {
   const [nome, setNome] = useState(item?.nome ?? "")
   const [custo, setCusto] = useState<number | null>(item?.custo ?? null)
   const [preco, setPreco] = useState<number | null>(item?.preco_venda ?? null)
@@ -155,7 +156,7 @@ function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | 
         </div>
       </div>
       <DialogFooter className="flex-row flex-wrap">
-        {item && (
+        {item && onExcluir && (
           <Button variant="ghost" className="mr-auto text-destructive" onClick={() => onExcluir(item)}>
             <Trash2Icon /> Excluir
           </Button>
@@ -167,8 +168,9 @@ function FormItem({ item, onFechar, onSalvo, onExcluir }: { item: ItemEstoque | 
           disabled={salvando} onClickCapture={barrarSe(motivos)}
           onClick={() => {
             setSalvando(true)
-            void salvarItemEstoque({ id: item?.id, nome: nome.trim(), custo: custo ?? 0, preco_venda: preco ?? 0, quantidade_estoque: qtd })
-              .then(() => onSalvo())
+            const dados = { nome: nome.trim(), custo: custo ?? 0, preco_venda: preco ?? 0, quantidade_estoque: qtd }
+            void salvarItemEstoque({ id: item?.id, ...dados })
+              .then((id) => onSalvo({ id, ...dados }))
               .then(() => {
                 toast.success(item ? "Item atualizado" : "Item cadastrado")
                 onFechar()

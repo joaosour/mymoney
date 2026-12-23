@@ -239,10 +239,14 @@ async function comDadosAvulsa<T>(gravar: (extras: Partial<DadosAvulsa>) => Promi
   return checar(r)
 }
 
-export async function salvarItemEstoque(item: { id?: number; nome: string; custo: number; preco_venda: number; quantidade_estoque: number }) {
+/** Cria ou edita o item; devolve o id */
+export async function salvarItemEstoque(item: { id?: number; nome: string; custo: number; preco_venda: number; quantidade_estoque: number }): Promise<number> {
   const { id, ...dados } = item
-  if (id) checar(await db().from("estoque_adicionais").update(dados).eq("id", id))
-  else checar(await db().from("estoque_adicionais").insert(dados))
+  if (id) {
+    checar(await db().from("estoque_adicionais").update(dados).eq("id", id))
+    return id
+  }
+  return (checar(await db().from("estoque_adicionais").insert(dados).select("id").single()) as { id: number }).id
 }
 export async function excluirItemEstoque(id: number) {
   checar(await db().from("estoque_adicionais").delete().eq("id", id))

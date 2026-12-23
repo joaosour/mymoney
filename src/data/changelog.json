@@ -2,11 +2,23 @@
   {
     "hash": "",
     "data": "2026-12-23",
-    "titulo": "Testes da leitura de notificações: valores de exemplo inventados",
-    "itens": []
+    "titulo": "Brick: Vender pergunta se é um aparelho ou um item avulso",
+    "itens": [
+      "No item avulso (carregador, cabo, capa...), escolhe da lista e abre a venda dele",
+      "Item novo ou sem estoque é cadastrado ou reposto ali mesmo, e segue direto para a venda"
+    ]
   },
   {
-    "hash": "9acee83",
+    "hash": "5cb7b43",
+    "data": "2026-12-23",
+    "titulo": "Brick: Vender pergunta se é um aparelho ou um item avulso",
+    "itens": [
+      "No item avulso (carregador, cabo, capa...), escolhe da lista e abre a venda dele",
+      "Item novo ou sem estoque é cadastrado ou reposto ali mesmo, e segue direto para a venda"
+    ]
+  },
+  {
+    "hash": "cfb366c",
     "data": "2026-12-23",
     "titulo": "Testes da leitura de notificações: valores de exemplo inventados",
     "itens": []
