@@ -64,6 +64,14 @@ function porNome(nome: string, cats: CategoriaBase[]) {
   return cats.find((c) => c.ativa && chaveNome(c.nome) === k) ?? null
 }
 
+/** Textos do histórico já normalizados: a importação pergunta dezenas de vezes sobre a mesma lista */
+const preparados = new WeakMap<RegistroHistorico[], { k: string; rp: string[] }[]>()
+function preparar(historico: RegistroHistorico[]) {
+  let p = preparados.get(historico)
+  if (!p) preparados.set(historico, (p = historico.map((r) => ({ k: chaveNome(r.texto), rp: palavras(r.texto) }))))
+  return p
+}
+
 /** Quanto mais recente, mais pesa (de 1 a 2, no último ano) */
 function pesoData(data: string, hoje: string) {
   const dias = (Date.parse(hoje) - Date.parse(data)) / 86_400_000
@@ -90,9 +98,10 @@ export function sugerirCategorias(
 
   // 1) Histórico: a mesma descrição vale muito; parecida vale menos, proporcional a quanto as
   //    palavras batem (e com teto: muitos "Mercado Mercadolivre" não viram certeza para "mercado")
-  for (const r of historico) {
+  const textos = preparar(historico)
+  for (const [i, r] of historico.entries()) {
     if (!ativas.has(r.categoria_id)) continue
-    const k = chaveNome(r.texto)
+    const { k, rp } = textos[i]
     const w = pesoData(r.data, hoje)
     if (k === q) {
       const a = de(r.categoria_id)
@@ -101,7 +110,6 @@ export function sugerirCategorias(
       continue
     }
     if (!qPalavras.length) continue
-    const rp = palavras(r.texto)
     if (!rp.length) continue
     const comuns = qPalavras.filter((x) => rp.some((y) => y === x || (y.length >= 4 && x.length >= 4 && (y.startsWith(x) || x.startsWith(y))))).length
     if (!comuns) continue

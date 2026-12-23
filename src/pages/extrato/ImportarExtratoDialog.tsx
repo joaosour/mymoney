@@ -15,6 +15,7 @@ import {
   RepeatIcon,
   TagIcon,
   UploadIcon,
+  SparklesIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -69,7 +70,9 @@ import { ColarPrint, PainelPrints } from "./ColarPrint"
 import { DivergenciaExtrato } from "./DivergenciaExtrato"
 import { formatarMoeda } from "@/lib/format"
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
+import { limpar } from "@/components/SugestoesDescricao"
 import { idDaCategoria } from "@/lib/categorias"
+import { useCategoriasDaImportacao } from "@/lib/categoriasDaImportacao"
 import { avisarLancado } from "@/lib/lancados"
 import type { Cartao, Categoria, Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -98,6 +101,11 @@ export function ImportarExtratoDialog({
     </Dialog>
   )
 }
+
+/** Sem "Débito ·", "Pix enviado ·": é assim que o histórico guarda, e só assim a descrição sai igual */
+const semPrefixo = (m: MovimentoImportado) => limpar({ descricao: m.titulo, apelido: null }).trim()
+/** Só receita e despesa têm categoria */
+const doMovimento = (m: MovimentoImportado) => (m.tipo === "receita" || m.tipo === "despesa" ? { tipo: m.tipo, descricao: semPrefixo(m) } : null)
 
 type Revisao = {
   conta: Conta
@@ -130,6 +138,7 @@ function Importador({
   const [revisao, setRevisao] = useState<Revisao | null>(null)
 
   const dataInicio = config.data?.dataInicio ?? "2026-10-01"
+  const comCategorias = useCategoriasDaImportacao()
   const prints = usePrints({ contas, cartoes, titular: config.data?.titular ?? null, dataInicio })
 
   async function preparar(l: LeituraExtrato, conta: Conta, todasContas: Conta[]) {
@@ -188,7 +197,8 @@ function Importador({
   const categoriasPorTipo = { receita: receitas.data ?? [], despesa: despesas.data ?? [] }
 
   if (!leitura && prints.leitura && prints.conta) {
-    const { analise, conta } = prints
+    const { conta } = prints
+    const analise = prints.analise && { ...prints.analise, movimentos: comCategorias(prints.analise.movimentos, doMovimento) }
     if (!analise)
       return (
         <>
@@ -308,10 +318,11 @@ function Importador({
     )
   }
 
+  const movimentos = comCategorias(revisao.movimentos, doMovimento)
   return (
     <RevisaoExtrato
       leitura={leitura}
-      revisao={revisao}
+      revisao={{ ...revisao, movimentos }}
       setRevisao={setRevisao}
       cartoes={cartoes}
       categorias={categoriasPorTipo}
@@ -321,7 +332,7 @@ function Importador({
         setRevisao(null)
       }}
       onImportar={async () => {
-        const incluidos = revisao.movimentos.filter((m) => m.incluir)
+        const incluidos = movimentos.filter((m) => m.incluir)
         try {
           const r = await importar.mutateAsync({
             conta: revisao.conta,
@@ -597,6 +608,7 @@ function RevisaoExtrato({
       avisos: movimentos.filter((m) => m.avisos.length).length,
       lancados: movimentos.filter((m) => m.parecido?.dias === 0 || m.duplicada).length,
       zero: movimentos.filter((m) => m.zeroAZero).length,
+      sugeridas: inc.filter((m) => m.categoriaSugerida).length,
       fora: movimentos.filter((m) => !m.incluir).length,
       somaIncluida: inc.reduce((a, m) => a + m.valor, 0),
     }
@@ -633,6 +645,7 @@ function RevisaoExtrato({
           },
         ]
       : []),
+    ...(stats.sugeridas ? [{ ok: true, texto: `${stats.sugeridas} ${stats.sugeridas === 1 ? "categoria é palpite (✨): confira" : "categorias são palpite (✨): confira"}` }] : []),
     ...(esperado != null && meta.saldoFinal != null
       ? [
           {
@@ -916,7 +929,12 @@ function LinhaMovimento({
             <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {corrigir && m.hora && <span className="tabular-nums">{m.hora} ·</span>}
               <span className={rotulo.classe}>{rotulo.texto}</span>
-              {categoria && <span>· {categoria}</span>}
+              {categoria && (
+                <span>
+                  · {m.categoriaSugerida && <SparklesIcon className="mr-1 inline size-3 text-amber-300" aria-label="Categoria sugerida" />}
+                  {categoria}
+                </span>
+              )}
               {m.entidade === "empresa" && <span className="text-sky-400">· empresa</span>}
               {m.etiquetas.map((e) => (
                 <span key={e} className="text-fuchsia-300">
@@ -1017,7 +1035,7 @@ function LinhaMovimento({
                 onValueChange={(v) =>
                   onAlterar({
                     tipo: v as TipoMovimento,
-                    ...(v === m.tipo ? {} : { categoriaNome: null, categoriaId: null }),
+                    ...(v === m.tipo ? {} : { categoriaNome: null, categoriaId: undefined, categoriaSugerida: false }),
                     cartaoPagoId: v === "pagamento_fatura" ? (m.cartaoPagoId ?? cartoes[0]?.id ?? null) : null,
                   })
                 }
@@ -1054,7 +1072,7 @@ function LinhaMovimento({
             ) : m.tipo === "receita" || m.tipo === "despesa" ? (
               <div className="grid gap-1.5">
                 <Label className="text-xs">Categoria</Label>
-                <CampoCategoriaDaLinha tipo={m.tipo} linha={m} descricao={m.titulo} onAlterar={onAlterar} />
+                <CampoCategoriaDaLinha tipo={m.tipo} linha={m} descricao={semPrefixo(m)} onAlterar={onAlterar} />
               </div>
             ) : null}
           </div>

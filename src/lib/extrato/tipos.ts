@@ -52,8 +52,10 @@ export type MovimentoImportado = MovimentoBruto & {
   titulo: string
   /** Sugerida, pelo nome */
   categoriaNome: string | null
-  /** Escolhida na revisão */
+  /** Escolhida na revisão (null: você tirou) ou preenchida pela sugestão; undefined: ainda não definida */
   categoriaId?: string | null
+  /** Preenchida por um palpite (não é o que você já usou para essa descrição): a revisão marca para conferir */
+  categoriaSugerida?: boolean
   entidade: "pessoal" | "empresa"
   etiquetas: string[]
   /** Cartão cuja fatura este pagamento quita */

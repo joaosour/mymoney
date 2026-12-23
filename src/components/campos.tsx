@@ -119,7 +119,7 @@ export function CampoCategoriaDaLinha({ tipo, linha, descricao, onAlterar }: {
   tipo: "receita" | "despesa"
   linha: { categoriaId?: string | null; categoriaNome: string | null }
   descricao?: string
-  onAlterar: (campos: { categoriaId: string | null; categoriaNome: string | null }) => void
+  onAlterar: (campos: { categoriaId: string | null; categoriaNome: string | null; categoriaSugerida: boolean }) => void
 }) {
   const lista = useCategorias(tipo).data ?? []
   return (
@@ -131,7 +131,7 @@ export function CampoCategoriaDaLinha({ tipo, linha, descricao, onAlterar }: {
         // Direto do cache: a que acabou de ser criada aqui já está lá
         const todas = (["despesa", "receita"] as const).flatMap((t) => queryClient.getQueryData<Categoria[]>(["categorias", t]) ?? [])
         if (id) registrarCategoriaRecente(id)
-        onAlterar({ categoriaId: id, categoriaNome: todas.find((c) => c.id === id)?.nome ?? null })
+        onAlterar({ categoriaId: id, categoriaNome: todas.find((c) => c.id === id)?.nome ?? null, categoriaSugerida: false })
       }}
     />
   )

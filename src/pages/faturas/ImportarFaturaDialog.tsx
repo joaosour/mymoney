@@ -10,6 +10,7 @@ import {
   FileTextIcon,
   LayersIcon,
   UploadIcon,
+  SparklesIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -59,6 +60,7 @@ import {
 import { lerConfigImportar, useConfigImportar } from "@/lib/importarConfig"
 import { CampoCategoriaDaLinha } from "@/components/campos"
 import { idDaCategoria } from "@/lib/categorias"
+import { useCategoriasDaImportacao } from "@/lib/categoriasDaImportacao"
 import type { Cartao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -134,6 +136,7 @@ function Importador({
   const inputRef = useRef<HTMLInputElement>(null)
   const categorias = useCategorias("despesa")
   const importar = useImportarFatura()
+  const comCategorias = useCategoriasDaImportacao()
   const [lendo, setLendo] = useState(false)
   const [leitura, setLeitura] = useState<LeituraArquivo | null>(null)
   const [escolhendoCartao, setEscolhendoCartao] = useState(false)
@@ -249,9 +252,10 @@ function Importador({
   }
 
   // ---------- 3. Revisão ----------
+  const linhas = comCategorias(revisao.linhas, daCompra)
   return (
     <RevisaoItens
-      revisao={revisao}
+      revisao={{ ...revisao, linhas }}
       setRevisao={setRevisao}
       salvando={importar.isPending}
       onTrocarCartao={() => setEscolhendoCartao(true)}
@@ -260,7 +264,7 @@ function Importador({
         setRevisao(null)
       }}
       onImportar={async () => {
-        const incluidas = revisao.linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
+        const incluidas = linhas.filter((l) => l.incluir && l.tipo !== "pagamento")
         const chaves = new Set(incluidas.map((l) => l.chave))
         try {
           const cartao = revisao.cartao
@@ -269,7 +273,7 @@ function Importador({
             competencia: revisao.competencia,
             arquivo: leitura.meta.arquivo,
             mudancas: mudancasDaRevisao(revisao),
-            dadosBrutos: { meta: leitura.meta, conferencias: revisao.analise.conferencias, linhas: revisao.linhas },
+            dadosBrutos: { meta: leitura.meta, conferencias: revisao.analise.conferencias, linhas },
             itens: incluidas.map((l) => ({
               chave: l.chave,
               tipo: l.tipo as "compra" | "estorno" | "credito",
@@ -404,6 +408,7 @@ function EscolhaCartao({
 // ---------------- Revisão ----------------
 
 type Filtro = "todos" | "avisos" | "parcelas" | "creditos"
+const daCompra = (l: LinhaImportada) => (l.tipo === "compra" ? { tipo: "despesa" as const, descricao: l.descricao } : null)
 const semCategoria = (l: LinhaImportada) => l.tipo === "compra" && !l.categoriaNome
 // O que a própria linha ou a seção já dizem não se repete
 const avisosVisiveis = (l: LinhaImportada) =>
@@ -483,6 +488,7 @@ function RevisaoItens({
       total: Math.round(incluidas.reduce((a, l) => a + (l.tipo === "compra" ? l.valor : -l.valor), 0) * 100) / 100,
       compras: compras.length,
       comCategoria: compras.filter((l) => l.categoriaNome).length,
+      sugeridas: compras.filter((l) => l.incluir && l.categoriaSugerida).length,
       duplicadas: linhas.filter((l) => l.duplicada).length,
       lancados: linhas.filter((l) => l.parecido?.dias === 0).length,
       futuras: incluidas.filter((l) => l.lancarFuturas && l.parcela).reduce((a, l) => a + (l.parcela!.total - l.parcela!.numero), 0),
@@ -521,6 +527,7 @@ function RevisaoItens({
         ]
       : []),
     { ok: stats.comCategoria === stats.compras, texto: stats.comCategoria === stats.compras ? "Todas as compras com categoria" : `${stats.compras - stats.comCategoria} de ${stats.compras} compras sem categoria` },
+    ...(stats.sugeridas ? [{ ok: true, texto: `${stats.sugeridas} ${stats.sugeridas === 1 ? "categoria é palpite (✨): confira" : "categorias são palpite (✨): confira"}` }] : []),
     {
       ok: revisao.importadoAntes.length === 0,
       texto:
@@ -977,6 +984,7 @@ function LinhaCard({
             <span className="block truncate text-sm font-medium">{l.apelido || l.descricao}</span>
             <span className="block truncate text-xs text-muted-foreground tabular-nums">
               {faltaCategoria && <span className="text-amber-400">Sem categoria{detalhes.length > 0 && " · "}</span>}
+              {l.categoriaSugerida && l.categoriaNome && <SparklesIcon className="mr-1 inline size-3 text-amber-300" aria-label="Categoria sugerida" />}
               {detalhes.join(" · ")}
             </span>
           </span>

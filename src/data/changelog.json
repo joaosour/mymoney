@@ -2,14 +2,27 @@
   {
     "hash": "",
     "data": "2026-12-23",
-    "titulo": "Brick: Vender pergunta se é um aparelho ou um item avulso",
+    "titulo": "Importação: a categoria já vem preenchida com a sugestão inteligente",
     "itens": [
-      "No item avulso (carregador, cabo, capa...), escolhe da lista e abre a venda dele",
-      "Item novo ou sem estoque é cadastrado ou reposto ali mesmo, e segue direto para a venda"
+      "Extrato, print e fatura usam a mesma sugestão que aparece ao tocar em Categoria",
+      "O que já foi usado para a mesma descrição vale mais que a regra pelo nome",
+      "Palpites vêm marcados com ✨ para conferir; \"Sem categoria\" escolhido na revisão é respeitado",
+      "Prefixos do banco (\"Débito ·\", \"Pix enviado ·\") não atrapalham mais a comparação com o histórico"
     ]
   },
   {
-    "hash": "5cb7b43",
+    "hash": "e27c377",
+    "data": "2026-12-23",
+    "titulo": "Importação: a categoria já vem preenchida com a sugestão inteligente",
+    "itens": [
+      "Extrato, print e fatura usam a mesma sugestão que aparece ao tocar em Categoria",
+      "O que já foi usado para a mesma descrição vale mais que a regra pelo nome",
+      "Palpites vêm marcados com ✨ para conferir; \"Sem categoria\" escolhido na revisão é respeitado",
+      "Prefixos do banco (\"Débito ·\", \"Pix enviado ·\") não atrapalham mais a comparação com o histórico"
+    ]
+  },
+  {
+    "hash": "ce74c99",
     "data": "2026-12-23",
     "titulo": "Brick: Vender pergunta se é um aparelho ou um item avulso",
     "itens": [
