@@ -92,6 +92,19 @@ export function marcarDuplicadas(
   return out
 }
 
+export type SecaoDaRevisao = "importar" | "outra" | "lancados" | "pagamento"
+
+/**
+ * Em que parte da revisão o item aparece. Não depende de estar marcado: ligar ou desligar um item
+ * não pode fazer ele pular de lugar.
+ */
+export function secaoDaLinha(l: LinhaImportada): SecaoDaRevisao {
+  if (l.tipo === "pagamento") return "pagamento"
+  if (l.parecido?.dias === 0 && l.parecido.outraFatura) return "outra"
+  if (l.duplicada || l.parecido?.dias === 0 || l.mesma) return "lancados"
+  return "importar"
+}
+
 /** Registro que está nesta fatura do app e não apareceu no arquivo do banco */
 export type SobraDoApp = {
   registro: ExistenteDoCartao

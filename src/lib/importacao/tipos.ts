@@ -83,6 +83,8 @@ export type LinhaImportada = {
   } | null
   /** Registro idêntico que já está na fatura (quando `duplicada`) */
   registroId?: string | null
+  /** O usuário disse que é a mesma compra de um registro do app com outra data */
+  mesma?: boolean
   /** Trazer para esta fatura o registro que está em outra (o arquivo mostra que é desta) */
   trazer?: boolean
 }

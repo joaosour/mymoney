@@ -158,6 +158,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Ajustar parcelas depois de salvas: quantidade e valor de cada parcela",
       "Importação de faturas Nubank (CSV), Santander e Bradesco (PDF) com análise de acerto",
       "Ao importar, o arquivo do banco é que manda: o que está no app e não veio no arquivo é sinalizado para passar para a fatura seguinte, e o que estava em outra fatura vem para a certa",
+      "Revisão da importação em seções (para importar, em outra fatura, já lançados, pagamento), itens em uma linha (toque para editar) e análise resumida",
       "Vencimento editável só no mês escolhido (ex.: próximo dia útil)",
       "Fatura paga ou não, com Pagar (cria o lançamento) ou Vincular um pagamento do extrato",
       "Situação com cores (em aberto, fechada, vencida, paga); diferença de centavos conta como quitada, com opção de lançar o crédito na fatura seguinte",

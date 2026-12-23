@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { analisar, marcarDuplicadas, sobrasDoApp, totalDepois, vaiTrazer, type ExistenteDoCartao, type LeituraArquivo } from "@/lib/importacao"
+import { analisar, marcarDuplicadas, secaoDaLinha, sobrasDoApp, totalDepois, vaiTrazer, type ExistenteDoCartao, type LeituraArquivo } from "@/lib/importacao"
 
 // Tudo inventado. Cartão fecha dia 18; a fatura de junho (F6) é a do arquivo.
 const cartao = { dia_fechamento: 18, dia_vencimento: 28 }
@@ -79,5 +79,15 @@ describe("fatura do banco x o que está no app", () => {
     expect(sobrasDoApp(l, e, "F6")).toHaveLength(1)
     expect(totalDepois(l, e, "F6", [])).toBe(194.99)
     expect(totalDepois(l, e, "F6", ["d"])).toBe(199.99)
+  })
+
+  it("cada item na sua seção, sem pular de lugar ao marcar ou desmarcar", () => {
+    const e = [reg("a", "2026-05-28", "Passagem", 190), reg("c", "2026-06-14", "Lanche", 9.99, julho), reg("d", "2026-06-01", "MERCADO", 30)]
+    const l = marcarDuplicadas(linhas([...arquivo, ["2026-06-01", "MERCADO", 30], ["2026-06-02", "PADARIA", 12]]), e, "F6", true)
+    const secoes = ["lancados", "outra", "lancados", "importar"]
+    expect(l.map(secaoDaLinha)).toEqual(secoes)
+    expect(l.map((x) => secaoDaLinha({ ...x, incluir: !x.incluir }))).toEqual(secoes)
+    expect(secaoDaLinha({ ...l[3], incluir: false, mesma: true })).toBe("lancados")
+    expect(secaoDaLinha({ ...l[3], tipo: "pagamento" })).toBe("pagamento")
   })
 })

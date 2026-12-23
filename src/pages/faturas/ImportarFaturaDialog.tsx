@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
-  CheckCheckIcon,
   CheckCircle2Icon,
   CopyCheckIcon,
   ChevronDownIcon,
@@ -10,7 +9,6 @@ import {
   ChevronRightIcon,
   FileTextIcon,
   LayersIcon,
-  RotateCcwIcon,
   UploadIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -48,6 +46,7 @@ import {
   diasEntre,
   lerArquivoFatura,
   marcarDuplicadas,
+  secaoDaLinha,
   sobrasDoApp,
   totalDepois,
   vaiTrazer,
@@ -404,7 +403,44 @@ function EscolhaCartao({
 
 // ---------------- Revisão ----------------
 
-type Filtro = "todos" | "avisos" | "lancados" | "parcelas" | "creditos"
+type Filtro = "todos" | "avisos" | "parcelas" | "creditos"
+const semCategoria = (l: LinhaImportada) => l.tipo === "compra" && !l.categoriaNome
+// O que a própria linha ou a seção já dizem não se repete
+const avisosVisiveis = (l: LinhaImportada) =>
+  l.avisos.filter((a) => !/^(Parece já lançado|Já existe um item igual|Sem categoria sugerida|Pagamento da fatura anterior)/.test(a))
+const NO_FILTRO: Record<Filtro, (l: LinhaImportada) => boolean> = {
+  todos: () => true,
+  avisos: (l) => semCategoria(l) || avisosVisiveis(l).length > 0,
+  parcelas: (l) => !!l.parcela,
+  creditos: (l) => l.tipo !== "compra",
+}
+
+/** Parte da revisão que abre e fecha */
+function Secao({
+  titulo,
+  resumo,
+  inicioAberta,
+  children,
+}: {
+  titulo: string
+  resumo: string
+  inicioAberta: boolean
+  children: ReactNode
+}) {
+  const [aberta, setAberta] = useState(inicioAberta)
+  return (
+    <section className="mb-3 grid grid-cols-1 rounded-xl border">
+      <button type="button" aria-expanded={aberta} onClick={() => setAberta(!aberta)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{titulo}</span>
+          <span className="block text-xs text-muted-foreground tabular-nums">{resumo}</span>
+        </span>
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberta && "rotate-180")} />
+      </button>
+      {aberta && <div className="grid grid-cols-1 gap-3 border-t p-3">{children}</div>}
+    </section>
+  )
+}
 
 function RevisaoItens({
   revisao,
@@ -448,7 +484,6 @@ function RevisaoItens({
       compras: compras.length,
       comCategoria: compras.filter((l) => l.categoriaNome).length,
       duplicadas: linhas.filter((l) => l.duplicada).length,
-      comAviso: linhas.filter((l) => l.avisos.length > 0).length,
       lancados: linhas.filter((l) => l.parecido?.dias === 0).length,
       futuras: incluidas.filter((l) => l.lancarFuturas && l.parcela).reduce((a, l) => a + (l.parcela!.total - l.parcela!.numero), 0),
     }
@@ -485,9 +520,9 @@ function RevisaoItens({
               },
         ]
       : []),
-    { ok: stats.comCategoria === stats.compras, texto: `Categoria sugerida para ${stats.comCategoria} de ${stats.compras} compras` },
+    { ok: stats.comCategoria === stats.compras, texto: stats.comCategoria === stats.compras ? "Todas as compras com categoria" : `${stats.compras - stats.comCategoria} de ${stats.compras} compras sem categoria` },
     {
-      ok: stats.duplicadas === 0 && revisao.importadoAntes.length === 0,
+      ok: revisao.importadoAntes.length === 0,
       texto:
         (revisao.importadoAntes.length > 0
           ? `Este arquivo já foi importado ${revisao.importadoAntes.length}x (último em ${dataCurta(revisao.importadoAntes[0].slice(0, 10))})`
@@ -502,17 +537,41 @@ function RevisaoItens({
         ]
       : []),
   ]
-  const tudoOk = conferencias.every((c) => c.ok)
+  const pendencias = conferencias.filter((c) => !c.ok)
+  const [verAnalise, setVerAnalise] = useState(false)
   const { fechamento, vencimento } = datasDaFatura(competencia, cartao.dia_fechamento, cartao.dia_vencimento)
 
+  const { doArquivo, outra, lancados, pagamentos } = useMemo(() => {
+    // Parcelas antecipadas da mesma compra ficam juntas: só saem dos novos se todas já estiverem no app
+    const gruposNovos = new Set(linhas.filter((l) => l.grupoParcela && secaoDaLinha(l) === "importar").map((l) => l.grupoParcela))
+    const secao = (l: LinhaImportada) => (l.grupoParcela && gruposNovos.has(l.grupoParcela) ? "importar" : secaoDaLinha(l))
+    return {
+      doArquivo: linhas.filter((l) => secao(l) === "importar"),
+      outra: linhas.filter((l) => secao(l) === "outra"),
+      lancados: linhas.filter((l) => secao(l) === "lancados"),
+      pagamentos: linhas.filter((l) => secao(l) === "pagamento"),
+    }
+  }, [linhas])
+  const filtros = (
+    [
+      ["todos", "Todos"],
+      ["avisos", "Com avisos"],
+      ["parcelas", "Parcelas"],
+      ["creditos", "Créditos"],
+    ] as [Filtro, string][]
+  )
+    .map(([id, rotulo]) => ({ id, rotulo, n: doArquivo.filter(NO_FILTRO[id]).length }))
+    .filter((f) => f.id === "todos" || f.n > 0)
+  // O filtro escolhido pode ficar vazio (ex.: resolveu o último aviso): volta para todos
+  const filtroAtual = filtros.some((f) => f.id === filtro) ? filtro : "todos"
+
   const blocos = useMemo(() => {
-    const visivel = (l: LinhaImportada) =>
-      filtro === "avisos" ? l.avisos.length > 0 : filtro === "lancados" ? l.parecido?.dias === 0 : filtro === "parcelas" ? !!l.parcela : filtro === "creditos" ? l.tipo !== "compra" : true
+    const visivel = NO_FILTRO[filtroAtual]
     const porGrupo = new Map<string, LinhaImportada[]>()
-    for (const l of linhas) if (l.grupoParcela) porGrupo.set(l.grupoParcela, [...(porGrupo.get(l.grupoParcela) ?? []), l])
+    for (const l of doArquivo) if (l.grupoParcela) porGrupo.set(l.grupoParcela, [...(porGrupo.get(l.grupoParcela) ?? []), l])
     const vistos = new Set<string>()
     const out: ({ tipo: "linha"; linha: LinhaImportada } | { tipo: "grupo"; chave: string; linhas: LinhaImportada[] })[] = []
-    for (const l of linhas) {
+    for (const l of doArquivo) {
       if (!visivel(l)) continue
       const grupo = l.grupoParcela ? porGrupo.get(l.grupoParcela)! : null
       if (grupo && grupo.length > 1) {
@@ -532,7 +591,7 @@ function RevisaoItens({
       lista,
       marcaveis: lista.flatMap((b) => (b.tipo === "grupo" ? b.linhas : [b.linha])).filter((l) => l.tipo !== "pagamento"),
     }))
-  }, [linhas, filtro])
+  }, [doArquivo, filtroAtual])
 
   // Marcar / desmarcar em grupo (o pagamento da fatura anterior nunca entra)
   const marcaveis = blocos.flatMap((d) => d.marcaveis)
@@ -542,6 +601,21 @@ function RevisaoItens({
       lista.map((l) => l.chave),
       { incluir },
     )
+  const cartaoDaLinha = (l: LinhaImportada, mostrarData: boolean) => (
+    <LinhaCard
+      key={l.chave}
+      linha={l}
+      mostrarData={mostrarData}
+      grupoInfo={analise.grupos.find((g) => g.chave === l.grupoParcela) ?? null}
+      origem={linhas.find((o) => o.chave === l.origemChave) ?? null}
+      mostrarProximos={cfg.mostrarProximos}
+      onAlterar={(campos) => alterar([l.chave], campos)}
+    />
+  )
+  const resumoDe = (lista: LinhaImportada[]) =>
+    `${lista.length} ${lista.length === 1 ? "item" : "itens"} · ${formatarMoeda(lista.reduce((a, l) => a + (l.tipo === "compra" ? l.valor : -l.valor), 0))}`
+  const lancadosMarcados = lancados.filter((l) => l.incluir).length
+  const aTrazer = outra.filter(vaiTrazer).length
 
   return (
     <>
@@ -555,81 +629,83 @@ function RevisaoItens({
       </DialogHeader>
 
       <div className="flex-1 overflow-x-hidden overflow-y-auto p-5">
-        {/* Análise da leitura */}
-        <section className="mb-5 grid gap-3 rounded-xl border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">Análise da leitura</h3>
-            <Badge variant="outline" className={tudoOk ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
-              {tudoOk ? "Tudo confere" : "Verifique os avisos"}
-            </Badge>
-          </div>
-          <ul className="grid gap-1.5 text-sm">
-            {conferencias.map((c) => (
-              <li key={c.texto} className="flex items-start gap-2">
-                {c.ok ? (
-                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-400" />
-                )}
-                <span>{c.texto}</span>
-              </li>
-            ))}
-            {analise.erros.map((e) => (
-              <li key={e.origem + e.conteudo} className="ml-6 font-mono text-xs break-all text-amber-400">
-                {e.origem}: {e.motivo}: {e.conteudo}
-              </li>
-            ))}
-            {analise.avisosGerais.map((a) => (
-              <li key={a} className="ml-6 text-xs text-amber-400">
-                {a}
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5">
-            <div>
-              <p className="text-xs text-muted-foreground">Total lido no arquivo</p>
-              <p className="text-xl font-semibold tabular-nums">{formatarMoeda(analise.totalLido)}</p>
-            </div>
-            <p className="max-w-64 text-xs text-muted-foreground">
-              {meta.totalDeclarado != null
-                ? `A fatura informa ${formatarMoeda(meta.totalDeclarado)}${meta.vencimento ? `, vencimento ${dataCurta(meta.vencimento)}` : ""}.`
-                : "Confira com o total da fatura no app do banco: se bater, a leitura está completa."}
-            </p>
-          </div>
+        {/* Análise da leitura: só o que precisa de atenção; o resto, ao tocar */}
+        <section className="mb-3 grid grid-cols-1 rounded-xl border">
+          <button type="button" aria-expanded={verAnalise} onClick={() => setVerAnalise(!verAnalise)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+            {pendencias.length === 0 ? (
+              <CheckCircle2Icon className="size-5 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertTriangleIcon className="size-5 shrink-0 text-amber-400" />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {pendencias.length === 0 ? "Tudo confere" : pendencias.length === 1 ? "1 ponto para conferir" : `${pendencias.length} pontos para conferir`}
+              </span>
+              <span className="block text-xs text-muted-foreground tabular-nums">
+                No banco {formatarMoeda(totalBanco)}
+                {mesmaFatura && ` · no app ficará ${formatarMoeda(totalNoApp)}`}
+              </span>
+            </span>
+            <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", verAnalise && "rotate-180")} />
+          </button>
+          {(verAnalise || pendencias.length > 0 || analise.erros.length > 0) && (
+            <ul className="grid gap-1.5 border-t px-4 py-3 text-xs">
+              {(verAnalise ? conferencias : pendencias).map((c) => (
+                <li key={c.texto} className="flex items-start gap-2">
+                  {c.ok ? (
+                    <CheckCircle2Icon className="mt-px size-3.5 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertTriangleIcon className="mt-px size-3.5 shrink-0 text-amber-400" />
+                  )}
+                  <span>{c.texto}</span>
+                </li>
+              ))}
+              {analise.erros.map((e) => (
+                <li key={e.origem + e.conteudo} className="ml-5 font-mono break-all text-amber-400">
+                  {e.origem}: {e.motivo}: {e.conteudo}
+                </li>
+              ))}
+              {verAnalise && (
+                <>
+                  {analise.avisosGerais.map((a) => (
+                    <li key={a} className="ml-5 text-amber-400">
+                      {a}
+                    </li>
+                  ))}
+                  <li className="ml-5 text-muted-foreground">
+                    Total lido no arquivo: {formatarMoeda(analise.totalLido)}.{" "}
+                    {meta.totalDeclarado == null && "Confira com o total da fatura no app do banco: se bater, a leitura está completa. "}
+                    Fatura detectada pelo {analise.origemCompetencia}.
+                  </li>
+                </>
+              )}
+            </ul>
+          )}
         </section>
 
         {/* Cartão e fatura de destino */}
-        <section className="mb-5 grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+        <section className="mb-3 grid grid-cols-1 gap-2 rounded-xl border px-4 py-3">
           <div className="flex items-center gap-3">
             <BancoLogo banco={cartao.banco} de={cartao.id} />
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Cartão</p>
-              <p className="truncate font-semibold">{cartao.nome}</p>
-              <button type="button" onClick={onTrocarCartao} className="text-xs text-primary underline-offset-4 hover:underline">
-                Trocar cartão
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-muted-foreground">Fatura de destino</p>
-              <p className="font-semibold">{nomeCompetencia(competencia)}</p>
-              <p className="text-xs text-muted-foreground">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold">{nomeCompetencia(competencia)}</p>
+              <p className="truncate text-xs text-muted-foreground">
                 fecha {dataCurta(fechamento)} · vence {dataCurta(vencimento)}
               </p>
+              <button type="button" onClick={onTrocarCartao} className="block max-w-full truncate text-xs text-primary underline-offset-4 hover:underline">
+                {cartao.nome} · trocar cartão
+              </button>
             </div>
-            <div className="flex gap-1">
-              <Button variant="outline" size="icon" aria-label="Fatura anterior" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, -1) })}>
-                <ChevronLeftIcon />
-              </Button>
-              <Button variant="outline" size="icon" aria-label="Próxima fatura" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, 1) })}>
-                <ChevronRightIcon />
-              </Button>
-            </div>
+            <Button variant="outline" size="icon" aria-label="Fatura anterior" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, -1) })}>
+              <ChevronLeftIcon />
+            </Button>
+            <Button variant="outline" size="icon" aria-label="Próxima fatura" onClick={() => setRevisao({ ...revisao, competencia: somarMeses(competencia, 1) })}>
+              <ChevronRightIcon />
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground sm:col-span-2">
-            {competencia === analise.competencia ? `Fatura detectada pelo ${analise.origemCompetencia}.` : "Fatura escolhida manualmente: a comparação com o que já está no app não vale para ela."}
-          </p>
+          {!mesmaFatura && (
+            <p className="text-xs text-amber-400">Fatura escolhida manualmente: a comparação com o que já está no app não vale para ela.</p>
+          )}
         </section>
 
         {sobras.length > 0 && (
@@ -643,63 +719,72 @@ function RevisaoItens({
               if (!talvez) return
               alterar([talvez.chave], {
                 incluir: false,
+                mesma: true,
                 parecido: { id: e.id, descricao: e.apelido || e.descricao, data: e.data, dias: diasEntre(e.data, talvez.data) },
               })
             }}
           />
         )}
 
-        <div className="trilho -mx-5 mb-3 px-5 pb-1">
-          <ToggleGroup type="single" variant="outline" size="sm" value={filtro} onValueChange={(v) => v && setFiltro(v as Filtro)}>
-            <ToggleGroupItem value="todos">Todos ({linhas.length})</ToggleGroupItem>
-            <ToggleGroupItem value="avisos">Com avisos ({stats.comAviso})</ToggleGroupItem>
-            <ToggleGroupItem value="lancados">Já lançados ({stats.lancados})</ToggleGroupItem>
-            <ToggleGroupItem value="parcelas">Parcelas</ToggleGroupItem>
-            <ToggleGroupItem value="creditos">Créditos</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
-        {marcaveis.length > 0 && (
-          <div className="mb-3 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
-            <span className="min-w-0 flex-1 text-muted-foreground">
-              <span className="font-semibold text-foreground tabular-nums">{marcadosVisiveis}</span> de {marcaveis.length} marcados
-              {filtro !== "todos" && " (neste filtro)"}
-            </span>
-            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === marcaveis.length} onClick={() => marcar(marcaveis, true)}>
-              <CheckCheckIcon /> Marcar todos
-            </Button>
-            <Button variant="outline" size="sm" className="h-7" disabled={marcadosVisiveis === 0} onClick={() => marcar(marcaveis, false)}>
-              Desmarcar
-            </Button>
-          </div>
+        {doArquivo.length > 0 ? (
+          <Secao titulo="Para importar" resumo={`${resumoDe(doArquivo)} · ${doArquivo.filter((l) => l.incluir).length} marcados`} inicioAberta>
+            {filtros.length > 1 && (
+              <div className="trilho -mx-3 px-3 pb-1">
+                <ToggleGroup type="single" variant="outline" size="sm" value={filtroAtual} onValueChange={(v) => v && setFiltro(v as Filtro)}>
+                  {filtros.map((f) => (
+                    <ToggleGroupItem key={f.id} value={f.id}>
+                      {f.rotulo} ({f.n})
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+            )}
+            <button
+              type="button"
+              className="justify-self-end text-xs text-primary underline-offset-4 hover:underline"
+              onClick={() => marcar(marcaveis, marcadosVisiveis < marcaveis.length)}
+            >
+              {marcadosVisiveis < marcaveis.length ? "Marcar todos" : "Desmarcar todos"}
+              {filtroAtual !== "todos" && " deste filtro"}
+            </button>
+            {blocos.map((d) => (
+              <div key={d.data} className="grid grid-cols-1 gap-1.5">
+                <SeletorDoDia
+                  data={d.data}
+                  marcados={d.marcaveis.filter((l) => l.incluir).length}
+                  total={d.marcaveis.length}
+                  onMarcar={(v) => marcar(d.marcaveis, v)}
+                />
+                {d.lista.map((b) =>
+                  b.tipo === "grupo" ? <GrupoParcelasCard key={b.chave} linhas={b.linhas} onAlterar={alterar} /> : cartaoDaLinha(b.linha, false),
+                )}
+              </div>
+            ))}
+          </Secao>
+        ) : (
+          <p className="mb-3 rounded-xl border px-4 py-3 text-sm text-muted-foreground">Nenhum item novo: tudo do arquivo já está no app.</p>
         )}
 
-        <div className="grid grid-cols-1 gap-4">
-          {blocos.map((d) => (
-            <section key={d.data} className="grid grid-cols-1 gap-2">
-              <SeletorDoDia
-                data={d.data}
-                marcados={d.marcaveis.filter((l) => l.incluir).length}
-                total={d.marcaveis.length}
-                onMarcar={(v) => marcar(d.marcaveis, v)}
-              />
-              {d.lista.map((b) =>
-                b.tipo === "grupo" ? (
-                  <GrupoParcelasCard key={b.chave} linhas={b.linhas} onAlterar={alterar} />
-                ) : (
-                  <LinhaCard
-                    key={b.linha.chave}
-                    linha={b.linha}
-                    grupoInfo={analise.grupos.find((g) => g.chave === b.linha.grupoParcela) ?? null}
-                    origem={linhas.find((l) => l.chave === b.linha.origemChave) ?? null}
-                    mostrarProximos={cfg.mostrarProximos}
-                    onAlterar={(campos) => alterar([b.linha.chave], campos)}
-                  />
-                ),
-              )}
-            </section>
-          ))}
-        </div>
+        {outra.length > 0 && (
+          <Secao titulo="Lançados em outra fatura" resumo={`${resumoDe(outra)} · ${aTrazer} ${aTrazer === 1 ? "vem" : "vêm"} para esta`} inicioAberta>
+            {outra.map((l) => cartaoDaLinha(l, true))}
+          </Secao>
+        )}
+        {lancados.length > 0 && (
+          <Secao
+            titulo="Já lançados no app"
+            resumo={`${resumoDe(lancados)} · ${lancadosMarcados ? `${lancadosMarcados} ${lancadosMarcados === 1 ? "marcado: vai" : "marcados: vão"} duplicar` : "não entram de novo"}`}
+            // Algum marcado (configuração desligada): já abre, para não duplicar sem você ver
+            inicioAberta={lancadosMarcados > 0}
+          >
+            {lancados.map((l) => cartaoDaLinha(l, true))}
+          </Secao>
+        )}
+        {pagamentos.length > 0 && (
+          <Secao titulo="Pagamento da fatura anterior" resumo={`${resumoDe(pagamentos)} · não entra`} inicioAberta={false}>
+            {pagamentos.map((l) => cartaoDaLinha(l, true))}
+          </Secao>
+        )}
       </div>
 
       <footer data-acoes className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-popover px-4 pt-3 pb-[calc(var(--seguro-baixo,0px)+0.75rem)]">
@@ -821,12 +906,7 @@ function ForaDoArquivo({
   )
 }
 
-const ROTULO_TIPO: Record<string, { texto: string; classe: string }> = {
-  compra: { texto: "Compra", classe: "border-rose-500/40 text-rose-400" },
-  estorno: { texto: "Estorno", classe: "border-emerald-500/40 text-emerald-400" },
-  credito: { texto: "Crédito", classe: "border-emerald-500/40 text-emerald-400" },
-  pagamento: { texto: "Pagamento", classe: "text-muted-foreground" },
-}
+const ROTULO_TIPO: Record<LinhaImportada["tipo"], string> = { compra: "Compra", estorno: "Estorno", credito: "Crédito", pagamento: "Pagamento" }
 
 function Avisos({ avisos }: { avisos: string[] }) {
   if (avisos.length === 0) return null
@@ -859,9 +939,12 @@ function LinhaCard({
   grupoInfo,
   origem,
   mostrarProximos,
+  mostrarData,
   onAlterar,
 }: {
   linha: LinhaImportada
+  /** Fora da lista por dia, a data vai na própria linha */
+  mostrarData: boolean
   /** Mostrar também o registro de mesmo valor com 1 dia de diferença (letra pequena) */
   mostrarProximos: boolean
   grupoInfo: { antecipado: boolean; ultimaPresente: number; total: number } | null
@@ -872,46 +955,44 @@ function LinhaCard({
   const podeFuturas =
     !!l.parcela && !!grupoInfo && !grupoInfo.antecipado && l.parcela.numero === grupoInfo.ultimaPresente && l.parcela.numero < l.parcela.total
 
+  const [aberto, setAberto] = useState(false)
+  const detalhes = [
+    mostrarData ? dataCurta(l.data) : "",
+    l.tipo === "compra" ? "" : rotulo,
+    l.parcela ? `${l.parcela.numero}/${l.parcela.total}` : "",
+    l.categoriaNome ?? "",
+    l.entidade === "empresa" ? "Empresa" : "",
+    l.incluir && podeFuturas && l.lancarFuturas ? `+ ${l.parcela!.total - l.parcela!.numero} futuras` : "",
+  ].filter(Boolean)
+  const faltaCategoria = l.incluir && semCategoria(l)
+
   return (
-    <article className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-4">
-      <header className={cn("flex items-start gap-3 transition-opacity", !l.incluir && "opacity-50")}>
-        <Switch
-          checked={l.incluir}
-          disabled={l.tipo === "pagamento"}
-          onCheckedChange={(v) => onAlterar({ incluir: v })}
-          aria-label="Incluir na importação"
-          className="mt-0.5"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className={rotulo.classe}>
-              {l.tipo === "compra" ? null : <RotateCcwIcon className="size-3" />}
-              {rotulo.texto}
-            </Badge>
-            {l.parcela && (
-              <Badge variant="secondary" className="tabular-nums">
-                {l.parcela.numero}/{l.parcela.total}
-              </Badge>
-            )}
-            <span className="text-xs text-muted-foreground">{l.origem}</span>
-          </div>
-          <p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={l.descricaoOriginal}>
-            {l.descricaoOriginal}
-          </p>
-        </div>
-        <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", l.tipo === "compra" ? "text-rose-400" : "text-emerald-400")}>
-          {l.tipo === "compra" ? "" : "− "}
-          {formatarMoeda(l.valor)}
-        </span>
+    <article className="grid min-w-0 grid-cols-1 gap-2.5 rounded-lg border px-3 py-2.5">
+      <header className={cn("flex items-center gap-3 transition-opacity", !l.incluir && !l.trazer && "opacity-60")}>
+        {l.tipo !== "pagamento" && (
+          <Switch checked={l.incluir} onCheckedChange={(v) => onAlterar({ incluir: v })} aria-label={`Incluir ${l.apelido || l.descricao}`} />
+        )}
+        <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{l.apelido || l.descricao}</span>
+            <span className="block truncate text-xs text-muted-foreground tabular-nums">
+              {faltaCategoria && <span className="text-amber-400">Sem categoria{detalhes.length > 0 && " · "}</span>}
+              {detalhes.join(" · ")}
+            </span>
+          </span>
+          <span className={cn("shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums", l.tipo === "compra" ? "text-rose-400" : "text-emerald-400")}>
+            {l.tipo === "compra" ? "" : "− "}
+            {formatarMoeda(l.valor)}
+          </span>
+          <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+        </button>
       </header>
 
       {/* Registro do app que parece ser esta mesma compra (sem esmaecer) */}
       {l.parecido?.dias === 0 && (
-        <p className="-mt-1 flex items-start gap-1.5 text-[11px] leading-snug text-amber-300">
+        <p className="-mt-1 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
           <CopyCheckIcon className="mt-px size-3.5 shrink-0" />
-          <span className="min-w-0 break-words">
-            Já lançado em {dataCurta(l.parecido.data)}: “{l.parecido.descricao}” · mesmo valor e data
-          </span>
+          <span className="min-w-0 break-words">No app: “{l.parecido.descricao}”, mesmo valor e data</span>
         </p>
       )}
       {l.parecido?.dias === 0 && l.parecido.outraFatura && !l.incluir && (
@@ -923,8 +1004,8 @@ function LinhaCard({
         </div>
       )}
       {l.parecido && l.parecido.dias > 0 && !l.incluir && (
-        <p className="-mt-1 text-[11px] leading-snug break-words text-amber-300">
-          Já está no app em {dataCurta(l.parecido.data)}: “{l.parecido.descricao}”. Não entra de novo.
+        <p className="-mt-1 text-[11px] leading-snug break-words text-muted-foreground">
+          No app: “{l.parecido.descricao}”, em {dataCurta(l.parecido.data)}. Não entra de novo.
         </p>
       )}
       {l.parecido?.dias === 1 && l.incluir && mostrarProximos && (
@@ -933,7 +1014,12 @@ function LinhaCard({
         </p>
       )}
 
-      {l.incluir && (
+      {aberto && (
+        <p className="font-mono text-[11px] break-words text-muted-foreground">
+          {l.descricaoOriginal} ({l.origem})
+        </p>
+      )}
+      {aberto && l.incluir && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_9rem_9rem]">
             <div className="col-span-2 grid gap-1.5 sm:col-span-1">
@@ -983,7 +1069,7 @@ function LinhaCard({
           )}
         </>
       )}
-      <Avisos avisos={l.parecido?.dias === 0 ? l.avisos.filter((a) => !a.startsWith("Parece já lançado")) : l.avisos} />
+      <Avisos avisos={avisosVisiveis(l)} />
     </article>
   )
 }
