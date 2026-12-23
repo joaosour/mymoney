@@ -95,7 +95,7 @@ describe("revisão dos prints", () => {
 })
 
 describe("notificações", () => {
-  const n = (hora: string, x: Partial<ItemLido> = {}): ItemLido => ({ dia: "", hora, nome: "Loja Teste", meio: "Transferência recebida", valor: "R$ 21,64", entrada: true, notificacao: true, ...x })
+  const n = (hora: string, x: Partial<ItemLido> = {}): ItemLido => ({ dia: "", hora, nome: "Loja Teste", meio: "Transferência recebida", valor: "R$ 45,90", entrada: true, notificacao: true, ...x })
   const ler = (itens: ItemLido[], colado = `${HOJE}T08:16`, em = HOJE) => juntarPrints([{ id: "n", em, colado, itens }])
   const quando = (hora: string, colado?: string, em?: string) => {
     const m = ler([n(hora)], colado, em).movimentos[0]
@@ -125,7 +125,7 @@ describe("notificações", () => {
   })
   it("o título diz se entrou ou saiu, e o CNPJ sai do nome", () => {
     const r = ler([n("03:10", { nome: "Loja Teste, CNPJ: 12.3**.***/****-**", entrada: false }), n("03:11", { meio: "Compra no débito aprovada" }), n("03:12", { meio: "Transferência enviada" })])
-    expect(r.movimentos.map((m) => [m.descricao, m.valor])).toEqual([["Pix recebido Loja Teste", 21.64], ["Compra no débito - Loja Teste", -21.64], ["Pix enviado Loja Teste", -21.64]])
+    expect(r.movimentos.map((m) => [m.descricao, m.valor])).toEqual([["Pix recebido Loja Teste", 45.9], ["Compra no débito - Loja Teste", -45.9], ["Pix enviado Loja Teste", -45.9]])
   })
   it("compra no crédito não entra na conta e aparece com o motivo", () => {
     const r = ler([n("03:10", { meio: "Compra no crédito aprovada" }), n("03:12")])
@@ -133,14 +133,14 @@ describe("notificações", () => {
     expect(r.erros[0].motivo).toContain("fatura")
   })
   it("sem o valor separado, pega o da frase", () => {
-    expect(ler([n("03:10", { valor: "", frase: "Você recebeu uma transferência de Loja Teste, CNPJ: 12.3**.***/****-** no valor: R$ 1.021,64" })]).movimentos[0].valor).toBe(1021.64)
+    expect(ler([n("03:10", { valor: "", frase: "Você recebeu uma transferência de Loja Teste, CNPJ: 12.3**.***/****-** no valor: R$ 1.045,90" })]).movimentos[0].valor).toBe(1045.9)
   })
   it("conversa de outro app e o que não aconteceu ficam de fora", () => {
     const r = ler([n("03:10"), n("07:50", { nome: "Fulano", meio: "Te levo os R$ 300,00 amanhã", valor: "R$ 300,00", notificacao: false }), n("07:51", { meio: "Compra no débito recusada" }), n("07:52", { meio: "Pix agendado" }), n("07:53", { meio: "Sua fatura fechou" })])
     expect([r.movimentos.length, r.erros.length]).toEqual([1, 4])
   })
   it("a mesma transação no print do extrato entra uma vez só, com o dia do extrato", () => {
-    const r = juntarPrints([{ id: "n", em: HOJE, colado: `${HOJE}T08:16`, itens: [n("03:10")] }, print("e", [i("Ontem", "03:10", "Loja Teste", "R$ 21,64", true)])])
+    const r = juntarPrints([{ id: "n", em: HOJE, colado: `${HOJE}T08:16`, itens: [n("03:10")] }, print("e", [i("Ontem", "03:10", "Loja Teste", "R$ 45,90", true)])])
     expect(r.movimentos).toHaveLength(1)
     expect(r.movimentos[0]).toMatchObject({ data: "2026-12-21", diaDeduzido: false })
   })

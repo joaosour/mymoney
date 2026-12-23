@@ -93,7 +93,7 @@ const FALA_DE_DINHEIRO = /\b(transferencia|transferiu|pix|ted|compra|pagamento|p
 const NAO_ACONTECEU = /\b(recusad[oa]|negad[oa]|nao autorizad[oa]|nao aprovad[oa]|agendad[oa]|agendamento|cancelad[oa]|lembrete|vence|vencimento)\b/
 const ehMovimentacao = (i: ItemLido) => FALA_DE_DINHEIRO.test(normalizar(i.meio)) && !NAO_ACONTECEU.test(normalizar(i.meio))
 
-/** O valor às vezes só vem na frase ("... no valor: R$ 21,64") */
+/** O valor às vezes só vem na frase ("... no valor: R$ 45,90") */
 const valorDaNotificacao = (i: ItemLido) => i.valor.trim() || (i.frase?.match(/R\$\s*\d[\d.]*(?:,\d{2})?/)?.[0] ?? "")
 
 /** Compra no crédito não sai da conta: entra na fatura do cartão */
