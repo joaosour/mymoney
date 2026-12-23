@@ -16,6 +16,8 @@ type Pedido = {
   espera?: number
   /** Terceiro botão (ex.: "Salvar rascunho"); a resposta vira "extra" */
   extra?: string
+  /** Abre por cima da pergunta que já estiver na tela (que volta depois), em vez de respondê-la com "não" */
+  porCima?: boolean
   responder: (v: boolean | "extra") => void
 }
 
@@ -31,11 +33,13 @@ export function perguntar(p: Omit<Pedido, "responder" | "extra">): Promise<boole
 export function perguntarComExtra(p: Omit<Pedido, "responder">): Promise<boolean | "extra"> {
   return new Promise((resolver) => {
     // Uma pergunta por vez: se já houver uma aberta, ela é respondida como "não"
-    atual?.responder(false)
+    // (com porCima, ela espera e volta depois)
+    if (!p.porCima) while (atual) atual.responder(false)
+    const anterior = atual
     atual = {
       ...p,
       responder: (v) => {
-        atual = null
+        atual = anterior
         avisar()
         resolver(v)
       },

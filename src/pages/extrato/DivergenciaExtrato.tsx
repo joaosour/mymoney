@@ -18,6 +18,7 @@ import { analisarDivergencia, DESCRICAO_AJUSTE, type DiaDivergencia } from "@/li
 import type { MovimentoImportado } from "@/lib/extrato/tipos"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const sinal = (v: number) => `${v > 0 ? "+" : "−"} ${formatarMoeda(Math.abs(v))}`
 
@@ -89,14 +90,11 @@ export function DivergenciaExtrato({
       await invalidar()
       toast.success("Ajuste lançado", {
         description: `${entra ? "+" : "−"} ${formatarMoeda(Math.abs(diferenca))} em ${dataCurta(data)}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`Ajuste de ${formatarMoeda(Math.abs(diferenca))} lançado`, () =>
             void (async () => {
               await supabase!.from("transacoes").delete().eq("id", id)
               await invalidar()
-            })(),
-        },
+            })(), "O ajuste será apagado."),
       })
     } catch (e) {
       toast.error("Não foi possível lançar o ajuste", { description: (e as Error).message })

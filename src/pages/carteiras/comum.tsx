@@ -30,6 +30,7 @@ import { comHora, compararRecentes, horaAgora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const CHAVES_INVALIDAR = ["contas", "lancamentos", "extrato", "historico", "carteira-especial", "faturas-a-pagar"]
 
@@ -220,7 +221,7 @@ export function ListaCandidatos({
       await invalidar()
       toast.success("Ligado", {
         description: `${nomeDe(t)} · ${formatarMoeda(t.valor)} agora conta em ${d.nome}`,
-        action: { label: "Desfazer", onClick: () => void desfazer().then(invalidar) },
+        action: botaoDesfazer(`Ligado: ${nomeDe(t)} · ${formatarMoeda(t.valor)}`, () => void desfazer().then(invalidar)),
       })
     } catch (e) {
       toast.error("Não foi possível ligar", { description: (e as Error).message })
@@ -363,16 +364,13 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
       await invalidar()
       toast.success(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, {
         description: empId ? `${pessoa.trim()} vai devolver: está no Acerto de contas (nível ${nivel})` : undefined,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, () =>
             void (async () => {
               if (empId) await excluirEmprestimo(empId)
               await supabase!.from("transacoes").delete().in("id", ids)
               await invalidar()
               await invalidarAcerto()
-            })(),
-        },
+            })(), `O lançamento será apagado${empId ? ", e o empréstimo sai do Acerto de contas" : ""}.`),
       })
       onFechar()
     } catch (e) {

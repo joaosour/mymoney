@@ -24,6 +24,7 @@ import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { CustosAdicionaisDialog } from "./CustosAdicionais"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const n = (v: unknown) => (v == null ? 0 : Number(v))
 const sinal = (v: number) => (v > 0.005 ? `+${formatarMoeda(v)}` : formatarMoeda(v))
@@ -74,15 +75,12 @@ function FormDevolucao({ produto, onFechar }: { produto: ProdutoCompleto; onFech
       toast.success("Devolução registrada", {
         description: `${nome} ${destino === "em_manutencao" ? "foi para manutenção" : "voltou para o estoque"}${troca ? ` · ${troca.produto.produto} vendido na troca` : ""}`,
         duration: 10000,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`Devolução registrada: ${nome}`, () =>
             void r
               .desfazer()
               .then(() => invalidar())
               .then(() => toast.success("Devolução desfeita"))
-              .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message })),
-        },
+              .catch((e: Error) => toast.error("Não foi possível desfazer", { description: e.message }))),
       })
       onFechar()
       // O dinheiro devolvido sai da conta: abre a transação já preenchida (despesa da empresa)

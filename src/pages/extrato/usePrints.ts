@@ -12,6 +12,7 @@ import { juntarPrints, leituraDosPrints, type AjustesPrint, type Print } from "@
 import { lerImagemExtrato } from "@/lib/extrato/lerImagem"
 import { useConfigImportar } from "@/lib/importarConfig"
 import type { Cartao, Conta } from "@/lib/tipos"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const CHAVE = "mymoney:rascunho:prints"
 type Edicoes = Record<string, Partial<MovimentoImportado>>
@@ -133,7 +134,7 @@ export function usePrints({ contas, cartoes, titular, dataInicio }: { contas: Co
     } catch {
       /* sem armazenamento */
     }
-    if (avisar) toast("Prints descartados", { action: { label: "Desfazer", onClick: () => setEstado(antes) } })
+    if (avisar) toast("Prints descartados", { action: botaoDesfazer("Prints descartados", () => setEstado(antes), "Os prints voltam para a lista.") })
   }
 
   return {

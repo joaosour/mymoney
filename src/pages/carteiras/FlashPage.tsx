@@ -35,6 +35,7 @@ import { nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
 import { ListaCandidatos, ListaMovimentos, MovimentoDialog, useCandidatos, useInvalidarCarteira, useMovimentos, useSaldos, type TipoMovimento } from "./comum"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const CARTEIRAS: { id: CarteiraFlash; nome: string; conta: string; cor: string; regra: RegExp }[] = [
   { id: "refeicao", nome: "Refeição / Alimentação", conta: "Flash Refeição", cor: "text-emerald-300", regra: /refei|aliment|\bvr\b|\bva\b/i },
@@ -303,7 +304,7 @@ function CreditoDialog({
     await invalidar()
     toast.success("Crédito do Flash lançado", {
       description: linhas.map((w) => `${w.nome} ${formatarMoeda(valores[w.id])}`).join(" · "),
-      action: { label: "Desfazer", onClick: () => void supabase!.from("transacoes").delete().in("id", ids).then(() => invalidar()) },
+      action: botaoDesfazer("Crédito do Flash lançado", () => void supabase!.from("transacoes").delete().in("id", ids).then(() => invalidar()), "O crédito lançado será apagado."),
     })
     onFechar()
   }
@@ -430,14 +431,11 @@ function FormConverter({ vr, saldo, bancos, onFechar }: { vr: Conta; saldo: numb
       await invalidar()
       toast.success("VR convertido", {
         description: `Saiu ${formatarMoeda(passado!)} do VR · caiu ${formatarMoeda(recebido!)}${taxa > 0 ? ` · taxa ${formatarMoeda(taxa)} (${((taxa / passado!) * 100).toFixed(1)}%)` : ""}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`VR convertido: ${formatarMoeda(passado!)}`, () =>
             void Promise.all([
               supabase!.from("transacoes").delete().in("id", ids),
               ligarId ? supabase!.from("transacoes").update({ natureza: "receita", vinculo_id: null }).eq("id", ligarId) : Promise.resolve(),
-            ]).then(() => invalidar()),
-        },
+            ]).then(() => invalidar()), "Os lançamentos da conversão serão apagados."),
       })
       onFechar()
     } catch (e) {
@@ -605,16 +603,13 @@ function FormPagarConta({ ho, saldo, bancos, categoriaPadrao, onFechar }: { ho: 
       await invalidar()
       toast.success(`${descricao.trim()} paga pelo Flash`, {
         description: `${formatarMoeda(valor)}${comp > 0 ? ` · ${formatarMoeda(comp)} vieram do banco` : ""}${previsto ? " · previsto ligado" : ""}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`${descricao.trim()} paga pelo Flash: ${formatarMoeda(valor)}`, () =>
             void Promise.all([
               ids.length ? supabase!.from("transacoes").delete().in("id", ids) : Promise.resolve(),
               previsto
                 ? supabase!.from("transacoes").update({ conta_id: previsto.conta_id, valor: previsto.valor, data: previsto.data, status: "pendente", categoria_id: previsto.categoria_id, hora: previsto.hora ?? null }).eq("id", previsto.id)
                 : Promise.resolve(),
-            ]).then(() => invalidar()),
-        },
+            ]).then(() => invalidar())),
       })
       onFechar()
     } catch (e) {

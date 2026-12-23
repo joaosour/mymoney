@@ -28,6 +28,7 @@ import { EscolherTransacao } from "./EscolherTransacao"
 import { contaPadraoDaVenda } from "./TransacaoDaVenda"
 import type { Devolucao } from "./capital"
 import { fornecedorDe, porFornecedor, registrarReembolso, repartirReembolso } from "./reembolso"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const aparelhos = (q: number) => `${q} aparelho${q === 1 ? "" : "s"}`
 
@@ -115,14 +116,11 @@ function Form({ alvo, pendentes, onFechar }: { alvo: Devolucao | "varios"; pende
       const cobertos = rateio.partes.filter((p) => p.valor > 0).length
       toast.success(`Reembolso de ${formatarMoeda(valor)} registrado`, {
         description: `Ligado a ${aparelhos(cobertos)}.${rateio.falta > 0.005 ? ` Ainda faltam ${formatarMoeda(rateio.falta)}.` : ""}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`Reembolso de ${formatarMoeda(valor)} registrado`, () =>
             void desfazer()
               .then(() => toast.success("Reembolso desfeito"))
               .catch((e: Error) => toast.error("Não foi possível desfazer tudo", { description: e.message }))
-              .finally(() => void invalidar()),
-        },
+              .finally(() => void invalidar())),
       })
       onFechar()
     } catch (e) {

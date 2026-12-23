@@ -8,6 +8,7 @@ import { lerCache } from "@/lib/cacheLocal"
 import { recarregarTudo } from "@/lib/desfazer"
 import type { Delta } from "@/lib/emprestimos"
 import { avisarLancado } from "@/lib/lancados"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 
@@ -37,17 +38,14 @@ export function avisarFeito({
     description: linhas.length ? <ListaAviso linhas={linhas} /> : undefined,
     duration: segundos * 1000,
     action: desfazer
-      ? {
-          label: "Desfazer",
-          onClick: () =>
+      ? botaoDesfazer(mensagem, () =>
             void toast.promise(
               desfazer()
                 .then(() => recarregarTudo())
                 // Os saldos voltam: oferece tirar do banco o que tinha sido somado
                 .then(() => avisarSaldos(deltas.map((d) => ({ ...d, delta: -d.delta })), `Desfeito: ${descricaoSaldo}`)),
               { loading: "Desfazendo...", success: "Desfeito: tudo voltou como estava", error: (e: Error) => `Não foi possível desfazer: ${e.message}` },
-            ),
-        }
+            ))
       : undefined,
   })
 }

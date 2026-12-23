@@ -1,18 +1,22 @@
 [
   {
     "hash": "",
-    "data": "2026-12-22",
-    "titulo": "Importar fatura: revisão em seções, itens em uma linha e análise resumida",
+    "data": "2026-12-23",
+    "titulo": "Desfazer: pede confirmação antes de desfazer",
     "itens": [
-      "Seções que abrem e fecham: Para importar, Lançados em outra fatura, Já lançados no app e Pagamento da fatura anterior",
-      "Já lançados e pagamento vêm fechados; se algum já lançado estiver marcado, a seção abre para não duplicar sem você ver",
-      "Cada item ocupa uma linha; tocar abre os campos para editar",
-      "Filtros só para os itens novos, e só os que têm algum item",
-      "Análise mostra o total do banco, o que o app ficará e só o que precisa de atenção; o resto aparece ao tocar"
+      "O botão \"Desfazer\" dos avisos agora abre uma pergunta que mostra o que será desfeito, com \"Não, manter\" em destaque. Vale para todos os avisos do app. No aviso do saldo do banco, a pergunta diz para quanto o saldo volta e que o lançamento continua."
     ]
   },
   {
-    "hash": "4fb8d55",
+    "hash": "a6bb1f2",
+    "data": "2026-12-23",
+    "titulo": "Desfazer: pede confirmação antes de desfazer",
+    "itens": [
+      "O botão \"Desfazer\" dos avisos agora abre uma pergunta que mostra o que será desfeito, com \"Não, manter\" em destaque. Vale para todos os avisos do app. No aviso do saldo do banco, a pergunta diz para quanto o saldo volta e que o lançamento continua."
+    ]
+  },
+  {
+    "hash": "c208f13",
     "data": "2026-12-22",
     "titulo": "Importar fatura: revisão em seções, itens em uma linha e análise resumida",
     "itens": [

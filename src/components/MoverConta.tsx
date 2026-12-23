@@ -22,6 +22,7 @@ import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Conta, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 
@@ -98,15 +99,12 @@ function Form({ item, onFechar, onMovido }: { item: Transacao; onFechar: () => v
       await invalidar()
       toast.success("Registro movido", {
         description: `${origem.nome} → ${destino.nome}${Math.abs(difOrigem) >= 0.005 || Math.abs(difDestino) >= 0.005 ? " · saldo ajustado" : ""}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`Registro movido: ${origem.nome} → ${destino.nome}`, () =>
             void Promise.all([
               supabase!.from("transacoes").update({ conta_id: origem.id, entidade: item.entidade }).eq("id", item.id),
               supabase!.from("contas").update({ saldo_inicial: origem.saldo_inicial }).eq("id", origem.id),
               supabase!.from("contas").update({ saldo_inicial: destino.saldo_inicial }).eq("id", destino.id),
-            ]).then(() => invalidar()),
-        },
+            ]).then(() => invalidar()), "O registro volta para a conta de antes."),
       })
       onFechar()
       onMovido?.()

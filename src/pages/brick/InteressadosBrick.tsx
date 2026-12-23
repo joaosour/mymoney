@@ -49,6 +49,7 @@ import {
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 type Filtro = StatusInteressado | "todos"
 const FILTROS: [Filtro, string][] = [
@@ -226,7 +227,7 @@ export function InteressadosBrick({ produtos }: { produtos: ProdutoBrick[] }) {
     try {
       await acao()
       await invalidar()
-      toast.success(ok, desfazer ? { action: { label: "Desfazer", onClick: () => void desfazer().then(() => invalidar()) } } : undefined)
+      toast.success(ok, desfazer ? { action: botaoDesfazer(ok, () => void desfazer().then(() => invalidar())) } : undefined)
       return true
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })

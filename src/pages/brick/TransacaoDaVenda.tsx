@@ -28,6 +28,7 @@ import { comHora } from "@/lib/hora"
 import { supabase } from "@/lib/supabase"
 import type { Conta, Entidade, Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 export type VendaParaTransacao = {
   produto: ProdutoBrick
@@ -216,17 +217,14 @@ function Form({ venda, onFechar }: { venda: VendaParaTransacao; onFechar: () => 
       await invalidar()
       toast.success(custo ? "Custo lançado no extrato" : devolucao ? "Devolução lançada no extrato" : compra ? "Transação da compra lançada" : "Transação da venda lançada", {
         description: `${descricao.trim()} · ${formatarMoeda(valor)} · ${situacao === "pago" ? "concluída" : "prevista"}`,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
+        action: botaoDesfazer(`${descricao.trim()} · ${formatarMoeda(valor)}`, () =>
             void (async () => {
               if (custo) await supabase!.from("brick_custos_adicionais").update({ transacao_id: null }).eq("id", custo.id)
               if (compra && !devolucao && !custo) await supabase!.from("produtos").update({ compra_transacao_id: null }).eq("id", venda.produto.id)
               await supabase!.from("brick_pagamentos").delete().eq("transacao_id", criada.id)
               await supabase!.from("transacoes").delete().eq("id", criada.id)
               await invalidar()
-            })(),
-        },
+            })(), "O lançamento será apagado do extrato."),
       })
       onFechar()
     } catch (e) {

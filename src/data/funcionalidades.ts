@@ -20,6 +20,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Nome personalizado em qualquer registro, guardando o nome original",
       "Selecionar vários registros e mudar categoria, pessoal/empresa ou etiqueta iPhone de uma vez",
       "Avisos no topo que somem ao tocar; confirmação antes de descartar o que não foi salvo",
+      "O “Desfazer” dos avisos pede confirmação e mostra o que será desfeito, para um toque sem querer não apagar nada",
       "Desfazer por alguns segundos depois de editar ou excluir (funciona também com uma tela aberta); tela Atividade recente com adicionados, alterados e excluídos",
       "Menu Mais em grade de botões; áreas separadas por tons (fundo, cartões e blocos internos)",
       "Notificações no celular: ativar no aparelho, enviar teste e ver os próximos lembretes (Configurações)",

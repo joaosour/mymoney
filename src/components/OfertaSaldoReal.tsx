@@ -13,6 +13,7 @@ import { iguais, ouvirLancados, useConferencia, useSalvarSaldoReal, type Lancado
 import { hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { acompanhamentoPausado } from "@/lib/lancados"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 /** Só liga quando já existe algum valor do banco informado. */
 export function OfertaSaldoReal() {
@@ -87,7 +88,7 @@ function Oferta() {
               toast(`${m.delta > 0 ? "Somado no" : "Tirado do"} saldo do banco (${m.nome})`, {
                 description: texto(m),
                 duration: seg * 1000,
-                action: { label: "Desfazer", onClick: voltar(m) },
+                action: botaoDesfazer(`${m.delta > 0 ? "Somado no" : "Tirado do"} saldo do banco (${m.nome}): ${formatarMoeda(Math.abs(m.delta))}`, voltar(m), `O saldo do banco volta para ${formatarMoeda(m.antes)}. O lançamento continua no app.`),
               })
           })
           .catch((e: Error) => toast.error("Não foi possível atualizar o saldo do banco", { description: e.message }))

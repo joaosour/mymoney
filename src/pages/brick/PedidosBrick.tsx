@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils"
 
 import { SeloSituacao } from "./PedidoForm"
 import { ResumoFinanceiro, resultadoDoPedido } from "./ResumoPedido"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 type Filtro = "todos" | "andamento" | "recebido" | "cancelado"
 type Agrupar = "data" | "fornecedor"
@@ -237,7 +238,7 @@ function CartaoPedido({ pedido, resumo, inicialAberto, onEditar }: { pedido: Ped
       await mudarStatusPedido(pedido, status)
       await invalidar()
       toast.success(status === "recebido" ? "Pedido recebido" : `Pedido: ${STATUS_PEDIDO[status].rotulo.toLowerCase()}`, {
-        action: { label: "Desfazer", onClick: () => void mudarStatusPedido(pedido, pedido.status).then(() => invalidar()) },
+        action: botaoDesfazer(`Pedido: ${STATUS_PEDIDO[status].rotulo.toLowerCase()}`, () => void mudarStatusPedido(pedido, pedido.status).then(() => invalidar()), `O pedido volta para “${STATUS_PEDIDO[pedido.status].rotulo.toLowerCase()}”.`),
       })
     } catch (e) {
       toast.error("Não foi possível mudar o pedido", { description: (e as Error).message })

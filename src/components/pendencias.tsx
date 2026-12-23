@@ -27,6 +27,7 @@ import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
 import { nomeDe } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { PagarDialog } from "@/pages/faturas/PagamentoFatura"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 function textoAtraso(data: string) {
   const d = diasDeAtraso(data)
@@ -235,7 +236,7 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
                         silenciarPendencia(p.chave)
                         toast("Pendência silenciada", {
                           description: "Não gera mais aviso no Início. Fica em “Silenciadas”, na tela Pendências.",
-                          action: { label: "Desfazer", onClick: () => reativarPendencia(p.chave) },
+                          action: botaoDesfazer("Pendência silenciada", () => reativarPendencia(p.chave), "Ela volta a avisar no Início."),
                         })
                       }}
                     >

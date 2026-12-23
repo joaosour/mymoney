@@ -6,6 +6,7 @@ import { lerCache } from "@/lib/cacheLocal"
 
 import { queryClient } from "@/lib/queryClient"
 import { supabase } from "@/lib/supabase"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 function db() {
   if (!supabase) throw new Error("Supabase não configurado (.env.local)")
@@ -107,16 +108,13 @@ export async function comDesfazer<T>(acao: () => Promise<T>, mensagem: string, d
     action:
       marco === null
         ? undefined
-        : {
-            label: "Desfazer",
-            onClick: () => {
+        : botaoDesfazer(descricao ? `${mensagem}: ${descricao}` : mensagem, () => {
               const m = marco!
               toast.promise(
                 desfazerDesde(m).then(() => recarregarTudo()),
                 { loading: "Desfazendo...", success: "Desfeito", error: (e: Error) => `Não foi possível desfazer: ${e.message}` },
               )
-            },
-          },
+            }),
   })
   return resultado
 }
@@ -129,15 +127,12 @@ export function avisarComDesfazer(mensagem: string, marco: number | null, descri
     action:
       marco === null
         ? undefined
-        : {
-            label: "Desfazer",
-            onClick: () => {
+        : botaoDesfazer(descricao ? `${mensagem}: ${descricao}` : mensagem, () => {
               toast.promise(
                 desfazerDesde(marco).then(() => recarregarTudo()),
                 { loading: "Desfazendo...", success: "Desfeito", error: (e: Error) => `Não foi possível desfazer: ${e.message}` },
               )
-            },
-          },
+            }),
   })
 }
 

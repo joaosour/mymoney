@@ -42,6 +42,7 @@ import { ProdutoDialog } from "./ProdutoForm"
 import { UsoPessoalBrick } from "./UsoPessoalBrick"
 import { VendaDialog } from "./VendaForm"
 import { CalculadoraBrick } from "./CalculadoraBrick"
+import { botaoDesfazer } from "@/lib/botaoDesfazer"
 
 type Aba = "painel" | "analise" | "calculadora" | "uso-pessoal" | "estoque" | "produtos" | "vendas" | "pedidos" | "devolucoes" | "interessados"
 const ABAS: [Aba, string][] = [
@@ -164,7 +165,7 @@ export function BrickPage() {
       setTrocando(null)
       toast.success("Aparelho da venda trocado", {
         description: `${antigo.produto} → ${novo.produto}`,
-        action: { label: "Desfazer", onClick: () => void desfazer().then(() => invalidar()) },
+        action: botaoDesfazer(`Aparelho da venda trocado: ${antigo.produto} → ${novo.produto}`, () => void desfazer().then(() => invalidar())),
       })
     } catch (e) {
       toast.error("Não foi possível trocar o aparelho", { description: (e as Error).message })
