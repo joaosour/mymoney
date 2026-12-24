@@ -99,13 +99,13 @@ const valorDaNotificacao = (i: ItemLido) => i.valor.trim() || (i.frase?.match(/R
 /** Compra no crédito não sai da conta: entra na fatura do cartão */
 const ehCompraNoCredito = (i: ItemLido) => /\bcompra\b.*\bcredito\b|\bcartao de credito\b/.test(normalizar(i.meio))
 
-/** O sinal escrito no valor manda; na notificação, o título; sem eles, vale o que a IA viu (cor, seta, "recebido") */
+/** O sinal escrito no valor manda; depois, o título da notificação ou o "recebido" da linha; sem eles, vale a cor (cores.ts) */
 function ehEntrada(i: ItemLido) {
   if (/^\s*\+/.test(i.valor)) return true
   if (/^\s*(R\$\s*)?[-−–]/.test(i.valor)) return false
-  const titulo = i.notificacao ? normalizar(i.meio) : ""
+  const titulo = normalizar(i.meio)
   if (/\b(recebid[oa]|recebeu|estorno|estornad[oa]|reembolso)\b/.test(titulo)) return true
-  if (/\b(enviad[oa]|enviou|compra|saque|realizad[oa]|efetuad[oa])\b/.test(titulo)) return false
+  if (i.notificacao && /\b(enviad[oa]|enviou|compra|saque|realizad[oa]|efetuad[oa])\b/.test(titulo)) return false
   return i.entrada
 }
 

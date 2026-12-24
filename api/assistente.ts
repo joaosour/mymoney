@@ -53,8 +53,8 @@ Um item por movimentação, na ordem da tela, de cima para baixo.
 - hora: "HH:MM" da movimentação, ou "". Não use o relógio do topo do celular.
 - nome: quem recebeu ou pagou, ou a descrição, copiado como aparece.
 - meio: o texto menor do item sem a hora (ex.: "Pix", "Débito", "Transferência recebida"), ou "".
-- valor: copiado como aparece, com os centavos (ex.: "R$ 1.234,56").
-- entrada: true se o dinheiro entrou (sinal +, valor verde, "recebido"); false se saiu.
+- valor: copiado como aparece, com os centavos e com o sinal + ou - se ele estiver escrito (ex.: "R$ 1.234,56", "+ R$ 50,00"). Nunca invente o sinal.
+- entrada: true só se o valor tem sinal +, está em verde ou o texto diz "recebido". Valor branco, preto ou cinza sem sinal é dinheiro que saiu: false, mesmo que seja Pix.
 - notificacao: true se o item é uma notificação do celular (cartão com o ícone do app, um título, uma frase e o horário no canto); false se é linha do extrato.
 Nas notificações, um item por notificação, e muda só isto:
 - dia: "", a não ser que o horário da própria notificação traga o dia (ex.: "Ontem, 17:00" → "Ontem"). Não use a data nem o relógio da tela de bloqueio.
