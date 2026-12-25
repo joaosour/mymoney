@@ -14,6 +14,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { CampoHora, horaValida } from "@/components/CampoHora"
 import { CampoCategoria } from "@/components/campos"
 import { MoneyInput } from "@/components/MoneyInput"
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -362,7 +363,7 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
         await invalidarAcerto()
       }
       await invalidar()
-      toast.success(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, {
+      const aviso = toast.success(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, {
         description: empId ? `${pessoa.trim()} vai devolver: está no Acerto de contas (nível ${nivel})` : undefined,
         action: botaoDesfazer(`${tipo.rotulo}: ${formatarMoeda(valor!)}`, () =>
             void (async () => {
@@ -373,6 +374,7 @@ function FormMovimento({ tipo, especial, contasBanco, entidade, onFechar }: { ti
             })(), `O lançamento será apagado${empId ? ", e o empréstimo sai do Acerto de contas" : ""}.`),
       })
       onFechar()
+      void oferecerBaixa(ids, aviso)
     } catch (e) {
       toast.error("Não foi possível salvar", { description: (e as Error).message })
     } finally {

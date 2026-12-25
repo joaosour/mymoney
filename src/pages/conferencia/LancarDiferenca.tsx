@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { CampoHoraNovo, horaAceita, horaDoForm } from "@/components/CampoHora"
 import { AvisoAntesDoSaldoInicial } from "@/components/AvisoAntesDoSaldoInicial"
 import { MoneyInput } from "@/components/MoneyInput"
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -107,9 +108,10 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
   async function salvar() {
     if (validas.length === 0) return
     setSalvando(true)
+    let ids: string[] = []
     try {
       if (item.tipo === "conta") {
-        await criarLancamentos.mutateAsync({
+        const r = await criarLancamentos.mutateAsync({
           conta: item.conta,
           contas: contas.data ?? [],
           rascunhos: validas.map((l) => l.lancamento ?? {
@@ -130,6 +132,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
             emprestimoCom: l.outra ? l.pessoa.trim() : null,
           }),
         })
+        ids = r.ids
       } else {
         if (!item.cartao) throw new Error("Cartão não encontrado")
         for (const l of validas)
@@ -152,6 +155,7 @@ export function LancarDiferenca({ item, diferenca: inicial, onFechar }: { item: 
         description: fecha ? "A diferença com o banco foi fechada." : `${oQueFalta(falta)}.`,
       })
       onFechar()
+      void oferecerBaixa(ids)
     } catch (e) {
       toast.error("Não foi possível lançar", { description: (e as Error).message })
     } finally {

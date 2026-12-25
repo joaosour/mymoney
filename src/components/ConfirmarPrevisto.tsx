@@ -1,10 +1,11 @@
 // Confirmar um previsto (pagou / recebeu): janela com a data e a hora em que aconteceu, chamada de
 // qualquer lugar com `await perguntarQuandoFoi(item)`. Devolve os campos a gravar, ou null se a
 // pessoa cancelou. <ConfirmarPrevisto /> fica montado uma vez no app (AppLayout).
-import { useState, useSyncExternalStore } from "react"
+import { useMemo, useState, useSyncExternalStore } from "react"
 import { CheckIcon } from "lucide-react"
 
 import { horaAceita, horaDoForm, LinhaHora } from "@/components/CampoHora"
+import { EscolherJaLancado, SugestaoJaLancado, useJaLancados } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -13,6 +14,7 @@ import { dataInicialAoConfirmar } from "@/lib/confirmarData"
 import { dataCurta, ehDataValida, hojeISO } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { formatarHora, temColunaHora } from "@/lib/hora"
+import { podeDarBaixa } from "@/lib/previstoJaLancado"
 import { ehEntrada, nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 
@@ -62,6 +64,9 @@ function Form({ item, onResponder }: { item: Transacao; onResponder: (v: QuandoF
   const entrada = ehEntrada(item.natureza)
   const [data, setData] = useState(() => dataInicialAoConfirmar(item.data))
   const [hora, setHora] = useState(formatarHora(item.hora) ?? "")
+  // Já lançou por fora: dá baixa com aquele lançamento, sem criar outro (responde "cancelou")
+  const jaLancado = useJaLancados(useMemo(() => [item], [item])).get(item.id)
+  const [escolhendo, setEscolhendo] = useState(false)
   const valido = ehDataValida(data) && horaAceita(hora)
   const atalhos: [string, string][] = item.data === hoje ? [] : [["Hoje", hoje], [`Prevista (${dataCurta(item.data)})`, item.data]]
   return (
@@ -80,6 +85,7 @@ function Form({ item, onResponder }: { item: Transacao; onResponder: (v: QuandoF
           {nomeDe(item)} · {formatarMoeda(item.valor)}
         </DialogDescription>
       </DialogHeader>
+      {jaLancado && <SugestaoJaLancado previsto={item} real={jaLancado} onBaixa={() => onResponder(null)} />}
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor="cp-data">{entrada ? "Recebido em" : "Pago em"}</Label>
         <Input id="cp-data" type="date" value={data} onChange={(e) => setData(e.target.value)} className="min-w-0" />
@@ -100,6 +106,12 @@ function Form({ item, onResponder }: { item: Transacao; onResponder: (v: QuandoF
         )}
       </div>
       <LinhaHora id="cp-hora" value={hora} onChange={setHora} data={data} />
+      {podeDarBaixa(item) && (
+        <button type="button" className="justify-self-start text-left text-xs text-primary" onClick={() => setEscolhendo(true)}>
+          Já lancei {entrada ? "este recebimento" : "este pagamento"}: escolher qual é
+        </button>
+      )}
+      {escolhendo && <EscolherJaLancado previsto={item} onFechar={() => setEscolhendo(false)} onBaixa={() => onResponder(null)} />}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onResponder(null)}>
           Cancelar

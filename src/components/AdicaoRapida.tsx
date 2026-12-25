@@ -33,6 +33,7 @@ import { MoneyInput } from "@/components/MoneyInput"
 import { SugestoesDescricao } from "@/components/SugestoesDescricao"
 import { SugestoesCategoria } from "@/components/PerguntaCategoria"
 import { conferirDescricao } from "@/lib/sugestaoCategoria"
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -605,6 +606,9 @@ export function AdicaoRapida({
       const erro = await enviar(x)
       if (erro) falhas.push({ ...x, erro })
     }
+    // Já estava previsto (mesmo com outro nome ou em outra conta)? Pergunta se é para dar baixa nele
+    const novos = itens.filter((x) => x.modo === "conta" && !x.previsto && !falhas.some((f) => f.id === x.id))
+    if (novos.length) void oferecerBaixa(novos.map((x) => x.id))
     const nomes = (l: NaFila[]) => l.map((x) => `${x.dados.descricao.trim()} · ${formatarMoeda(x.dados.valor)}`).join("; ")
     if (falhas.length && (fechando || !montado.current))
       toast.error(falhas.length > 1 ? `${falhas.length} lançamentos não foram salvos` : "Não foi possível salvar", {
@@ -1355,7 +1359,7 @@ export function AdicaoRapida({
                   </span>
                 </span>
                 {x.estado === "erro" && (
-                  <Button size="icon-sm" variant="outline" aria-label="Tentar de novo" onClick={() => void enviar(x)}>
+                  <Button size="icon-sm" variant="outline" aria-label="Tentar de novo" onClick={() => void enviar(x).then((erro) => (!erro && x.modo === "conta" && !x.previsto ? oferecerBaixa([x.id]) : undefined))}>
                     <RotateCcwIcon />
                   </Button>
                 )}

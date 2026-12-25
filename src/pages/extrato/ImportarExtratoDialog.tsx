@@ -25,6 +25,7 @@ import { CampoBanco, CampoCategoriaDaLinha, CampoEntidade, CampoEtiquetas } from
 import { MoneyInput } from "@/components/MoneyInput"
 import { SeletorDoDia } from "@/components/SeletorDoDia"
 import { Badge } from "@/components/ui/badge"
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -232,6 +233,7 @@ function Importador({
             toast.success(`${r.inseridos} movimentos importados`, { description: r.conciliados ? `${r.conciliados} previsto(s) confirmado(s)` : undefined })
             onImportado(conta, incluidos[0].data.slice(0, 7) + "-01")
             onClose()
+            void oferecerBaixa(r.ids)
           } catch (e) {
             toast.error("A importação falhou", { description: (e as Error).message })
           }
@@ -354,6 +356,7 @@ function Importador({
           })
           onImportado(revisao.conta, (leitura.meta.periodo?.inicio ?? incluidos[0].data).slice(0, 7) + "-01")
           onClose()
+          void oferecerBaixa(r.ids)
         } catch (e) {
           toast.error("A importação falhou", { description: (e as Error).message })
         }

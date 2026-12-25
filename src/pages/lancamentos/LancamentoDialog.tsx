@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -482,19 +483,19 @@ function LancamentoForm({
       const unico = paraSalvar.length === 1 && n === 1 ? paraSalvar[0] : null;
       if (unico && unico.natureza === "receita" && unico.entidade === "empresa" && ids[0] && supabase) {
         setTimeout(() => {
-          void perguntar({
+          void oferecerBaixa(ids).then(() => perguntar({
             titulo: "É uma venda do Brick?",
             descricao: `${unico.descricao} · ${formatarMoeda(unico.valor)}. Registrar a venda do aparelho já ligada a esta receita.`,
             sim: "Registrar venda",
             nao: "Não é",
             destaque: "nao",
-          }).then(async (sim) => {
+          })).then(async (sim) => {
             if (!sim) return;
             const { data } = await supabase!.from("transacoes").select("*").eq("id", ids[0]).single();
             if (data) abrirVendaDaTransacao({ ...(data as Transacao), valor: Number((data as Transacao).valor) });
           });
         }, 250);
-      }
+      } else void oferecerBaixa(ids);
     } catch (e) {
       toast.error("Não foi possível salvar", {
         description: (e as Error).message,

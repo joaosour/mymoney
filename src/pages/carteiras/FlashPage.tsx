@@ -18,6 +18,7 @@ import { BancoLogo } from "@/components/BancoLogo"
 import { CampoCategoria } from "@/components/campos"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { MoneyInput } from "@/components/MoneyInput"
+import { oferecerBaixa } from "@/components/JaLancado"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -302,11 +303,12 @@ function CreditoDialog({
     if (valores.premiacao && valores.premiacao !== cfg.creditos.premiacao) onGuardarPremiacao(valores.premiacao)
     const ids = (r.data as { id: string }[]).map((x) => x.id)
     await invalidar()
-    toast.success("Crédito do Flash lançado", {
+    const aviso = toast.success("Crédito do Flash lançado", {
       description: linhas.map((w) => `${w.nome} ${formatarMoeda(valores[w.id])}`).join(" · "),
       action: botaoDesfazer("Crédito do Flash lançado", () => void supabase!.from("transacoes").delete().in("id", ids).then(() => invalidar()), "O crédito lançado será apagado."),
     })
     onFechar()
+    void oferecerBaixa(ids, aviso)
   }
 
   return (

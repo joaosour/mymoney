@@ -521,7 +521,7 @@ export function useImportarExtrato() {
             observacao: null,
           }, m.hora)
         })
-        if (linhas.length) checar(await db().from("transacoes").insert(linhas))
+        const criados = linhas.length ? ((checar(await db().from("transacoes").insert(linhas).select("id")) ?? []) as { id: string }[]) : []
 
         // Conciliação: o previsto vira confirmado com os dados reais do banco
         for (const m of movimentos.filter((x) => x.previstoId)) {
@@ -558,7 +558,7 @@ export function useImportarExtrato() {
               .eq("id", conta.id),
           )
         }
-        return { inseridos: linhas.length, conciliados: movimentos.length - novos.length - juntos.length + juntos.reduce((a, m) => a + m.previstosJuntos!.length, 0) }
+        return { ids: criados.map((t) => t.id), inseridos: linhas.length, conciliados: movimentos.length - novos.length - juntos.length + juntos.reduce((a, m) => a + m.previstosJuntos!.length, 0) }
       } catch (erro) {
         await db().from("importacoes").delete().eq("id", importacao.id)
         throw erro

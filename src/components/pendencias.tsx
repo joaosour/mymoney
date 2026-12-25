@@ -7,6 +7,7 @@ import { useNavigate } from "react-router"
 import { BellOffIcon, BellRingIcon, CalendarClockIcon, CheckIcon, CreditCardIcon, Link2Icon, PencilIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { EscolherJaLancado, SugestaoJaLancado, useJaLancados } from "@/components/JaLancado"
 import { MoneyInput } from "@/components/MoneyInput"
 import { JuntarRecebimentoDialog } from "@/components/RecebimentoJunto"
 import { CaixaSelecao } from "@/components/selecao"
@@ -23,8 +24,9 @@ import { dataCurta, dataLonga, ehDataValida, hojeISO, partesISO, somarDias } fro
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { moverProximosDaSerie, perguntarEscopoDaData } from "@/lib/dataRecorrente"
 import { formatarMoeda } from "@/lib/format"
+import { podeDarBaixa } from "@/lib/previstoJaLancado"
 import { motivoParaNaoJuntar } from "@/lib/recebimentoJunto"
-import { nomeDe } from "@/lib/tipos"
+import { nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { PagarDialog } from "@/pages/faturas/PagamentoFatura"
 import { botaoDesfazer } from "@/lib/botaoDesfazer"
@@ -52,6 +54,10 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
   const [adiando, setAdiando] = useState(false)
   const [pagandoFatura, setPagandoFatura] = useState<Pendencia | null>(null)
   const [aberto, setAberto] = useState<Pendencia | null>(null)
+
+  // O que já parece lançado por fora (ex.: caiu em outra conta): dar baixa em vez de receber de novo
+  const jaLancados = useJaLancados(useMemo(() => itens.flatMap((p) => (p.tipo === "lancamento" ? [p.item] : [])), [itens]))
+  const [ligando, setLigando] = useState<Transacao | null>(null)
 
   const alternar = (chave: string) =>
     setSelecionados((s) => {
@@ -170,6 +176,8 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
                 </span>
               </div>
 
+              {p.tipo === "lancamento" && jaLancados.has(p.item.id) && <SugestaoJaLancado previsto={p.item} real={jaLancados.get(p.item.id)!} />}
+
               {editandoValor === p.chave ? (
                 <div className="flex items-center gap-1.5">
                   <div className="min-w-0 flex-1">
@@ -187,6 +195,11 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
                   <Button size="sm" className="h-7" onClick={() => void confirmar(p)}>
                     <CheckIcon /> {p.tipo === "fatura" ? "Pagar" : p.entrada ? "Recebi" : "Paguei"}
                   </Button>
+                  {p.tipo === "lancamento" && podeDarBaixa(p.item) && (
+                    <Button size="sm" variant="outline" className="h-7" onClick={() => setLigando(p.item)}>
+                      <Link2Icon /> Já lancei
+                    </Button>
+                  )}
                   {p.tipo === "lancamento" ? (
                     <Button
                       size="sm"
@@ -281,6 +294,7 @@ export function ListaPendencias({ itens, compacta, silenciadas }: { itens: Pende
         }}
       />
 
+      {ligando && <EscolherJaLancado previsto={ligando} onFechar={() => setLigando(null)} />}
       {juntando && (
         <JuntarRecebimentoDialog
           itens={lancamentosMarcados}
