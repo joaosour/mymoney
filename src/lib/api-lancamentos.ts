@@ -18,6 +18,7 @@ import { excluirComBrick } from "@/components/ExclusaoBrick"
 import { gravarCache, lerCache } from "@/lib/cacheLocal"
 import { comHora, compararCronologico, horaAgora } from "@/lib/hora"
 import { valorComSinal } from "@/lib/api-extrato"
+import type { EscopoExclusao } from "@/lib/exclusaoSerie"
 import { ehTransferencia, type Conta, type Entidade, type FaturaResumo, type Transacao } from "@/lib/tipos"
 
 function db() {
@@ -337,7 +338,7 @@ export function useAtualizarLancamento() {
 export function useExcluirLancamento() {
   const invalidar = useInvalidar()
   return useMutation({
-    mutationFn: async ({ item, escopo }: { item: Transacao; escopo: Escopo }) => {
+    mutationFn: async ({ item, escopo }: { item: Transacao; escopo: EscopoExclusao }) => {
       if (escopo === "este" || !item.recorrencia_id) {
         // Pagamento de fatura que trouxe transferências/empréstimos: pergunta se vão junto
         if (item.natureza === "pagamento_fatura" && item.fatura_paga_id) {
@@ -378,24 +379,26 @@ export function useExcluirLancamento() {
         await atualizarQuitacaoDe([item])
         return 1
       }
-      const serie = checar(
-        await db().from("transacoes").select("id, emprestimo_id, emprestimo_papel").eq("recorrencia_id", item.recorrencia_id).gte("data", item.data),
-      ) as { id: string; emprestimo_id: string | null; emprestimo_papel: string | null }[]
+      const base = db().from("transacoes").select("id, data, valor, natureza, status, conta_id, emprestimo_id, emprestimo_papel").eq("recorrencia_id", item.recorrencia_id)
+      const serie = checar(await (escopo === "todos" ? base : base.gte("data", item.data))) as (Pick<Transacao, "id" | "data" | "natureza" | "status" | "conta_id"> & {
+        valor: number | string
+        emprestimo_id: string | null
+        emprestimo_papel: string | null
+      })[]
       let apagadas = 0
       await excluirComBrick(
         serie.map((t) => t.id),
         async () => {
-          const rows = checar(
-            await db()
-              .from("transacoes")
-              .delete()
-              .eq("recorrencia_id", item.recorrencia_id!)
-              .gte("data", item.data)
-              .select("id"),
-          )
+          const apagar = db().from("transacoes").delete().eq("recorrencia_id", item.recorrencia_id!)
+          const rows = checar(await (escopo === "todos" ? apagar : apagar.gte("data", item.data)).select("id"))
           apagadas = rows?.length ?? 0
         },
       )
+      // Os que já estavam confirmados: oferece tirar do saldo informado do banco, uma vez por conta
+      const deltas = new Map<string, number>()
+      for (const t of serie)
+        if (t.status === "pago" && t.conta_id && t.data <= hojeISO()) deltas.set(t.conta_id, (deltas.get(t.conta_id) ?? 0) - valorComSinal(t.natureza, Number(t.valor)))
+      for (const [contaId, delta] of deltas) avisarLancado({ tipo: "conta", contaId, delta, descricao: `Excluído: ${item.apelido || item.descricao}` })
       avisarEmprestimosApagados(await apagarEmprestimosSemOrigem(serie.filter((t) => t.emprestimo_papel === "origem").map((t) => t.emprestimo_id)))
       return apagadas
     },

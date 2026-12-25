@@ -12,16 +12,7 @@ import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 import { BancoLogo } from "@/components/BancoLogo"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { ExcluirRegistro } from "@/components/ExcluirRegistro"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -29,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import {
   useAtualizarTransacao,
   useCartoes,
-  useExcluirTransacao,
   useFatura,
   useItensFatura,
   useMoverParaFatura,
@@ -289,7 +279,6 @@ function FaturasDoCartao({
   }, [itens.data])
   const atualizar = useAtualizarTransacao()
   const mover = useMoverParaFatura()
-  const excluir = useExcluirTransacao()
 
   const [compraAberta, setCompraAberta] = useState(false)
   const [editandoCartao, setEditandoCartao] = useState(false)
@@ -650,31 +639,7 @@ function FaturasDoCartao({
         onFechar={() => setEditandoVencimento(false)}
       />
 
-      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir “{excluindo?.descricao}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {excluindo?.parcela_numero
-                ? "Só esta parcela será excluída; as outras parcelas continuam nas suas faturas."
-                : "A compra sai da fatura. O registro fica no histórico de alterações."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (excluindo) void executar(excluir.mutateAsync(excluindo.id), "Compra excluída")
-                if (detalhe?.item.id === excluindo?.id) setDetalhe(null)
-                setExcluindo(null)
-              }}
-            >
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ExcluirRegistro item={excluindo} onFechar={() => setExcluindo(null)} onConfirmar={(t) => detalhe?.item.id === t.id && setDetalhe(null)} />
     </>
   )
 }

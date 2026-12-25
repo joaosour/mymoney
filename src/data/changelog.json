@@ -1,17 +1,28 @@
 [
   {
     "hash": "",
-    "data": "2026-12-24",
-    "titulo": "Print do extrato: entrou ou saiu pela cor do valor",
+    "data": "2026-12-25",
+    "titulo": "Excluir lançamento recorrente pergunta: só este ou toda a recorrência",
     "itens": [
-      "O app mede a cor de cada valor nos pixels do print: verde é entrada, sem cor é saída",
-      "Antes a IA chutava \"entrada\" em Pix enviado quando o print não tinha nenhum verde",
-      "Sinal de + ou \"recebido\" escritos valem mais que a cor; se a tela não segue esse desenho, fica a leitura da IA",
-      "A IA passa a copiar o sinal do valor"
+      "Em qualquer tela: só este (os outros meses continuam), este e os próximos, ou toda a recorrência",
+      "Mostra quantos lançamentos saem e avisa quando inclui os que já aconteceram",
+      "O excluído deixa de contar no saldo e nas previsões, com opção de desfazer",
+      "Antes só a tela Lançamentos perguntava; as outras excluíam só um, sem dar a escolha"
     ]
   },
   {
-    "hash": "04ab162",
+    "hash": "4b98f4e",
+    "data": "2026-12-25",
+    "titulo": "Excluir lançamento recorrente pergunta: só este ou toda a recorrência",
+    "itens": [
+      "Em qualquer tela: só este (os outros meses continuam), este e os próximos, ou toda a recorrência",
+      "Mostra quantos lançamentos saem e avisa quando inclui os que já aconteceram",
+      "O excluído deixa de contar no saldo e nas previsões, com opção de desfazer",
+      "Antes só a tela Lançamentos perguntava; as outras excluíam só um, sem dar a escolha"
+    ]
+  },
+  {
+    "hash": "79ae86c",
     "data": "2026-12-24",
     "titulo": "Print do extrato: entrou ou saiu pela cor do valor",
     "itens": [

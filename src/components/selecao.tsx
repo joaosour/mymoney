@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { avisarComDesfazer, marcoSeguro, recarregarTudo } from "@/lib/desfazer"
 import { ehCancelamento, excluirComBrick } from "@/components/ExclusaoBrick"
+import { ExcluirRegistro } from "@/components/ExcluirRegistro"
 
 import { AdiarDialog } from "@/components/AdiarDialog"
 import { ChipsCategoria } from "@/components/ChipsCategoria"
@@ -183,6 +184,8 @@ export function BarraSelecao({
   if (!selecao.ativo) return null
   const selecionados = itens.filter((t) => selecao.ids.has(t.id))
   const n = selecionados.length
+  // Um só, e recorrente: pergunta se é só este ou toda a recorrência
+  const soUmRecorrente = n === 1 && !!selecionados[0].recorrencia_id
   // Soma com sinal: entradas (e estornos) somam, saídas subtraem
   const soma = selecionados.reduce((a, t) => a + (ehEntrada(t.natureza) || t.natureza === "estorno" ? t.valor : -t.valor), 0)
   const todos = n > 0 && n === todosIds.length
@@ -295,7 +298,8 @@ export function BarraSelecao({
         />
       )}
 
-      <Dialog open={confirmarExcluir} onOpenChange={setConfirmarExcluir}>
+      <ExcluirRegistro item={confirmarExcluir && soUmRecorrente ? selecionados[0] : null} onFechar={() => setConfirmarExcluir(false)} onExcluido={() => selecao.sair()} />
+      <Dialog open={confirmarExcluir && !soUmRecorrente} onOpenChange={setConfirmarExcluir}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Excluir {n} registro{n === 1 ? "" : "s"}?</DialogTitle>
@@ -303,6 +307,7 @@ export function BarraSelecao({
               {selecionados.some((t) => t.parcela_numero)
                 ? "Parcelas selecionadas saem só daquela fatura; as outras parcelas continuam."
                 : "Eles saem das listas."}{" "}
+              {selecionados.some((t) => t.recorrencia_id) && "Dos recorrentes, saem só os selecionados; os outros meses continuam. "}
               Logo depois dá para desfazer, e tudo fica no histórico (Atividade recente).
             </DialogDescription>
           </DialogHeader>

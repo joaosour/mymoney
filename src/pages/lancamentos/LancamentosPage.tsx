@@ -24,23 +24,13 @@ import {
 import { toast } from "sonner"
 import { aoVoltarParaPrevisto } from "@/lib/confirmarData"
 
-import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
 import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { useCartoes } from "@/lib/api"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { ExcluirRegistro } from "@/components/ExcluirRegistro"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -56,10 +46,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useAtualizarLancamento,
   useContas,
-  useExcluirLancamento,
   useFaturasAPagar,
   useLancamentos,
-  type Escopo,
   type FaturaAPagar,
 } from "@/lib/api-lancamentos"
 import { dataLonga, hojeISO, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
@@ -75,7 +63,6 @@ import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/component
 import { DetalheLancamento } from "./DetalheLancamento"
 import { LancamentoDialog } from "./LancamentoDialog"
 import { PagarFaturaDialog } from "./PagarFaturaDialog"
-import { ehCancelamento } from "@/components/ExclusaoBrick"
 import { Deslizavel } from "@/components/Deslizavel"
 import { useAcoesDeslize } from "@/components/AcoesDeslize"
 import { AdiarDialog } from "@/components/AdiarDialog"
@@ -131,7 +118,6 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   const lancamentos = useLancamentos(mes, fimDoMes, contaId)
   const faturas = useFaturasAPagar(mes, fimDoMes)
   const atualizar = useAtualizarLancamento()
-  const excluir = useExcluirLancamento()
 
   const [dialogAberto, setDialogAberto] = useState(false)
   const [detalhe, setDetalhe] = useState<{ item: Transacao; editar: boolean } | null>(null)
@@ -141,13 +127,11 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
   // Deslizar um registro: ações de cada lado em Configurações → Deslizar registros
   const deslize = useAcoesDeslize("lancamentos", {
     onExcluir: (t) => {
-      setEscopoExclusao("este")
       setExcluindo(t)
     },
     onEditar: (t) => setDetalhe({ item: t, editar: true }),
     onSituacao: (t) => void alternarStatus(t),
   })
-  const [escopoExclusao, setEscopoExclusao] = useState<Escopo>("este")
   const [pagando, setPagando] = useState<FaturaAPagar | null>(null)
 
   const movimentos = useMemo(() => {
@@ -394,7 +378,6 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
                         onEditar={() => setDetalhe({ item: m.item, editar: true })}
                         onAdiar={() => setAdiando(m.item)}
                         onExcluir={() => {
-                          setEscopoExclusao("este")
                           setExcluindo(m.item)
                         }}
                         deslizar={selecao.ativo ? undefined : deslize.propsDaLinha(m.item)}
@@ -428,7 +411,6 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
           editarAoAbrir={detalhe.editar}
           onFechar={() => setDetalhe(null)}
           onExcluir={(item) => {
-            setEscopoExclusao("este")
             setExcluindo(item)
           }}
         />
@@ -436,57 +418,7 @@ function LancamentosDasContas({ contas }: { contas: Conta[] }) {
 
       <PagarFaturaDialog fatura={pagando} conta={conta} onClose={() => setPagando(null)} />
 
-      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir “{excluindo?.descricao}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {excluindo?.recorrencia_id
-                ? "Este lançamento faz parte de uma recorrência."
-                : "O lançamento sai da conta. O registro fica no histórico de alterações."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {excluindo?.recorrencia_id && (
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={escopoExclusao}
-              onValueChange={(v) => v && setEscopoExclusao(v as Escopo)}
-              className="w-full"
-            >
-              <ToggleGroupItem value="este" className="flex-1">
-                Só este
-              </ToggleGroupItem>
-              <ToggleGroupItem value="seguintes" className="flex-1">
-                Este e os próximos
-              </ToggleGroupItem>
-            </ToggleGroup>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (excluindo) {
-                  if (detalhe?.item.id === excluindo.id) setDetalhe(null)
-                  const alvo = excluindo
-                  const escopoAlvo = escopoExclusao
-                  void marcoSeguro()
-                    .then((marco) =>
-                      excluir
-                        .mutateAsync({ item: alvo, escopo: escopoAlvo })
-                        .then((n) => avisarComDesfazer(n > 1 ? `${n} lançamentos excluídos` : "Lançamento excluído", marco)),
-                    )
-                    .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
-                }
-                setExcluindo(null)
-              }}
-            >
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ExcluirRegistro item={excluindo} onFechar={() => setExcluindo(null)} onConfirmar={(t) => detalhe?.item.id === t.id && setDetalhe(null)} />
     </>
   )
 }

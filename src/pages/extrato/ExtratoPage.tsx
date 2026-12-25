@@ -16,7 +16,6 @@ import {
   TagIcon,
   UploadIcon,
 } from "lucide-react"
-import { toast } from "sonner"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { supabase } from "@/lib/supabase"
@@ -24,16 +23,7 @@ import { MesNavegador } from "@/components/MesNavegador"
 import { contaSalva, salvarConta, SeletorConta } from "@/components/SeletorConta"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { DESCRICOES } from "@/navigation"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { ExcluirRegistro } from "@/components/ExcluirRegistro"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -42,7 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCartoes } from "@/lib/api"
 import { useConfiguracoes } from "@/lib/api-extrato"
-import { useContas, useExcluirLancamento, useLancamentos } from "@/lib/api-lancamentos"
+import { useContas, useLancamentos } from "@/lib/api-lancamentos"
 import { dataLonga, ehDataValida, hojeISO, nomeCompetencia, nomeMes, primeiroDiaDoMes, somarDias, somarMeses } from "@/lib/datas"
 import { combinaBusca } from "@/lib/buscaValor"
 import { formatarMoeda } from "@/lib/format"
@@ -74,7 +64,6 @@ import { diferenca, useConferencia } from "@/lib/conferencia"
 import { BadgeCheckIcon, LandmarkIcon } from "lucide-react"
 import { gravarPreferencia } from "@/lib/preferencias"
 import { compararRecentes, formatarHora } from "@/lib/hora"
-import { ehCancelamento } from "@/components/ExclusaoBrick"
 
 type Tipo = "todos" | "entradas" | "saidas" | "transferencias" | "faturas"
 type Periodo = "mes" | "ano" | "tudo"
@@ -147,7 +136,6 @@ function Extrato({ contas }: { contas: Conta[] }) {
     },
   })
 
-  const excluir = useExcluirLancamento()
 
   const setContaId = (id: string | null) => {
     setContaIdEstado(id)
@@ -653,32 +641,7 @@ function Extrato({ contas }: { contas: Conta[] }) {
 
       {deslize.dialogos}
 
-      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir “{excluindo && nomeDe(excluindo)}”?</AlertDialogTitle>
-            <AlertDialogDescription>O movimento sai da conta. O registro fica no histórico de alterações.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (excluindo) {
-                  if (detalhe?.id === excluindo.id) setDetalhe(null)
-                  excluir
-                    .mutateAsync({ item: excluindo, escopo: "este" })
-                    .then(() => toast.success("Movimento excluído"))
-                    .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
-                }
-                setExcluindo(null)
-              }}
-            >
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ExcluirRegistro item={excluindo} onFechar={() => setExcluindo(null)} onConfirmar={(t) => detalhe?.id === t.id && setDetalhe(null)} />
     </>
   )
 }

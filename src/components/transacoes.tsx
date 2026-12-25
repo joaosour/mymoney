@@ -4,36 +4,24 @@ import { formatarHora } from "@/lib/hora"
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { ArrowLeftIcon, CreditCardIcon, InfoIcon, Link2Icon, RepeatIcon, TagIcon, TagsIcon, ReceiptTextIcon } from "lucide-react"
-import { toast } from "sonner"
 
-import { avisarComDesfazer, marcoSeguro } from "@/lib/desfazer"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { CategoriaDialog } from "@/components/AcoesRapidasRegistro"
 import { Deslizavel } from "@/components/Deslizavel"
 import { BarraSelecao, CaixaSelecao, MenuSelecao, useSelecao } from "@/components/selecao"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { ExcluirRegistro } from "@/components/ExcluirRegistro"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useCartoes, useExcluirTransacao, useRaizesDeCategoria } from "@/lib/api"
-import { useContas, useExcluirLancamento } from "@/lib/api-lancamentos"
+import { useCartoes, useRaizesDeCategoria } from "@/lib/api"
+import { useContas } from "@/lib/api-lancamentos"
 import { dataEfetiva, ehIphone, useFaturaDaTransacao } from "@/lib/api-movimentos"
 import { dataLonga, nomeMes } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { ehEntrada, ehTransferencia, nomeDe, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { LogoTransacao } from "@/lib/logos"
-import { ehCancelamento } from "@/components/ExclusaoBrick"
 // As telas de detalhe só carregam quando alguém toca numa transação (o Início abre mais leve)
 const DetalheItemFatura = lazy(() => import("@/pages/faturas/DetalheItemFatura").then((m) => ({ default: m.DetalheItemFatura })))
 const DetalheLancamento = lazy(() => import("@/pages/lancamentos/DetalheLancamento").then((m) => ({ default: m.DetalheLancamento })))
@@ -191,46 +179,9 @@ export function DetalheTransacao({ item, onFechar }: { item: Transacao; onFechar
   const cartoes = useCartoes()
   const contas = useContas()
   const fatura = useFaturaDaTransacao(item.cartao_id && !item.fatura ? item.fatura_id : null)
-  const excluirCompra = useExcluirTransacao()
-  const excluirLancamento = useExcluirLancamento()
   const [excluindo, setExcluindo] = useState<Transacao | null>(null)
 
-  const confirmacao = (
-    <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Excluir “{excluindo ? nomeDe(excluindo) : ""}”?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {excluindo?.parcela_numero
-              ? "Só esta parcela será excluída; as outras continuam nas suas faturas."
-              : excluindo?.recorrencia_id
-                ? "Só este mês será excluído; os outros da recorrência continuam."
-                : "O registro sai da lista. Ele fica guardado no histórico de alterações."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => {
-              const alvo = excluindo
-              setExcluindo(null)
-              if (!alvo) return
-              void marcoSeguro()
-                .then(async (marco) => {
-                  await (alvo.cartao_id ? excluirCompra.mutateAsync(alvo.id) : excluirLancamento.mutateAsync({ item: alvo, escopo: "este" }))
-                  avisarComDesfazer("Excluído", marco)
-                  onFechar()
-                })
-                .catch((e: Error) => !ehCancelamento(e) && toast.error("Não foi possível excluir", { description: e.message }))
-            }}
-          >
-            Excluir
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
+  const confirmacao = <ExcluirRegistro item={excluindo} onFechar={() => setExcluindo(null)} onExcluido={onFechar} />
 
   if (item.cartao_id) {
     const cartao = cartoes.data?.find((c) => c.id === item.cartao_id)
