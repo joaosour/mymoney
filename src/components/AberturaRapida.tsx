@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { guardarRascunhoRapida, ouvirReabrirRapida, type RascunhoRapida } from "@/lib/rascunhoRapida"
 import { formAtual, formParaRetomar, pegarFormParaRetomar } from "@/lib/sessaoApp"
 
@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { useCartoes, useCategorias } from "@/lib/api"
 import { abrirAviso, buscarAviso, pareceMinhaConta } from "@/lib/avisosBanco"
+import { abrirTransferencia, lerTransferencia, ouvirTransferencia } from "@/lib/transferenciaAviso"
 import { useConfiguracoes, type ConfigAdicaoRapida } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { definirAbertura } from "@/lib/abertura"
@@ -27,6 +28,8 @@ const cfgGuardada = lerCache<{ adicaoRapida?: ConfigAdicaoRapida }>("configuraco
 const abreSempre = cfgGuardada?.quando !== "local" && cfgGuardada?.abrir !== "nao"
 if (abreSempre) void carregarFormulario()
 const AdicaoRapida = lazy(() => carregarFormulario().then((m) => ({ default: m.AdicaoRapida })))
+
+const TransferenciaAviso = lazy(() => import("@/components/TransferenciaAviso").then((m) => ({ default: m.TransferenciaAviso })))
 
 /** O formulário vai abrir junto com o app? Resolve quando ele já pode ser desenhado (main.tsx espera
  *  um instante por isto, para a tela e o formulário entrarem juntos e não um depois do outro) */
@@ -128,7 +131,7 @@ export function AberturaRapida() {
       .then((a) => {
         if (a?.situacao === "novo") {
           definirAbertura("rapida-aberta")
-          if (pareceMinhaConta(a, config.data.titular)) toast.warning("Parece transferência entre as suas contas", { description: "Para não contar como gasto ou receita, lance em Lançamentos → Transferência", duration: 10_000 })
+          if (pareceMinhaConta(a, config.data.titular)) return abrirTransferencia(a)
           return abrirAviso(a, contas.data, cartoes.data, config.data.adicaoRapida)
         }
         definirAbertura("livre")
@@ -140,6 +143,9 @@ export function AberturaRapida() {
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avisoNaTela, config.data, contas.data, cartoes.data])
+
+  // Pix entre as suas contas (daqui, da lista de avisos ou da adição rápida)
+  const transferencia = useSyncExternalStore(ouvirTransferencia, lerTransferencia)
 
   const cfg = config.data?.adicaoRapida
   const porLocal = abrePorLocal(cfg)
@@ -231,6 +237,19 @@ export function AberturaRapida() {
   )
   // Já baixado: desenha direto (o lazy faria o formulário entrar um tempo depois da tela)
   const [Formulario] = useState<{ C: Formulario | typeof AdicaoRapida }>(() => ({ C: baixado ?? AdicaoRapida }))
+  if (transferencia)
+    return (
+      <Suspense fallback={null}>
+        <TransferenciaAviso
+          key={transferencia.id}
+          aviso={transferencia}
+          onFechar={() => {
+            abrirTransferencia(null)
+            definirAbertura("livre")
+          }}
+        />
+      </Suspense>
+    )
   if (!pronto || !aberto) return null
   const modo = pedidoUrl ?? (porLocal ? (cfg!.modoLocal ?? "conta") : cfg!.abrir === "cartao" ? "cartao" : "conta")
   return (

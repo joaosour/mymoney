@@ -151,6 +151,12 @@ export async function marcarLancado(id: string, transacaoId: string) {
   if (r.error) throw new Error(r.error.message)
 }
 
+/** Desfez o lançamento: os avisos voltam para a lista */
+export async function voltarAvisos(ids: string[]) {
+  const r = await supabase!.from("avisos_banco").update({ situacao: "novo", transacao_id: null }).in("id", ids)
+  if (r.error) throw new Error(r.error.message)
+}
+
 /** Abre a adição rápida na revisão, com o que o aviso diz */
 export function abrirAviso(a: AvisoBanco, contas: Conta[], cartoes: Cartao[], cfg: ConfigAdicaoRapida = ADICAO_RAPIDA_PADRAO) {
   const { modo, form } = formularioDoAviso(a, contas, cartoes)

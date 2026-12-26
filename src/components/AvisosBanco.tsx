@@ -13,6 +13,7 @@ import { abrirAviso, descricaoDoAviso, pareceMinhaConta, quandoFoi, useAvisosBan
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
+import { abrirTransferencia } from "@/lib/transferenciaAviso"
 import { cn } from "@/lib/utils"
 
 const quando = (iso: string) => {
@@ -55,7 +56,7 @@ export function ListaAvisosBanco() {
               <button
                 type="button"
                 disabled={!contas.data || !cartoes.data}
-                onClick={() => abrirAviso(a, contas.data!, cartoes.data!, config.data?.adicaoRapida)}
+                onClick={() => (pareceMinhaConta(a, config.data?.titular) ? abrirTransferencia(a) : abrirAviso(a, contas.data!, cartoes.data!, config.data?.adicaoRapida))}
                 className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 text-left active:bg-muted/50"
               >
                 <Icone className={cn("size-4 shrink-0", a.entrada ? "text-emerald-400" : "text-rose-400")} />
@@ -66,7 +67,7 @@ export function ListaAvisosBanco() {
                     {quando(a.recebido_em)}
                   </span>
                   {pareceMinhaConta(a, config.data?.titular) ? (
-                    <span className="block text-xs text-amber-300">Parece transferência entre as suas contas: lance em Lançamentos → Transferência</span>
+                    <span className="block text-xs text-sky-300">Entre as suas contas: entra como transferência</span>
                   ) : (
                     a.jaLancado && <span className="block text-xs text-amber-300">Já há um lançamento com este valor perto deste dia</span>
                   )}

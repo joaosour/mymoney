@@ -2,13 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-26",
-    "titulo": "Avisos do banco: notificação de Pix ou compra vira lançamento preenchido",
+    "titulo": "Avisos do banco: Pix entre as suas contas entra como transferência",
     "itens": [
-      "Com um atalho do iPhone (iOS 27), o aviso do banco chega ao MyMoney, que manda uma notificação; ao tocar, o lançamento abre preenchido para conferir e salvar. Os que não foram tocados ficam em Pendências, para lançar ou descartar. Chave e passo a passo em Mais → Notificações."
+      "O aviso de Pix entre contas próprias abre uma revisão com a conta de saída e a de entrada: aparece no extrato das duas e não conta como gasto nem receita. Junta o aviso do outro banco, reconhece a transferência já lançada, importada de um lado só ou prevista, e dá para trocar entre transferência e despesa/receita."
     ]
   },
   {
-    "hash": "a40b338",
+    "hash": "e2a7de3",
+    "data": "2026-12-26",
+    "titulo": "Avisos do banco: Pix entre as suas contas entra como transferência",
+    "itens": [
+      "O aviso de Pix entre contas próprias abre uma revisão com a conta de saída e a de entrada: aparece no extrato das duas e não conta como gasto nem receita. Junta o aviso do outro banco, reconhece a transferência já lançada, importada de um lado só ou prevista, e dá para trocar entre transferência e despesa/receita."
+    ]
+  },
+  {
+    "hash": "b53020e",
     "data": "2026-12-26",
     "titulo": "Avisos do banco: notificação de Pix ou compra vira lançamento preenchido",
     "itens": [

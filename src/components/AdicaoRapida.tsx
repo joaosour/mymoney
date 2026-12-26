@@ -46,7 +46,8 @@ import { formatarMoeda } from "@/lib/format"
 import { lerFila, mudarFila, ouvirFila, type FormRapido as Form, type ModoRapido, type NaFila } from "@/lib/filaRapida"
 import type { LeituraDaFrase } from "@/lib/frase"
 import type { CamposDaFrase } from "@/lib/fraseNoFormulario"
-import { marcarLancado } from "@/lib/avisosBanco"
+import { buscarAviso, marcarLancado } from "@/lib/avisosBanco"
+import { abrirTransferencia } from "@/lib/transferenciaAviso"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Cartao, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -461,6 +462,18 @@ export function AdicaoRapida({
     focarPasso()
   }
   /** Terminou um campo aberto à parte: volta para a etapa ou, pela frase, vai ao que ainda falta nela */
+  /** O nome no aviso não era reconhecido como seu, mas o dinheiro só trocou de conta */
+  async function irParaTransferencia() {
+    try {
+      const a = await buscarAviso(aviso!)
+      if (!a) return
+      onFechar()
+      abrirTransferencia(a)
+    } catch (e) {
+      toast.error("Não foi possível abrir a transferência", { description: (e as Error).message })
+    }
+  }
+
   function fecharAvulso() {
     if (!frase) return irParaAvulso(null)
     const { posicao } = frase
@@ -982,6 +995,11 @@ export function AdicaoRapida({
             {faltam.length > 0 && <FaltaDizer faltam={faltam} onDizer={() => irParaAvulso(faltam[0])} />}
             {categoriaQueFalta}
             {frase?.aviso && !confirmando && <AvisoDaFrase aviso={frase.aviso} onAbrir={() => (frase.aviso === "venda" ? (onFechar(), navigate("/brick")) : setCompleto(true))} />}
+            {aviso && modo === "conta" && (
+              <button type="button" data-sem-teclado onClick={() => void irParaTransferencia()} className="flex min-h-8 items-center justify-center text-xs text-sky-200">
+                É entre as minhas contas: lançar como transferência
+              </button>
+            )}
             {confirmando ? (
               <p className="text-center text-xs text-muted-foreground">Confira e toque em Salvar</p>
             ) : (
