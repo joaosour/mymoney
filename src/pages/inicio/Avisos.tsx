@@ -91,23 +91,22 @@ export function AvisosInicio({
           onClick={() => irPara(a.data)}
         >
           Faltam <strong className="text-rose-300 tabular-nums">{formatarMoeda(a.falta)}</strong> da parte {NOME_USO[u]}
-          {r.menor.saldo < -a.falta - 0.005 && (
-            <>
-              {" "}
-              (chega a <span className="tabular-nums">{formatarMoeda(r.menor.saldo)}</span> em {dataCurta(r.menor.data)})
-            </>
-          )}
           .{" "}
           {/* Dá para o outro banco cobrir? (só vale com os dois bancos à vista) */}
           {modo === "tudo" &&
             (sobra.menor.saldo > 0.005 ? (
               <>
                 O {sobra.banco.nome} tem sobra de até <span className="tabular-nums">{formatarMoeda(sobra.menor.saldo)}</span>
-                {sobra.menor.saldo >= a.falta ? " e cobre." : ", mas não cobre tudo."}
+                {sobra.menor.saldo >= a.falta ? ` e cobre o dia ${dataCurta(a.data)}.` : ", mas não cobre tudo."}
               </>
             ) : (
               <>O {sobra.banco.nome} também não tem sobra.</>
             ))}
+          {r.menor.saldo < -a.falta - 0.005 && (
+            <span className="mt-0.5 block">
+              Pior dia: {dataCurta(r.menor.data)}, faltam <span className="text-rose-300 tabular-nums">{formatarMoeda(-r.menor.saldo)}</span>.
+            </span>
+          )}
           {r.comVendas && (
             <span className={cn("mt-0.5 block", r.comVendas.cobre ? "text-emerald-300" : "text-amber-300")}>
               {r.comVendas.cobre ? "Com as vendas previstas, cobre." : "Mesmo com as vendas previstas, ainda falta."}

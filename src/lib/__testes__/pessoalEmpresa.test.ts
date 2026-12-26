@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { movimentosDe } from "@/lib/projecao"
-import { partesDe, simular } from "@/lib/pessoalEmpresa"
+import { faltasDoBanco, partesDe, simular } from "@/lib/pessoalEmpresa"
 import type { FaturaAPagar } from "@/lib/api-lancamentos"
 import type { Conta, Transacao } from "@/lib/tipos"
 
@@ -105,5 +105,34 @@ describe("Pessoal × Empresa", () => {
     expect(d.repasses).toEqual([])
     expect(d.alertas).toEqual([])
     expect(d.saldo).toEqual({ pessoal: 700, empresa: 1800 })
+  })
+})
+
+describe("Primeiro dia que falta × pior dia", () => {
+  // Banco com 1.000; um previsto atrasado de 100; uma fatura que falta por pouco e outras maiores depois
+  const atrasado = { ...lanc("nu", "2026-12-20", 100, "despesa"), id: "atrasado" } as Transacao
+  const depois = [lanc("nu", "2027-01-05", 800, "receita"), lanc("nu", "2027-01-10", 1000, "despesa"), lanc("nu", "2027-01-20", 700, "despesa")]
+  const dias = (lista: Transacao[], fim: string) => simular(movimentosDe(lista, [fatura("2026-12-28", 920, 0)], () => "nu"), bancos, "2026-12-26", fim, true, [])
+
+  it("cada valor vem com a data do seu próprio dia", () => {
+    expect(faltasDoBanco(dias([atrasado, ...depois], "2027-01-31"), "pessoal")).toEqual({
+      primeira: { data: "2026-12-28", falta: 20 },
+      pior: { data: "2027-01-20", falta: 920 },
+    })
+  })
+
+  it("excluir o previsto atrasado melhora todos os dias no valor dele: some a primeira falta e aparece a seguinte, menor que antes", () => {
+    const antes = dias([atrasado, ...depois], "2027-01-31")
+    const sem = dias(depois, "2027-01-31")
+    sem.forEach((d, i) => expect(d.saldo.pessoal - antes[i].saldo.pessoal).toBeCloseTo(100, 2))
+    expect(faltasDoBanco(sem, "pessoal")).toEqual({
+      primeira: { data: "2027-01-10", falta: 120 },
+      pior: { data: "2027-01-20", falta: 820 },
+    })
+  })
+
+  it("sem falta no período não há nada a mostrar; com um só dia ruim, não repete como pior", () => {
+    expect(faltasDoBanco(dias(depois, "2026-12-31"), "pessoal")).toBeNull()
+    expect(faltasDoBanco(dias([atrasado], "2026-12-31"), "pessoal")).toEqual({ primeira: { data: "2026-12-28", falta: 20 }, pior: null })
   })
 })

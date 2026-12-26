@@ -352,6 +352,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "Contas do Flash ficam fora do Todas da Projeção, com botão para incluir",
       "Aba Pessoal × Empresa: banco pessoal e banco da empresa lado a lado, dia a dia; fatura dividida em parte pessoal e parte da empresa, com o repasse entre os bancos no dia; alerta no dia em que um banco não dá conta (quanto falta, por quê, se o outro banco cobre)",
       "Simulações compartilhadas entre as abas da Projeção: aparelhos marcados (estoque, troca, a caminho, com data e botão Sugerir) e entradas avulsas",
+      "Aviso “não dá conta” (Início e Pessoal × Empresa): mostra o primeiro dia em que falta dinheiro com o valor daquele dia e, separado, o pior dia do período",
       "Pessoal × Empresa: botão Registrar repasse no dia; tela de revisão (de onde, para onde, valor editável, data e por quê) e só grava ao confirmar, como transferência prevista com etiqueta repasse; repasse registrado não conta duas vezes na projeção",
       "Notificação de alerta de banco: quando um banco não vai dar conta da sua parte, avisa 3 dias antes às 09:00 (dias e hora ajustáveis em Notificações); atualiza ou apaga sozinho se o problema mudar",
       "Vendas previstas (simulações da Projeção) ficam salvas e valem nos outros aparelhos; aparelho vendido sai sozinho, item de pedido que chegou vira o aparelho do estoque; botão Limpar e aviso de data passada; o aviso do Início diz se as vendas previstas cobrem a falta",

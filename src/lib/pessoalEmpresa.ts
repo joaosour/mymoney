@@ -154,6 +154,19 @@ export function simular(movs: Movimento[], banco: Record<Uso, Conta>, hoje: stri
 }
 
 
+export type Falta = { data: string; falta: number }
+/**
+ * Quando falta dinheiro no banco: o primeiro dia e o pior dia do período. São coisas diferentes: a
+ * falta do primeiro dia pode ser pequena e crescer depois. `pior` é null quando não passa da primeira.
+ */
+export function faltasDoBanco(dias: Pick<DiaSim, "data" | "saldo">[], u: Uso): { primeira: Falta; pior: Falta | null } | null {
+  const primeiro = dias.find((d) => d.saldo[u] < -0.005)
+  if (!primeiro) return null
+  const pior = dias.reduce((m, d) => (d.saldo[u] < m.saldo[u] - 0.005 ? d : m), primeiro)
+  const falta = (d: Pick<DiaSim, "data" | "saldo">): Falta => ({ data: d.data, falta: r2(-d.saldo[u]) })
+  return { primeira: falta(primeiro), pior: pior === primeiro ? null : falta(pior) }
+}
+
 /** Banco de cada uso: o escolhido, ou o primeiro (sem Flash) com aquele uso padrão */
 export function bancosPadrao(contas: Conta[], escolha: Partial<Record<Uso, string>> = {}): Record<Uso, Conta | undefined> {
   const candidatas = contas.filter((c) => !ehContaFlash(c))

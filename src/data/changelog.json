@@ -1,16 +1,26 @@
 [
   {
     "hash": "",
-    "data": "2026-12-25",
-    "titulo": "Lançamento já feito dá baixa no que estava previsto, sem contar duas vezes",
+    "data": "2026-12-26",
+    "titulo": "Aviso \"não dá conta\": cada valor com a data do seu próprio dia",
     "itens": [
-      "ao lançar ou importar algo parecido com um previsto em aberto (mesmo valor ou mesmo nome, até 15 dias de distância, em qualquer conta), pergunta se é ele;",
-      "na pendência e na janela de confirmar, sugere o lançamento que já parece ser ela (\"É este\") ou deixa escolher (\"Já lancei\");",
-      "o lançamento feito entra na recorrência no lugar do previsto: o saldo não muda e a previsão deixa de contar em dobro; dá para desfazer."
+      "Pessoal × Empresa: o cartão do banco mostrava a pior falta do período com a data do primeiro dia; agora mostra a falta do primeiro dia e, separado, o pior dia",
+      "Início: mesmo formato (primeiro dia e pior dia), e diz qual dia a sobra do outro banco cobre",
+      "Testes do antes e depois de excluir um previsto atrasado"
     ]
   },
   {
-    "hash": "bd03dd9",
+    "hash": "2c76633",
+    "data": "2026-12-26",
+    "titulo": "Aviso \"não dá conta\": cada valor com a data do seu próprio dia",
+    "itens": [
+      "Pessoal × Empresa: o cartão do banco mostrava a pior falta do período com a data do primeiro dia; agora mostra a falta do primeiro dia e, separado, o pior dia",
+      "Início: mesmo formato (primeiro dia e pior dia), e diz qual dia a sobra do outro banco cobre",
+      "Testes do antes e depois de excluir um previsto atrasado"
+    ]
+  },
+  {
+    "hash": "c7618dc",
     "data": "2026-12-25",
     "titulo": "Lançamento já feito dá baixa no que estava previsto, sem contar duas vezes",
     "itens": [

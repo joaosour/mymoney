@@ -27,7 +27,7 @@ import { diaParaRolar, rolarComMola } from "@/lib/rolagemMola"
 import type { Conta } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
 import { RegistrarRepasse, type PedidoRepasse } from "./RegistrarRepasse"
-import { bancosPadrao, entradasDe, outroUso, r2, simular, type DiaSim, type Entrada, type Uso } from "@/lib/pessoalEmpresa"
+import { bancosPadrao, entradasDe, faltasDoBanco, outroUso, r2, simular, type DiaSim, type Entrada, type Uso } from "@/lib/pessoalEmpresa"
 
 type ItemVenda = { chave: string; nome: string; preco: number; fonte: Fonte; nota: string; disponivel: string | null }
 
@@ -148,7 +148,6 @@ export function PessoalEmpresa({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesNaTela, mes])
   const menor = (u: Uso) => (dias ?? []).reduce((m, d) => Math.min(m, d.saldo[u]), Number.POSITIVE_INFINITY)
-  const primeiroNeg = (u: Uso) => (dias ?? []).find((d) => d.saldo[u] < -0.005)
 
   /** Sugere os aparelhos de maior valor (que chegam a tempo) até cobrir a falta da empresa */
   function sugerir() {
@@ -187,7 +186,7 @@ export function PessoalEmpresa({
           {/* Situação de cada banco (e qual banco é cada uso) */}
           <div className="grid grid-cols-2 gap-2">
             {(["pessoal", "empresa"] as Uso[]).map((u) => {
-              const neg = primeiroNeg(u)
+              const neg = faltasDoBanco(dias, u)
               const c = banco[u]!
               return (
                 <div key={u} className={cn("grid min-w-0 content-start gap-2 rounded-xl border bg-card p-3 shadow-sm", neg ? "border-rose-500/40" : "border-emerald-500/30")}>
@@ -212,8 +211,13 @@ export function PessoalEmpresa({
                       <p className="flex items-center gap-1 text-xs font-medium text-rose-300">
                         <AlertTriangleIcon className="size-3.5 shrink-0" /> Não dá conta
                       </p>
-                      <p className="text-lg leading-tight font-semibold text-rose-400 tabular-nums">{formatarMoeda(-menor(u))}</p>
-                      <p className="text-[11px] text-muted-foreground">faltam a partir de {dataCurta(neg.data)}</p>
+                      <p className="text-lg leading-tight font-semibold text-rose-400 tabular-nums">{formatarMoeda(neg.primeira.falta)}</p>
+                      <p className="text-[11px] text-muted-foreground">faltam em {dataCurta(neg.primeira.data)}</p>
+                      {neg.pior && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Pior dia: {dataCurta(neg.pior.data)}, faltam <span className="text-rose-300 tabular-nums">{formatarMoeda(neg.pior.falta)}</span>
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="grid gap-0.5">
