@@ -24,6 +24,7 @@ export const TABELAS = [
   "transacoes",
   "emprestimos",
   "lembretes",
+  "avisos_banco",
   "produtos",
   "iphone_fotos",
   "pedidos",

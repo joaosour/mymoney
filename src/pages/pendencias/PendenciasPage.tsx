@@ -2,6 +2,7 @@ import { useState } from "react"
 import { BellOffIcon, CheckCircle2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/PageHeader"
+import { ListaAvisosBanco } from "@/components/AvisosBanco"
 import { ListaPendencias } from "@/components/pendencias"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -26,6 +27,7 @@ export function PendenciasPage() {
   return (
     <>
       <PageHeader titulo="Pendências" descricao={DESCRICOES.pendencias} />
+      <ListaAvisosBanco />
       {lembrete && (
         <div className="mb-3 flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-sm">
           <BellOffIcon className="size-4 shrink-0 text-sky-300" />

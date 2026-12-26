@@ -46,6 +46,7 @@ import { formatarMoeda } from "@/lib/format"
 import { lerFila, mudarFila, ouvirFila, type FormRapido as Form, type ModoRapido, type NaFila } from "@/lib/filaRapida"
 import type { LeituraDaFrase } from "@/lib/frase"
 import type { CamposDaFrase } from "@/lib/fraseNoFormulario"
+import { marcarLancado } from "@/lib/avisosBanco"
 import { supabase } from "@/lib/supabase"
 import { ehEntrada, nomeDe, type Cartao, type Conta, type Entidade, type Transacao } from "@/lib/tipos"
 import { cn } from "@/lib/utils"
@@ -201,6 +202,8 @@ export function AdicaoRapida({
   const [pedido, setPedido] = useState<Pedido | null>(null)
   /** Item da fila aberto para editar. Só sai de lá ao salvar: fechar sem salvar não o perde */
   const [editando, setEditando] = useState<NaFila | null>(null)
+  /** Aviso do banco que está sendo lançado (sai da lista de avisos ao salvar) */
+  const [aviso, setAviso] = useState<string | null>(null)
   const cfgConfirmar = config.data?.confirmarPrevisto ?? CONFIRMAR_PREVISTO_PADRAO
   const modoData = config.data?.dataAoConfirmar ?? "perguntar"
   const passos: Passo[] = useMemo(() => {
@@ -256,9 +259,9 @@ export function AdicaoRapida({
   const form = useMemo<Form>(() => {
     // A categoria padrão (formulário aberto com o app) só entra quando a descrição não indica outra.
     // Pela frase não se passa pela etapa da categoria: melhor sem nenhuma do que com a padrão errada
-    const reserva = !porFrase && auto.valores.tipo === "despesa" && !(digitado.escolhidos ?? TODOS_ESCOLHIDOS).includes("categoria_id") ? (categoriaPadrao ?? null) : null
+    const reserva = !porFrase && !aviso && auto.valores.tipo === "despesa" && !(digitado.escolhidos ?? TODOS_ESCOLHIDOS).includes("categoria_id") ? (categoriaPadrao ?? null) : null
     return { ...digitado, ...auto.valores, categoria_id: auto.valores.categoria_id ?? reserva }
-  }, [digitado, auto, categoriaPadrao, porFrase])
+  }, [digitado, auto, categoriaPadrao, porFrase, aviso])
   const preenchido = useCallback((x: Pick<ItemDaVez, "modo" | "dados">): Form => ({ ...x.dados, ...completar(x.modo, x.dados).valores }), [completar])
   /** Todos os da frase, com o que está nos campos agora */
   const itensDaFrase = useMemo<ItemDaVez[]>(
@@ -273,7 +276,7 @@ export function AdicaoRapida({
   useLayoutEffect(() => {
     itensAgora.current = itensDaFrase
   })
-  const guardado = (): RascunhoRapida => ({ modo, form, i, confirmando, frase: frase && { ...frase, itens: itensDaFrase }, pedido, editando })
+  const guardado = (): RascunhoRapida => ({ modo, form, i, confirmando, frase: frase && { ...frase, itens: itensDaFrase }, pedido, editando, aviso })
   const [i, setI] = useState(0)
   // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
   useRetomavel(
@@ -394,6 +397,7 @@ export function AdicaoRapida({
       setFrase((r.frase as FraseAberta | null | undefined) ?? null)
       setPedido(r.pedido ?? null)
       setEditando((r.editando as NaFila | null | undefined) ?? null)
+      setAviso(r.aviso ?? null)
       setAvulso(null)
       setI(r.i)
     }
@@ -578,6 +582,7 @@ export function AdicaoRapida({
       return erro
     }
     mudarFila((l) => l.filter((x) => x.id !== item.id))
+    if (item.aviso) void marcarLancado(item.aviso, item.previsto?.id ?? item.id).catch(() => undefined).then(() => qc.invalidateQueries({ queryKey: ["avisos-banco"] }))
     if (item.fala) marcarNaConversa(item.fala.id, item.fala.total)
     setOk((n) => n + 1)
     setSalvos((l) => [
@@ -632,6 +637,7 @@ export function AdicaoRapida({
       previsto: x.previsto ?? undefined,
       antigos: antigos.length ? antigos : undefined,
       fala: pedido ? { id: pedido.fala, total: pedido.total ?? itens.length } : undefined,
+      aviso: aviso ?? undefined,
     }))
   }
 
@@ -651,7 +657,7 @@ export function AdicaoRapida({
     void enviarTodos(itens)
     // Já volta para a descrição do próximo (mesma data; o resto se preenche sozinho), com o teclado aberto.
     // O dia e o cartão ditos numa frase valem só para ela
-    const manterData = !confirmando && !frase?.itens.some((x) => x.dataDita)
+    const manterData = !confirmando && !aviso && !frase?.itens.some((x) => x.dataDita)
     flushSync(() => {
       setForm((f) => (manterData ? { ...vazio(), data: f.data } : vazio()))
       setConfirmando(null)
@@ -659,6 +665,7 @@ export function AdicaoRapida({
       setFrase(null)
       setPedido(null)
       setEditando(null)
+      setAviso(null)
     })
     irPara(0)
   }
@@ -728,6 +735,7 @@ export function AdicaoRapida({
       setFrase(null)
       setPedido(item.fala ? { texto: item.dados.descricao, hoje: item.dados.data, fala: item.fala.id, total: item.fala.total, lido: true } : null)
       setEditando(item)
+      setAviso(item.aviso ?? null)
       setModo(item.modo)
       setForm(item.dados)
       setConfirmando(item.previsto ?? null)

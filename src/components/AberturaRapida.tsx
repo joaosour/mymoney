@@ -2,7 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { guardarRascunhoRapida, ouvirReabrirRapida, type RascunhoRapida } from "@/lib/rascunhoRapida"
 import { formAtual, formParaRetomar, pegarFormParaRetomar } from "@/lib/sessaoApp"
 
-import { useCategorias } from "@/lib/api"
+import { useLocation, useNavigate } from "react-router"
+import { toast } from "sonner"
+import { useCartoes, useCategorias } from "@/lib/api"
+import { abrirAviso, buscarAviso, pareceMinhaConta } from "@/lib/avisosBanco"
 import { useConfiguracoes, type ConfigAdicaoRapida } from "@/lib/api-extrato"
 import { useContas } from "@/lib/api-lancamentos"
 import { definirAbertura } from "@/lib/abertura"
@@ -65,6 +68,23 @@ const pedidoUrl = (() => {
 })()
 if (pedidoUrl) void carregarFormulario()
 
+// Notificação de um aviso do banco ("/?aviso=<id>"): abre o formulário já preenchido com ele
+const pedidoAviso = (() => {
+  try {
+    const url = new URL(window.location.href)
+    const id = url.searchParams.get("aviso")
+    if (!id) return null
+    url.searchParams.delete("aviso")
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
+    return id
+  } catch {
+    return null
+  }
+})()
+export const chegouPorAviso = !!pedidoAviso
+if (pedidoAviso) void carregarFormulario()
+let avisoDaAbertura = pedidoAviso
+
 /** Pergunta à localização e, se for abrir, já vai baixando o formulário */
 const decidirPorLocal = (c: ConfigAdicaoRapida) =>
   deveAbrir(c).then(async (abre) => {
@@ -72,7 +92,7 @@ const decidirPorLocal = (c: ConfigAdicaoRapida) =>
     return abre
   })
 // Automático: a localização é pedida já, em paralelo com o resto da abertura (nada espera por ela)
-let decisao = cfgGuardada && abrePorLocal(cfgGuardada) && logado() && !pedidoUrl && !formParaRetomar() ? decidirPorLocal(cfgGuardada) : null
+let decisao = cfgGuardada && abrePorLocal(cfgGuardada) && logado() && !pedidoUrl && !pedidoAviso && !formParaRetomar() ? decidirPorLocal(cfgGuardada) : null
 
 /** Passou disso, você já está usando o app: o formulário não aparece mais por cima */
 const ESPERA_LOCAL = 15_000
@@ -93,6 +113,34 @@ export function AberturaRapida() {
   // Voltando de Configurações com um rascunho da adição rápida: reabre o formulário
   useEffect(() => ouvirReabrirRapida(() => setAberto(true)), [])
 
+  // Tocou na notificação de um aviso do banco: busca o aviso e abre com ele
+  const cartoes = useCartoes()
+  // Com o app já aberto (pelo histórico de notificações), o aviso vem no endereço da tela
+  const { search } = useLocation()
+  const navigate = useNavigate()
+  const avisoNaTela = new URLSearchParams(search).get("aviso")
+  useEffect(() => {
+    const id = avisoNaTela ?? avisoDaAbertura
+    if (!id || !config.data || !contas.data?.length || !cartoes.data) return
+    avisoDaAbertura = null
+    if (avisoNaTela) navigate("/", { replace: true })
+    void buscarAviso(id)
+      .then((a) => {
+        if (a?.situacao === "novo") {
+          definirAbertura("rapida-aberta")
+          if (pareceMinhaConta(a, config.data.titular)) toast.warning("Parece transferência entre as suas contas", { description: "Para não contar como gasto ou receita, lance em Lançamentos → Transferência", duration: 10_000 })
+          return abrirAviso(a, contas.data, cartoes.data, config.data.adicaoRapida)
+        }
+        definirAbertura("livre")
+        toast.info(a?.situacao === "lancado" ? "Este aviso já foi lançado" : a ? "Este aviso foi descartado" : "Este aviso não existe mais")
+      })
+      .catch((e: Error) => {
+        definirAbertura("livre")
+        toast.error("Não foi possível abrir o aviso", { description: `${e.message}. Ele continua em Pendências.` })
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avisoNaTela, config.data, contas.data, cartoes.data])
+
   const cfg = config.data?.adicaoRapida
   const porLocal = abrePorLocal(cfg)
 
@@ -100,7 +148,7 @@ export function AberturaRapida() {
   const pronto = !!config.data && !!contas.data?.length
   if (!jaAbriu) {
     // A adição rápida tem prioridade: o aviso de pendências espera ela fechar
-    if (retomarOutro) {
+    if (pedidoAviso || retomarOutro) {
       jaAbriu = true
     } else if (retomarRapida && pronto) {
       jaAbriu = true

@@ -218,7 +218,8 @@ export function faturaEmAberto(f: { status: string; total_fatura: number | strin
   if (f.status === "paga" || (total > 0 && resta <= 0.005) || (pago > 0 && resta <= 1)) return false
   return resta > 0.005
 }
-const comLembrete = (url: string | null, id: string) => `${url || "/"}${(url || "/").includes("?") ? "&" : "?"}lembrete=${id}`
+/** O aviso do banco já diz o que abrir (o formulário preenchido): sem o painel do lembrete por cima */
+const comLembrete = (url: string | null, id: string) => url?.startsWith("/?aviso=") ? url : `${url || "/"}${(url || "/").includes("?") ? "&" : "?"}lembrete=${id}`
 const entra = (n: string) => n === "receita" || n === "transferencia_entrada"
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`

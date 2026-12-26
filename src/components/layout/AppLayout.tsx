@@ -7,7 +7,7 @@ import { ProtecaoErro } from "@/components/ProtecaoErro"
 import { BotaoConfigArea } from "@/components/BotaoConfigArea"
 import { BarraCampos } from "@/components/BarraCampos"
 import { BotoesColar } from "@/components/BotoesColar"
-import { AberturaRapida } from "@/components/AberturaRapida"
+import { AberturaRapida, chegouPorAviso } from "@/components/AberturaRapida"
 import { IndicadorCarregamento } from "@/components/IndicadorCarregamento"
 import { EmbacadoAoCarregar } from "@/components/EmbacadoAoCarregar"
 import { AvisoPendencias } from "@/components/AvisoPendencias"
@@ -122,7 +122,7 @@ export function AppLayout() {
   // Ao abrir o app: tela escolhida em Configurações (ou a última usada). Só na primeira vez.
   const navegar = useNavigate()
   useEffect(() => {
-    if (location.pathname !== "/" || location.search.includes("lembrete=")) return
+    if (location.pathname !== "/" || /lembrete=|aviso=/.test(location.search) || chegouPorAviso) return
     const escolha = lerCache<{ telaInicial?: string }>("configuracoes")?.telaInicial ?? "/"
     let destino = escolha
     if (escolha === "ultima") {

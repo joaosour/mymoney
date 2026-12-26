@@ -11,6 +11,8 @@ export type RascunhoRapida = {
   pedido?: PedidoDeFrase | null
   /** Item da fila que está aberto para editar */
   editando?: unknown
+  /** Aviso do banco (lib/avisosBanco) que está sendo lançado */
+  aviso?: string | null
 }
 
 /** "Gastei 45 no mercado" contado em outra tela (o Assistente): abre na revisão, para conferir e salvar */

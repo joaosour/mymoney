@@ -38,7 +38,8 @@ function lerSessao(): Sessao | null {
 // Aberto por um atalho (ex.: "/?rapido=conta"): o pedido do atalho vale, não a sessão anterior
 const pedidoPorAtalho = (() => {
   try {
-    return new URLSearchParams(window.location.search).has("rapido")
+    const p = new URLSearchParams(window.location.search)
+    return p.has("rapido") || p.has("aviso")
   } catch {
     return false
   }

@@ -6,6 +6,7 @@ import { useNavigate } from "react-router"
 import { AlertTriangleIcon, ArrowLeftRightIcon, BellRingIcon, CalendarClockIcon, CreditCardIcon, LandmarkIcon, ListIcon, PiggyBankIcon, PlusIcon, Trash2Icon, Undo2Icon, XIcon, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { ConfigAvisosBanco } from "@/components/AvisosBanco"
 import { ConfigNotificacoes, LembreteDialog, ListaLembretes } from "@/components/Lembretes"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -25,6 +26,7 @@ export function NotificacoesPage() {
       <PageHeader titulo="Notificações" descricao={DESCRICOES.notificacoes} />
       <div className="grid min-w-0 gap-4">
         <ConfigNotificacoes />
+        <ConfigAvisosBanco />
         {temLembretes() && (
           <>
             <AvisosAutomaticos />

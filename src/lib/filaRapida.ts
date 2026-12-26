@@ -37,6 +37,8 @@ export type NaFila = {
   previsto?: Transacao
   /** Contado no Assistente: a conversa mostra quantos da frase já foram salvos */
   fala?: { id: string; total: number }
+  /** Veio de um aviso do banco: sai da lista de avisos quando for salvo */
+  aviso?: string
 }
 
 const CHAVE = "mymoney:rapida-fila"

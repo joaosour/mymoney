@@ -3,13 +3,14 @@
 // detalhe em uma ou duas linhas e seta.
 import type { ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { AlertTriangleIcon, ChevronRightIcon, HandCoinsIcon, ShieldCheckIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
+import { AlertTriangleIcon, ChevronRightIcon, HandCoinsIcon, LandmarkIcon, ShieldCheckIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
 
 import { BancoLogo } from "@/components/BancoLogo"
 import { dataCurta } from "@/lib/datas"
 import { formatarMoeda } from "@/lib/format"
 import type { Modo } from "@/lib/modo"
 import { useResumoPessoalEmpresa, type Uso } from "@/lib/pessoalEmpresa"
+import { useAvisosBanco } from "@/lib/avisosBanco"
 import { useAgendarAlertasDeBanco } from "@/lib/alertaBanco"
 import { useSimulacoesSalvas } from "@/lib/simulacoesSalvas"
 import { cn } from "@/lib/utils"
@@ -67,6 +68,7 @@ export function AvisosInicio({
   const resumo = useResumoPessoalEmpresa(hoje, fim, useSimulacoesSalvas())
   // Notificação dias antes do dia em que um banco não dá conta (Mais → Notificações)
   useAgendarAlertasDeBanco(resumo, hoje)
+  const avisosBanco = useAvisosBanco()
   const usos: Uso[] = modo === "tudo" ? ["pessoal", "empresa"] : [modo]
   const irPara = (dia?: string) => navigate(`/projecao?aba=pessoal-empresa${dia ? `&dia=${dia}` : ""}`)
 
@@ -129,6 +131,13 @@ export function AvisosInicio({
       )
     }
   }
+  const doBanco = avisosBanco.data?.length ?? 0
+  if (doBanco > 0)
+    linhas.push(
+      <Linha key="avisos-banco" tom="sky" icone={LandmarkIcon} titulo={`${doBanco} aviso${doBanco > 1 ? "s" : ""} do banco para lançar`} onClick={() => navigate("/pendencias")}>
+        Pix e compras que chegaram por notificação · toque para ver
+      </Linha>,
+    )
   if (atrasados.n > 0)
     linhas.push(
       <Linha key="atrasados" tom="amber" icone={AlertTriangleIcon} titulo={`${atrasados.n} previsto${atrasados.n > 1 ? "s" : ""} com data passada`} onClick={onAtrasados}>
