@@ -120,6 +120,7 @@ const PASSOS = [
   "Em Mostrar mais: Método POST, Corpo da solicitação JSON.",
   "Adicione 4 campos de Texto, com estes nomes: chave (cole a chave), banco (o nome do banco como está no app, ex.: Nubank), titulo (o Título da notificação) e texto (o Corpo da notificação).",
   "Para outro banco, duplique o atalho e troque o app e o campo banco.",
+  "Para as compras da Carteira, duplique também: escolha o app Carteira, escreva Carteira no campo banco e adicione mais um campo de Texto, subtitulo (o Subtítulo da notificação). Um atalho serve para todos os cartões.",
 ]
 
 /** Mais → Notificações: a chave, o passo a passo e os últimos avisos que chegaram */

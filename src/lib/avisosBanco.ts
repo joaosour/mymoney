@@ -52,14 +52,16 @@ export function formularioDoAviso(a: AvisoBanco, contas: Conta[], cartoes: Carta
   const compra = a.meio === "credito" || a.meio === "compra"
   const doFinal = a.final_cartao ? cartoes.find((c) => (c.final_cartao ?? "").includes(a.final_cartao!)) : undefined
   const doBanco = cartoes.filter((c) => mesmoBanco(a.banco, c))
-  const cartao = compra ? (doFinal ?? (doBanco.length === 1 ? doBanco[0] : undefined)) : undefined
+  const oCartao = doFinal ?? (doBanco.length === 1 ? doBanco[0] : undefined)
+  const cartao = compra ? oCartao : undefined
   // "Compra aprovada", sem dizer se é crédito ou débito, é do cartão quando ele está cadastrado
   const modo: ModoRapido = a.meio === "credito" || cartao ? "cartao" : "conta"
   const doNome = contas.filter((c) => mesmoBanco(a.banco, c))
-  const conta = modo === "conta" ? (doNome.find((c) => chave(c.nome) === chave(a.banco)) ?? doNome.find((c) => !ehContaFlash(c)) ?? (doNome.length === 1 ? doNome[0] : undefined)) : undefined
+  const conta = doNome.find((c) => chave(c.nome) === chave(a.banco)) ?? doNome.find((c) => !ehContaFlash(c)) ?? (doNome.length === 1 ? doNome[0] : undefined)
+  // Os dois vão preenchidos: se foi débito e abriu no cartão (ou o contrário), trocar já traz o mesmo banco
   const escolhidos: CampoAutomatico[] = ["tipo"]
   if (conta) escolhidos.push("conta_id")
-  if (cartao) escolhidos.push("cartao_id")
+  if (oCartao) escolhidos.push("cartao_id")
   return {
     modo,
     form: {
@@ -69,7 +71,7 @@ export function formularioDoAviso(a: AvisoBanco, contas: Conta[], cartoes: Carta
       ...quandoFoi(a.recebido_em),
       categoria_id: null,
       conta_id: conta?.id ?? null,
-      cartao_id: cartao?.id ?? null,
+      cartao_id: oCartao?.id ?? null,
       entidade: null,
       observacao: "",
       parcelas: 1,

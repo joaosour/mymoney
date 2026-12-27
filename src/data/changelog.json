@@ -2,13 +2,21 @@
   {
     "hash": "",
     "data": "2026-12-27",
-    "titulo": "Adição rápida: trocar um campo e voltar direto para a revisão",
+    "titulo": "Avisos do banco: compras do app Carteira do iPhone",
     "itens": [
-      "Botão Revisar em qualquer etapa. Depois de ver a revisão, mudar um campo volta para ela, os ✓ continuam e nada do que foi preenchido se perde, nem ao trocar a descrição, alternar entre conta e cartão ou voltar ao texto de uma frase. O aviso de compra pelo NuPay agora traz o nome da loja."
+      "Um atalho só para todos os cartões: o nome do cartão diz o banco, e a compra abre preenchida no cartão ou na conta certa. A mesma compra avisada também pelo app do banco não aparece duas vezes: o segundo aviso completa o primeiro. Trocar entre conta e cartão mantém o mesmo banco."
     ]
   },
   {
-    "hash": "ec59f0d",
+    "hash": "d7fe093",
+    "data": "2026-12-27",
+    "titulo": "Avisos do banco: compras do app Carteira do iPhone",
+    "itens": [
+      "Um atalho só para todos os cartões: o nome do cartão diz o banco, e a compra abre preenchida no cartão ou na conta certa. A mesma compra avisada também pelo app do banco não aparece duas vezes: o segundo aviso completa o primeiro. Trocar entre conta e cartão mantém o mesmo banco."
+    ]
+  },
+  {
+    "hash": "47acc36",
     "data": "2026-12-27",
     "titulo": "Adição rápida: trocar um campo e voltar direto para a revisão",
     "itens": [

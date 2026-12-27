@@ -23,6 +23,7 @@ export const FUNCIONALIDADES: AreaFuncionalidades[] = [
       "O “Desfazer” dos avisos pede confirmação e mostra o que será desfeito, para um toque sem querer não apagar nada",
       "Desfazer por alguns segundos depois de editar ou excluir (funciona também com uma tela aberta); tela Atividade recente com adicionados, alterados e excluídos",
       "Menu Mais em grade de botões; áreas separadas por tons (fundo, cartões e blocos internos)",
+      "Avisos do banco: compras do app Carteira do iPhone (todos os cartões num atalho só), sem repetir a compra que o app do banco também avisou",
       "Adição rápida: botão Revisar em qualquer etapa; quem já viu a revisão troca um campo e volta direto para ela, sem perder o que preencheu (também ao trocar entre conta e cartão)",
       "Avisos do banco: Pix entre as suas contas entra como transferência (sai de uma, entra na outra, sem contar como gasto ou receita), com aviso se ela já estiver lançada ou prevista",
       "Avisos do banco: com um atalho do iPhone (iOS 27), a notificação de Pix ou compra vira uma notificação do MyMoney; ao tocar, o lançamento abre preenchido para conferir e salvar; os que você não tocou ficam em Pendências (chave e passo a passo em Mais → Notificações)",

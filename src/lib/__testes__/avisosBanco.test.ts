@@ -18,15 +18,20 @@ describe("Aviso do banco no formulário", () => {
   it("Pix enviado: despesa na conta do banco, no dia e na hora do aviso", () => {
     const r = formularioDoAviso(aviso({}), contas, cartoes)
     expect(r.modo).toBe("conta")
-    expect(r.form).toMatchObject({ descricao: "Pix enviado Fulano Teste", tipo: "despesa", valor: 40, data: "2026-12-26", hora: "10:22", conta_id: "nu", cartao_id: null })
+    expect(r.form).toMatchObject({ descricao: "Pix enviado Fulano Teste", tipo: "despesa", valor: 40, data: "2026-12-26", hora: "10:22", conta_id: "nu" })
   })
   it("Pix recebido no Mercado Pago: receita na conta certa", () => {
     expect(formularioDoAviso(aviso({ banco: "mercado pago", entrada: true }), contas, cartoes).form).toMatchObject({ tipo: "receita", conta_id: "mp" })
   })
   it("compra vai para o cartão do final; no débito, para a conta", () => {
-    expect(formularioDoAviso(aviso({ meio: "credito", final_cartao: "1234", nome: "Loja" }), contas, cartoes)).toMatchObject({ modo: "cartao", form: { descricao: "Loja", cartao_id: "c-nu", conta_id: null } })
+    expect(formularioDoAviso(aviso({ meio: "credito", final_cartao: "1234", nome: "Loja" }), contas, cartoes)).toMatchObject({ modo: "cartao", form: { descricao: "Loja", cartao_id: "c-nu", conta_id: "nu" } })
     expect(formularioDoAviso(aviso({ meio: "compra", banco: "Bradesco", nome: "Loja" }), contas, cartoes)).toMatchObject({ modo: "cartao", form: { cartao_id: "c-br" } })
     expect(formularioDoAviso(aviso({ meio: "debito", final_cartao: "1234", nome: "Loja" }), contas, cartoes)).toMatchObject({ modo: "conta", form: { descricao: "Compra no débito - Loja", conta_id: "nu" } })
+  })
+  it("Carteira: o nome do cartão diz o banco; sem cartão cadastrado, vai para a conta", () => {
+    const compra = { meio: "compra", nome: "Loja" } as const
+    expect(formularioDoAviso(aviso({ ...compra, banco: "Bradesco Visa Infinite" }), contas, cartoes)).toMatchObject({ modo: "cartao", form: { cartao_id: "c-br" } })
+    expect(formularioDoAviso(aviso({ ...compra, banco: "Mercado Pago Visa" }), contas, cartoes)).toMatchObject({ modo: "conta", form: { conta_id: "mp", descricao: "Loja" } })
   })
   it("banco desconhecido não escolhe conta por engano", () => {
     const r = formularioDoAviso(aviso({ banco: "Banco Novo" }), contas, cartoes)

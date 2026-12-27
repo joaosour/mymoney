@@ -86,6 +86,30 @@ export function lerAvisoDoBanco(titulo: string, texto: string): Leitura {
   return { aviso: { valor, nome, entrada, meio, final } }
 }
 
+/** O campo banco do atalho diz que a notificação é do app Carteira */
+export const ehCarteira = (banco: string) => /^(?:app )?(?:carteira|(?:apple )?(?:wallet|pay))(?: (?:da apple|apple|do iphone))?$/.test(semAcento(banco).trim())
+
+/**
+ * Notificação da Carteira: título = cartão, subtítulo = loja, corpo = valor. Se vier em outra ordem,
+ * a loja é o que sobra. Ela não costuma dizer se foi débito ou crédito.
+ */
+export function lerCarteira(titulo: string, subtitulo: string, texto: string): { leitura: Leitura; cartao: string } {
+  const limpo = (t: string) => t.replace(/[\u00a0\u202f]/g, " ").trim()
+  const cartao = limpo(titulo)
+  const n = semAcento([titulo, subtitulo, texto].map(limpo).join(". "))
+  const resposta = (leitura: Leitura) => ({ leitura, cartao })
+  if (SEGREDO.test(n)) return resposta({ motivo: "tem código ou senha", segredo: true })
+  const valor = valorDe(limpo(texto)) ?? valorDe(limpo(subtitulo)) ?? valorDe(cartao)
+  if (!valor) return resposta({ motivo: "não tem valor" })
+  if (NAO_ACONTECEU.test(n)) return resposta({ motivo: "ainda não aconteceu ou não foi aprovado" })
+  if (/\b(estorno|estornad[oa]|reembolso|reembolsad[oa]|devolucao|devolvid[oa])\b/.test(n)) return resposta({ motivo: "é estorno de cartão (lance em Faturas)" })
+  const semValor = (t: string) => limpo(t).replace(/[-–−]?\s*R\$\s*[\d.,]*\d/gi, "").replace(/^\s*(?:em|no|na)\s+/i, "").trim()
+  const nome = [subtitulo, ...texto.split("\n")].map((t) => limparNome(semValor(t))).find((t) => t && !/^(?:compra|pagamento|aprovad[oa]|d[eé]bito|cr[eé]dito|com)\b/i.test(t)) ?? null
+  const meio = /\bdebito\b/.test(n) ? "debito" : /\bcredito\b/.test(n) ? "credito" : "compra"
+  const final = n.match(/(?:\bfinal|\bterminado em|[•·*]+|\.{2,})\s*:?\s*(\d{4})\b/)?.[1] ?? null
+  return resposta({ aviso: { valor, nome, entrada: false, meio, final } })
+}
+
 const brl = (v: number) => `R$ ${v.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`
 
 /** O que aparece na notificação do MyMoney */
@@ -113,17 +137,25 @@ export async function POST(req: Request) {
     return json({ erro: "Mande um JSON com chave, banco, titulo e texto" }, 400)
   }
   const chave = campo(d, "chave", 200)
-  const banco = campo(d, "banco", 60)
-  const titulo = campo(d, "titulo", 300)
-  const texto = campo(d, "texto", 1500)
+  const deOnde = campo(d, "banco", 60)
+  const carteira = ehCarteira(deOnde)
+  const doTitulo = campo(d, "titulo", 200)
+  const subtitulo = campo(d, "subtitulo", 200)
+  const doTexto = campo(d, "texto", 1200)
+  const titulo = carteira ? doTitulo : [doTitulo, subtitulo].filter(Boolean).join(". ").slice(0, 300)
+  const texto = carteira ? [subtitulo, doTexto].filter(Boolean).join(" · ") : doTexto
   if (!chave) return json({ erro: "Falta a chave (Mais → Notificações)" }, 401)
   if (!titulo && !texto) return json({ erro: "O aviso chegou sem texto. Confira os campos titulo e texto do atalho" }, 400)
 
-  const leitura = lerAvisoDoBanco(titulo, texto)
+  const daCarteira = carteira ? lerCarteira(doTitulo, subtitulo, doTexto) : null
+  const leitura = daCarteira?.leitura ?? lerAvisoDoBanco(titulo, texto)
+  // Na Carteira, quem diz o banco é o nome do cartão
+  const banco = (daCarteira?.cartao || deOnde).slice(0, 60)
   const segredo = "segredo" in leitura && !!leitura.segredo
   const aviso = "aviso" in leitura ? leitura.aviso : null
   const p_aviso = {
-    banco,
+    banco: segredo ? deOnde : banco,
+    origem: carteira ? "carteira" : "banco",
     titulo: segredo ? "" : titulo,
     texto: segredo ? "(não guardado)" : texto,
     ...(aviso ? { ...aviso, notificacao: textoDaNotificacao(aviso, banco) } : { motivo: "motivo" in leitura ? leitura.motivo : "" }),

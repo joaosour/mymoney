@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { lerAvisoDoBanco, POST, valorDe } from "../../../api/aviso-banco"
+import { ehCarteira, lerAvisoDoBanco, lerCarteira, POST, valorDe } from "../../../api/aviso-banco"
 
 const ler = (titulo: string, texto: string) => {
   const r = lerAvisoDoBanco(titulo, texto)
@@ -41,6 +41,29 @@ describe("Leitura do aviso do banco (textos inventados)", () => {
   })
 })
 
+describe("Notificação do app Carteira (textos inventados)", () => {
+  const ler = (...t: [string, string, string]) => {
+    const { leitura } = lerCarteira(...t)
+    return "aviso" in leitura ? leitura.aviso : leitura.motivo
+  }
+  it.each([
+    [["Banco Teste Visa", "PADARIA TESTE", "R$\u00a023,50"], { valor: 23.5, nome: "Padaria Teste", entrada: false, meio: "compra", final: null }],
+    [["Banco Teste", "Loja Teste", "R$ 1.250,00 no débito"], { valor: 1250, nome: "Loja Teste", entrada: false, meio: "debito", final: null }],
+    [["Cartão Teste •••• 1234", "", "R$ 10,00 em Loja Teste"], { valor: 10, nome: "Loja Teste", entrada: false, meio: "compra", final: "1234" }],
+    [["Banco Teste", "", "Loja Teste\nR$ 10,00"], { valor: 10, nome: "Loja Teste", entrada: false, meio: "compra", final: null }],
+    [["Banco Teste", "", "R$ 10,00"], { valor: 10, nome: null, entrada: false, meio: "compra", final: null }],
+  ] as [[string, string, string], unknown][])("%j", (t, esperado) => expect(ler(...t)).toEqual(esperado))
+  it("recusada, estorno e aviso sem valor não viram lançamento", () => {
+    expect(ler("Banco Teste", "Loja Teste", "R$ 10,00 Recusado")).toMatch(/não foi aprovado/)
+    expect(ler("Banco Teste", "Loja Teste", "Reembolso de R$ 10,00")).toMatch(/estorno/)
+    expect(ler("Banco Teste", "Cartão adicionado", "Pronto para usar")).toBe("não tem valor")
+  })
+  it("só o app Carteira usa esta leitura", () => {
+    expect(["Carteira", "carteira ", "Wallet", "Apple Pay", "Apple Wallet"].every(ehCarteira)).toBe(true)
+    expect(["Nubank", "Mercado Pago", "PicPay", "Carteira Digital X", ""].some(ehCarteira)).toBe(false)
+  })
+})
+
 describe("Recebimento", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -61,6 +84,10 @@ describe("Recebimento", () => {
     expect(r.status).toBe(200)
     expect(r.enviado?.p_chave).toBe("abc")
     expect(r.enviado?.p_aviso).toMatchObject({ banco: "Nubank", valor: 40, nome: "Fulano", entrada: false, notificacao: { titulo: "Lançar no MyMoney? Pix de R$ 40,00", corpo: "Para Fulano · Nubank. Toque para conferir e salvar." } })
+  })
+  it("Carteira: o cartão vira o banco e a origem vai junto", async () => {
+    const r = await mandar({ chave: "abc", banco: "Carteira", titulo: "Banco Teste Visa", subtitulo: "Loja Teste", texto: "R$ 23,50" })
+    expect(r.enviado?.p_aviso).toMatchObject({ banco: "Banco Teste Visa", origem: "carteira", titulo: "Banco Teste Visa", texto: "Loja Teste · R$ 23,50", valor: 23.5, nome: "Loja Teste", notificacao: { titulo: "Lançar no MyMoney? Compra de R$ 23,50", corpo: "Em Loja Teste · Banco Teste Visa. Toque para conferir e salvar." } })
   })
   it("código e senha nunca são guardados", async () => {
     const r = await mandar({ chave: "abc", banco: "Nubank", titulo: "Seu código", texto: "Código 998877 para a compra de R$ 10,00" })
