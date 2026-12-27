@@ -78,7 +78,11 @@ export function lerAvisoDoBanco(titulo: string, texto: string): Leitura {
     // "VALOR DE R$ 50,00 MERCADO TESTE"
     if (!nome) nome = limparNome(corpo.replace(/^.*?R\$\s*[\d.,]*\d\s*/isu, ""))
     if (nome && /^(?:aprovad|para|no|na|em)/i.test(nome)) nome = null
-  } else nome = nomeDepois(corpo, "para|pra|a|ao|à")
+  } else {
+    // "R$ 10,00 no débito APROVADO em Loja" (carteiras como o NuPay não dizem "compra")
+    const loja = corpo.match(/\baprovad[oa]\s+(?:em|no|na)\s+(.+)/isu)?.[1]
+    nome = (loja ? limparNome(loja) : null) ?? nomeDepois(corpo, "para|pra|a|ao|à")
+  }
   return { aviso: { valor, nome, entrada, meio, final } }
 }
 

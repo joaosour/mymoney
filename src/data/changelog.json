@@ -1,14 +1,22 @@
 [
   {
     "hash": "",
-    "data": "2026-12-26",
-    "titulo": "Avisos do banco: Pix entre as suas contas entra como transferência",
+    "data": "2026-12-27",
+    "titulo": "Adição rápida: trocar um campo e voltar direto para a revisão",
     "itens": [
-      "O aviso de Pix entre contas próprias abre uma revisão com a conta de saída e a de entrada: aparece no extrato das duas e não conta como gasto nem receita. Junta o aviso do outro banco, reconhece a transferência já lançada, importada de um lado só ou prevista, e dá para trocar entre transferência e despesa/receita."
+      "Botão Revisar em qualquer etapa. Depois de ver a revisão, mudar um campo volta para ela, os ✓ continuam e nada do que foi preenchido se perde, nem ao trocar a descrição, alternar entre conta e cartão ou voltar ao texto de uma frase. O aviso de compra pelo NuPay agora traz o nome da loja."
     ]
   },
   {
-    "hash": "e2a7de3",
+    "hash": "ec59f0d",
+    "data": "2026-12-27",
+    "titulo": "Adição rápida: trocar um campo e voltar direto para a revisão",
+    "itens": [
+      "Botão Revisar em qualquer etapa. Depois de ver a revisão, mudar um campo volta para ela, os ✓ continuam e nada do que foi preenchido se perde, nem ao trocar a descrição, alternar entre conta e cartão ou voltar ao texto de uma frase. O aviso de compra pelo NuPay agora traz o nome da loja."
+    ]
+  },
+  {
+    "hash": "0b102ac",
     "data": "2026-12-26",
     "titulo": "Avisos do banco: Pix entre as suas contas entra como transferência",
     "itens": [

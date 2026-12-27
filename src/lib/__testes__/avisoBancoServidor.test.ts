@@ -21,6 +21,7 @@ describe("Leitura do aviso do banco (textos inventados)", () => {
     ["Banco Teste", "COMPRA APROVADA NO CARTAO FINAL 9876 EM 26/12/2026 10:22. VALOR DE R$ 50,00 POSTO TESTE", { valor: 50, nome: "Posto Teste", entrada: false, meio: "compra", final: "9876" }],
     ["Compra aprovada", "R$ 50,00 em PADARIA TESTE no cartão final 9876 às 10:22", { valor: 50, nome: "Padaria Teste", entrada: false, meio: "compra", final: "9876" }],
     ["Compra aprovada", "Compra aprovada de R$ 15,00 em Loja Teste, cartão final 9876. Limite disponível R$ 900,00", { valor: 15, nome: "Loja Teste", entrada: false, meio: "compra", final: "9876" }],
+    ["Pagamento com NuPay aprovado", "R$ 22,50 no débito com NuPay APROVADO em 77Loja.", { valor: 22.5, nome: "77Loja", entrada: false, meio: "debito", final: null }],
     ["Pagamento realizado", "Você pagou R$ 80,00 para Companhia Teste.", { valor: 80, nome: "Companhia Teste", entrada: false, meio: "outro", final: null }],
   ])("%s: %s", (titulo, texto, esperado) => expect(ler(titulo, texto)).toEqual(esperado))
 

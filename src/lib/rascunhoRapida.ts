@@ -5,6 +5,8 @@ export type RascunhoRapida = {
   modo: "conta" | "cartao"
   form: unknown
   i: number
+  /** Etapa mais adiante a que já se chegou (sem isto, vale a atual) */
+  ate?: number
   confirmando: unknown
   /** Lançamentos de uma frase, na revisão */
   frase?: unknown

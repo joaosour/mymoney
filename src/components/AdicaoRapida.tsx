@@ -10,6 +10,7 @@ import {
   ArrowUpIcon,
   CheckIcon,
   ChevronLeftIcon,
+  ListChecksIcon,
   ChevronRightIcon,
   CreditCardIcon,
   HistoryIcon,
@@ -116,6 +117,16 @@ function juntar(base: Form, c: CamposDaFrase): Form {
 }
 
 const podeSalvar = (modo: ModoRapido, f: Form) => f.descricao.trim() !== "" && !!f.valor && f.valor > 0 && ehDataValida(f.data) && (modo === "conta" ? !!f.conta_id : !!f.cartao_id)
+
+/** O que ainda falta para salvar, na ordem em que se pergunta */
+const obrigatorioQueFalta = (modo: ModoRapido, f: Form): Passo | null =>
+  !f.descricao.trim() ? "descricao" : !f.valor || f.valor <= 0 ? "valor" : !ehDataValida(f.data) ? "data" : modo === "conta" ? (f.conta_id ? null : "conta") : f.cartao_id ? null : "cartao"
+
+/** O que está na tela passa a valer como escolhido: não muda mais sozinho com a descrição */
+const fixar = (f: Form, modo: ModoRapido): Form => {
+  const vistos: CampoAutomatico[] = ["entidade", ...(modo === "conta" ? (["tipo", "conta_id"] as const) : (["cartao_id"] as const)), "categoria_id"]
+  return { ...f, escolhidos: escolher(f, ...vistos.filter((c) => f[c] !== null)) }
+}
 
 /** A frase não disse: pergunta ao lado do nome do campo */
 const PERGUNTA_DO_QUE_FALTA: Partial<Record<Passo, string>> = { descricao: "o que foi?", valor: "quanto foi?", data: "você não disse o dia" }
@@ -277,8 +288,11 @@ export function AdicaoRapida({
   useLayoutEffect(() => {
     itensAgora.current = itensDaFrase
   })
-  const guardado = (): RascunhoRapida => ({ modo, form, i, confirmando, frase: frase && { ...frase, itens: itensDaFrase }, pedido, editando, aviso })
+  const guardado = (): RascunhoRapida => ({ modo, form, i, confirmando, frase: frase && { ...frase, itens: itensDaFrase }, pedido, editando, aviso, ate })
   const [i, setI] = useState(0)
+  /** Etapa mais adiante a que já se chegou: voltar não apaga o ✓ das que você já viu, e quem já viu
+   *  a revisão volta direto para ela depois de mudar um campo */
+  const [ate, setAte] = useState(0)
   // App fechado com o formulário aberto: reabre no mesmo passo, preenchido (ver lib/sessaoApp)
   useRetomavel(
     aberto,
@@ -305,6 +319,13 @@ export function AdicaoRapida({
   const etapa: Passo = porFrase ? "revisao" : passos[Math.min(i, passos.length - 1)]
   /** O campo que está na tela: o avulso (aberto pela fileira de progresso) ou a etapa atual */
   const passo: Passo = avulso ?? etapa
+  const rev = passos.indexOf("revisao")
+  const revisou = !porFrase && rev >= 0 && ate >= rev
+  // Depois de um flushSync, é por aqui que se lê como o formulário ficou
+  const agora = useRef({ form, modo, passos })
+  useLayoutEffect(() => {
+    agora.current = { form, modo, passos }
+  })
   const conta = contas.data?.find((c) => c.id === form.conta_id)
   const cartao = cartoes.data?.find((c) => c.id === form.cartao_id)
   const entidade: Entidade = form.entidade ?? "pessoal"
@@ -336,6 +357,8 @@ export function AdicaoRapida({
     setConfirmando(x.previsto)
     setAvulso(faltaEm(x)[0] ?? null)
   }
+  /** Voltou ao texto da frase: se ele não mudar, o que você já tinha ajustado volta junto */
+  const fraseDeAntes = useRef<FraseAberta | null>(null)
   const semCategoria = (itens: ItemDaVez[]) => itens.findIndex((x) => !x.previsto && !preenchido(x).categoria_id)
   /** `deFora`: contada em outra tela, talvez em outro dia */
   function abrirFrase(l: LeituraDaFrase, base: Form, deFora: boolean) {
@@ -345,7 +368,9 @@ export function AdicaoRapida({
   }
   const abriuRevisao = useRef(0)
   function usarFrase(l: LeituraDaFrase) {
-    flushSync(() => abrirFrase(l, digitado, !!pedido))
+    const antes = fraseDeAntes.current
+    fraseDeAntes.current = null
+    flushSync(() => (antes?.texto === digitado.descricao ? colocarItem(antes.itens, antes.posicao, antes) : abrirFrase(l, digitado, !!pedido)))
     abriuRevisao.current = Date.now()
     focarPasso()
   }
@@ -362,6 +387,7 @@ export function AdicaoRapida({
   }
   /** Volta para o texto, para corrigir a frase */
   function voltarAoTexto(f: FraseAberta) {
+    fraseDeAntes.current = { ...f, itens: itensAgora.current }
     flushSync(() => {
       setModo(f.modoAntes)
       setConfirmando(null)
@@ -401,6 +427,7 @@ export function AdicaoRapida({
       setAviso(r.aviso ?? null)
       setAvulso(null)
       setI(r.i)
+      setAte(r.ate ?? r.i)
     }
     restaurar()
     return ouvirReabrirRapida(restaurar)
@@ -438,9 +465,59 @@ export function AdicaoRapida({
    * no iPhone é a única forma de o teclado abrir (ou continuar aberto).
    */
   function irPara(k: number) {
+    // Trocar a descrição refaz o que veio do histórico. Depois da revisão, o resto já foi visto: fica como está
+    const { form: f, modo: m, passos: ps } = agora.current
+    const fica = revisou && ps[k] === "descricao" && passo !== "descricao"
+    flushSync(() => {
+      if (fica) setForm(fixar(f, m))
+      setI(k)
+      setAte((a) => Math.max(a, k))
+      setAvulso(null)
+    })
+    focarPasso()
+  }
+  /** Começa outro lançamento: nenhuma etapa vista */
+  function recomecar() {
+    flushSync(() => {
+      setI(0)
+      setAte(0)
+      setAvulso(null)
+    })
+    fraseDeAntes.current = null
+    focarPasso()
+  }
+  /** Direto para a revisão, de qualquer etapa. Se falta algo obrigatório, para nele antes */
+  function irParaRevisao() {
+    const { form: f, modo: m, passos: ps } = agora.current
+    const r = ps.indexOf("revisao")
+    const falta = r < 0 || confirmando ? null : obrigatorioQueFalta(m, f)
+    const k = falta ? ps.indexOf(falta) : r
+    flushSync(() => {
+      setAte(r)
+      setI(k >= 0 ? k : r)
+      setAvulso(falta && k < 0 ? falta : null)
+    })
+    // Dois Enters seguidos sem querer não salvam sem você ver a revisão
+    abriuRevisao.current = Date.now()
+    focarPasso()
+  }
+  /** Terminou esta etapa: a próxima, ou a revisão se você já esteve nela */
+  const seguir = () => (revisou ? irParaRevisao() : irPara(i + 1))
+  /** Troca conta ↔ cartão sem perder o que foi preenchido nem o ponto em que estava */
+  function trocarModo(novo: ModoRapido) {
+    if (novo === modo) return
+    const onde = passo
+    const eraRevisao = revisou
+    flushSync(() => {
+      setModo(novo)
+      setAvulso(null)
+    })
+    if (porFrase) return
+    if (eraRevisao) return irParaRevisao()
+    const k = Math.max(0, agora.current.passos.indexOf(onde))
     flushSync(() => {
       setI(k)
-      setAvulso(null)
+      setAte(k)
     })
     focarPasso()
   }
@@ -454,14 +531,13 @@ export function AdicaoRapida({
       // Vários na mesma frase: já pergunta a do próximo que está sem
       const k = semCategoria(itensAgora.current)
       if (k >= 0) irParaItem(k)
-    } else if (i < passos.length - 1) irPara(i + 1)
+    } else if (i < passos.length - 1) seguir()
   }
   /** Abre (ou fecha, com null) um campo que não é etapa, sem sair da etapa em que estava */
   function irParaAvulso(p: Passo | null) {
     flushSync(() => setAvulso(p))
     focarPasso()
   }
-  /** Terminou um campo aberto à parte: volta para a etapa ou, pela frase, vai ao que ainda falta nela */
   /** O nome no aviso não era reconhecido como seu, mas o dinheiro só trocou de conta */
   async function irParaTransferencia() {
     try {
@@ -474,8 +550,9 @@ export function AdicaoRapida({
     }
   }
 
+  /** Terminou um campo aberto à parte: volta para a etapa (ou a revisão) ou, pela frase, vai ao que ainda falta nela */
   function fecharAvulso() {
-    if (!frase) return irParaAvulso(null)
+    if (!frase) return revisou ? irParaRevisao() : irParaAvulso(null)
     const { posicao } = frase
     if (avulso === "data") flushSync(() => setFrase((f) => f && { ...f, itens: f.itens.map((x, k) => (k === posicao ? { ...x, semDia: false } : x)) }))
     const [proximo] = faltaEm(itensAgora.current[posicao])
@@ -505,7 +582,7 @@ export function AdicaoRapida({
     const campoVisto = AUTOMATICO[passo]
     if (campoVisto) set(campoVisto, form[campoVisto])
     if (avulso) return fecharAvulso()
-    if (!porFrase && i < passos.length - 1 && passo !== "revisao") irPara(i + 1)
+    if (!porFrase && i < passos.length - 1 && passo !== "revisao") seguir()
     else if (prontoParaSalvar) salvar()
   }
   const voltar = () => (avulso ? irParaAvulso(null) : frase ? voltarAoTexto(frase) : irPara(Math.max(0, i - 1)))
@@ -513,7 +590,7 @@ export function AdicaoRapida({
   function escolherEAvancar<K extends keyof Form>(k: K, v: Form[K]) {
     flushSync(() => set(k, v))
     if (avulso) fecharAvulso()
-    else if (!porFrase && i < passos.length - 1) irPara(i + 1)
+    else if (!porFrase && i < passos.length - 1) seguir()
   }
   const aoEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -680,7 +757,7 @@ export function AdicaoRapida({
       setEditando(null)
       setAviso(null)
     })
-    irPara(0)
+    recomecar()
   }
 
   /** Salva e fecha a adição rápida (o salvamento termina em segundo plano) */
@@ -716,7 +793,7 @@ export function AdicaoRapida({
       })
     })
     if (dito) irParaAvulso(null)
-    else irPara(0)
+    else recomecar()
   }
   /** Não era aquele previsto: volta a ser um lançamento novo */
   function lancarNovo() {
@@ -726,7 +803,7 @@ export function AdicaoRapida({
       setForm(antes ?? vazio())
     })
     if (antes) irParaAvulso(null)
-    else irPara(0)
+    else recomecar()
   }
   // Com a frase ainda por conferir, o previsto parecido aparece depois, na revisão
   const q = pronta ? "" : chaveNome(form.descricao)
@@ -753,12 +830,16 @@ export function AdicaoRapida({
       setForm(item.dados)
       setConfirmando(item.previsto ?? null)
       // Já completo: abre na revisão, e os campos de cima levam ao que for mudar
-      setI(!item.previsto && podeSalvar(item.modo, item.dados) ? Math.max(0, etapas.indexOf("revisao")) : 0)
+      const k = !item.previsto && podeSalvar(item.modo, item.dados) ? Math.max(0, etapas.indexOf("revisao")) : 0
+      setI(k)
+      setAte(k)
       setAvulso(null)
     })
     focarPasso()
   }
 
+  /** Atalho para a revisão, com algo já preenchido. Depois de vista, o botão principal é que leva a ela */
+  const podeIrParaRevisao = !porFrase && !pronta && !revisou && rev > i + 1 && passo !== "revisao" && form.descricao.trim() !== ""
   const varios = itensDaFrase.length > 1
   const salvarQuantos = varios ? `Salvar ${itensDaFrase.length}` : "Salvar"
   const botaoSalvar = cn("h-12 px-2", varios ? "text-[13px] tracking-tight" : "text-sm")
@@ -881,7 +962,7 @@ export function AdicaoRapida({
             )}
             <ChipsCategoria
               refBusca={foco}
-              onConcluir={() => (avulso ? irParaAvulso(null) : i < passos.length - 1 ? irPara(i + 1) : undefined)}
+              onConcluir={() => (avulso ? (porFrase ? irParaAvulso(null) : fecharAvulso()) : i < passos.length - 1 ? seguir() : undefined)}
               tipo={modo === "conta" ? form.tipo : "despesa"}
               valor={form.categoria_id}
               onChange={(v) => {
@@ -1147,11 +1228,7 @@ export function AdicaoRapida({
               <button
                 key={m}
                 type="button"
-                onClick={() => {
-                  setModo(m)
-                  if (!porFrase) setI(0)
-                  setAvulso(null)
-                }}
+                onClick={() => trocarModo(m)}
                 className={cn(
                   "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium text-muted-foreground",
                   modo === m && "bg-primary text-primary-foreground",
@@ -1202,7 +1279,7 @@ export function AdicaoRapida({
             .map((p) => {
               const k = passos.indexOf(p)
               const atual = porFrase ? avulso === p : !avulso && k === i
-              const visto = porFrase || k < i
+              const visto = porFrase || k < i || k <= ate
               const valor = resumo(p)
               return (
                 <button
@@ -1308,7 +1385,7 @@ export function AdicaoRapida({
                 // O resto (categoria, conta, tipo, origem) vem do último lançamento igual
                 flushSync(() => set("descricao", s.texto))
                 if (avulso) fecharAvulso()
-                else if (!porFrase && i < passos.length - 1) irPara(i + 1)
+                else if (!porFrase && i < passos.length - 1) seguir()
               }}
             />
           )}
@@ -1401,10 +1478,15 @@ export function AdicaoRapida({
         )}
 
         {/* Botões ao alcance do polegar */}
-        <div className="grid grid-cols-[auto_1fr] gap-2">
+        <div className={cn("grid gap-2", podeIrParaRevisao ? "grid-cols-[auto_1fr_1fr]" : "grid-cols-[auto_1fr]")}>
           <Button type="button" variant="outline" size="lg" className="h-12" aria-label="Voltar" disabled={i === 0 && !avulso && !porFrase} onClick={voltar}>
             <ChevronLeftIcon />
           </Button>
+          {podeIrParaRevisao && (
+            <Button type="button" variant="outline" size="lg" className="h-12 px-2 text-sm" disabled={!valido(passo)} onClick={irParaRevisao}>
+              <ListChecksIcon /> Revisar
+            </Button>
+          )}
           {avulso ? (
             <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
               <CheckIcon /> Pronto
@@ -1436,11 +1518,11 @@ export function AdicaoRapida({
           ) : passo === "categoria" && !form.categoria_id ? (
             // Etapa da categoria sem escolha: segue sem ela
             <Button type="button" variant="secondary" size="lg" className="h-12 text-base" onClick={avancar}>
-              Ver depois <ChevronRightIcon />
+              {revisou ? "Voltar à revisão" : "Ver depois"} <ChevronRightIcon />
             </Button>
           ) : (
             <Button type="button" size="lg" className="h-12 text-base" disabled={!valido(passo)} onClick={avancar}>
-              {pronta ? "Conferir" : "Próximo"} <ChevronRightIcon />
+              {pronta ? "Conferir" : revisou ? "Voltar à revisão" : "Próximo"} <ChevronRightIcon />
             </Button>
           )}
         </div>
